@@ -72,7 +72,8 @@ int main(int argc, char **argv)
 	QCommandLineOption usecodeClass("class", "Show this usecode class in the Usecode tab.", "n");
 	QCommandLineOption codeGraph("code-graph", "With --class: show it as a graph, at this event.", "event");
 	QCommandLineOption noEggs("no-eggs", "Start with eggs hidden.");
-	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs});
+	QCommandLineOption collision("collision", "Start with the collision view: items as their boxes.");
+	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs, collision});
 	cl.process(app);
 
 	QString dir = cl.value(data);
@@ -115,6 +116,12 @@ int main(int argc, char **argv)
 		for (QAction *a : window.findChildren<QAction *>())
 			if (a->text() == QObject::tr("Eggs"))
 				a->setChecked(false);
+	}
+	if (cl.isSet(collision))
+	{
+		for (QAction *a : window.findChildren<QAction *>())
+			if (a->text() == QObject::tr("Collision"))
+				a->setChecked(true);
 	}
 	if (cl.isSet(roof))
 		window.setRoof(cl.value(roof).toInt());

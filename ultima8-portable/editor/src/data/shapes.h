@@ -40,6 +40,8 @@ struct TypeInfo
 	uint8_t animType = 0, animData = 0, animSpeed = 0, weight = 0, volume = 0;
 
 	static TypeInfo decode(const char *p);
+	// Back into the 8 bytes decode reads; bits it does not know of are kept from p.
+	void encode(char *p) const;
 	bool isEgg() const;
 	// Footpad in world units; a loose shape with no height counts as 1 high (getWorldSize).
 	int worldX() const { return xSize * 32; }
@@ -85,6 +87,9 @@ public:
 	// The frame, decoded the first time it is asked for; null when there is none. Thread safe.
 	const Frame *frame(int shape, int frame) const;
 	const TypeInfo &type(int shape) const;
+	// Changes a shape's type flags; typeFile() then holds TYPEFLAG.DAT as it should be written.
+	void setType(int shape, const TypeInfo &type);
+	const QByteArray &typeFile() const { return typeFile_; }
 	const Palette &palette() const { return palette_; }
 
 private:
@@ -93,6 +98,7 @@ private:
 	Flex flex_;
 	Palette palette_;
 	std::vector<TypeInfo> types_;
+	QByteArray typeFile_;
 	mutable QMutex lock_;
 	mutable std::vector<std::vector<std::unique_ptr<Frame>>> frames_;
 	mutable std::vector<bool> tried_;

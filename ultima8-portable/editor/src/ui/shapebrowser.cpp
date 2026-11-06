@@ -160,6 +160,12 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 			QSettings().setValue("place/rows", rows_->value());
 			emit blockChanged(block());
 		});
+	auto *properties = new QPushButton(tr("Properties..."));
+	properties->setToolTip(tr("The shape's size (the box the game collides with) and flags, in TYPEFLAG.DAT"));
+	connect(properties, &QPushButton::clicked, this, [this] {
+		if (shape_ >= 0)
+			emit propertiesRequested(shape_, frame());
+	});
 	auto *place = new QPushButton(tr("Place"));
 	place->setToolTip(tr("Then click on the map to put it there; right-click or Esc to stop. Double-click a shape does the same."));
 
@@ -186,6 +192,7 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 	side->addWidget(frame_);
 	side->addWidget(place);
 	side->addWidget(blockRow_);
+	side->addWidget(properties);
 	side->addStretch();
 	auto *bottom = new QHBoxLayout;
 	bottom->addWidget(preview_);

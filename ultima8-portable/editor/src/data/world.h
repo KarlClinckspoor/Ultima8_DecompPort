@@ -146,6 +146,8 @@ public:
 	bool load(const QString &dataDir, const QString &savePath, QString *error);
 
 	const Shapes &shapes() const { return shapes_; }
+	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.
+	void setShapeType(int shape, const TypeInfo &type);
 	const Usecode &usecode() const { return usecode_; }
 	const MapData &map(int n) const;
 	QVector<int> mapNumbers() const;	// maps with any items
@@ -217,6 +219,7 @@ private:
 	bool saveIsDir_ = false;
 	QString notes_;
 	Shapes shapes_;
+	bool typesDirty_ = false;
 	Usecode usecode_;
 	Flex globs_;
 	QByteArray fixedFile_;
