@@ -19,6 +19,7 @@ class QTreeWidget;
 class Editor;
 class FlagsView;
 class GameDataView;
+class ItemList;
 class ItemPanel;
 class MapView;
 class ManualView;
@@ -51,6 +52,10 @@ public:
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
 	void showManual(const QString &anchor);
+	// Search the Game: the window that searches every map, with query in it when not empty.
+	void showSearch(const QString &query = QString());
+	SearchPanel *searchPanel() const { return search_; }
+	ItemList *itemList() const { return itemList_; }
 	void setRoof(int z);
 	const World *world() const { return world_.get(); }
 	// Writes the changes; false (after saying why) when that failed.
@@ -102,9 +107,11 @@ private:
 	QTreeWidget *maps_;
 	ItemPanel *panel_;
 	SearchPanel *search_;
+	QWidget *searchWindow_;
+	ItemList *itemList_;
+	QDockWidget *itemsDock_;
 	ManualView *manual_ = nullptr;
 	UsecodeView *usecodeView_;
-	QDockWidget *searchDock_;
 	QDockWidget *details_;
 	QLabel *status_;
 	QLabel *zoomLabel_;

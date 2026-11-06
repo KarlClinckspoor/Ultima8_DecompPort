@@ -64,6 +64,10 @@ add_library(u8edit_core STATIC
 	src/ui/minimap.cpp
 	src/ui/names.cpp
 	src/ui/names.h
+	src/ui/itemlist.cpp
+	src/ui/itemlist.h
+	src/ui/itemquery.cpp
+	src/ui/itemquery.h
 	src/ui/searchpanel.cpp
 	src/ui/searchpanel.h
 	src/ui/minimap.h
