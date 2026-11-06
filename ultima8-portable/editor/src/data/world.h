@@ -148,6 +148,21 @@ public:
 	const Shapes &shapes() const { return shapes_; }
 	// About how many items (not counting glob items) a map can hold and still load.
 	static int mapItemLimit();
+	// GLOB.FLX: its records (a 16-bit count, then x, y, z, a 16-bit shape and a frame an item).
+	int globCount() const { return globs_.count(); }
+	QByteArray globRecord(int glob) const { return globs_.record(glob); }
+	// Puts bytes in glob's record (empty bytes empty it), and makes the items of every glob egg of
+	// that glob again.
+	void setGlobRecord(int glob, const QByteArray &bytes);
+	// A glob with this record already, or -1.
+	int findGlob(const QByteArray &bytes) const;
+	// The globs any glob egg on any map names, deleted eggs too (they may be brought back).
+	QSet<int> globsInUse() const;
+	// The glob record for these items, put down by an egg at egg (each item's x and y go in 2-unit
+	// steps from the corner of the egg's 512-unit region, + 1; its z over the egg's).
+	static QByteArray encodeGlob(const QVector<MapItem> &items, const MapItem &egg);
+	// The first shape of the glob egg family, or -1.
+	int globEggShape() const;
 	// The items a map would save (all but glob items and the deleted).
 	int savedItemCount(int map) const;
 	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.
@@ -227,6 +242,7 @@ private:
 	Shapes shapes_;
 	bool typesDirty_ = false;
 	bool shapesDirty_ = false;
+	bool globsDirty_ = false;
 	Usecode usecode_;
 	Flex globs_;
 	QByteArray fixedFile_;

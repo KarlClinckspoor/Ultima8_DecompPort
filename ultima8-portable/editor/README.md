@@ -116,6 +116,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Global flags (the story so far) | `FLAG.DAT` in the saved game | written when a flag is changed; `U8SAVE.000` has none, so a new game starts with every flag 0 |
 | Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
+| Globs made from placed items | `STATIC/GLOB.FLX` | shared by every game; only free globs are written |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
 File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version continues) instead.
@@ -126,7 +127,10 @@ moves it between the files when that changes. Glob items (the floors and scenery
 down) cannot be edited one by one: change, move or delete the glob egg, pick another glob, or
 break the egg apart (Edit > Break Apart the Glob Egg), which puts its items on the map as items of
 their own. They then stay loaded with the map and count against what it can hold, and the
-GLOBSWAP and REGWIPER routines treat them as placed items; the manual has more.
+GLOBSWAP and REGWIPER routines treat them as placed items. Edit > Make Globs from the Selection
+does the opposite: selected fixed scenery becomes one glob egg a 512-unit region, with a glob in
+`GLOB.FLX` (shared when two regions hold the same items); what a glob cannot keep (a quality,
+flags, contents, eggs) is left as it is. The manual has more.
 
 ### The map the starting save was made on
 

@@ -262,6 +262,58 @@ void MainWindow::editShapeProperties(int shape, int frame)
 		editor_->editShapeType(shape, dialog.type(), tr("Change shape %1's properties").arg(shape));
 }
 
+void MainWindow::makeGlobs(bool ask)
+{
+	const int map = view_->mapNumber();
+	if (!world_ || map < 0 || view_->selection().isEmpty())
+	{
+		statusBar()->showMessage(tr("Select the fixed items to put in globs (Ctrl+drag, or Ctrl+A for all in view)."), 8000);
+		return;
+	}
+	const Editor::GlobPlan plan = editor_->planGlobs(map, view_->selection());
+	QString left;
+	for (auto it = plan.left.cbegin(); it != plan.left.cend(); ++it)
+		left += tr("<li>%n item(s): %1</li>", nullptr, it.value()).arg(it.key().toHtmlEscaped());
+	if (!plan.error.isEmpty())
+	{
+		QMessageBox::information(this, tr("Make Globs"), QStringLiteral("<p>%1</p>").arg(plan.error.toHtmlEscaped()) +
+			(left.isEmpty() ? QString() : tr("<p>Left as they are:</p><ul>%1</ul>").arg(left)));
+		return;
+	}
+	if (ask)
+	{
+		int items = 0, reused = 0, largest = 0;
+		for (const auto &g : plan.globs)
+		{
+			items += int(g.items.size());
+			reused += g.reused;
+			largest = std::max(largest, int(g.items.size()));
+		}
+		QString text = tr("<p>%n item(s) become ", nullptr, items) +
+			tr("%n glob egg(s), one for each 512-unit region they are in", nullptr, int(plan.globs.size()));
+		if (reused)
+			text += tr(" (%n of them use a glob that already holds the same items)", nullptr, reused);
+		text += tr(". The largest glob holds %1 items. GLOB.FLX gets the new globs.</p>").arg(largest);
+		if (plan.moved)
+			text += tr("<p>%n item(s) move by one unit: a glob places its items on a 2-unit grid from the "
+				"corner of their region.</p>", nullptr, plan.moved);
+		if (!left.isEmpty())
+			text += tr("<p>Left as they are:</p><ul>%1</ul>").arg(left);
+		text += tr("<p>In the game the items are put down when the Avatar comes near their region and "
+			"taken away when the Avatar leaves; they are never saved, so they must be scenery. That keeps "
+			"FIXED.DAT small and the map under the editor's limit of about %1 items (it now has %2), but near "
+			"the Avatar they take item slots as before: a level that fits in the stretch of regions the game keeps "
+			"around the Avatar gains little while the Avatar is there. Break Apart the Glob Egg makes a glob's "
+			"items items of their own again.</p><p>It can be undone.</p>")
+			.arg(World::mapItemLimit()).arg(world_->savedItemCount(map));
+		if (QMessageBox::question(this, tr("Make Globs"), text, QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok) != QMessageBox::Ok)
+			return;
+	}
+	const QVector<int> eggs = editor_->makeGlobs(map, plan);
+	if (!eggs.isEmpty())
+		view_->setSelection(eggs, eggs.last());
+}
+
 void MainWindow::breakApartGlob(bool ask)
 {
 	const int map = view_->mapNumber();
@@ -506,6 +558,7 @@ void MainWindow::buildMenus()
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
 	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
+	entry(edit, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
 	entry(edit, tr("Shape &Sprite..."), this, [this] {
 		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
 		{

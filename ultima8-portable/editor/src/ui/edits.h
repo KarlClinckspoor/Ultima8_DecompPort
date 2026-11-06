@@ -1,6 +1,7 @@
 // Every change goes through here as an undoable command, and the views hear about it.
 #pragma once
 
+#include <QMap>
 #include <QObject>
 #include <QUndoStack>
 
@@ -34,6 +35,26 @@ public:
 	// Puts the items a glob egg makes on the map as items of their own, and deletes the egg, as one
 	// step to undo; returns the new items (empty, after saying why, when it cannot).
 	QVector<int> breakApartGlob(int map, int egg);
+
+	// Selected fixed items as globs: one glob egg a 512-unit region they are in, its glob a record
+	// of GLOB.FLX holding them (one already holding the same is used again, else a free one).
+	struct GlobPlan
+	{
+		struct Glob
+		{
+			QVector<int> items;		// the map's items it takes
+			MapItem egg;
+			QByteArray record;
+			bool reused = false;		// a glob with the same items was there already
+		};
+		QVector<Glob> globs;
+		int moved = 0;				// items moved by a unit onto the glob's 2-unit grid
+		QMap<QString, int> left;		// items left as they are, by why
+		QString error;				// why nothing can be done
+	};
+	GlobPlan planGlobs(int map, const QVector<int> &items) const;
+	// Carries out a plan as one step to undo; returns the new glob eggs.
+	QVector<int> makeGlobs(int map, const GlobPlan &plan);
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// The same for several items, as one step to undo. Items that cannot be changed are left

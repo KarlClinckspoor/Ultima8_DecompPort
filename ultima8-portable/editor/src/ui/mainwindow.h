@@ -59,6 +59,9 @@ public:
 	// The selected glob egg (or the egg of the selected glob item) as items of their own, after
 	// asking; ask false does it without (for tests).
 	void breakApartGlob(bool ask = true);
+	// The selected fixed items as glob eggs, one a region, after saying what will happen; ask
+	// false does it without (for tests).
+	void makeGlobs(bool ask = true);
 	void setRoof(int z);
 	const World *world() const { return world_.get(); }
 	// Writes the changes; false (after saying why) when that failed.

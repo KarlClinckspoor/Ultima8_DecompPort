@@ -709,7 +709,7 @@ void World::setNpcStats(int npc, const NpcStats &s)
 bool World::dirty() const
 {
 	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
-		|| exe_.dirty() || typesDirty_ || shapesDirty_;
+		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_;
 }
 
 int World::flag(int bit, int width) const
@@ -737,6 +737,79 @@ void World::setFlag(int bit, int width, int value)
 		names_->clear();
 	if (fullNames_)
 		fullNames_->clear();
+}
+
+void World::setGlobRecord(int glob, const QByteArray &bytes)
+{
+	if (glob <= 0 || glob >= globs_.count())
+		return;
+	QVector<QByteArray> records;
+	for (int i = 0; i < globs_.count(); i++)
+		records << (i == glob ? bytes : globs_.record(i));
+	const QByteArray &old = globs_.bytes();
+	const bool sizeField = old.size() >= 0x60 && read32(old.constData() + 0x5c) == uint32_t(old.size());
+	globs_.setData(buildFlex(old, records, sizeField), QStringLiteral("GLOB.FLX"), nullptr);
+	globsDirty_ = true;
+	for (MapData &m : maps_)
+	{
+		bool changed = false;
+		for (size_t i = 0; i < m.items.size(); i++)
+		{
+			const MapItem &it = m.items[i];
+			if (!it.deleted && it.source != MapItem::Glob && it.quality == glob &&
+				shapes_.type(it.shape).family == FamilyGlobEgg)
+			{
+				expandGlob(m, int(i));
+				changed = true;
+			}
+		}
+		if (changed)
+			m.recount();
+	}
+}
+
+int World::findGlob(const QByteArray &bytes) const
+{
+	for (int i = 1; i < globs_.count(); i++)
+		if (globs_.size(i) == bytes.size() && globs_.record(i) == bytes)
+			return i;
+	return -1;
+}
+
+QSet<int> World::globsInUse() const
+{
+	QSet<int> used;
+	for (const MapData &m : maps_)
+		for (const MapItem &it : m.items)
+			if (it.source != MapItem::Glob && shapes_.type(it.shape).family == FamilyGlobEgg)
+				used.insert(it.quality);
+	return used;
+}
+
+QByteArray World::encodeGlob(const QVector<MapItem> &items, const MapItem &egg)
+{
+	QByteArray out;
+	out.append(char(items.size() & 0xff));
+	out.append(char((items.size() >> 8) & 0xff));
+	const int x0 = (egg.x & ~0x1ff) + 1, y0 = (egg.y & ~0x1ff) + 1;
+	for (const MapItem &it : items)
+	{
+		out.append(char(std::clamp((int(it.x) - x0) >> 1, 0, 255)));
+		out.append(char(std::clamp((int(it.y) - y0) >> 1, 0, 255)));
+		out.append(char(uint8_t(it.z - egg.z)));
+		out.append(char(it.shape & 0xff));
+		out.append(char(it.shape >> 8));
+		out.append(char(it.frame));
+	}
+	return out;
+}
+
+int World::globEggShape() const
+{
+	for (int s = 0; s < shapes_.count(); s++)
+		if (shapes_.type(s).family == FamilyGlobEgg)
+			return s;
+	return -1;
 }
 
 int World::mapItemLimit()
@@ -779,6 +852,8 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("STATIC/TYPEFLAG.DAT");
 	if (shapesDirty_)
 		out << QStringLiteral("STATIC/U8SHAPES.FLX");
+	if (globsDirty_)
+		out << QStringLiteral("STATIC/GLOB.FLX");
 	return out;
 }
 
@@ -987,6 +1062,12 @@ bool World::save(QString *error)
 		if (!writeFile(findEntry(staticDir_, "U8SHAPES.FLX"), shapes_.shapeFile(), error))
 			return false;
 		shapesDirty_ = false;
+	}
+	if (globsDirty_)
+	{
+		if (!writeFile(findEntry(staticDir_, "GLOB.FLX"), globs_.bytes(), error))
+			return false;
+		globsDirty_ = false;
 	}
 	return true;
 }
