@@ -262,6 +262,49 @@ void MainWindow::editShapeProperties(int shape, int frame)
 		editor_->editShapeType(shape, dialog.type(), tr("Change shape %1's properties").arg(shape));
 }
 
+void MainWindow::breakApartGlob(bool ask)
+{
+	const int map = view_->mapNumber();
+	if (!world_ || map < 0 || view_->selected() < 0)
+	{
+		statusBar()->showMessage(tr("Select a glob egg, or an item a glob egg put down."), 8000);
+		return;
+	}
+	const MapData &m = world_->map(map);
+	int egg = view_->selected();
+	if (m.items[egg].source == MapItem::Glob)
+		egg = m.items[egg].parent;
+	if (egg < 0 || world_->shapes().type(m.items[egg].shape).family != FamilyGlobEgg)
+	{
+		statusBar()->showMessage(tr("Select a glob egg, or an item a glob egg put down."), 8000);
+		return;
+	}
+	int count = 0;
+	for (const MapItem &it : m.items)
+		count += !it.deleted && it.source == MapItem::Glob && it.parent == egg;
+	if (ask)
+	{
+		const auto answer = QMessageBox::question(this, tr("Break Apart the Glob Egg"),
+			tr("<p>Glob egg %1 puts down glob %2: %n item(s), placed again whenever the Avatar comes near and taken "
+				"away when the Avatar leaves. Breaking it apart deletes the egg and puts those items on the map as items of "
+				"their own, which can then be moved, changed and deleted one by one.</p>"
+				"<p>What changes in the game:</p><ul>"
+				"<li>They stay loaded the whole time the map is, counting against the items a map can hold (about %3; "
+				"this map would have %4).</li>"
+				"<li>A few usecode routines treat glob items differently: GLOBSWAP and REGWIPER destroy or copy items "
+				"that did not come from a glob, and mushrooms that came from one never hurt.</li>"
+				"<li>Other glob eggs putting down the same glob are not changed.</li></ul>"
+				"<p>It can be undone.</p>", nullptr, count)
+				.arg(egg).arg(m.items[egg].quality).arg(World::mapItemLimit()).arg(world_->savedItemCount(map) - 1 + count),
+			QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok);
+		if (answer != QMessageBox::Ok)
+			return;
+	}
+	const QVector<int> added = editor_->breakApartGlob(map, egg);
+	if (!added.isEmpty())
+		view_->setSelection(added, added.last());
+}
+
 void MainWindow::editSprite(int shape, int frame)
 {
 	if (!world_ || shape < 0)
@@ -462,6 +505,7 @@ void MainWindow::buildMenus()
 		else if (shapes_->shape() >= 0)
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
+	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
 	entry(edit, tr("Shape &Sprite..."), this, [this] {
 		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
 		{

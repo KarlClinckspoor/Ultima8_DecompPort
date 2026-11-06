@@ -461,6 +461,67 @@ bool Editor::editShapeFrames(int shape, const QVector<Frame> &after, const QStri
 	return true;
 }
 
+QVector<int> Editor::breakApartGlob(int map, int egg)
+{
+	QVector<int> out;
+	if (!world_)
+		return out;
+	const MapData &m = world_->map(map);
+	if (egg < 0 || egg >= int(m.items.size()) || m.items[egg].deleted ||
+		world_->shapes().type(m.items[egg].shape).family != FamilyGlobEgg || m.items[egg].source == MapItem::Glob)
+	{
+		emit refused(tr("That is not a glob egg on the map."));
+		return out;
+	}
+	const QString why = world_->readOnlyReason(map, egg);
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return out;
+	}
+	QVector<MapItem> copies;
+	bool movable = false;
+	for (const MapItem &it : m.items)
+		if (!it.deleted && it.source == MapItem::Glob && it.parent == egg)
+		{
+			MapItem c;
+			c.x = it.x;
+			c.y = it.y;
+			c.z = it.z;
+			c.shape = it.shape;
+			c.frame = it.frame;
+			c.flags = it.flags & FlagFlipped;
+			copies << c;
+			movable |= !world_->shapes().type(it.shape).fixed;
+		}
+	if (copies.isEmpty())
+	{
+		emit refused(tr("Glob %1 puts nothing down.").arg(m.items[egg].quality));
+		return out;
+	}
+	if (movable && world_->saveSource().isEmpty())
+	{
+		emit refused(tr("Glob %1 has movable items, and there is no saved game to put them in.").arg(m.items[egg].quality));
+		return out;
+	}
+	const int after = world_->savedItemCount(map) - 1 + int(copies.size());
+	if (after > World::mapItemLimit())
+	{
+		emit refused(tr("That would make %1 items on the map; the game cannot load more than about %2 at once "
+			"(glob items only take room near the Avatar).").arg(after).arg(World::mapItemLimit()));
+		return out;
+	}
+	auto *group = new Group(this, tr("Break apart glob %1 (%n item(s))", nullptr, int(copies.size())).arg(m.items[egg].quality));
+	new DeleteItem(this, map, egg, tr("Delete the glob egg"), group);
+	QVector<AddItem *> adds;
+	for (const MapItem &c : copies)
+		adds << new AddItem(this, map, c, -1, tr("Add %1").arg(world_->describe(c)), group);
+	undo_.push(group);
+	for (AddItem *a : adds)
+		out << a->index();
+	return out;
+}
+
 void Editor::editShapeType(int shape, const TypeInfo &after, const QString &what)
 {
 	if (!world_)

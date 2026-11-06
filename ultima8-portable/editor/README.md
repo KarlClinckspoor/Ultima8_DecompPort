@@ -114,6 +114,8 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | NPC strength, dexterity, intelligence, hit points, mana, alignment, flags | `NPCDATA.DAT` in the saved game | |
 | Weapons, armour, monsters | `U8.EXE` | tables in the program's data; see below |
 | Global flags (the story so far) | `FLAG.DAT` in the saved game | written when a flag is changed; `U8SAVE.000` has none, so a new game starts with every flag 0 |
+| Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
+| Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
 File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version continues) instead.
@@ -121,7 +123,10 @@ File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version conti
 A new item goes in `FIXED.DAT` when its shape is fixed (`TYPEFLAG.DAT`), else in
 `NONFIXED.DAT`; an item put in a container goes where the container is. Changing an item's shape
 moves it between the files when that changes. Glob items (the floors and scenery a glob egg puts
-down) cannot be edited one by one: change, move or delete the glob egg, or pick another glob.
+down) cannot be edited one by one: change, move or delete the glob egg, pick another glob, or
+break the egg apart (Edit > Break Apart the Glob Egg), which puts its items on the map as items of
+their own. They then stay loaded with the map and count against what it can hold, and the
+GLOBSWAP and REGWIPER routines treat them as placed items; the manual has more.
 
 ### The map the starting save was made on
 
@@ -181,6 +186,8 @@ when they differ from the original ones.
     and roofs.
   - Heights (H) draws the bottom (blue) and top (orange) of the selected items and the one under
     the pointer, with their heights.
+  - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
+    solid items orange, the rest faint blue, what can be stood on with a green top.
   - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets
     the height and the radius, and Fade how much of each layer still shows, as Opacity does; at
     the left a layer is left out). A click inside the circle
@@ -190,8 +197,20 @@ when they differ from the original ones.
     selecting a door outlines its keys (or what holds them).
 - **Shapes** (right): every shape, filtered by number, usecode name or family. Pick one and a
   frame, then Place (or double-click, or press P over the map) and click on the map; a new item
-  stands on what is under the mouse. Right-click or Esc stops placing. I picks the selected item's
-  shape.
+  stands on what is under the mouse, and the wheel raises and lowers it (by 8, Shift: by 1;
+  Ctrl+wheel zooms). Heights stays on while placing. A generic shape (floors, ground) is placed as
+  a block of columns x rows copies (Block, 3 x 3 to begin with), one step to undo. Right-click or
+  Esc stops placing. I picks the selected item's shape.
+  - **Properties** (or Edit > Shape Properties): the shape's TYPEFLAG.DAT record over its picture:
+    the box the game moves, collides and sorts by (x and y in steps of 32, height in steps of 8),
+    its flags, weight, volume and animation. A change holds for every item of the shape.
+  - **Sprite** (or Edit > Shape Sprite): the shape's frames in a window of their own: paint with
+    the game's palette, set each frame's size and hot spot, add, copy, delete and reorder frames,
+    import PNG images (colours mapped to the palette) and export them (with their hot spots), and
+    write them to this or another shape (855 to 1023 are free). What the game cannot draw is
+    refused (wider than 255, taller than 400, over 64 KB); what may look wrong is a warning (a
+    picture well outside the box, a translucent shape without the blending colours, more than 256
+    frames on an item, a shape number from 1024).
 - **Names**: an item's name is what the game shows when the Avatar looks at it: the editor runs
   the item's look routine from the usecode (in a small copy of the game's usecode interpreter)
   against the item's quality, frame and the saved game's flags, so a key says which door it
@@ -200,8 +219,11 @@ when they differ from the original ones.
   tooltip and the Item window also give the name in the open saved game when it differs. Items
   whose usecode has no look routine (most scenery) go by the name given to their shape (in the
   Item window's Name box), else by their usecode class, made readable.
-- **Search** (right, Ctrl+F): finds items on this map or in every map, inside containers too.
-  Words match names, classes, families and shape names; a number alone is a shape; `shape:`,
+- **Items** (right, beside Shapes; Ctrl+F): the open map's items as a list, filtered as you type
+  in the same terms as Search and by the Look in buttons (Fixed, Globs, Movable, NPCs). Click an
+  item to select it; the map's selection is the list's current row.
+- **Search the Game** (Edit, Ctrl+Shift+F, a window of its own): finds items in every map, inside
+  containers too. Words match names, classes, families and shape names; a number alone is a shape; `shape:`,
   `frame:`, `q:`, `npc:`, `mapnum:`, `id:` (teleport, usecode or monster egg id), `key:N` (the
   keys of number N and the doors they open), `family:`, `class:` and `is:door`, `key`, `locked`,
   `egg`, `npc`, `invisible`, `contained`, `fixed`, `movable` narrow it. Double-click a result to

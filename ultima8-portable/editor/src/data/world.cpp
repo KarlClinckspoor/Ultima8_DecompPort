@@ -589,7 +589,8 @@ QString World::readOnlyReason(int m, int item) const
 		return QStringLiteral("No item.");
 	const MapItem &it = d.items[item];
 	if (it.source == MapItem::Glob)
-		return QStringLiteral("This item is part of glob %1, which its glob egg places. Change or move the egg.")
+		return QStringLiteral("This item is part of glob %1, which its glob egg places. Change or move the egg, or "
+			"break it apart (Edit > Break Apart the Glob Egg) to edit its items one by one.")
 			.arg(it.parent >= 0 ? d.items[it.parent].quality : -1);
 	if (it.source == MapItem::Npc && !cache_.valid())
 		return QStringLiteral("NPCs can only be changed in a saved game that has ITEMCACH.DAT.");
@@ -736,6 +737,19 @@ void World::setFlag(int bit, int width, int value)
 		names_->clear();
 	if (fullNames_)
 		fullNames_->clear();
+}
+
+int World::mapItemLimit()
+{
+	return MapItemLimit;
+}
+
+int World::savedItemCount(int m) const
+{
+	int count = 0;
+	for (const MapItem &it : map(m).items)
+		count += !it.deleted && it.source != MapItem::Glob;
+	return count;
 }
 
 void World::setShapeType(int shape, const TypeInfo &type)
