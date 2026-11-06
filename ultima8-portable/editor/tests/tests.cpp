@@ -124,6 +124,7 @@ private slots:
 	void shapeTypes();
 	void sprites();
 	void breakApartGlob();
+	void makeGlobs();
 
 private:
 	QTemporaryDir temp_;
@@ -1098,6 +1099,164 @@ void Tests::breakApartGlob()
 	for (const MapItem &g : items)
 		back += !g.deleted && g.source == MapItem::Glob && g.parent == egg;
 	QCOMPARE(back, count);
+}
+
+// What a glob egg puts down, as a multiset of (x, y, z, shape, frame).
+static QVector<QVector<int>> globItemsOf(const World &w, int map, int egg)
+{
+	QVector<QVector<int>> out;
+	for (const MapItem &g : w.map(map).items)
+		if (!g.deleted && g.source == MapItem::Glob && g.parent == egg)
+			out << QVector<int>{g.x, g.y, g.z, g.shape, g.frame};
+	std::sort(out.begin(), out.end());
+	return out;
+}
+
+// Fixed items made into globs, one a region: the eggs put down the same items, the originals go,
+// identical layouts share a glob, what a glob cannot keep is left, and it survives undo, a break
+// apart and remaking, and a save.
+void Tests::makeGlobs()
+{
+	MainWindow window;
+	window.resize(1000, 700);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	World &w = const_cast<World &>(*window.world());
+	const auto &items = w.map(3).items;
+	Editor *editor = window.editor();
+
+	// A glob egg broken apart, then made into a glob again: the same items come back.
+	int egg = -1;
+	for (size_t i = 0; i < items.size() && egg < 0; i++)
+	{
+		if (items[i].deleted || items[i].source != MapItem::Fixed || w.shapes().type(items[i].shape).family != FamilyGlobEgg)
+			continue;
+		const QVector<QVector<int>> g = globItemsOf(w, 3, int(i));
+		bool fixedOnly = g.size() > 3;
+		for (const auto &v : g)
+			fixedOnly &= w.shapes().type(v[3]).fixed && w.shapes().type(v[3]).family == FamilyGeneric;
+		if (fixedOnly)
+			egg = int(i);
+	}
+	QVERIFY(egg >= 0);
+	const QVector<QVector<int>> original = globItemsOf(w, 3, egg);
+	const QVector<int> parts = editor->breakApartGlob(3, egg);
+	QCOMPARE(parts.size(), original.size());
+	Editor::GlobPlan plan = editor->planGlobs(3, parts);
+	QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+	QCOMPARE(plan.globs.size(), 1);
+	QCOMPARE(plan.moved, 0);
+	QVERIFY(plan.left.isEmpty());
+	const QSet<int> usedBefore = w.globsInUse();
+	const int globsBefore = w.globCount();
+	QVector<int> eggs = editor->makeGlobs(3, plan);
+	QCOMPARE(eggs.size(), 1);
+	for (int i : parts)
+		QVERIFY(items[i].deleted);
+	QCOMPARE(globItemsOf(w, 3, eggs.first()), original);
+	const int glob = items[eggs.first()].quality;
+	QVERIFY(glob > 0);
+	if (!plan.globs.first().reused)
+		QVERIFY(!usedBefore.contains(glob));
+	QCOMPARE(w.globCount(), globsBefore);
+
+	// Undo puts the items back and empties a new glob; redo makes it again.
+	const QByteArray record = w.globRecord(glob);
+	editor->undo()->undo();
+	QVERIFY(items[eggs.first()].deleted);
+	for (int i : parts)
+		QVERIFY(!items[i].deleted);
+	if (!plan.globs.first().reused)
+		QVERIFY(w.globRecord(glob).size() <= 2);
+	editor->undo()->redo();
+	QCOMPARE(w.globRecord(glob), record);
+	QCOMPARE(globItemsOf(w, 3, eggs.first()), original);
+
+	// Saved, it reads back from FIXED.DAT and GLOB.FLX the same.
+	QVERIFY(window.save());
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		int found = -1;
+		const auto &a = again.map(3).items;
+		for (size_t i = 0; i < a.size(); i++)
+			if (!a[i].deleted && a[i].source == MapItem::Fixed && a[i].quality == glob &&
+				again.shapes().type(a[i].shape).family == FamilyGlobEgg && a[i].x == items[eggs.first()].x &&
+				a[i].y == items[eggs.first()].y)
+				found = int(i);
+		QVERIFY(found >= 0);
+		QCOMPARE(globItemsOf(again, 3, found), original);
+		QCOMPARE(again.globRecord(glob), record);
+	}
+
+	// Hand-placed items: two copies of one layout in two regions share a glob; a unit off the
+	// grid moves by one; a flipped item and an egg are left as they are.
+	const int floor = 3;	// a floor tile
+	QVERIFY(w.shapes().type(floor).fixed && w.shapes().type(floor).family == FamilyGeneric);
+	QVector<MapItem> layout;
+	for (int k = 0; k < 4; k++)
+	{
+		MapItem it;
+		it.shape = floor;
+		it.x = uint16_t(30 * 512 + 100 + 64 * k);
+		it.y = uint16_t(30 * 512 + 301);
+		it.z = uint8_t(8 * k);
+		layout << it;
+	}
+	QVector<MapItem> placed = layout;
+	for (const MapItem &it : layout)
+	{
+		MapItem other = it;
+		other.x = uint16_t(other.x + 1024);
+		placed << other;
+	}
+	MapItem flipped = layout.first();
+	flipped.y = uint16_t(flipped.y - 64);
+	flipped.flags = FlagFlipped;
+	placed << flipped;
+	MapItem teleport;
+	teleport.shape = 0;
+	for (int s = 1; s < w.shapes().count(); s++)
+		if (w.shapes().type(s).family == FamilyTeleportEgg)
+		{
+			teleport.shape = uint16_t(s);
+			break;
+		}
+	teleport.x = layout.first().x;
+	teleport.y = uint16_t(layout.first().y - 128);
+	placed << teleport;
+	const QVector<int> added = editor->addItems(3, placed, QStringLiteral("test"));
+	QCOMPARE(added.size(), placed.size());
+	plan = editor->planGlobs(3, added);
+	QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+	QCOMPARE(plan.globs.size(), 2);
+	QVERIFY(plan.globs[1].reused);
+	QCOMPARE(plan.globs[0].egg.quality, plan.globs[1].egg.quality);
+	QCOMPARE(plan.moved, 8);	// x = region + 100 is even from the corner + 1
+	int left = 0;
+	for (int n : plan.left)
+		left += n;
+	QCOMPARE(left, 2);
+	eggs = editor->makeGlobs(3, plan);
+	QCOMPARE(eggs.size(), 2);
+	QVERIFY(!items[added[8]].deleted);
+	QVERIFY(!items[added[9]].deleted);
+	const QVector<QVector<int>> a = globItemsOf(w, 3, eggs[0]), b = globItemsOf(w, 3, eggs[1]);
+	QCOMPARE(a.size(), 4);
+	QCOMPARE(b.size(), 4);
+	for (int k = 0; k < 4; k++)
+	{
+		QVERIFY(std::abs(a[k][0] - int(layout[k].x)) <= 1);
+		QCOMPARE(a[k][1], int(layout[k].y));
+		QCOMPARE(a[k][2], int(layout[k].z));
+		QCOMPARE(b[k][0], a[k][0] + 1024);
+	}
+	// Back as the game was: the second globs, the items placed, the first glob, the break apart.
+	for (int k = 0; k < 4; k++)
+		editor->undo()->undo();
+	QVERIFY(window.save());
 }
 
 QTEST_MAIN(Tests)

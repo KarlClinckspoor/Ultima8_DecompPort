@@ -41,7 +41,8 @@ in DOS U8.EXE as well as in the port. It opens a game folder and a saved game: e
   shown over its picture; a collision view that draws every item as that box; and a sprite editor
   that paints frames, imports and exports PNG images and writes them to U8SHAPES.FLX, refusing
   what the game cannot draw.
-- **Glob eggs** can be broken apart into the items they put down, to edit them one by one.
+- **Glob eggs** can be broken apart into the items they put down, to edit them one by one, and
+  placed scenery can be made into glob eggs again, one per region, to keep a map under its limit.
 - **Translations**: File > Apply a Translation makes a translated copy of the game. It swaps
   the dialogue and item names, adds the letters the language needs to the fonts, and can leave
   out the English voices so that their lines show as text. Brazilian Portuguese comes with the

@@ -582,7 +582,24 @@ One undo puts the egg back. They then stay loaded the whole time the map is, cou
 items it can hold (the editor refuses past about 7,000); and a few usecode routines treat glob items
 differently: GLOBSWAP and REGWIPER destroy or copy items that did not come from a glob, and
 mushrooms from a glob never hurt. Break apart a few, not a whole map.</li>
+<li><b>Edit &gt; Make Globs from the Selection</b> does the opposite: the selected fixed items become
+glob eggs, one for each 512-unit region they are in, each with a glob of <code>GLOB.FLX</code> holding
+them. A glob that already holds exactly the same items is used again (two regions laid out alike share
+one); otherwise a free one is taken (empty, and named by no egg on any map). The egg stands where the
+selected item nearest the viewer does, at the lowest item's height. So a glob can be broken apart,
+edited and made again.</li>
 </ul>
+<p>A glob item keeps only its place, shape and frame: no quality, no flags (so no flipping), no npcNum
+or mapNum, and nothing inside it. Eggs, containers, items with a quality or flags, movable items and
+characters are left as they are, and the editor says how many and why. Items go on a 2-unit grid from
+their region's corner + 1, so an item on the other unit moves by one; heights go up to 255 over the
+egg. A glob holds up to 32,767 items (the largest shipped one holds 122), all in one region, and all of
+them must find item slots when it is put down.</p>
+<p><span style="color:#b0702c" title="Inferred from ItemCache::loadRegion and GlobExpander::expand: glob eggs expand when their region enters the area around the camera, about 15 regions along one diagonal and 7 along the other.">Globs save room only away from the Avatar:</span>
+the game puts down every glob in the stretch of regions around the Avatar, so those items take slots
+then as placed items do. Making globs keeps FIXED.DAT small and the map under the editor's limit, and
+helps a large map spread over many regions; a small level that fits around the Avatar gains little
+while the Avatar is in it.</p>
 
 <a name="limits"></a>
 <h2>25. New maps and other new content: the limits</h2>

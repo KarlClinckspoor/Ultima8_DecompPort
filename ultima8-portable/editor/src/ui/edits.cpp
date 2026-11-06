@@ -117,6 +117,20 @@ private:
 	QVector<Frame> before_, after_;
 };
 
+class SetGlobRecord : public QUndoCommand
+{
+public:
+	SetGlobRecord(Editor *e, int glob, const QByteArray &after, QUndoCommand *parent)
+		: QUndoCommand(parent), e_(e), glob_(glob), before_(e->world()->globRecord(glob)), after_(after) {}
+	void redo() override { e_->world()->setGlobRecord(glob_, after_); }
+	void undo() override { e_->world()->setGlobRecord(glob_, before_); }
+
+private:
+	Editor *e_;
+	int glob_;
+	QByteArray before_, after_;
+};
+
 class Group : public QUndoCommand
 {
 public:
@@ -520,6 +534,144 @@ QVector<int> Editor::breakApartGlob(int map, int egg)
 	for (AddItem *a : adds)
 		out << a->index();
 	return out;
+}
+
+Editor::GlobPlan Editor::planGlobs(int map, const QVector<int> &items) const
+{
+	GlobPlan plan;
+	if (!world_)
+		return plan;
+	const int eggShape = world_->globEggShape();
+	if (eggShape < 0)
+	{
+		plan.error = tr("The game has no glob egg shape.");
+		return plan;
+	}
+	const MapData &m = world_->map(map);
+	// By region, in the map's order.
+	QMap<int, QVector<int>> regions;
+	for (int i : items)
+	{
+		if (i < 0 || i >= int(m.items.size()))
+			continue;
+		const MapItem &it = m.items[i];
+		const TypeInfo &t = world_->shapes().type(it.shape);
+		QString why;
+		if (it.deleted || !it.onMap())
+			continue;
+		if (it.source == MapItem::Glob)
+			why = tr("already put down by a glob egg");
+		else if (it.source != MapItem::Fixed)
+			why = tr("movable or a character (a glob's items are never saved)");
+		else if (t.isEgg())
+			why = tr("an egg (a glob item has no quality to say what it does)");
+		else if (t.family == FamilyContainer || !it.contents.empty())
+			why = tr("a container (a glob item holds nothing)");
+		else if (it.quality || it.npcNum || it.mapNum)
+			why = tr("has a quality, npcNum or mapNum, which a glob item does not keep");
+		else if (it.flags & ~(FlagDisposable | FlagFastOnly))
+			why = tr("flipped, invisible or with other flags, which a glob item does not keep");
+		if (!why.isEmpty())
+		{
+			plan.left[why]++;
+			continue;
+		}
+		regions[(it.x >> 9) << 8 | (it.y >> 9)] << i;
+	}
+	const QSet<int> used = world_->globsInUse();
+	QSet<int> taken;
+	QHash<QByteArray, int> planned;
+	for (auto r = regions.cbegin(); r != regions.cend(); ++r)
+	{
+		GlobPlan::Glob g;
+		g.items = r.value();
+		// The egg stands where the item nearest the viewer does, at the lowest item's height.
+		int front = g.items.first();
+		int low = 255;
+		for (int i : g.items)
+		{
+			const MapItem &it = m.items[i];
+			if (it.x + it.y > m.items[front].x + m.items[front].y)
+				front = i;
+			low = std::min(low, int(it.z));
+		}
+		g.egg.shape = uint16_t(eggShape);
+		g.egg.x = m.items[front].x;
+		g.egg.y = m.items[front].y;
+		g.egg.z = uint8_t(low);
+		QVector<MapItem> list;
+		const int x0 = (g.egg.x & ~0x1ff) + 1, y0 = (g.egg.y & ~0x1ff) + 1;
+		for (int i : g.items)
+		{
+			const MapItem &it = m.items[i];
+			list << it;
+			const int dx = int(it.x) - x0, dy = int(it.y) - y0;
+			if (dx < 0 || (dx & 1) || dy < 0 || (dy & 1))
+				plan.moved++;
+		}
+		if (list.size() > 0x7fff)
+		{
+			plan.error = tr("A region holds %1 of the items; a glob holds at most 32767.").arg(list.size());
+			return plan;
+		}
+		g.record = World::encodeGlob(list, g.egg);
+		// The same items as a glob already there, or as one made just now for another region,
+		// share it.
+		int number = planned.value(g.record, -1);
+		if (number < 0)
+			number = world_->findGlob(g.record);
+		g.reused = number > 0;
+		if (number <= 0)
+		{
+			number = -1;
+			for (int n = 1; n < world_->globCount(); n++)
+				if (!used.contains(n) && !taken.contains(n) && world_->globRecord(n).size() <= 2)
+				{
+					number = n;
+					break;
+				}
+			g.reused = false;
+		}
+		if (number < 0)
+		{
+			plan.error = tr("GLOB.FLX has no free glob left (every one of its %1 is used).").arg(world_->globCount());
+			return plan;
+		}
+		taken.insert(number);
+		if (!g.reused)
+			planned.insert(g.record, number);
+		g.egg.quality = uint16_t(number);
+		plan.globs << g;
+	}
+	if (plan.globs.isEmpty() && plan.error.isEmpty())
+		plan.error = tr("None of the selected items can go in a glob.");
+	return plan;
+}
+
+QVector<int> Editor::makeGlobs(int map, const GlobPlan &plan)
+{
+	QVector<int> eggs;
+	if (!world_ || plan.globs.isEmpty() || !plan.error.isEmpty())
+		return eggs;
+	int count = 0;
+	for (const auto &g : plan.globs)
+		count += int(g.items.size());
+	auto *group = new Group(this, tr("Make %n glob(s)", nullptr, int(plan.globs.size())) +
+		tr(" of %n item(s)", nullptr, count));
+	QVector<AddItem *> adds;
+	for (const auto &g : plan.globs)
+	{
+		if (!g.reused)
+			new SetGlobRecord(this, g.egg.quality, g.record, group);
+		adds << new AddItem(this, map, g.egg, -1, tr("Add glob egg %1").arg(g.egg.quality), group);
+	}
+	for (const auto &g : plan.globs)
+		for (int i : g.items)
+			new DeleteItem(this, map, i, tr("Delete %1").arg(world_->describe(world_->map(map).items[i])), group);
+	undo_.push(group);
+	for (AddItem *a : adds)
+		eggs << a->index();
+	return eggs;
 }
 
 void Editor::editShapeType(int shape, const TypeInfo &after, const QString &what)
