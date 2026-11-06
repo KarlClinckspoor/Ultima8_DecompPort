@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QSettings>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -135,6 +136,30 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 	preview_->setStyleSheet("background: #101014; border: 1px solid #333;");
 	info_ = new QLabel;
 	info_->setWordWrap(true);
+	// Generic shapes (floors, ground, rubble) are placed as a block, to paint ground quickly.
+	columns_ = new QSpinBox;
+	rows_ = new QSpinBox;
+	for (QSpinBox *b : {columns_, rows_})
+	{
+		b->setRange(1, 32);
+		b->setToolTip(tr("A generic shape (floors, ground) is placed as a block this many copies across "
+			"and deep, side by side, with one click; other shapes one at a time"));
+	}
+	columns_->setValue(QSettings().value("place/columns", 3).toInt());
+	rows_->setValue(QSettings().value("place/rows", 3).toInt());
+	blockRow_ = new QWidget;
+	auto *blockLayout = new QHBoxLayout(blockRow_);
+	blockLayout->setContentsMargins(0, 0, 0, 0);
+	blockLayout->addWidget(new QLabel(tr("Block")));
+	blockLayout->addWidget(columns_);
+	blockLayout->addWidget(new QLabel(QStringLiteral("×")));
+	blockLayout->addWidget(rows_);
+	for (QSpinBox *b : {columns_, rows_})
+		connect(b, &QSpinBox::valueChanged, this, [this] {
+			QSettings().setValue("place/columns", columns_->value());
+			QSettings().setValue("place/rows", rows_->value());
+			emit blockChanged(block());
+		});
 	auto *place = new QPushButton(tr("Place"));
 	place->setToolTip(tr("Then click on the map to put it there; right-click or Esc to stop. Double-click a shape does the same."));
 
@@ -160,6 +185,7 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 	auto *side = new QVBoxLayout;
 	side->addWidget(frame_);
 	side->addWidget(place);
+	side->addWidget(blockRow_);
 	side->addStretch();
 	auto *bottom = new QHBoxLayout;
 	bottom->addWidget(preview_);
@@ -220,6 +246,11 @@ void ShapeBrowser::showShape(int shape, int frame)
 	}
 }
 
+QSize ShapeBrowser::block() const
+{
+	return QSize(columns_->value(), rows_->value());
+}
+
 void ShapeBrowser::updatePreview()
 {
 	QPixmap pic(preview_->size() - QSize(2, 2));
@@ -240,6 +271,7 @@ void ShapeBrowser::updatePreview()
 	}
 	preview_->setPixmap(pic);
 	const TypeInfo &t = world_->shapes().type(shape_);
+	blockRow_->setEnabled(t.family == FamilyGeneric);
 	const QString name = world_->usecode().className(shape_);
 	info_->setText(tr("<b>%1</b> %2<br>%3%4<br>footpad %5 x %6 x %7")
 		.arg(shape_).arg(name.toHtmlEscaped(), familyName(t.family), t.fixed ? tr(", fixed") : QString())

@@ -121,15 +121,22 @@ MainWindow::MainWindow()
 	connect(view_, &MapView::moveRequested, this, [this](int dx, int dy, int dz) {
 		editor_->moveItems(view_->mapNumber(), view_->selection(), dx, dy, dz);
 	});
-	connect(view_, &MapView::placeRequested, this, [this](const MapItem &it) {
-		const int added = editor_->addItem(view_->mapNumber(), it, -1,
-			tr("Place %1").arg(world_->describe(it)));
-		if (added >= 0)
+	connect(view_, &MapView::placeRequested, this, [this](const QVector<MapItem> &items) {
+		if (items.isEmpty())
+			return;
+		const QString what = items.size() == 1 ? tr("Place %1").arg(world_->describe(items.first()))
+			: tr("Place a block of %n %1", nullptr, int(items.size())).arg(world_->describe(items.first()));
+		const QVector<int> added = editor_->addItems(view_->mapNumber(), items, what);
+		if (added.size() == 1)
 		{
-			view_->select(added);
-			panel_->showItem(world_.get(), view_->mapNumber(), added);
+			view_->select(added.first());
+			panel_->showItem(world_.get(), view_->mapNumber(), added.first());
 		}
+		else if (!added.isEmpty())
+			view_->setSelection(added, added.last());
 	});
+	view_->setPlaceBlock(shapes_->block());
+	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
 	connect(view_, &MapView::actionRequested, this, &MainWindow::editAction);
 	connect(shapes_, &ShapeBrowser::placeRequested, this, [this](int shape, int frame) {
 		if (view_->mapNumber() < 0)

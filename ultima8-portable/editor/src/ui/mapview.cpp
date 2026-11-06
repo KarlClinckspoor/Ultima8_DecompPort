@@ -232,10 +232,43 @@ void MapView::startPlacing(int shape, int frame)
 	place_ = MapItem();
 	place_.shape = uint16_t(shape);
 	place_.frame = uint8_t(frame);
+	placeLift_ = 0;
 	setCursor(Qt::CrossCursor);
 	updatePlacement(mapFromGlobal(QCursor::pos()));
 	setFocus();
 	update();
+}
+
+void MapView::setPlaceBlock(QSize columnsRows)
+{
+	block_ = columnsRows.expandedTo(QSize(1, 1)).boundedTo(QSize(32, 32));
+	if (placing_)
+		update();
+}
+
+// A generic shape is placed as a block reaching away from the viewer (towards smaller x and y),
+// each copy a footpad from the last; other shapes one at a time.
+QVector<MapItem> MapView::placement() const
+{
+	QVector<MapItem> out;
+	if (!placing_ || !placeValid_ || !render_.world())
+		return out;
+	const TypeInfo &t = render_.world()->shapes().type(place_.shape);
+	const QSize block = t.family == FamilyGeneric ? block_ : QSize(1, 1);
+	const int dx = t.xSize ? t.worldX() : std::max(32, snap_);
+	const int dy = t.ySize ? t.worldY() : std::max(32, snap_);
+	for (int r = block.height() - 1; r >= 0; r--)
+		for (int c = block.width() - 1; c >= 0; c--)
+		{
+			MapItem it = place_;
+			const int x = int(place_.x) - c * dx, y = int(place_.y) - r * dy;
+			if (x < 0 || y < 0)
+				continue;
+			it.x = uint16_t(x);
+			it.y = uint16_t(y);
+			out << it;
+		}
+	return out;
 }
 
 void MapView::stopPlacing()
@@ -302,11 +335,14 @@ void MapView::updatePlacement(QPointF widget)
 	const QPointF m = toMap(widget);
 	int z = 0;
 	const int under = render_.pick(m.toPoint(), options_, activeXRay());
+	hovered_ = under;
 	if (under >= 0)
 	{
 		const MapItem &it = render_.world()->map(render_.mapNumber()).items[under];
 		z = std::min(250, it.z + render_.world()->shapes().type(it.shape).zSize * 8);
 	}
+	placeBase_ = z;
+	z = std::clamp(z + placeLift_, 0, 250);
 	const QPointF w = MapRender::toWorld(m, z);
 	auto align = [&](qreal v) {
 		if (snap_ <= 1)
@@ -317,8 +353,13 @@ void MapView::updatePlacement(QPointF widget)
 	place_.y = uint16_t(std::clamp(align(w.y()), 0, 0x7fff));
 	place_.z = uint8_t(z);
 	placeValid_ = true;
-	emit status(tr("Place shape %1:%2 at %3, %4, %5 (click to place, right-click or Esc to stop)")
-		.arg(place_.shape).arg(place_.frame).arg(place_.x).arg(place_.y).arg(place_.z));
+	const QVector<MapItem> items = placement();
+	QString what = tr("Place shape %1:%2 at %3, %4, %5").arg(place_.shape).arg(place_.frame).arg(place_.x).arg(place_.y).arg(place_.z);
+	if (items.size() > 1)
+		what += tr(" (a block of %n)", nullptr, int(items.size()));
+	if (placeLift_)
+		what += tr(", %1 %2 what is under it").arg(std::abs(placeLift_)).arg(placeLift_ > 0 ? tr("above") : tr("below"));
+	emit status(what + tr(" (click to place; wheel: higher or lower, Shift: by 1; Ctrl+wheel: zoom; right-click or Esc: stop)"));
 }
 
 void MapView::draw(QPainter &p, QSize size)
@@ -374,7 +415,14 @@ void MapView::draw(QPainter &p, QSize size)
 		}
 	}
 	if (placing_ && placeValid_)
-		render_.paintGhost(p, place_, 0.7, zoom_);
+	{
+		const QVector<MapItem> items = placement();
+		for (const MapItem &it : items)
+			render_.paintGhost(p, it, 0.7, zoom_);
+		// The heights stay on while placing: the new item's, as well as those of what is under it.
+		if (options_.heights && !items.isEmpty())
+			render_.paintItemHeights(p, items.last(), zoom_);
+	}
 	if (drag_ == Band && moved_)
 	{
 		p.setPen(QPen(QColor(255, 220, 80), 1 / zoom_, Qt::DashLine));
@@ -415,7 +463,7 @@ void MapView::mousePressEvent(QMouseEvent *e)
 		{
 			updatePlacement(e->position());
 			if (placeValid_)
-				emit placeRequested(place_);
+				emit placeRequested(placement());
 		}
 		return;
 	}
@@ -649,6 +697,18 @@ void MapView::leaveEvent(QEvent *)
 void MapView::wheelEvent(QWheelEvent *e)
 {
 	const qreal steps = e->angleDelta().y() / 120.0;
+	// While placing, the wheel raises and lowers the shape (by 8, or 1 with Shift), and
+	// Ctrl+wheel zooms.
+	if (placing_ && !(e->modifiers() & Qt::ControlModifier))
+	{
+		const int notches = e->angleDelta().y() ? (e->angleDelta().y() > 0 ? 1 : -1)
+			: (e->angleDelta().x() > 0 ? 1 : e->angleDelta().x() < 0 ? -1 : 0);
+		const int step = (e->modifiers() & Qt::ShiftModifier) ? 1 : 8;
+		placeLift_ = std::clamp(placeLift_ + notches * step, -placeBase_, 250 - placeBase_);
+		updatePlacement(e->position());
+		update();
+		return;
+	}
 	if (steps != 0)
 		setZoom(zoom_ * std::pow(1.25, steps), e->position());
 	if (xray_.on)
