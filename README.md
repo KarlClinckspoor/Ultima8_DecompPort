@@ -21,7 +21,8 @@ in DOS U8.EXE as well as in the port. It opens a game folder and a saved game: e
   are shown with where they hatch and what they do, and there is a minimap and a roof cut-off
   for seeing inside buildings. The view can be exported as an image.
 - **Items**: select, move, raise, flip, change the frame of, copy and delete items, and place
-  new ones from a browser of every shape. Each item's fields can be edited, and eggs are
+  new ones from a browser of every shape (the wheel sets the height; floors and ground go down
+  in blocks, 3 x 3 to begin with). The open map's items are a list to filter as you type. Each item's fields can be edited, and eggs are
   explained in plain terms: where a teleport egg leads, which monsters a monster egg makes,
   and so on. A Details tab follows links to an item's container, contents, glob and
   transitions.
@@ -36,6 +37,11 @@ in DOS U8.EXE as well as in the port. It opens a game folder and a saved game: e
   in the saved game, the classes and places that use it, and names and notes of your own.
   Changed values are saved to the game's `FLAG.DAT`.
 - **Transitions**: a graph of how the maps connect, through teleport eggs and through usecode.
+- **Shapes**: each shape's size (the box the game collides with) and flags, from TYPEFLAG.DAT,
+  shown over its picture; a collision view that draws every item as that box; and a sprite editor
+  that paints frames, imports and exports PNG images and writes them to U8SHAPES.FLX, refusing
+  what the game cannot draw.
+- **Glob eggs** can be broken apart into the items they put down, to edit them one by one.
 - **Translations**: File > Apply a Translation makes a translated copy of the game. It swaps
   the dialogue and item names, adds the letters the language needs to the fonts, and can leave
   out the English voices so that their lines show as text. Brazilian Portuguese comes with the
@@ -60,8 +66,9 @@ window on the right.*
 
 - **Work on a copy of the game folder.** Saving writes into the open folder (the first write of
   each file keeps the original as `name.orig`).
-- **Glob items** (the floors and scenery a glob egg puts down) cannot be edited one by one: change,
-  move or delete the glob egg, or pick another glob.
+- **Glob items** (the floors and scenery a glob egg puts down) cannot be edited one by one in
+  place: a glob is shared by every egg that puts it down. Break the egg apart to edit its items,
+  a few eggs at a time: the items then stay loaded with the map, which holds about 7,000.
 - **What NPCs carry** (their inventory) is not editable yet. Their position, frame, flags and
   statistics are.
 - **Names are computed, not stored.** They come from running the item's usecode in a copy of the
@@ -71,7 +78,11 @@ window on the right.*
   editor does not change usecode.
 - **Weapon, armour and monster tables** are found by what editing leaves alone, so they work on the
   retail U8.EXE and may not on a differently patched one.
-- **No sound, music or shape/art editing**, and no new maps: it edits the world that is there.
+- **No sound or music editing.** Music is chosen by MUSIC items on the map, which can be placed.
+- **New maps**: the game takes maps 1 to 255 and a teleport egg reaches any of them, but the
+  editor does not yet open an empty map to start one.
+- **Sprites** are written uncompressed, at most 255 pixels wide; new shapes should take the free
+  numbers 855 to 1023.
 - **Starting maps:** a new game takes the map `U8SAVE.000` was saved on from the save's item cache
   (see the editor README); that map is rebuilt on save, so check edits to it with Test in the Port.
 - Built and tested on Windows (MSYS2) and Ubuntu 22.04 (Qt 6.2); macOS has not been tried.
@@ -79,6 +90,7 @@ window on the right.*
 ### Planned
 
 - Editing what NPCs carry.
+- Starting a new, empty map.
 - A faster, more complete usecode scan.
 
 See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for building,

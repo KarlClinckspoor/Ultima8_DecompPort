@@ -146,6 +146,10 @@ public:
 	bool load(const QString &dataDir, const QString &savePath, QString *error);
 
 	const Shapes &shapes() const { return shapes_; }
+	// About how many items (not counting glob items) a map can hold and still load.
+	static int mapItemLimit();
+	// The items a map would save (all but glob items and the deleted).
+	int savedItemCount(int map) const;
 	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.
 	void setShapeType(int shape, const TypeInfo &type);
 	// Puts new frames in a shape (U8SHAPES.FLX); false, with error, when they cannot be written.

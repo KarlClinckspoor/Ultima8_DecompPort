@@ -38,6 +38,11 @@ a brown passage for why it is not certain.</p>
 <li><a href="#tables">Weapons, armour and monsters</a></li>
 <li><a href="#files">Files and saving</a></li>
 <li><a href="#usecode">The usecode</a></li>
+<li><a href="#placing">Placing and painting ground</a></li>
+<li><a href="#shapeprops">Shape properties and the collision view</a></li>
+<li><a href="#sprites">Sprites</a></li>
+<li><a href="#globs">Glob eggs, and breaking them apart</a></li>
+<li><a href="#limits">New maps and other new content: the limits</a></li>
 </ol>
 
 <a name="start"></a>
@@ -173,8 +178,14 @@ lines, to share with a mod.</p>
 
 <a name="search"></a>
 <h2>8. Searching</h2>
-<p>The Search dock (Ctrl+F) finds items on this map or in every map, and with <i>Inside
-containers</i> also what containers and characters hold. Double-click a result to show it.
+<p>The <b>Items</b> dock lists the open map's items. Type in its box (Ctrl+F) to keep only those
+that match, as you type; click one to select it on the map, and the map's selection is the list's
+current row. <b>Edit &gt; Search the Game</b> (Ctrl+Shift+F) is a window of its own that looks in
+every map; double-click a result to show it. A long search runs a little at a time, so the editor
+keeps answering, and Find turns into Stop while it runs.</p>
+<p>Both have <b>Look in</b> buttons: Fixed, Globs, Movable and NPCs leave kinds of item out. Glob
+items are most of the items on many maps, so leaving them out makes a list shorter and a search
+faster. With <i>Inside containers</i> they also look at what containers and characters hold.
 Every term must match:</p>
 <table border="1" cellpadding="4" cellspacing="0">
 <tr><th>Term</th><th>Matches</th></tr>
@@ -373,7 +384,7 @@ it by its egg id and the story's flags; MAPTELE (1152) teleports when conditions
 frame). Only the 512 by 512 region holding the egg counts: each item goes at the region's corner + 1 + 2
 &times; its x (and y), and at its z + the egg's z. The items are put down each time the region starts
 running and taken away when it stops; they are never saved. To change them, change, move or delete the egg,
-or pick another glob.</p>
+or pick another glob, or break the egg apart (<a href="#globs">section 24</a>).</p>
 
 <a name="drawing"></a>
 <h2>16. How the game draws the world</h2>
@@ -493,6 +504,108 @@ to follow it: a call or spawn opens that class, a flag the Flags tab, a branch i
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push
 result" or "push temp". <span style="color:#b0702c" title="Inferred: the names of a few opcodes (give heap, set process info, exclusive) are read from what the interpreter does with them, which is not always plain.">The editor's names for a few rarely used
 instructions are its own reading of what the interpreter does.</span></p>
+
+<a name="placing"></a>
+<h2>21. Placing and painting ground</h2>
+<p>Pick a shape in the Shapes panel and press Place (or P over the map, or double-click the
+shape). The new item stands on what is under the pointer. While placing:</p>
+<ul>
+<li>The <b>wheel</b> raises and lowers it by 8 (by 1 with Shift); Ctrl+wheel zooms. The status bar
+says how far above or below what is under the pointer it is.</li>
+<li><b>Heights</b> (H) stays on: the new item's bottom and top are drawn and labelled, as are those of
+what is under the pointer.</li>
+<li>A <b>generic</b> shape (family 0: floors, ground, rubble) is placed as a <b>block</b> of
+columns &times; rows copies (the Shapes panel's <i>Block</i>, 3 &times; 3 to begin with), each a
+footpad from the last, reaching away from the viewer. One click puts down the whole block, one undo
+takes it away. Other shapes go one at a time.</li>
+</ul>
+
+<a name="shapeprops"></a>
+<h2>22. Shape properties and the collision view</h2>
+<p>A shape's size is not in its picture: it is in <code>STATIC/TYPEFLAG.DAT</code>, 8 bytes a shape
+(<a href="#typeflags">section 13</a>). x and y are the footpad, in steps of 32 world units; z is the
+height, in steps of 8. The item's position is the corner of that box nearest the viewer, at its
+bottom; the box reaches back along -x (up and left on screen) and -y (up and right). The game moves,
+collides, stands items on each other and sorts the drawing by these boxes, never by the
+pictures.</p>
+<p><b>Shapes &gt; Properties</b> (or Edit &gt; Shape Properties for the selected item's shape) shows
+the box over the shape's picture and changes the size, the flags (solid, land, roof and the rest),
+weight, volume and animation. A change holds for every item of the shape in every map, is undone
+like any other, and is saved to <code>TYPEFLAG.DAT</code> (the original kept as
+<code>TYPEFLAG.DAT.orig</code>). The family and the <i>fixed</i> flag are not changed there: the
+fixed flag decides whether an item lives in FIXED.DAT or the saved game, and the game loses or copies
+items left in the wrong file.</p>
+<p><b>Layers &gt; Collision</b> (C) draws every item as its box instead of its picture: solid items
+(which nothing can move into) orange, the rest faint blue, and what can be stood on (land) with a
+green top. Clicking picks by the box. It shows at a glance where the Avatar can walk, where a wall
+really ends, and which pictures overhang their boxes.</p>
+
+<a name="sprites"></a>
+<h2>23. Sprites</h2>
+<p><b>Shapes &gt; Sprite</b> (or Edit &gt; Shape Sprite) opens a shape's frames in a window of its
+own. Paint with the game's palette (Pencil, Eraser, Fill, Pick), set each frame's size and its
+<i>hot spot</i> (the pixel drawn at the item's position) against the shape's box, and add, copy,
+delete and reorder frames. <b>Apply</b> writes them, as a step to undo, to the shape named in
+<i>Write to shape</i>; File &gt; Save writes <code>STATIC/U8SHAPES.FLX</code>. Shapes 855 to 1023
+are unused, for new ones.</p>
+<p><b>Export PNG</b> writes each frame as <code>shape_N_fM.png</code>, with its hot spot in the image
+and in <code>shape_N.txt</code>. <b>Import PNG</b> reads images in place of the current frame
+(several: from it on, adding frames): each colour becomes the nearest of the palette's, pixels less
+than half opaque are transparent, and the hot spot comes from the image, the text file, the frame
+replaced (when the same size) or the bottom middle.</p>
+<p>Each frame is checked as it changes. What the game cannot draw stops Apply: a frame wider than
+255 pixels (a transparent gap longer than that would need a run of no pixels, which the game's
+translucent drawing loops 65536 times over), taller than 400, or over 64 KB. What may look wrong is
+a warning: a picture reaching well outside the shape's box (drawn in the wrong order against its
+neighbours), a hot spot far off, a translucent shape without palette colours 8 to 14 (the only ones
+that blend), more than 256 frames on an item (its frame is a byte; only characters' animations use
+more), and shape numbers from 1024, whose usecode class is also a character's or an egg's.</p>
+
+<a name="globs"></a>
+<h2>24. Glob eggs, and breaking them apart</h2>
+<p>Most floors and much of the scenery are not items in FIXED.DAT: they are <b>globs</b>, groups of
+items in <code>STATIC/GLOB.FLX</code>, each put down by a glob egg whose quality is the glob's number.
+The game puts a glob's items down when the egg's 512-unit region comes near the Avatar and takes
+them away when it goes; they are never saved. <span style="color:#b0702c" title="Inferred: the designers' reasons are not written down. The numbers are from the game data: FIXED.DAT holds 87,603 records of which 31,250 are glob eggs, which put down 584,340 items.">It is a way to save room:</span>
+the shipped FIXED.DAT holds 31,250 glob eggs that stand for 584,340 items, seven times the file's
+size, and a map such as 4 would need far more items than the game's 8,960 item slots if they were
+all loaded at once. One glob is reused in many places (glob 1757 over 5,600 times).</p>
+<p>So a glob item cannot be edited by itself: changing it would change every place that glob is
+used. The ways to change one are:</p>
+<ul>
+<li>Move, copy or delete the <b>egg</b> (the items move with its region, not exactly with it: each
+item goes at the region's corner + 1 + 2 &times; its x and y, and at its z + the egg's z), or give it
+another glob number in the Item window.</li>
+<li><b>Edit &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
+egg and puts its items on the map as items of their own, where they were, to change one by one.
+One undo puts the egg back. They then stay loaded the whole time the map is, counting against the
+items it can hold (the editor refuses past about 7,000); and a few usecode routines treat glob items
+differently: GLOBSWAP and REGWIPER destroy or copy items that did not come from a glob, and
+mushrooms from a glob never hurt. Break apart a few, not a whole map.</li>
+</ul>
+
+<a name="limits"></a>
+<h2>25. New maps and other new content: the limits</h2>
+<ul>
+<li><b>Maps</b> are numbered 1 to 255 (map 0 holds the characters). FIXED.DAT and NONFIXED.DAT
+already have a record for every number, most of them empty, so a new map only fills an empty one.
+A teleport egg (frame 0) leads to a map by its mapNum byte and to the receiving egg (frame 1) there
+whose teleport id matches; with no such egg, the Avatar is sent back. Nothing in the program is
+kept per map except two map numbers (54 and 43) it treats specially, and usecode that checks for
+particular maps never matches a new one. Music is an item: a MUSIC item (shape 562) plays its quality
+as the track when the map loads. <span style="color:#b0702c" title="Inferred: the map list shows only maps with items, and opening an empty map is refused.">The editor does not yet open an empty map to start one.</span></li>
+<li><b>Items on a map.</b> The game loads all of a map's fixed and movable items at once into 8,960
+slots, beside every character and what they carry, and glob items near the Avatar take slots too.
+Past that it stops (a halt, not an error message). The editor refuses to save more than about 7,000
+on a map.</li>
+<li><b>World coordinates</b> run from 0 to 32,767; heights from 0 to 250.</li>
+<li><b>Shapes</b>: 2048 at most (TYPEFLAG.DAT is exactly 2048 records); 855 to 1023 are free, and
+from 1024 a shape's usecode class is also a character's or an egg's.</li>
+<li><b>Globs</b>: GLOB.FLX has 3,072 records, about a third of them empty; at most 512 are in memory at
+once.</li>
+<li><b>Movable items</b> added to <code>U8SAVE.000</code> appear only in new games: each saved game
+keeps its own NONFIXED.DAT. Fixed items (FIXED.DAT) show in every game.</li>
+</ul>
 
 </body>
 </html>

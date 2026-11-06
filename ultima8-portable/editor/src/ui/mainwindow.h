@@ -56,6 +56,9 @@ public:
 	void showSearch(const QString &query = QString());
 	SearchPanel *searchPanel() const { return search_; }
 	ItemList *itemList() const { return itemList_; }
+	// The selected glob egg (or the egg of the selected glob item) as items of their own, after
+	// asking; ask false does it without (for tests).
+	void breakApartGlob(bool ask = true);
 	void setRoof(int z);
 	const World *world() const { return world_.get(); }
 	// Writes the changes; false (after saying why) when that failed.

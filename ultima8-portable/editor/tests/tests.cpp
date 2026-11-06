@@ -123,6 +123,7 @@ private slots:
 	void placingBlocks();
 	void shapeTypes();
 	void sprites();
+	void breakApartGlob();
 
 private:
 	QTemporaryDir temp_;
@@ -1034,6 +1035,69 @@ void Tests::sprites()
 	stripes.opaque[255] = 1;
 	stripes.opaque[2 * 255 + 254] = 1;
 	QVERIFY(strictParse(Sprites::encodeShape(115, {stripes})).isEmpty());
+}
+
+// A glob egg broken apart: its items become items of their own where they were, the egg goes,
+// and one undo brings it all back.
+void Tests::breakApartGlob()
+{
+	MainWindow window;
+	window.resize(1000, 700);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	const auto &items = w.map(3).items;
+	int egg = -1, count = 0;
+	for (size_t i = 0; i < items.size() && egg < 0; i++)
+	{
+		if (items[i].deleted || items[i].source != MapItem::Fixed || w.shapes().type(items[i].shape).family != FamilyGlobEgg)
+			continue;
+		int n = 0;
+		bool fixedOnly = true;
+		for (const MapItem &g : items)
+			if (!g.deleted && g.source == MapItem::Glob && g.parent == int(i))
+			{
+				n++;
+				fixedOnly &= w.shapes().type(g.shape).fixed;
+			}
+		if (n > 3 && fixedOnly)
+		{
+			egg = int(i);
+			count = n;
+		}
+	}
+	QVERIFY(egg >= 0);
+	QVector<QPair<int, int>> where;
+	for (const MapItem &g : items)
+		if (!g.deleted && g.source == MapItem::Glob && g.parent == egg)
+			where << qMakePair(g.x * 256 + g.z, g.shape * 256 + g.frame);
+	const size_t before = items.size();
+	window.mapView()->select(egg);
+	window.breakApartGlob(false);
+	QVERIFY(items[egg].deleted);
+	QCOMPARE(items.size(), before + size_t(count));
+	QVector<QPair<int, int>> now;
+	for (size_t i = before; i < items.size(); i++)
+	{
+		QCOMPARE(items[i].source, MapItem::Fixed);
+		now << qMakePair(items[i].x * 256 + items[i].z, items[i].shape * 256 + items[i].frame);
+	}
+	std::sort(where.begin(), where.end());
+	std::sort(now.begin(), now.end());
+	QCOMPARE(now, where);
+	// No glob items of that egg are left.
+	for (const MapItem &g : items)
+		QVERIFY(g.deleted || g.source != MapItem::Glob || g.parent != egg);
+	window.editor()->undo()->undo();
+	QVERIFY(!items[egg].deleted);
+	for (size_t i = before; i < before + size_t(count); i++)
+		QVERIFY(items[i].deleted);
+	int back = 0;
+	for (const MapItem &g : items)
+		back += !g.deleted && g.source == MapItem::Glob && g.parent == egg;
+	QCOMPARE(back, count);
 }
 
 QTEST_MAIN(Tests)

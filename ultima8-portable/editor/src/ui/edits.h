@@ -31,6 +31,9 @@ public:
 	int addItem(int map, const MapItem &item, int parent, const QString &what);
 	// Several new items on the map as one step to undo; returns their indices.
 	QVector<int> addItems(int map, const QVector<MapItem> &items, const QString &what);
+	// Puts the items a glob egg makes on the map as items of their own, and deletes the egg, as one
+	// step to undo; returns the new items (empty, after saying why, when it cannot).
+	QVector<int> breakApartGlob(int map, int egg);
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// The same for several items, as one step to undo. Items that cannot be changed are left
