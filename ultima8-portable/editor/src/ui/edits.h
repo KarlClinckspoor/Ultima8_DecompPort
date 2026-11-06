@@ -43,6 +43,9 @@ public:
 	void editNpc(int npc, const NpcStats &stats);
 	// A global flag's value (World::setFlag), width bits from bit.
 	void editFlag(int bit, int width, int value);
+	// A shape's TYPEFLAG.DAT record: its size and flags, for every item of it.
+	void editShapeType(int shape, const TypeInfo &after, const QString &what);
+	void notifyShape(int shape) { emit shapeChanged(shape); }
 	TableSnapshot tables() const;
 	void editTables(const TableSnapshot &after, const QString &what);
 
@@ -60,6 +63,7 @@ signals:
 	void npcChanged(int npc);
 	void tablesChanged();
 	void flagChanged(int bit);
+	void shapeChanged(int shape);
 	void refused(const QString &why);
 
 private:

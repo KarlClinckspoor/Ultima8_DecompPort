@@ -44,12 +44,15 @@ public:
 	int frame() const;
 	// Shows this shape and frame (from the selected item, say).
 	void showShape(int shape, int frame);
+	// The shape's type changed: show it again.
+	void refreshShape() { updatePreview(); }
 	// How many columns and rows of a generic shape one click places.
 	QSize block() const;
 
 signals:
 	void placeRequested(int shape, int frame);
 	void blockChanged(QSize columnsRows);
+	void propertiesRequested(int shape, int frame);
 
 private:
 	void refilter();

@@ -118,6 +118,7 @@ private slots:
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
+	void shapeTypes();
 
 private:
 	QTemporaryDir temp_;
@@ -796,6 +797,67 @@ void Tests::placingBlocks()
 	QTest::mouseMove(view, at);
 	QCOMPARE(view->placement().size(), 1);
 	QTest::keyClick(view, Qt::Key_Escape);
+}
+
+// TYPEFLAG.DAT reads and writes back byte for byte; a shape's size changed in the editor is saved,
+// undone, and drawn as boxes by the collision view.
+void Tests::shapeTypes()
+{
+	{
+		World w;
+		QString error;
+		QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+		QFile f(find(find(data_, "STATIC"), "TYPEFLAG.DAT"));
+		QVERIFY(f.open(QIODevice::ReadOnly));
+		const QByteArray file = f.readAll();
+		for (int s = 0; s * 8 + 8 <= file.size(); s++)
+		{
+			char out[8];
+			TypeInfo::decode(file.constData() + s * 8).encode(out);
+			QVERIFY2(memcmp(out, file.constData() + s * 8, 8) == 0, qPrintable(QStringLiteral("shape %1").arg(s)));
+		}
+		QCOMPARE(w.shapes().typeFile(), file);
+	}
+
+	MainWindow window;
+	window.resize(1000, 700);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	const int shape = 115;	// a barrel
+	const TypeInfo before = w.shapes().type(shape);
+	TypeInfo bigger = before;
+	bigger.zSize = uint8_t(std::min(15, before.zSize + 2));
+	bigger.solid = !before.solid;
+	window.editor()->editShapeType(shape, bigger, QStringLiteral("test"));
+	QCOMPARE(w.shapes().type(shape).zSize, bigger.zSize);
+	QVERIFY(window.world()->pendingFiles().contains(QStringLiteral("STATIC/TYPEFLAG.DAT")));
+	window.editor()->undo()->undo();
+	QCOMPARE(w.shapes().type(shape).zSize, before.zSize);
+	window.editor()->undo()->redo();
+	QVERIFY(window.save());
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QCOMPARE(again.shapes().type(shape).zSize, bigger.zSize);
+		QCOMPARE(again.shapes().type(shape).solid, bigger.solid);
+	}
+	window.editor()->undo()->undo();
+	QVERIFY(window.save());
+
+	// The collision view draws the boxes, not the pictures.
+	MapView *view = window.mapView();
+	view->setZoom(1);
+	const QImage pictures = view->grabView();
+	LayerOptions o = view->options();
+	o.collision = true;
+	view->setOptions(o);
+	const QImage boxes = view->grabView();
+	QVERIFY(pictures != boxes);
+	o.collision = false;
+	view->setOptions(o);
 }
 
 QTEST_MAIN(Tests)

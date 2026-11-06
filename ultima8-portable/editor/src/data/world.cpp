@@ -708,7 +708,7 @@ void World::setNpcStats(int npc, const NpcStats &s)
 bool World::dirty() const
 {
 	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
-		|| exe_.dirty();
+		|| exe_.dirty() || typesDirty_;
 }
 
 int World::flag(int bit, int width) const
@@ -738,6 +738,12 @@ void World::setFlag(int bit, int width, int value)
 		fullNames_->clear();
 }
 
+void World::setShapeType(int shape, const TypeInfo &type)
+{
+	shapes_.setType(shape, type);
+	typesDirty_ = true;
+}
+
 QStringList World::pendingFiles() const
 {
 	QStringList out;
@@ -747,6 +753,8 @@ QStringList World::pendingFiles() const
 		out << QDir(dataDir_).relativeFilePath(saveSource_);
 	if (exe_.dirty())
 		out << QStringLiteral("U8.EXE");
+	if (typesDirty_)
+		out << QStringLiteral("STATIC/TYPEFLAG.DAT");
 	return out;
 }
 
@@ -971,6 +979,12 @@ bool World::save(QString *error)
 	{
 		if (!backup(exe_.path(), error) || !exe_.save(error))
 			return false;
+	}
+	if (typesDirty_)
+	{
+		if (!writeFile(findEntry(staticDir_, "TYPEFLAG.DAT"), shapes_.typeFile(), error))
+			return false;
+		typesDirty_ = false;
 	}
 	return true;
 }

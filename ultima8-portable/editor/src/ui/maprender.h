@@ -26,6 +26,7 @@ struct LayerOptions
 	int roof = 255;				// items without the draw flag show only below this height
 	qreal opacity[4] = {1, 1, 1, 1};	// of fixed, movable, glob and NPC items (MapItem::Source)
 	bool heights = false;		// the bottom and top of the selected and pointed at items
+	bool collision = false;		// each item as the box the game moves and collides with, not its picture
 
 	bool operator==(const LayerOptions &o) const;
 	bool operator!=(const LayerOptions &o) const { return !(*this == o); }

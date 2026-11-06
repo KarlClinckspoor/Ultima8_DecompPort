@@ -76,6 +76,25 @@ private:
 };
 
 // Several commands as one step; the views hear once, after the last.
+class EditShapeType : public QUndoCommand
+{
+public:
+	EditShapeType(Editor *e, int shape, const TypeInfo &before, const TypeInfo &after, const QString &text)
+		: QUndoCommand(text), e_(e), shape_(shape), before_(before), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const TypeInfo &t)
+	{
+		e_->world()->setShapeType(shape_, t);
+		e_->notifyShape(shape_);
+	}
+	Editor *e_;
+	int shape_;
+	TypeInfo before_, after_;
+};
+
 class Group : public QUndoCommand
 {
 public:
@@ -396,6 +415,19 @@ QVector<int> Editor::addItems(int map, const QVector<MapItem> &items, const QStr
 	for (AddItem *a : adds)
 		out << a->index();
 	return out;
+}
+
+void Editor::editShapeType(int shape, const TypeInfo &after, const QString &what)
+{
+	if (!world_)
+		return;
+	const TypeInfo before = world_->shapes().type(shape);
+	char a[8] = {}, b[8] = {};
+	before.encode(b);
+	after.encode(a);
+	if (memcmp(a, b, 8) == 0)
+		return;
+	undo_.push(new EditShapeType(this, shape, before, after, what));
 }
 
 bool Editor::deleteItem(int map, int item)

@@ -13,7 +13,7 @@ bool LayerOptions::operator==(const LayerOptions &o) const
 {
 	return fixed == o.fixed && nonFixed == o.nonFixed && globs == o.globs && npcs == o.npcs &&
 		editorItems == o.editorItems && invisible == o.invisible && eggRanges == o.eggRanges &&
-		labels == o.labels && roof == o.roof && heights == o.heights &&
+		labels == o.labels && roof == o.roof && heights == o.heights && collision == o.collision &&
 		std::equal(std::begin(opacity), std::end(opacity), std::begin(o.opacity));
 }
 
@@ -314,6 +314,48 @@ qreal MapRender::opacityOf(const Entry &e, const LayerOptions &o, const XRay *xr
 	return a;
 }
 
+// The three faces of an item's box the viewer sees: its footpad (TYPEFLAG.DAT's x and y size,
+// 32 world units each) raised by its height (z size, 8 units each). Solid items, which block
+// movement, are orange; the rest, which are walked through, blue and faint; land (what can be
+// stood on) has a green top.
+static QPolygonF boxOutline(const MapRender::Entry &e)
+{
+	const QPointF s(e.sx, e.sy);
+	const qreal xd = e.xd, yd = e.yd, zd = e.zd;
+	auto at = [&](qreal dx, qreal dy, qreal dz) { return s + QPointF(dx, dy - dz); };
+	return QPolygonF() << at(0, 0, 0) << at(-xd, -xd / 2, 0) << at(-xd, -xd / 2, zd) << at(-xd + yd, -xd / 2 - yd / 2, zd)
+		<< at(yd, -yd / 2, zd) << at(yd, -yd / 2, 0);
+}
+
+static void drawBox(QPainter &p, const MapRender::Entry &e, const TypeInfo &t, qreal opacity)
+{
+	if (e.xd <= 0 && e.yd <= 0)
+		return;
+	const QPointF s(e.sx, e.sy);
+	const qreal xd = e.xd, yd = e.yd, zd = e.zd;
+	auto at = [&](qreal dx, qreal dy, qreal dz) { return s + QPointF(dx, dy - dz); };
+	const QPointF b0 = at(0, 0, 0), bx = at(-xd, -xd / 2, 0), by = at(yd, -yd / 2, 0);
+	const QPointF t0 = at(0, 0, zd), tx = at(-xd, -xd / 2, zd), ty = at(yd, -yd / 2, zd);
+	const QPointF txy = at(-xd + yd, -xd / 2 - yd / 2, zd);
+	QColor base = t.solid ? QColor(225, 140, 60) : QColor(90, 150, 230);
+	const int alpha = t.solid ? 255 : 110;
+	auto shade = [&](qreal f) {
+		QColor c = QColor::fromRgbF(base.redF() * f, base.greenF() * f, base.blueF() * f);
+		c.setAlpha(alpha);
+		return c;
+	};
+	p.setOpacity(opacity);
+	p.setPen(QPen(QColor(0, 0, 0, 150), 0));
+	p.setBrush(shade(0.62));
+	p.drawPolygon(QPolygonF() << b0 << bx << tx << t0);
+	p.setBrush(shade(0.8));
+	p.drawPolygon(QPolygonF() << b0 << by << ty << t0);
+	QColor top = t.land ? QColor(110, 200, 90, alpha) : shade(1.0);
+	p.setBrush(top);
+	p.drawPolygon(QPolygonF() << t0 << tx << txy << ty);
+	p.setOpacity(1);
+}
+
 static void drawEntry(QPainter &p, const MapRender::Entry &e, qreal opacity)
 {
 	if (opacity <= 0.001)
@@ -341,7 +383,10 @@ void MapRender::paint(QPainter &p, const QRectF &area, const LayerOptions &o, co
 			qreal alpha = opacityOf(e, o);
 			if (faded && e.z >= xray->height)
 				alpha *= xray->opacity[world_->map(map_).items[e.item].source];
-			drawEntry(p, e, alpha);
+			if (o.collision)
+				drawBox(p, e, world_->shapes().type(world_->map(map_).items[e.item].shape), alpha);
+			else
+				drawEntry(p, e, alpha);
 		}
 	};
 	if (!xray || !xray->on)
@@ -420,7 +465,12 @@ QImage MapRender::renderOverview(const LayerOptions &o, qreal scale) const
 	p.translate(-bounds_.topLeft());
 	for (const Entry &e : entries_)
 		if (shows(e, o))
-			drawEntry(p, e, opacityOf(e, o));
+		{
+			if (o.collision)
+				drawBox(p, e, world_->shapes().type(world_->map(map_).items[e.item].shape), opacityOf(e, o));
+			else
+				drawEntry(p, e, opacityOf(e, o));
+		}
 	return img;
 }
 
@@ -430,7 +480,16 @@ int MapRender::pick(QPoint pt, const LayerOptions &o, const XRay *xray) const
 	for (auto it = list.rbegin(); it != list.rend(); ++it)
 	{
 		const Entry &e = entries_[*it];
-		if (!shows(e, o) || !e.rect.contains(pt) || opacityOf(e, o, xray, pt) < 0.2)
+		if (!shows(e, o) || opacityOf(e, o, xray, pt) < 0.2)
+			continue;
+		// In the collision view, what is pointed at is the box, not the picture.
+		if (o.collision)
+		{
+			if ((e.xd > 0 || e.yd > 0) && boxOutline(e).containsPoint(pt, Qt::OddEvenFill))
+				return e.item;
+			continue;
+		}
+		if (!e.rect.contains(pt))
 			continue;
 		if (e.frame->hit(pt.x() - e.sx, pt.y() - e.sy, e.flip))
 			return e.item;

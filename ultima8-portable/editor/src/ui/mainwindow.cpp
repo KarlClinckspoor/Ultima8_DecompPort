@@ -42,6 +42,7 @@
 #include "ui/names.h"
 #include "ui/itemlist.h"
 #include "ui/searchpanel.h"
+#include "ui/shapetype.h"
 #include "ui/shapebrowser.h"
 #include "ui/translatedialog.h"
 #include "ui/usecodeview.h"
@@ -136,6 +137,7 @@ MainWindow::MainWindow()
 			view_->setSelection(added, added.last());
 	});
 	view_->setPlaceBlock(shapes_->block());
+	connect(shapes_, &ShapeBrowser::propertiesRequested, this, &MainWindow::editShapeProperties);
 	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
 	connect(view_, &MapView::actionRequested, this, &MainWindow::editAction);
 	connect(shapes_, &ShapeBrowser::placeRequested, this, [this](int shape, int frame) {
@@ -219,6 +221,13 @@ MainWindow::MainWindow()
 		updateTitle();
 	});
 	connect(editor_, &Editor::tablesChanged, this, &MainWindow::updateTitle);
+	// A shape's size or flags: every item of it is drawn, sorted and collides anew.
+	connect(editor_, &Editor::shapeChanged, this, [this] {
+		view_->refresh();
+		panel_->refresh();
+		shapes_->refreshShape();
+		updateTitle();
+	});
 	// Names can follow flags (a person's name once the Avatar has met them).
 	connect(editor_, &Editor::flagChanged, this, [this] {
 		panel_->refresh();
@@ -235,7 +244,21 @@ MainWindow::MainWindow()
 	restoreState(s.value("window/state").toByteArray());
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow()
+{
+	// The lists show the world, which goes before the widgets do.
+	itemList_->setWorld(nullptr);
+	search_->setWorld(nullptr);
+}
+
+void MainWindow::editShapeProperties(int shape, int frame)
+{
+	if (!world_ || shape < 0)
+		return;
+	ShapeTypeDialog dialog(*world_, shape, frame, this);
+	if (dialog.exec() == QDialog::Accepted)
+		editor_->editShapeType(shape, dialog.type(), tr("Change shape %1's properties").arg(shape));
+}
 
 void MainWindow::showSearch(const QString &query)
 {
@@ -419,6 +442,15 @@ void MainWindow::buildMenus()
 			shapes_->showShape(it.shape, it.frame);
 		}
 	}, QKeySequence(Qt::Key_I));
+	entry(edit, tr("Shape &Properties..."), this, [this] {
+		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
+		{
+			const MapItem &it = world_->map(view_->mapNumber()).items[view_->selected()];
+			editShapeProperties(it.shape, it.frame);
+		}
+		else if (shapes_->shape() >= 0)
+			editShapeProperties(shapes_->shape(), shapes_->frame());
+	});
 	entry(edit, tr("&Find on This Map..."), this, [this] {
 		itemsDock_->show();
 		itemsDock_->raise();
@@ -434,7 +466,7 @@ void MainWindow::buildMenus()
 	keys->addAction(tr("Page Up/Down: up and down by 8 (Shift or Alt: by 1)"))->setEnabled(false);
 	keys->addAction(tr("Delete: delete; Ctrl+D: copy; F: flip; [ and ]: frame"))->setEnabled(false);
 	keys->addAction(tr("P: place the shape picked in Shapes; I: pick the selected item's shape"))->setEnabled(false);
-	keys->addAction(tr("H: heights; X: see through around the pointer"))->setEnabled(false);
+	keys->addAction(tr("H: heights; X: see through around the pointer; C: collision boxes"))->setEnabled(false);
 
 	QToolBar *bar = addToolBar(tr("Layers"));
 	bar->setObjectName("layers");
@@ -467,6 +499,10 @@ void MainWindow::buildMenus()
 	heights_ = toggle(tr("Heights"), d.heights, tr("The bottom (blue) and top (orange) of the selected items and the one "
 		"under the pointer, with their heights (H)"));
 	heights_->setShortcut(QKeySequence(Qt::Key_H));
+	collision_ = toggle(tr("Collision"), d.collision, tr("Each item as the box the game moves and collides with (its "
+		"TYPEFLAG.DAT size), not its picture: solid items orange, the rest blue and faint, what can be stood on "
+		"with a green top (C)"));
+	collision_->setShortcut(QKeySequence(Qt::Key_C));
 	bar->addSeparator();
 	bar->addWidget(new QLabel(tr(" Roof below ")));
 	roof_ = new QSpinBox;
@@ -656,6 +692,7 @@ void MainWindow::applyOptions()
 	o.invisible = invisible_->isChecked();
 	o.roof = roof_->value() == 0 ? 255 : roof_->value();
 	o.heights = heights_->isChecked();
+	o.collision = collision_->isChecked();
 	for (int i = 0; i < 4; i++)
 		o.opacity[i] = opacity_[i]->value() / 100.0;
 	ranges_->setEnabled(o.editorItems);

@@ -72,6 +72,8 @@ add_library(u8edit_core STATIC
 	src/ui/searchpanel.h
 	src/ui/minimap.h
 	src/ui/shapebrowser.cpp
+	src/ui/shapetype.cpp
+	src/ui/shapetype.h
 	src/ui/shapebrowser.h
 	src/ui/translatedialog.cpp
 	src/ui/translatedialog.h

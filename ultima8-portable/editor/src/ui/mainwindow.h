@@ -90,6 +90,8 @@ private:
 	void updateRelated();
 	// Names changed (given, read from a file, full or not): show them again.
 	void namesChanged();
+	// The size and flags of a shape (TYPEFLAG.DAT), in a dialog.
+	void editShapeProperties(int shape, int frame);
 	void exportNames();
 	void importNames();
 	// Who stands on the map, by name, to tell maps apart.
@@ -117,7 +119,7 @@ private:
 	QLabel *zoomLabel_;
 	QSpinBox *roof_;
 	QComboBox *snap_;
-	QAction *fixed_, *nonFixed_, *globs_, *npcs_, *eggs_, *invisible_, *ranges_, *labels_, *heights_;
+	QAction *fixed_, *nonFixed_, *globs_, *npcs_, *eggs_, *invisible_, *ranges_, *labels_, *heights_, *collision_;
 	QAction *xray_, *fullNames_;
 	QSpinBox *xrayHeight_, *xrayRadius_;
 	QSlider *xrayOpacity_[4];
