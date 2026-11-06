@@ -43,6 +43,7 @@
 #include "ui/itemlist.h"
 #include "ui/searchpanel.h"
 #include "ui/shapetype.h"
+#include "ui/spriteeditor.h"
 #include "ui/shapebrowser.h"
 #include "ui/translatedialog.h"
 #include "ui/usecodeview.h"
@@ -138,6 +139,7 @@ MainWindow::MainWindow()
 	});
 	view_->setPlaceBlock(shapes_->block());
 	connect(shapes_, &ShapeBrowser::propertiesRequested, this, &MainWindow::editShapeProperties);
+	connect(shapes_, &ShapeBrowser::spriteRequested, this, &MainWindow::editSprite);
 	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
 	connect(view_, &MapView::actionRequested, this, &MainWindow::editAction);
 	connect(shapes_, &ShapeBrowser::placeRequested, this, [this](int shape, int frame) {
@@ -258,6 +260,15 @@ void MainWindow::editShapeProperties(int shape, int frame)
 	ShapeTypeDialog dialog(*world_, shape, frame, this);
 	if (dialog.exec() == QDialog::Accepted)
 		editor_->editShapeType(shape, dialog.type(), tr("Change shape %1's properties").arg(shape));
+}
+
+void MainWindow::editSprite(int shape, int frame)
+{
+	if (!world_ || shape < 0)
+		return;
+	auto *dialog = new SpriteEditor(*world_, editor_, shape, frame, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->show();
 }
 
 void MainWindow::showSearch(const QString &query)
@@ -450,6 +461,15 @@ void MainWindow::buildMenus()
 		}
 		else if (shapes_->shape() >= 0)
 			editShapeProperties(shapes_->shape(), shapes_->frame());
+	});
+	entry(edit, tr("Shape &Sprite..."), this, [this] {
+		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
+		{
+			const MapItem &it = world_->map(view_->mapNumber()).items[view_->selected()];
+			editSprite(it.shape, it.frame);
+		}
+		else if (shapes_->shape() >= 0)
+			editSprite(shapes_->shape(), shapes_->frame());
 	});
 	entry(edit, tr("&Find on This Map..."), this, [this] {
 		itemsDock_->show();

@@ -1,5 +1,7 @@
 #include "ui/edits.h"
 
+#include "data/sprites.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -93,6 +95,26 @@ private:
 	Editor *e_;
 	int shape_;
 	TypeInfo before_, after_;
+};
+
+class EditShapeFrames : public QUndoCommand
+{
+public:
+	EditShapeFrames(Editor *e, int shape, const QVector<Frame> &before, const QVector<Frame> &after, const QString &text)
+		: QUndoCommand(text), e_(e), shape_(shape), before_(before), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QVector<Frame> &frames)
+	{
+		QString error;
+		e_->world()->setShapeFrames(shape_, frames, &error);
+		e_->notifyShape(shape_);
+	}
+	Editor *e_;
+	int shape_;
+	QVector<Frame> before_, after_;
 };
 
 class Group : public QUndoCommand
@@ -415,6 +437,28 @@ QVector<int> Editor::addItems(int map, const QVector<MapItem> &items, const QStr
 	for (AddItem *a : adds)
 		out << a->index();
 	return out;
+}
+
+bool Editor::editShapeFrames(int shape, const QVector<Frame> &after, const QString &what)
+{
+	if (!world_)
+		return false;
+	QString error;
+	if (Sprites::encodeShape(shape, after, &error).isEmpty())
+	{
+		emit refused(error);
+		return false;
+	}
+	QVector<Frame> before = world_->shapes().frames(shape);
+	for (Frame &f : before)
+		if (f.width <= 0 || f.height <= 0)
+			f = Sprites::blank(1, 1, world_->shapes().palette());
+	// A shape that had no frames gets them back as one empty frame when undone; the game draws
+	// none for it either way.
+	if (before.isEmpty())
+		before << Sprites::blank(1, 1, world_->shapes().palette());
+	undo_.push(new EditShapeFrames(this, shape, before, after, what));
+	return true;
 }
 
 void Editor::editShapeType(int shape, const TypeInfo &after, const QString &what)

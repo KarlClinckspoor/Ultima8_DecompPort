@@ -148,6 +148,8 @@ public:
 	const Shapes &shapes() const { return shapes_; }
 	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.
 	void setShapeType(int shape, const TypeInfo &type);
+	// Puts new frames in a shape (U8SHAPES.FLX); false, with error, when they cannot be written.
+	bool setShapeFrames(int shape, const QVector<Frame> &frames, QString *error);
 	const Usecode &usecode() const { return usecode_; }
 	const MapData &map(int n) const;
 	QVector<int> mapNumbers() const;	// maps with any items
@@ -220,6 +222,7 @@ private:
 	QString notes_;
 	Shapes shapes_;
 	bool typesDirty_ = false;
+	bool shapesDirty_ = false;
 	Usecode usecode_;
 	Flex globs_;
 	QByteArray fixedFile_;

@@ -33,6 +33,8 @@ add_library(u8edit_core STATIC
 	src/data/itemnames.cpp
 	src/data/itemnames.h
 	src/data/shapes.cpp
+	src/data/sprites.cpp
+	src/data/sprites.h
 	src/data/shapes.h
 	src/data/ucode.cpp
 	src/data/ucode.h
@@ -74,6 +76,8 @@ add_library(u8edit_core STATIC
 	src/ui/shapebrowser.cpp
 	src/ui/shapetype.cpp
 	src/ui/shapetype.h
+	src/ui/spriteeditor.cpp
+	src/ui/spriteeditor.h
 	src/ui/shapebrowser.h
 	src/ui/translatedialog.cpp
 	src/ui/translatedialog.h

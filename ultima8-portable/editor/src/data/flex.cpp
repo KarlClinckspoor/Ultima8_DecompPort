@@ -148,3 +148,36 @@ QByteArray SaveFile::build(const QVector<QPair<QString, QByteArray>> &files)
 	}
 	return out;
 }
+
+QByteArray buildFlex(const QByteArray &original, const QVector<QByteArray> &records, bool fileSizeField)
+{
+	QByteArray out = original.left(0x80);
+	out.resize(0x80);
+	const int count = records.size();
+	auto put32 = [](QByteArray &b, int at, uint32_t v) {
+		for (int i = 0; i < 4; i++)
+			b[at + i] = char((v >> (8 * i)) & 0xff);
+	};
+	put32(out, 0x54, uint32_t(count));
+	QByteArray index(count * 8, '\0');
+	uint32_t at = uint32_t(0x80 + count * 8);
+	QByteArray data;
+	for (int i = 0; i < count; i++)
+	{
+		if (!records[i].isEmpty())
+		{
+			put32(index, i * 8, at + uint32_t(data.size()));
+			put32(index, i * 8 + 4, uint32_t(records[i].size()));
+			data.append(records[i]);
+		}
+	}
+	out.append(index);
+	out.append(data);
+	if (fileSizeField)
+		put32(out, 0x5c, uint32_t(out.size()));
+	int32_t sum = 0;
+	for (int i = 0x80; i < out.size() - 0x80; i++)
+		sum += int8_t(out[i]);
+	put32(out, 0x60, uint32_t(sum));
+	return out;
+}
