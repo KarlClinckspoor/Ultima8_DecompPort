@@ -85,11 +85,6 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 	anim->addWidget(animData_);
 	anim->addWidget(animSpeed_);
 	moreForm->addRow(tr("Animation"), anim);
-	auto *fixedNote = new QLabel(tr("<i>%1, %2.</i> The family and the fixed flag are not changed here: items are kept in "
-		"FIXED.DAT or NONFIXED.DAT by the fixed flag, and the game would lose or copy items left in the wrong one.")
-		.arg(familyName(t.family), t.fixed ? tr("fixed") : tr("movable")));
-	fixedNote->setWordWrap(true);
-	moreForm->addRow(fixedNote);
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -108,8 +103,10 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 	top->addLayout(right);
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(top, 1);
-	auto *note = new QLabel(tr("These are written to STATIC/TYPEFLAG.DAT and hold for every item of this shape, in every map. "
-		"The original is kept as TYPEFLAG.DAT.orig."));
+	auto *note = new QLabel(tr("Family: %1; %2. The family and the fixed flag are not changed here: items are kept in "
+		"FIXED.DAT or NONFIXED.DAT by the fixed flag, and the game would lose or copy items left in the wrong one. "
+		"The rest is written to STATIC/TYPEFLAG.DAT and holds for every item of this shape, in every map; the original "
+		"is kept as TYPEFLAG.DAT.orig.").arg(familyName(t.family), t.fixed ? tr("fixed") : tr("movable")));
 	note->setWordWrap(true);
 	v->addWidget(note);
 	v->addWidget(buttons);

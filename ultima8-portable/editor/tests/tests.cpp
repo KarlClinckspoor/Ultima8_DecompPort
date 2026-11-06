@@ -24,6 +24,9 @@
 #include "ui/mapview.h"
 #include "ui/searchpanel.h"
 #include "ui/itemlist.h"
+#include "ui/spriteeditor.h"
+#include "ui/shapetype.h"
+#include "data/sprites.h"
 #include "ui/manualview.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
@@ -119,6 +122,7 @@ private slots:
 	void levelItemList();
 	void placingBlocks();
 	void shapeTypes();
+	void sprites();
 
 private:
 	QTemporaryDir temp_;
@@ -858,6 +862,178 @@ void Tests::shapeTypes()
 	QVERIFY(pictures != boxes);
 	o.collision = false;
 	view->setOptions(o);
+}
+
+// A shape record parsed the way the game draws it (u8/skipdraw.cpp): each row's skips and runs
+// count the width down to exactly 0, and no run is empty. Returns why not, or empty.
+static QString strictParse(const QByteArray &record)
+{
+	const char *s = record.constData();
+	const int frames = read16(s + 4);
+	for (int i = 0; i < frames; i++)
+	{
+		const char *slot = s + 6 + i * 6;
+		const uint32_t offset = read32(slot) & 0x3fffffff & ~0x80000000u;
+		const int size = read16(slot + 4);
+		if (offset + uint32_t(size) > uint32_t(record.size()) || uint8_t(slot[3]) != 0x80)
+			return QStringLiteral("frame %1: bad slot").arg(i);
+		const char *h = s + offset + 8;
+		const int width = int16_t(read16(h + 2)), height = int16_t(read16(h + 4));
+		const bool compressed = read16(h) & 1;
+		for (int row = 0; row < height; row++)
+		{
+			const char *entry = h + 10 + row * 2;
+			const uint8_t *p = reinterpret_cast<const uint8_t *>(entry + read16(entry));
+			int ax = width;
+			for (;;)
+			{
+				ax -= *p++;
+				if (ax == 0)
+					break;
+				if (ax < 0)
+					return QStringLiteral("frame %1 row %2: skips pass the width").arg(i).arg(row);
+				int n = *p++;
+				const bool fill = compressed && (n & 1);
+				if (compressed)
+					n >>= 1;
+				if (n == 0)
+					return QStringLiteral("frame %1 row %2: an empty run").arg(i).arg(row);
+				p += fill ? 1 : n;
+				ax -= n;
+				if (ax == 0)
+					break;
+				if (ax < 0)
+					return QStringLiteral("frame %1 row %2: runs pass the width").arg(i).arg(row);
+			}
+			if (reinterpret_cast<const char *>(p) > s + offset + size)
+				return QStringLiteral("frame %1 row %2: reads past the frame").arg(i).arg(row);
+		}
+	}
+	return QString();
+}
+
+static bool sameFrames(const QVector<Frame> &a, const QVector<Frame> &b, const Palette &palette, QString *why)
+{
+	if (a.size() != b.size())
+	{
+		*why = QStringLiteral("%1 frames, not %2").arg(b.size()).arg(a.size());
+		return false;
+	}
+	for (int i = 0; i < a.size(); i++)
+	{
+		const Frame &x = a[i], &y = b[i];
+		if (x.width != y.width || x.height != y.height || x.xoff != y.xoff || x.yoff != y.yoff)
+		{
+			*why = QStringLiteral("frame %1: size or hot spot").arg(i);
+			return false;
+		}
+		for (size_t k = 0; k < x.opaque.size(); k++)
+			if (x.opaque[k] != y.opaque[k] || (x.opaque[k] && palette.color(x.pixels[k]) != palette.color(y.pixels[k])))
+			{
+				*why = QStringLiteral("frame %1: pixel %2").arg(i).arg(k);
+				return false;
+			}
+	}
+	return true;
+}
+
+// Frames written back read as they were and parse as the game draws them; images exported and
+// imported again into a new shape come back the same, and survive a save; the checks refuse
+// what the game cannot draw.
+void Tests::sprites()
+{
+	MainWindow window;
+	window.resize(1000, 700);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	World &w = const_cast<World &>(*window.world());
+	const Palette &palette = w.shapes().palette();
+
+	// A spread of shapes: the Avatar's many frames, small and large items, a translucent one.
+	QVector<int> shapes{1, 2, 3, 115, 330, 508, 795};
+	for (int s = 1; s < 855 && shapes.size() < 24; s += 53)
+		shapes << s;
+	for (int s = 1; s < 855; s++)
+		if (w.shapes().type(s).trans && w.shapes().frameCount(s) > 0)
+		{
+			shapes << s;
+			break;
+		}
+	for (int s : shapes)
+	{
+		const QVector<Frame> before = w.shapes().frames(s);
+		bool usable = !before.isEmpty();
+		for (const Frame &f : before)
+			usable &= f.width > 0 && f.width <= Sprites::MaxWidth && f.height <= Sprites::MaxHeight;
+		if (!usable)
+			continue;
+		const QByteArray record = Sprites::encodeShape(s, before, &error);
+		QVERIFY2(!record.isEmpty(), qPrintable(error));
+		const QString parse = strictParse(record);
+		QVERIFY2(parse.isEmpty(), qPrintable(QStringLiteral("shape %1: %2").arg(s).arg(parse)));
+		QVERIFY2(w.setShapeFrames(s, before, &error), qPrintable(error));
+		QString why;
+		QVERIFY2(sameFrames(before, w.shapes().frames(s), palette, &why), qPrintable(QStringLiteral("shape %1: %2").arg(s).arg(why)));
+	}
+
+	// Export a barrel, import it into an unused shape, write it, and read it after saving.
+	QTemporaryDir out;
+	QVERIFY(out.isValid());
+	const QVector<Frame> barrel = w.shapes().frames(115);
+	{
+		SpriteEditor exporter(w, window.editor(), 115, 0);
+		QVERIFY2(exporter.exportImages(out.filePath("shape_115"), &error), qPrintable(error));
+	}
+	QStringList pngs;
+	for (const QString &f : QDir(out.path()).entryList({"shape_115_f*.png"}, QDir::Files, QDir::Name))
+		pngs << out.filePath(f);
+	QCOMPARE(pngs.size(), barrel.size());
+	const int target = Sprites::FirstFree;
+	QCOMPARE(w.shapes().frameCount(target), 0);
+	SpriteEditor importer(w, window.editor(), target, 0);
+	QVERIFY2(importer.importImages(pngs, &error), qPrintable(error));
+	QString why;
+	QVERIFY2(sameFrames(barrel, importer.frames().mid(0, barrel.size()), palette, &why), qPrintable(why));
+	if (qEnvironmentVariableIsSet("U8_SHOTS"))
+	{
+		importer.resize(1100, 680);
+		importer.show();
+		QTest::qWait(50);
+		importer.grab().save(QDir(qEnvironmentVariable("U8_SHOTS")).filePath("sprite-editor.png"));
+		ShapeTypeDialog properties(w, 115, 0);
+		properties.show();
+		QTest::qWait(50);
+		properties.grab().save(QDir(qEnvironmentVariable("U8_SHOTS")).filePath("shape-properties.png"));
+	}
+	QVERIFY(importer.apply());
+	QVERIFY2(sameFrames(barrel, w.shapes().frames(target).mid(0, barrel.size()), palette, &why), qPrintable(why));
+	QVERIFY(w.pendingFiles().contains(QStringLiteral("STATIC/U8SHAPES.FLX")));
+	QVERIFY(window.save());
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QVERIFY2(sameFrames(barrel, again.shapes().frames(target).mid(0, barrel.size()), palette, &why), qPrintable(why));
+		QCOMPARE(again.shapes().frames(115).size(), barrel.size());
+	}
+	window.editor()->undo()->undo();
+	QVERIFY(window.save());
+
+	// What the game cannot draw is refused; what may look wrong is a warning.
+	Frame wide = Sprites::blank(Sprites::MaxWidth + 1, 10, palette);
+	QVERIFY(!Sprites::check(wide, w.shapes().type(115)).errors.isEmpty());
+	QVERIFY(Sprites::encodeShape(115, {wide}).isEmpty());
+	Frame empty = Sprites::blank(8, 8, palette);
+	QVERIFY(!Sprites::check(empty, w.shapes().type(115)).warnings.isEmpty());
+	QVERIFY(!Sprites::checkShape(1100, {barrel.first()}, w.shapes().type(115)).warnings.isEmpty());
+	QVERIFY(!Sprites::checkShape(115, {}, w.shapes().type(115)).errors.isEmpty());
+	// A long row of one colour, and a gap of 254 in a 255-wide frame, still parse.
+	Frame stripes = Sprites::blank(255, 3, palette);
+	for (int x = 0; x < 255; x++)
+		stripes.opaque[x] = 1;
+	stripes.opaque[255] = 1;
+	stripes.opaque[2 * 255 + 254] = 1;
+	QVERIFY(strictParse(Sprites::encodeShape(115, {stripes})).isEmpty());
 }
 
 QTEST_MAIN(Tests)

@@ -92,6 +92,8 @@ private:
 	void namesChanged();
 	// The size and flags of a shape (TYPEFLAG.DAT), in a dialog.
 	void editShapeProperties(int shape, int frame);
+	// The shape's frames, in the sprite editor (a window of its own).
+	void editSprite(int shape, int frame);
 	void exportNames();
 	void importNames();
 	// Who stands on the map, by name, to tell maps apart.

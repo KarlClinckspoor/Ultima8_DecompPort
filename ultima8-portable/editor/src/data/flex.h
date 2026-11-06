@@ -33,6 +33,8 @@ public:
 	QByteArray record(int record) const;
 	// The record's bytes, valid while this Flex lives; null when the record is empty.
 	const char *data(int record) const;
+	// The whole file.
+	const QByteArray &bytes() const { return data_; }
 
 private:
 	struct Entry
@@ -43,6 +45,10 @@ private:
 	QByteArray data_;
 	std::vector<Entry> index_;
 };
+
+// A flex file like original (its header kept) holding records; fileSizeField writes the file's
+// size at 0x5c, as FIXED.DAT and U8SHAPES.FLX have it. The checksum at 0x60 is made again.
+QByteArray buildFlex(const QByteArray &original, const QVector<QByteArray> &records, bool fileSizeField);
 
 // A saved game, U8SAVE.nnn: "Ultima 8 SaveGame File." and a NUL, a 16-bit file count, then for
 // each file its name's length (with its NUL), the name, its size and its bytes

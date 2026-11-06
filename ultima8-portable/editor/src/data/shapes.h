@@ -86,6 +86,13 @@ public:
 	int frameCount(int shape) const;
 	// The frame, decoded the first time it is asked for; null when there is none. Thread safe.
 	const Frame *frame(int shape, int frame) const;
+	// Every frame of the shape, decoded (a missing one is empty).
+	QVector<Frame> frames(int shape) const;
+	// Puts these frames in place of the shape's (Sprites::encodeShape); false, with error, when they
+	// cannot be written. Frames handed out before stay valid until the shapes are loaded again.
+	bool setFrames(int shape, const QVector<Frame> &frames, QString *error);
+	// U8SHAPES.FLX as it should be written.
+	const QByteArray &shapeFile() const { return flex_.bytes(); }
 	const TypeInfo &type(int shape) const;
 	// Changes a shape's type flags; typeFile() then holds TYPEFLAG.DAT as it should be written.
 	void setType(int shape, const TypeInfo &type);
@@ -102,4 +109,5 @@ private:
 	mutable QMutex lock_;
 	mutable std::vector<std::vector<std::unique_ptr<Frame>>> frames_;
 	mutable std::vector<bool> tried_;
+	std::vector<std::unique_ptr<Frame>> replaced_;	// frames of shapes changed since, still pointed at
 };

@@ -166,6 +166,12 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 		if (shape_ >= 0)
 			emit propertiesRequested(shape_, frame());
 	});
+	auto *sprite = new QPushButton(tr("Sprite..."));
+	sprite->setToolTip(tr("The shape's frames: paint them, import PNG images, export them (U8SHAPES.FLX)"));
+	connect(sprite, &QPushButton::clicked, this, [this] {
+		if (shape_ >= 0)
+			emit spriteRequested(shape_, frame());
+	});
 	auto *place = new QPushButton(tr("Place"));
 	place->setToolTip(tr("Then click on the map to put it there; right-click or Esc to stop. Double-click a shape does the same."));
 
@@ -193,6 +199,7 @@ ShapeBrowser::ShapeBrowser(QWidget *parent) : QWidget(parent)
 	side->addWidget(place);
 	side->addWidget(blockRow_);
 	side->addWidget(properties);
+	side->addWidget(sprite);
 	side->addStretch();
 	auto *bottom = new QHBoxLayout;
 	bottom->addWidget(preview_);

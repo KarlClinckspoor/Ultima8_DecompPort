@@ -46,6 +46,8 @@ public:
 	// A shape's TYPEFLAG.DAT record: its size and flags, for every item of it.
 	void editShapeType(int shape, const TypeInfo &after, const QString &what);
 	void notifyShape(int shape) { emit shapeChanged(shape); }
+	// A shape's frames (U8SHAPES.FLX); false (after saying why) when they cannot be written.
+	bool editShapeFrames(int shape, const QVector<Frame> &after, const QString &what);
 	TableSnapshot tables() const;
 	void editTables(const TableSnapshot &after, const QString &what);
 

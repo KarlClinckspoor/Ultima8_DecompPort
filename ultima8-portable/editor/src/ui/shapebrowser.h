@@ -53,6 +53,7 @@ signals:
 	void placeRequested(int shape, int frame);
 	void blockChanged(QSize columnsRows);
 	void propertiesRequested(int shape, int frame);
+	void spriteRequested(int shape, int frame);
 
 private:
 	void refilter();
