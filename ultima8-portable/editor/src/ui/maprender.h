@@ -87,6 +87,8 @@ public:
 		const XRay *xray = nullptr) const;
 	// One item drawn by itself where its fields put it, over the rest, with its outline.
 	void paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale) const;
+	// The bottom and top of an item that need not be on the map (one being placed).
+	void paintItemHeights(QPainter &p, const MapItem &item, qreal scale) const;
 	// Egg ranges and labels, the selected items' outlines, heights, and the lines from teleport
 	// eggs to where they lead on this map; scale is device pixels per screen pixel.
 	void paintOverlays(QPainter &p, const QRectF &area, const LayerOptions &o, qreal scale, const Overlay &ov) const;
@@ -116,7 +118,7 @@ private:
 	enum { Cell = 256 };
 	void sort();
 	void index();
-	void paintHeights(QPainter &p, const Entry &e, qreal scale) const;
+	void paintHeights(QPainter &p, const Entry &e, const MapItem &it, qreal scale) const;
 	std::vector<int> candidates(const QRect &area) const;
 
 	const World *world_ = nullptr;

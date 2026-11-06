@@ -44,9 +44,12 @@ public:
 	int frame() const;
 	// Shows this shape and frame (from the selected item, say).
 	void showShape(int shape, int frame);
+	// How many columns and rows of a generic shape one click places.
+	QSize block() const;
 
 signals:
 	void placeRequested(int shape, int frame);
+	void blockChanged(QSize columnsRows);
 
 private:
 	void refilter();
@@ -59,6 +62,8 @@ private:
 	QComboBox *family_;
 	QListView *list_;
 	QSpinBox *frame_;
+	QSpinBox *columns_, *rows_;
+	QWidget *blockRow_;
 	QLabel *preview_;
 	QLabel *info_;
 	int shape_ = -1;

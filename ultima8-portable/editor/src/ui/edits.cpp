@@ -371,6 +371,33 @@ int Editor::addItem(int map, const MapItem &item, int parent, const QString &wha
 	return c->index();
 }
 
+QVector<int> Editor::addItems(int map, const QVector<MapItem> &items, const QString &what)
+{
+	QVector<int> out;
+	if (!world_ || items.isEmpty())
+		return out;
+	if (items.size() == 1)
+	{
+		const int added = addItem(map, items.first(), -1, what);
+		if (added >= 0)
+			out << added;
+		return out;
+	}
+	if (world_->saveSource().isEmpty() && !world_->shapes().type(items.first().shape).fixed)
+	{
+		emit refused(tr("There is no saved game to put movable items in."));
+		return out;
+	}
+	auto *group = new Group(this, what);
+	QVector<AddItem *> adds;
+	for (const MapItem &it : items)
+		adds << new AddItem(this, map, it, -1, what, group);
+	undo_.push(group);
+	for (AddItem *a : adds)
+		out << a->index();
+	return out;
+}
+
 bool Editor::deleteItem(int map, int item)
 {
 	if (!world_)

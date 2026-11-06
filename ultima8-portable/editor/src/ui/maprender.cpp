@@ -643,7 +643,7 @@ void MapRender::paintOverlays(QPainter &p, const QRectF &area, const LayerOption
 		show << ov.highlight;
 	for (int item : show)
 		if (const int k = entryOf(item); k >= 0)
-			paintHeights(p, entries_[k], scale);
+			paintHeights(p, entries_[k], world_->map(map_).items[entries_[k].item], scale);
 
 	// Where teleport eggs (and usecode that teleports to an egg) lead on this map.
 	QVector<QPair<int, int>> lines;
@@ -682,7 +682,13 @@ void MapRender::paintOverlays(QPainter &p, const QRectF &area, const LayerOption
 }
 
 // An item's footpad with its bottom face (blue) and top face (orange), labelled with their heights.
-void MapRender::paintHeights(QPainter &p, const Entry &e, qreal scale) const
+void MapRender::paintItemHeights(QPainter &p, const MapItem &item, qreal scale) const
+{
+	if (world_)
+		paintHeights(p, entryFor(world_->shapes(), item), item, scale);
+}
+
+void MapRender::paintHeights(QPainter &p, const Entry &e, const MapItem &it, qreal scale) const
 {
 	const qreal pen = 1.0 / scale;
 	const QPointF s(e.sx, e.sy);
@@ -701,7 +707,6 @@ void MapRender::paintHeights(QPainter &p, const Entry &e, qreal scale) const
 	p.setPen(QPen(QColor(230, 230, 230, 200), pen, Qt::DotLine));
 	for (const QPointF &c : {at(0, 0, 0), at(-xd, -xd / 2, 0), at(yd, -yd / 2, 0), at(-xd + yd, -xd / 2 - yd / 2, 0)})
 		p.drawLine(c, c - QPointF(0, zd));
-	const MapItem &it = world_->map(map_).items[e.item];
 	const int top = it.z + world_->shapes().type(it.shape).zSize * 8;
 	QFont font = p.font();
 	font.setPixelSize(std::max(1, int(11 / scale)));

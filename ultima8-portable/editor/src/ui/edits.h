@@ -29,6 +29,8 @@ public:
 	bool editItem(int map, int item, const MapItem &fields, const QString &what);
 	bool moveItem(int map, int item, int dx, int dy, int dz);
 	int addItem(int map, const MapItem &item, int parent, const QString &what);
+	// Several new items on the map as one step to undo; returns their indices.
+	QVector<int> addItems(int map, const QVector<MapItem> &items, const QString &what);
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// The same for several items, as one step to undo. Items that cannot be changed are left

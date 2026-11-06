@@ -34,10 +34,16 @@ public:
 	void setSnap(int units) { snap_ = std::max(1, units); }
 	int snap() const { return snap_; }
 
-	// Placing: a shape follows the mouse; a click asks for it to be put there.
+	// Placing: a shape follows the mouse; a click asks for it to be put there. The wheel raises
+	// and lowers it (Ctrl+wheel zooms). A generic shape (floors, ground) is placed as a block of
+	// columns x rows copies, side by side.
 	void startPlacing(int shape, int frame);
 	void stopPlacing();
 	bool placing() const { return placing_; }
+	void setPlaceBlock(QSize columnsRows);
+	// The items a click would place now (empty when the pointer is off the map).
+	QVector<MapItem> placement() const;
+	int placeLift() const { return placeLift_; }
 
 	qreal zoom() const { return zoom_; }
 	void setZoom(qreal zoom, QPointF anchor = QPointF(-1, -1));
@@ -77,7 +83,7 @@ signals:
 	void selectionChanged();
 	// Move the selection by this much.
 	void moveRequested(int dx, int dy, int dz);
-	void placeRequested(const MapItem &item);
+	void placeRequested(const QVector<MapItem> &items);
 	void placingStopped();
 	void actionRequested(int action);
 	void viewChanged();
@@ -136,4 +142,7 @@ private:
 	bool placing_ = false;
 	bool placeValid_ = false;
 	MapItem place_;
+	int placeLift_ = 0;		// how far above what is under the pointer
+	int placeBase_ = 0;		// the height of what is under the pointer
+	QSize block_ = QSize(3, 3);
 };

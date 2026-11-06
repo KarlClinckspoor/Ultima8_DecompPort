@@ -117,6 +117,7 @@ private slots:
 	void usecodeGraph();
 	void searchEveryMap();
 	void levelItemList();
+	void placingBlocks();
 
 private:
 	QTemporaryDir temp_;
@@ -744,6 +745,57 @@ void Tests::levelItemList()
 	list->setFilter(QString());
 	list->setKinds(ItemQuery::AllKinds);
 	QCOMPARE(list->rows(), all);
+}
+
+// A generic shape is placed as a block, one step to undo; the wheel raises what is placed.
+void Tests::placingBlocks()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	MapView *view = window.mapView();
+	int floor = -1;
+	for (int s = 1; s < w.shapes().count() && floor < 0; s++)
+	{
+		const TypeInfo &t = w.shapes().type(s);
+		if (t.family == FamilyGeneric && t.fixed && t.xSize > 0 && t.ySize > 0 && w.shapes().frame(s, 0))
+			floor = s;
+	}
+	QVERIFY(floor > 0);
+	const QPoint at = view->rect().center();
+	view->setPlaceBlock(QSize(3, 2));
+	view->startPlacing(floor, 0);
+	QTest::mouseMove(view, at);
+	QVector<MapItem> block = view->placement();
+	QCOMPARE(block.size(), 6);
+	const int z = block.last().z;
+
+	// One notch of the wheel: 8 higher.
+	QWheelEvent up(QPointF(at), QPointF(view->mapToGlobal(at)), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+		Qt::NoScrollPhase, false);
+	QApplication::sendEvent(view, &up);
+	block = view->placement();
+	QCOMPARE(int(block.last().z), std::min(250, z + 8));
+
+	const size_t count = w.map(3).items.size();
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at);
+	QCOMPARE(w.map(3).items.size(), count + 6);
+	const TypeInfo &t = w.shapes().type(floor);
+	const MapItem &last = w.map(3).items[count + 5];
+	QCOMPARE(int(last.x) - t.worldX() * 2, int(w.map(3).items[count].x));
+	window.editor()->undo()->undo();
+	for (size_t i = count; i < count + 6; i++)
+		QVERIFY(w.map(3).items[i].deleted);
+
+	// Shapes that are not generic go one at a time.
+	view->startPlacing(115, 0);
+	QTest::mouseMove(view, at);
+	QCOMPARE(view->placement().size(), 1);
+	QTest::keyClick(view, Qt::Key_Escape);
 }
 
 QTEST_MAIN(Tests)
