@@ -1,12 +1,14 @@
-// Finding items on this map or in the whole game: words match what items go by (their names,
-// classes, families and the names given to shapes), and terms like shape:82, q:9, key:9 or
-// is:door narrow it down. Double-click a result to show it.
+// Finding items anywhere in the game (Edit > Search the Game, a window of its own): the terms of
+// ItemQuery, in every map. Double-click a result to show it. The items of the open map have
+// their own list (ItemList).
 #pragma once
 
 #include <QWidget>
 
+#include "ui/itemquery.h"
+
+class KindButtons;
 class QCheckBox;
-class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -21,16 +23,12 @@ class SearchPanel : public QWidget
 	Q_OBJECT
 
 public:
-	// The kinds of item a search looks at; the buttons above the results turn each on and off.
-	enum Kind { Fixed = 1, Globs = 2, Movable = 4, Npcs = 8, AllKinds = 15 };
-
 	explicit SearchPanel(QWidget *parent = nullptr);
 	~SearchPanel() override;
 	void setWorld(const World *world);
-	void setCurrentMap(int map) { map_ = map; }
-	// Searches for query, on this map or in every map. A search runs a slice at a time, so the
-	// window keeps answering; searching() is true until it ends and finished() is emitted.
-	void run(const QString &query, bool everyMap);
+	// Searches every map for query. A search runs a slice at a time, so the window keeps
+	// answering; searching() is true until it ends and finished() is emitted.
+	void run(const QString &query);
 	bool searching() const { return job_ != nullptr; }
 	// What the last search found (all of it, not only the rows listed).
 	int found() const { return found_; }
@@ -38,6 +36,7 @@ public:
 	void setKinds(int kinds);
 	// Stops a search, keeping what it found so far.
 	void stop();
+	void focusQuery();
 
 	// Whether item (on map) matches query; error says what is wrong with the query.
 	static bool matches(const World &world, int map, int item, const QString &query, QString *error = nullptr);
@@ -53,15 +52,32 @@ private:
 	void end(bool stopped);
 
 	const World *world_ = nullptr;
-	int map_ = -1;
 	int found_ = 0;
-	int kinds_ = AllKinds;
+	int kinds_ = ItemQuery::AllKinds;
 	Job *job_ = nullptr;
 	QLineEdit *query_;
-	QComboBox *scope_;
 	QCheckBox *contents_;
-	QToolButton *kindButtons_[4];
+	KindButtons *kindButtons_;
 	QPushButton *go_;
 	QLabel *count_;
 	QTreeWidget *results_;
+};
+
+// The Look in buttons both lists have: one checkable button a kind of item, with the tooltip
+// saying what each holds. toggled(kind, on) follows a click.
+class KindButtons : public QWidget
+{
+	Q_OBJECT
+
+public:
+	explicit KindButtons(int kinds, QWidget *parent = nullptr);
+	void setKinds(int kinds);
+	int kinds() const { return kinds_; }
+
+signals:
+	void kindsChanged(int kinds);
+
+private:
+	int kinds_;
+	QToolButton *buttons_[4];
 };

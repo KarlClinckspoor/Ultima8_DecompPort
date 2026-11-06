@@ -23,6 +23,7 @@
 #include "ui/translatedialog.h"
 #include "ui/mapview.h"
 #include "ui/searchpanel.h"
+#include "ui/itemlist.h"
 #include "ui/manualview.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
@@ -115,6 +116,7 @@ private slots:
 	void usecodeListing();
 	void usecodeGraph();
 	void searchEveryMap();
+	void levelItemList();
 
 private:
 	QTemporaryDir temp_;
@@ -689,26 +691,59 @@ void Tests::searchEveryMap()
 	{
 		QElapsedTimer t;
 		t.start();
-		panel.run(QString::fromLatin1(query), true);
+		panel.run(QString::fromLatin1(query));
 		QTRY_VERIFY_WITH_TIMEOUT(!panel.searching(), 300000);
 		qInfo("search \"%s\", every map: %d found in %lld ms", query, panel.found(), t.elapsed());
 		QVERIFY(panel.found() > 0);
 	}
 
 	// Leaving the glob items out finds fewer: the glob eggs' floors are on most maps.
-	panel.setKinds(SearchPanel::AllKinds);
-	panel.run(QStringLiteral("floor"), true);
+	panel.setKinds(ItemQuery::AllKinds);
+	panel.run(QStringLiteral("floor"));
 	QTRY_VERIFY_WITH_TIMEOUT(!panel.searching(), 300000);
 	const int all = panel.found();
 	QElapsedTimer t;
 	t.start();
-	panel.setKinds(SearchPanel::AllKinds & ~SearchPanel::Globs);
+	panel.setKinds(ItemQuery::AllKinds & ~ItemQuery::Globs);
 	QTRY_VERIFY_WITH_TIMEOUT(!panel.searching(), 300000);
 	qInfo("search \"floor\": %d found, %d without globs (%lld ms)", all, panel.found(), t.elapsed());
 	QVERIFY(panel.found() < all);
-	panel.setKinds(SearchPanel::AllKinds);
+	panel.setKinds(ItemQuery::AllKinds);
 	QTRY_VERIFY_WITH_TIMEOUT(!panel.searching(), 300000);
 	QCOMPARE(panel.found(), all);
+}
+
+// The Items dock lists the open map's items, by kind and by the filter typed; a map item chosen
+// on the map is the list's current row.
+void Tests::levelItemList()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	ItemList *list = window.itemList();
+	list->setFilter(QString());
+	list->setKinds(ItemQuery::AllKinds);
+	const int all = list->rows();
+	int onMap = 0;
+	for (const MapItem &it : w.map(3).items)
+		onMap += it.onMap();
+	QCOMPARE(all, onMap);
+	list->setKinds(ItemQuery::AllKinds & ~ItemQuery::Globs);
+	QVERIFY(list->rows() < all);
+	for (int r = 0; r < list->rows(); r++)
+		QVERIFY(w.map(3).items[list->itemAt(r)].source != MapItem::Glob);
+	list->setFilter(QStringLiteral("is:egg"));
+	QVERIFY(list->rows() > 0);
+	for (int r = 0; r < list->rows(); r++)
+		QVERIFY(SearchPanel::matches(w, 3, list->itemAt(r), QStringLiteral("is:egg")));
+	list->setFilter(QStringLiteral("shape:x"));
+	list->setFilter(QString());
+	list->setKinds(ItemQuery::AllKinds);
+	QCOMPARE(list->rows(), all);
 }
 
 QTEST_MAIN(Tests)

@@ -40,6 +40,7 @@
 #include "ui/mapview.h"
 #include "ui/minimap.h"
 #include "ui/names.h"
+#include "ui/itemlist.h"
 #include "ui/searchpanel.h"
 #include "ui/shapebrowser.h"
 #include "ui/translatedialog.h"
@@ -108,6 +109,7 @@ MainWindow::MainWindow()
 			showDetails(view_->mapNumber(), item);
 	});
 	connect(view_, &MapView::selectionChanged, this, [this] {
+		itemList_->showSelected(view_->selected());
 		panel_->setSelectionCount(panel_->map() == view_->mapNumber() && view_->selection().contains(panel_->item())
 			? int(view_->selection().size()) : 1);
 		updateRelated();
@@ -158,9 +160,7 @@ MainWindow::MainWindow()
 	});
 	connect(panel_, &ItemPanel::namesChanged, this, &MainWindow::namesChanged);
 	connect(panel_, &ItemPanel::find, this, [this](const QString &query) {
-		searchDock_->show();
-		searchDock_->raise();
-		search_->run(query, true);
+		showSearch(query);
 	});
 	connect(search_, &SearchPanel::goToItem, this, [this](int map, int item) { goToItem(map, item, true); });
 	connect(panel_, &ItemPanel::showUsecode, this, [this](int classId, int event) {
@@ -230,6 +230,17 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow() = default;
 
+void MainWindow::showSearch(const QString &query)
+{
+	searchWindow_->show();
+	searchWindow_->raise();
+	searchWindow_->activateWindow();
+	if (!query.isEmpty())
+		search_->run(query);
+	else
+		search_->focusQuery();
+}
+
 bool MainWindow::askToSave(const QString &before)
 {
 	if (!world_ || !world_->dirty())
@@ -254,6 +265,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
 	QSettings s;
 	s.setValue("window/geometry", saveGeometry());
 	s.setValue("window/state", saveState());
+	s.setValue("searchWindow/geometry", searchWindow_->saveGeometry());
 	e->accept();
 }
 
@@ -296,13 +308,28 @@ void MainWindow::buildDocks()
 	shapeDock->setWidget(shapes_);
 	addDockWidget(Qt::RightDockWidgetArea, shapeDock);
 
-	search_ = new SearchPanel;
-	searchDock_ = new QDockWidget(tr("Search"), this);
-	searchDock_->setObjectName("search");
-	searchDock_->setWidget(search_);
-	addDockWidget(Qt::RightDockWidgetArea, searchDock_);
-	tabifyDockWidget(shapeDock, searchDock_);
+	// The open map's items, as a list to filter, beside Shapes.
+	itemList_ = new ItemList;
+	itemsDock_ = new QDockWidget(tr("Items"), this);
+	itemsDock_->setObjectName("items");
+	itemsDock_->setWidget(itemList_);
+	addDockWidget(Qt::RightDockWidgetArea, itemsDock_);
+	tabifyDockWidget(shapeDock, itemsDock_);
 	shapeDock->raise();
+	connect(itemList_, &ItemList::itemChosen, this, [this](int item) {
+		if (item >= 0)
+			goToItem(view_->mapNumber(), item, true);
+	});
+
+	// Searching every map is a window of its own.
+	search_ = new SearchPanel;
+	searchWindow_ = new QWidget(this, Qt::Window);
+	searchWindow_->setWindowTitle(tr("Search the Game"));
+	auto *searchLayout = new QVBoxLayout(searchWindow_);
+	searchLayout->setContentsMargins(0, 0, 0, 0);
+	searchLayout->addWidget(search_);
+	searchWindow_->resize(720, 520);
+	searchWindow_->restoreGeometry(QSettings().value("searchWindow/geometry").toByteArray());
 
 	// The Item window: a dock beside Shapes and Search, or floating where it was left (the
 	// window's state, docks included, is kept when the editor closes).
@@ -385,16 +412,12 @@ void MainWindow::buildMenus()
 			shapes_->showShape(it.shape, it.frame);
 		}
 	}, QKeySequence(Qt::Key_I));
-	entry(edit, tr("&Find..."), this, [this] {
-		searchDock_->show();
-		searchDock_->raise();
-		search_->setFocus();
-		if (auto *line = search_->findChild<QLineEdit *>())
-		{
-			line->setFocus();
-			line->selectAll();
-		}
+	entry(edit, tr("&Find on This Map..."), this, [this] {
+		itemsDock_->show();
+		itemsDock_->raise();
+		itemList_->focusFilter();
 	}, QKeySequence::Find);
+	entry(edit, tr("&Search the Game..."), this, [this] { showSearch(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
 	edit->addSeparator();
 	QMenu *keys = edit->addMenu(tr("On the Map"));
 	keys->addAction(tr("Click: select; Ctrl+click: add or take away; Ctrl+drag: select what a box holds; Ctrl+A: all in view"))->setEnabled(false);
@@ -559,7 +582,7 @@ void MainWindow::buildMenus()
 		addDockWidget(Qt::RightDockWidgetArea, details_);
 		addDockWidget(Qt::RightDockWidgetArea, shapes);
 		splitDockWidget(details_, shapes, Qt::Horizontal);
-		tabifyDockWidget(shapes, searchDock_);
+		tabifyDockWidget(shapes, itemsDock_);
 		shapes->raise();
 	});
 	entry(viewMenu, tr("&Transitions"), this, [this] { tabs_->setCurrentWidget(graph_); }, QKeySequence(Qt::CTRL | Qt::Key_T));
@@ -665,6 +688,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	graphStale_ = false;
 	shapes_->setWorld(world_.get());
 	search_->setWorld(world_.get());
+	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());
 	gameData_->reload();
 	flags_->reload();
@@ -759,6 +783,7 @@ void MainWindow::mapChanged(int map, int item)
 	else
 		panel_->refresh();
 	usecodeView_->itemsChanged();
+	itemList_->itemsChanged();
 	updateRelated();
 	updateMapRow(map);
 	if (tabs_->currentWidget() == graph_)
@@ -938,7 +963,7 @@ bool MainWindow::openMap(int map)
 			maps_->setCurrentItem(maps_->topLevelItem(i));
 	fillingList_ = false;
 	graph_->setCurrentMap(map);
-	search_->setCurrentMap(map);
+	itemList_->setMap(map);
 	updateTitle();
 	return true;
 }
