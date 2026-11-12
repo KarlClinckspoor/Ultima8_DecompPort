@@ -23,3 +23,7 @@ __pycache__/
 /build/
 /dist/
 replays/
+
+# DOS-equivalence work: local toolchain paths, Python environment, DOS build output of other runs
+tools/dos/paths.toml
+.venv/

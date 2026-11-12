@@ -17,6 +17,7 @@
 #include "FLEX.H"
 #include "CGLOBVP.H"
 #include "SPANKER.H"
+#include "RPHOOK.H"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -206,6 +207,7 @@ void Kernel::doProcesses(void)
 				}
 			}
 		}
+		RP_PUMP();
 		if (interruptPending && realTimeEnabled) {
 			asm pushf
 			asm cli

@@ -81,3 +81,37 @@ stack segment. The one that differs:
 
 For a closer look at one segment, `U8.MAP` lists every module's place, and the split tool's
 `segment_map.tsv` and `source_map.tsv` give the original's.
+
+## The GOG release, the gate and the replay build
+
+The source builds the boxed 2.12 executable (`Feb 10 1995 16:02:44`, with debug data). The
+executable GOG ships is 2.13 (`Nov 18 1995 10:28:46`, 935,440 bytes, debug data stripped). The
+two share every byte of code and data except the build stamp and the version string in `MAIN.C`.
+Since the GOG file is the one anyone can get, it is the reference for the DOS-equivalence work
+(`ultima8-portable/docs/EQUIVALENCE.md`):
+
+```
+python build.py --release gog --original <GOG folder>/ENGLISH/U8.EXE \
+    --borland <BCPP31> --pharlap <Phar Lap 3.0> --dosbox <dosbox-x>
+```
+
+`--release gog` compiles the build folder's copy of `MAIN.C` with the 2.13 string at GOG's clock
+(`source/` is not changed) and leaves the debug part out of the comparison. The last line is the
+gate: `GATE PASS` and exit code 0 when every other part is identical, `GATE FAIL` and 1
+otherwise. Without `--release` the comparison is against the boxed 2.12 file, as before; the gate
+then allows the debug part to differ, as described above.
+
+`--replay` builds the replay executable instead: every module with `-DREPLAY`, the modules
+marked `// replay: only` (`source/U8/REPLAY.C`) added to a copy of the link script, no
+comparison, output `out/U8RP.EXE`. Those modules are never part of the retail build.
+
+Python tools beyond `build.py` (the golden and fuzzing tools) need a few packages. With
+[uv](https://docs.astral.sh/uv/):
+
+```
+uv venv
+uv pip install -r tools/requirements.txt
+uv run python tools/<tool>.py ...
+```
+
+Toolchain paths for this machine go in `tools/dos/paths.toml` (not tracked).
