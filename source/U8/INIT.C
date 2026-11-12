@@ -47,6 +47,7 @@
 #include "WAIT.H"
 #include "SPANKER.H"
 #include "INIT.H"
+#include "RPHOOK.H"
 
 #define NUM_FILES	40
 
@@ -470,4 +471,5 @@ void save(short slot)
 			wait->start();
 		}
 	}
+	RP_CHECKPOINT_SAVE();
 }

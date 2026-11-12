@@ -6,6 +6,7 @@
 #include "KERNEL.H"
 #include "SYSTIMER.H"
 #include "ERROR.H"
+#include "RPHOOK.H"
 
 SystemTimer *systemTimer = 0;
 
@@ -49,7 +50,7 @@ void SystemTimer::wait(unsigned long count)
 	unsigned long start = ticks;
 
 	while (start + count > ticks)
-		;
+		RP_YIELD();
 }
 
 void SystemTimer::process(void)

@@ -21,6 +21,7 @@
 #include "SNDMGR.H"
 #include "SONARC.H"
 #include "DSFXMAN.H"
+#include "RPHOOK.H"
 
 inline Index::Index(void) { size = 0; offset = 0; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }

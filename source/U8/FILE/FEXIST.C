@@ -3,6 +3,7 @@
 
 #include <dir.h>
 #include "FEXIST.H"
+#include "RPHOOK.H"
 
 unsigned char FileExists(const char *name)
 {

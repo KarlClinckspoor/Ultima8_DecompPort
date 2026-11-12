@@ -29,6 +29,7 @@
 #include "DSFXMAN.H"
 #include "WAIT.H"
 #include "ANIM.H"
+#include "RPHOOK.H"
 
 extern "C" void *profilePtr = 0;
 extern "C" unsigned long nextProfileSlot = 0;
@@ -579,8 +580,7 @@ void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 	unsigned char shift;
 	unsigned char keys = 0x0e;
 
-	_AH = 2;
-	geninterrupt(0x16);
+	RP_SHIFT;
 	shift = _AL;
 	if ((shift & keys) == keys)
 	{
