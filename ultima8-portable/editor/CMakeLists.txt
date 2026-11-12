@@ -36,6 +36,16 @@ add_library(u8edit_core STATIC
 	src/data/sprites.cpp
 	src/data/sprites.h
 	src/data/shapes.h
+	src/data/ucasm.cpp
+	src/data/ucasm.h
+	src/data/ucast.cpp
+	src/data/ucast.h
+	src/data/ucdecomp.cpp
+	src/data/ucdecomp.h
+	src/data/ucgen.cpp
+	src/data/ucgen.h
+	src/data/ucparse.cpp
+	src/data/ucparse.h
 	src/data/ucode.cpp
 	src/data/ucode.h
 	src/data/ucvm.cpp

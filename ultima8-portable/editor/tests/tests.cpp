@@ -30,6 +30,10 @@
 #include "ui/manualview.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
+#include "data/ucasm.h"
+#include "data/ucdecomp.h"
+#include "data/ucgen.h"
+#include "data/ucparse.h"
 
 #include <QGraphicsScene>
 #include <QPainter>
@@ -118,6 +122,9 @@ private slots:
 	void manual();
 	void usecodeListing();
 	void usecodeGraph();
+	void usecodeAssembly();
+	void usecodeDecompile();
+	void usecodeGenerate();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -547,6 +554,259 @@ void Tests::manual()
 		const QString target = m.next().captured(1);
 		QVERIFY2(html.contains(QStringLiteral("name=\"%1\"").arg(target)), qPrintable(target));
 	}
+}
+
+// Every class prints as assembly text and assembles back to exactly its own bytes, and the whole
+// file made from those records is the original file, byte for byte.
+void Tests::usecodeAssembly()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	QHash<int, QByteArray> records;
+	int bad = 0;
+	qint64 textBytes = 0;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		const QByteArray record = u.record(k);
+		const QString text = Ucasm::print(record, k, &u, &error);
+		if (text.isEmpty())
+		{
+			qWarning("class %d does not print: %s", k, qPrintable(error));
+			bad++;
+			continue;
+		}
+		textBytes += text.size();
+		int id = -1;
+		const QByteArray back = Ucasm::assemble(text, &id, &error);
+		if (back != record || id != k)
+		{
+			qWarning("class %d does not assemble back to its bytes (%s)", k, qPrintable(error));
+			if (!back.isEmpty())
+				for (int i = 12; i < qMin(back.size(), record.size()); i++)
+					if (back[i] != record[i])
+					{
+						qWarning("  first difference at record byte %d (code offset %x): %02x, was %02x; sizes %d, was %d",
+							i, i - 12, uint8_t(back[i]), uint8_t(record[i]), int(back.size()), int(record.size()));
+						break;
+					}
+			bad++;
+		}
+		records.insert(k, back);
+	}
+	QCOMPARE(bad, 0);
+	QVERIFY(records.size() > 500);
+	qInfo("%d classes, %lld characters of assembly", int(records.size()), textBytes);
+	const QByteArray file = Language::replaceUsecodeClasses(u.file(), records, &error);
+	QVERIFY2(!file.isEmpty(), qPrintable(error));
+	QVERIFY(file == u.file());
+
+	// A change moves what points into the class: a label's users follow it.
+	const int key = DoorInfo::KeyShape;
+	QString text = Ucasm::print(u.record(key), key, &u, &error);
+	const QString pad = QStringLiteral("    push_imm 0\n    pop_result\n");
+	text.replace(QStringLiteral("code\n"), QStringLiteral("code\n") + pad);
+	int id;
+	const QByteArray longer = Ucasm::assemble(text, &id, &error);
+	QVERIFY2(!longer.isEmpty(), qPrintable(error));
+	QCOMPARE(longer.size(), u.record(key).size() + 4);
+	QCOMPARE(int(uint8_t(longer[4])) | int(uint8_t(longer[5])) << 8, int(longer.size()));
+	// Its event table points further on, and printing it again assembles to the same bytes.
+	int moved = 0;
+	for (int e = 0; e < 32; e++)
+		if (u.eventOffset(key, e))
+		{
+			const int off = int(uint8_t(longer[12 + e * 4])) | int(uint8_t(longer[12 + e * 4 + 1])) << 8;
+			QVERIFY(off >= u.eventOffset(key, e));
+			moved++;
+		}
+	QVERIFY(moved > 0);
+	QCOMPARE(Ucasm::assemble(Ucasm::print(longer, key, &u, &error), &id, &error), longer);
+}
+
+// The decompiler lifts most routines of the game to C-like text and leaves the rest as assembly;
+// the lifted text of a few known routines is what the code does.
+void Tests::usecodeDecompile()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	int lifted = 0, total = 0, unparsed = 0, reprinted = 0;
+	QHash<QString, int> why;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		QVector<Ucdecomp::Routine> routines;
+		QVERIFY2(Ucdecomp::decompile(u.record(k), k, &routines, &error), qPrintable(error));
+		for (const auto &r : routines)
+		{
+			total++;
+			if (r.lifted)
+			{
+				lifted++;
+				// The text parses, and prints again as the same text.
+				Ucast::Block block;
+				QString perr;
+				if (!Ucparse::parseBlock(r.text, &block, &perr))
+				{
+					if (unparsed++ < 5)
+						qWarning("class %d routine %04x does not parse: %s", k, r.start, qPrintable(perr));
+				}
+				else
+				{
+					QStringList lines;
+					Ucast::render(block, 1, &lines);
+					if (lines.join(QChar('\n')) != r.text && reprinted++ < 5)
+						qWarning("class %d routine %04x prints differently after parsing", k, r.start);
+				}
+			}
+			else
+				why[r.why.section(QChar(' '), 0, 1)]++;
+		}
+	}
+	QStringList reasons;
+	for (auto it = why.cbegin(); it != why.cend(); ++it)
+		reasons << QStringLiteral("%1 %2").arg(it.value()).arg(it.key());
+	qInfo("%d of %d routines lifted; not lifted: %s", lifted, total, qPrintable(reasons.join(QStringLiteral(", "))));
+	QVERIFY(total > 1500);
+	QVERIFY(lifted * 100 / total >= 98);
+	QCOMPARE(unparsed, 0);
+	QCOMPARE(reprinted, 0);
+
+	// U8_DECOMP_OUT=<folder> writes every class's text there, to read.
+	const QString outDir = qEnvironmentVariable("U8_DECOMP_OUT");
+	if (!outDir.isEmpty())
+	{
+		QDir().mkpath(outDir);
+		for (int k = 0; k < u.classCount(); k++)
+			if (u.hasClass(k))
+			{
+				QFile f(QDir(outDir).filePath(QStringLiteral("%1_%2.uc").arg(k, 4, 10, QLatin1Char('0')).arg(u.className(k))));
+				if (f.open(QIODevice::WriteOnly))
+					f.write(Ucdecomp::classText(u.record(k), k, &u, &error).toUtf8());
+			}
+	}
+	const QString egg = Ucdecomp::classText(u.record(1181), 1181, &u, &error);
+	QVERIFY(egg.contains(QStringLiteral("if (Egg::getEggId(arg_6) == 1) {\n        return;\n    }")));
+	QVERIFY(egg.contains(QStringLiteral("await spawn 1409::1c19(0, 60);")));
+	QVERIFY(egg.contains(QStringLiteral("await Item::hurl(&local_2, 0, 0, 0, 4);")));
+	const QString stalag = Ucdecomp::classText(u.record(330), 330, &u, &error);
+	QVERIFY(stalag.contains(QStringLiteral("await Item::bark(arg_6, (ptr)\"stalactite \");")));
+	QVERIFY(stalag.contains(QStringLiteral("while (local_2 <= 10) {")));
+	const QString keyring = Ucdecomp::classText(u.record(DoorInfo::KeyringShape), DoorInfo::KeyringShape, &u, &error);
+	QVERIFY(keyring.contains(QStringLiteral("foreach (local_2 in search_container(")));
+}
+
+// The tree gives the code back: every lifted routine is generated again and compared with the
+// shipped bytes. (This first generator reads its choices from what the decompiler recorded.)
+void Tests::usecodeGenerate()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	int total = 0, same = 0, shown = 0;
+	QHash<QString, int> why;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		const QByteArray record = u.record(k);
+		const QByteArray code = record.mid(12);
+		QVector<Ucasm::Insn> insns;
+		QVERIFY(Ucasm::decodeInsns(code, &insns, &error));
+		QVector<Ucdecomp::Routine> routines;
+		QVERIFY(Ucdecomp::decompile(record, k, &routines, &error));
+		for (const auto &r : routines)
+		{
+			if (!r.lifted)
+				continue;
+			total++;
+			QString gerr;
+			const QByteArray gen = Ucgen::generate(r.tree, r.hasFrame, r.frame, &gerr);
+			const QByteArray orig = code.mid(r.start, r.end - r.start);
+			if (gen == orig)
+			{
+				same++;
+				continue;
+			}
+			if (qEnvironmentVariable("U8_GEN_ROUTINE") == QStringLiteral("%1:%2").arg(k).arg(r.start, 4, 16, QLatin1Char('0')))
+			{
+				auto dump = [&](const char *title, const QByteArray &bytes) {
+					QVector<Ucasm::Insn> v;
+					QByteArray padded(0x80, char(0));
+					padded.append(bytes);
+					Ucasm::decodeInsns(padded, &v, nullptr);
+					for (const auto &i : v)
+					{
+						QStringList a;
+						for (int64_t x : i.args)
+							a << QString::number(x);
+						qInfo("%s %04x %s %s", title, i.at - 0x80, qPrintable(i.name), qPrintable(a.join(QChar(','))));
+					}
+				};
+				dump("S", orig);
+				dump("M", gen);
+			}
+			QString key;
+			if (gen.isEmpty())
+				key = QStringLiteral("cannot: ") + gerr.left(40);
+			else
+			{
+				int d = 0;
+				while (d < gen.size() && d < orig.size() && gen[d] == orig[d])
+					d++;
+				QString mn = QStringLiteral("(end)");
+				for (const auto &i : insns)
+					if (i.at <= r.start + d && r.start + d < i.at + i.size)
+					{
+						mn = i.name;
+						break;
+					}
+				key = (gen.size() == orig.size() ? QStringLiteral("same size, ") : QStringLiteral("size differs, ")) + mn;
+				if (shown++ < 12 || qEnvironmentVariable("U8_GEN_SHOW") == key)
+				{
+					qInfo("class %d routine %04x differs at +%x (%s): generated %d bytes, shipped %d", k, r.start, d, qPrintable(mn),
+						int(gen.size()), int(orig.size()));
+					auto list = [&](const QByteArray &bytes, int at) {
+						QVector<Ucasm::Insn> v;
+						QByteArray padded(0x80, char(0));
+						padded.append(bytes);
+						QStringList out;
+						if (Ucasm::decodeInsns(padded, &v, nullptr))
+							for (const auto &i : v)
+								if (i.at >= 0x80 + at - 14 && i.at <= 0x80 + at + 14)
+								{
+									QStringList a;
+									for (int64_t x : i.args)
+										a << QString::number(x);
+									out << QStringLiteral("%1 %2").arg(i.name, a.join(QChar(',')) + (i.text.isEmpty() ? QString() : QStringLiteral(" '%1'").arg(QString::fromLatin1(i.text.left(12)))));
+								}
+						return out.join(QStringLiteral(" | "));
+					};
+					qInfo("   shipped: %s", qPrintable(list(orig, d)));
+					qInfo("   made:    %s", qPrintable(list(gen, d)));
+				}
+			}
+			why[key]++;
+		}
+	}
+	QList<QPair<int, QString>> sorted;
+	for (auto it = why.cbegin(); it != why.cend(); ++it)
+		sorted.append({it.value(), it.key()});
+	std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+	QStringList lines;
+	for (int i = 0; i < qMin(int(sorted.size()), 25); i++)
+		lines << QStringLiteral("%1 %2").arg(sorted[i].first).arg(sorted[i].second);
+	qInfo("%d of %d lifted routines generate to the shipped bytes; first differences: %s", same, total,
+		qPrintable(lines.join(QStringLiteral("; "))));
+	QVERIFY(total > 1500);
+	QVERIFY(same * 100 / total >= 98);
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns
