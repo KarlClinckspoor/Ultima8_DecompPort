@@ -195,6 +195,36 @@ in retail.
 Saves add one: `RP_CHECKPOINT_SAVE()` at the end of the function that writes a saved game
 (port: the same point; [W1] names both).
 
+### 3.5 The `rp_*` interface (declared in `RPHOOK.H` by W1, defined in `REPLAY.C` by W2)
+
+All are declared `extern "C"` (guarded by `__cplusplus`), large model, cdecl, so assembly sites
+call `_rp_name`. W1 writes exactly these declarations; W2 defines exactly these; neither adds
+or renames one without the orchestrator.
+
+```c
+void          rp_pump(void);
+int           rp_kbhit(void);
+int           rp_getch(void);
+char         *rp_gets(char *buffer);
+void          rp_delay(unsigned milliseconds);
+int           rp_key_available(void);            /* plat_key_available */
+unsigned      rp_key_bios(void);                 /* plat_key_bios: scan high, ASCII low */
+unsigned      rp_key_modifiers(void);            /* BIOS shift flags */
+unsigned      rp_mouse_buttons(void);            /* 1 left, 2 right */
+void          rp_mouse_state(int *x, int *y, unsigned *buttons);
+void          rp_mouse_set_handler(void far *handler);   /* 0 removes it */
+void          rp_mouse_move_to(int x, int y);
+void          rp_mouse_set_bounds(int left, int top, int right, int bottom);  /* -1 leaves a side */
+unsigned long rp_value(int tag);                 /* section 1.2 */
+int           rp_findfirst(const char *path, struct ffblk *found, int attrib);
+int           rp_findnext(struct ffblk *found);
+unsigned      rp_dos_findfirst(const char *path, unsigned attrib, struct find_t *found);
+unsigned      rp_dos_findnext(struct find_t *found);
+void          rp_pit_set(int on, unsigned long period_us);
+int           rp_pcm_hungry(void);               /* nonzero when a block is due */
+void          rp_checkpoint_save(void);
+```
+
 ## 4. Dump format: `STATE.OUT`
 
 Little-endian throughout. No padding. Written by `rp_checkpoint` in DOS (`REPLAY.C`) and by
