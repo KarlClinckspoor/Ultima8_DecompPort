@@ -255,6 +255,25 @@ length 0. Widths: `u8`, `u16`, `u32`, `i16`, `i32`.
 | `SCR ` | full checkpoints only: the 64000 bytes of the 320 by 200 frame as last shown, then 768 bytes of palette as 6-bit red, green, blue |
 | `CALL` | `u32` each: pumps so far, events taken, then values read by tag 1 to 5, then checkpoints so far |
 
+Clarifications (revision 1.1, from W6's reading of the format):
+
+1. Every checkpoint holds all eleven sections, in table order, each exactly once. `SCR ` is
+   64768 bytes in kinds 1, 2 and 3 and has length 0 in kind 0.
+2. Which periodic checkpoints are full is counted on a counter of **periodic** checkpoints
+   only (the first is number 0; numbers 0, 10, 20, ... are full). `index` counts every
+   checkpoint, save and final ones included, so the two differ once a save has happened.
+3. `ITEM` and `NPC ` when not allocated: length 1, the `present` byte 0. `FLAG`, `PROC`,
+   `UCOD`, `CAM `, `MAP ` and `TIME` when the subsystem is not set up: length 0. `PROC` once
+   the kernel exists always has its 5-byte header, even with no rows; `UCOD` with no usecode
+   process has length 0.
+4. `CALL` is 32 bytes in version 1 (pumps, events, five tags, checkpoints). A new tag means a
+   new file version.
+5. `game_ms` never decreases; a save checkpoint may repeat the value of its neighbour.
+6. A complete file ends with a final checkpoint (kind 3). A file without one is a run that
+   did not end properly, and the tools say so.
+7. The stage replaces the game copy's `GAMEDAT` and `SAVEGAME` (as the port's replay starts
+   from the stage alone); it is not laid over them.
+
 Normalisation rule for anything added later: a far pointer is written as (`u16` block, `u16`
 offset) where the block is the index of the object it points into in a list both builds can
 enumerate in the same order (a pid, a unit number, an item number), never a selector or host
