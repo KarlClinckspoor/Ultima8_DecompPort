@@ -34,6 +34,15 @@ ASM_FLAGS = ('/ml', '/m5')
 # MAIN.C records __DATE__ and __TIME__: Feb 10 1995 16:02:44. DOSBox-X reads a set time back about
 # a second early and the clock runs on while BCC starts, so the stamp is checked and retried.
 BUILD_CLOCK = {'MAIN': ('02/10/1995', '16:02:45', b'Feb 10 1995\x0016:02:44')}
+# The releases this source builds. They share every byte of code; only MAIN.C's build stamp and
+# version string differ. `retail` is the boxed 2.12 executable, which carries its debug data;
+# `gog` is the 2.13 executable GOG ships (Nov 18 1995), which has none, so its debug part is not
+# compared. For `gog` the copy of MAIN.C in the build folder gets the version string; source/ is
+# never changed.
+RELEASES = {
+	'retail': {'clock': dict(BUILD_CLOCK), 'version': None},
+	'gog': {'clock': {'MAIN': ('11/18/1995', '10:28:47', b'Nov 18 1995\x0010:28:46')}, 'version': (b'"2.12"', b'"2.13"')},
+}
 # Debug records as the original debug data shows them. Only these C modules were compiled with line
 # numbers (`-y` in their flags line); the others reached the link through a TLIB library, which
 # names a module after its file, and these through one built with /0, which drops every
@@ -63,7 +72,9 @@ class Module:
 		self.asm = path.suffix.upper() == '.ASM'
 
 
-def read_modules():
+def read_modules(replay=False):
+	"""Every module of the build. A source with a `// replay: only` line belongs to the replay
+	build alone (--replay) and is left out of the retail one."""
 	mods = []
 	for p in sorted(SOURCE.rglob('*')) + sorted(LIB.glob('*.ASM')):
 		if p.suffix.upper() not in ('.C', '.CPP', '.ASM') or not p.is_file():
@@ -73,8 +84,12 @@ def read_modules():
 		flags = re.search(r'^\s*(?://|;)\s*flags:(.*)$', text, re.M)
 		if not name:
 			raise SystemExit(f'{p}: no name line')
+		only = re.search(r'^\s*(?://|;)\s*replay:\s*only\b', text, re.M)
+		if only and not replay:
+			continue
 		asm = p.suffix.upper() == '.ASM'
 		mods.append(Module(p, name[1], tuple(flags[1].split()) if flags else ASM_FLAGS if asm else ()))
+		mods[-1].replay_only = bool(only)
 	return mods
 
 
@@ -186,6 +201,14 @@ def prepare(args, mods, work):
 			place(p, work / 'LIB' / p.name.upper())
 	place(Path(args.pharlap) / 'disk1/BIN/GORUN286.EXE', work / 'LIB/GORUN286.EXE')
 	(work / 'OBJ').mkdir()
+	version = RELEASES[args.release]['version']
+	if version:
+		main_c = work / 'SRC/U8/MAIN.C'
+		when, text = main_c.stat().st_mtime, main_c.read_bytes()
+		if text.count(version[0]) != 1:
+			raise SystemExit(f'MAIN.C: expected one {version[0].decode()}')
+		main_c.write_bytes(text.replace(version[0], version[1]))
+		os.utime(main_c, (when, when))
 
 	include = '-Ic:\\bc\\include;c:\\pl\\inc;' + ';'.join(headers)
 	batch = ['echo off',
@@ -198,7 +221,7 @@ def prepare(args, mods, work):
 		if m.asm:
 			# TASM is run from the module's folder so its .INC files are found.
 			folder = 'D:\\LIB' if m.path.parent == LIB else 'D:\\SRC\\' + str(dos_path(m.path.parent.relative_to(SOURCE))).replace('/', '\\')
-			opts = ' '.join(m.flags)
+			opts = ' '.join(m.flags + (('/dREPLAY',) if args.replay else ()))
 			batch += [f'cd {folder}', f'tasm {opts} {m.path.name.upper()}, D:\\OBJ\\{m.stem}.OBJ >> D:\\RUN.LOG']
 			continue
 		# BCC lower-cases a file name given on its command line, and __FILE__ with it. A stub that
@@ -206,7 +229,7 @@ def prepare(args, mods, work):
 		# name sets the code segment name (ITEM_TEXT).
 		ext = Path(m.name).suffix.upper()
 		write(work / 'STUB' / f'{m.stem}{ext}', f'#include "{m.name}"\n')
-		rsp = ' '.join(CC_FLAGS + m.flags + ('-nD:\\OBJ', include))
+		rsp = ' '.join(CC_FLAGS + (('-DREPLAY',) if args.replay else ()) + m.flags + ('-nD:\\OBJ', include))
 		write(work / 'RSP' / f'{m.stem}.RSP', rsp + '\n')
 		batch += compile_line(m)
 	return batch + ['cd \\'] + library_pass(mods, work)
@@ -328,15 +351,23 @@ def main():
 	ap.add_argument('--out', default=str(HERE / 'out'))
 	ap.add_argument('--original', default=str(ORIGINAL), help='U8.EXE to compare with')
 	ap.add_argument('--no-compare', action='store_true')
+	ap.add_argument('--release', choices=sorted(RELEASES), default='retail',
+	                help="which shipped U8.EXE --original is: the boxed 2.12 (default) or GOG's 2.13")
+	ap.add_argument('--replay', action='store_true',
+	                help='the replay build: -DREPLAY, the replay-only modules linked in, no comparison; '
+	                     'writes out/U8RP.EXE')
 	ap.add_argument('--link-only', action='store_true', help='reuse the objects in out/dos/OBJ')
 	args = ap.parse_args()
+	BUILD_CLOCK.clear()
+	BUILD_CLOCK.update(RELEASES[args.release]['clock'])
 	out = Path(args.out).resolve()
 	tools, work = out / 'tools', out / 'dos'
 	make_tools(args, tools)
 
-	mods = read_modules()
+	mods = read_modules(args.replay)
 	stems = {m.stem: m for m in mods}
-	order = link_objects()
+	extra = [m.stem for m in mods if m.replay_only]
+	order = link_objects() + extra
 	if len(stems) != len(mods) or set(order) != set(stems):
 		raise SystemExit(f'lib/U8.LNK and the sources disagree: {sorted(set(order) ^ set(stems))}')
 
@@ -367,6 +398,14 @@ def main():
 	(work / 'U8.EXE').unlink(missing_ok=True)
 	for p in LIB.glob('U8.*'):
 		place(p, work / 'LIB' / p.name)
+	if extra:
+		# The replay-only objects go at the end of the object list, in a copy of the link script.
+		lnk = work / 'LIB/U8.LNK'
+		lines = lnk.read_text().splitlines()
+		last = max(i for i, x in enumerate(lines) if x.startswith('OBJ' + chr(92)))
+		lines[last] += ' +'
+		lines[last + 1:last + 1] = ['OBJ' + chr(92) + s + '.OBJ' + (' +' if s != extra[-1] else '') for s in extra]
+		write(lnk, '\n'.join(lines) + '\n')
 	place(Path(args.pharlap) / 'disk3/BIN/MARKPHAR.EXE', work / 'LIB/MARKPHAR.EXE')
 	log = run_dos(args, tools, work, [f'tlink {TLINK_FLAGS} @LIB\\U8.LNK >> D:\\RUN.LOG',
 	                                         # Phar Lap's marker: flags the NE header as a 286|DOS-Extender program.
@@ -378,13 +417,19 @@ def main():
 	shutil.copyfile(work / 'U8.MAP', out / 'U8.MAP')
 
 	exe = bind((work / 'U8.EXE').read_bytes(), (LIB / 'RUN286B.EXE').read_bytes())
-	(out / 'U8.EXE').write_bytes(exe)
-	print(f'wrote {out / "U8.EXE"} ({len(exe)} bytes)')
-	if not args.no_compare:
+	target = out / ('U8RP.EXE' if args.replay else 'U8.EXE')
+	target.write_bytes(exe)
+	print(f'wrote {target} ({len(exe)} bytes)')
+	if not args.no_compare and not args.replay:
 		head, lines = compare(exe, Path(args.original).read_bytes(), out / 'compare.txt')
 		print('\n'.join(head + lines[:40]))
 		if len(lines) > 40:
 			print(f'... {len(lines) - 40} more in {out / "compare.txt"}')
+		# The gate: every part of the image equal. The debug data may differ (as it does for retail
+		# today) or be absent from the original (GOG).
+		bad = [x for x in lines if not x.startswith('debug:')]
+		print('GATE ' + ('PASS' if not bad else f'FAIL ({len(bad)} parts differ)'))
+		return 1 if bad else 0
 	return 0
 
 
