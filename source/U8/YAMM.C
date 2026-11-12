@@ -6,6 +6,7 @@
 #include "CFILE.H"
 #include "ERROR.H"
 #include "YAMM.H"
+#include "RPHOOK.H"
 
 // Inline in YAMM.H when this file was built.
 inline void *Yamm::resolve(unsigned short pos) { return buffer + pos; }

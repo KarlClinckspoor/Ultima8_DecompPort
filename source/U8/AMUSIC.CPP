@@ -8,6 +8,7 @@
 #include "AMUSIC.H"
 #include "FEXIST.H"
 #include "MUSICFLS.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline void nameProcess(unsigned pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
@@ -317,7 +318,7 @@ int Music::xwait_for_eom(current_type *seq)
 	measure = XMI_measure_count(seq->handle);
 	if (measure < 1)
 		measure = 1;
-	if (ref_meas == measure && XMI_sequence_status(seq->handle) == 1)
+	if (ref_meas == measure && RP_MUSIC_STATUS(seq->handle) == 1)
 		return -1;
 	return ref_meas != measure ? 1 : 2;
 }
@@ -511,7 +512,7 @@ void Music::slow_stop(void)
 	if (current_tune < 0)
 		return;
 	if (current_ms.active == 1 && current_ms.handle >= 0 && music_play_state && music_stop_state
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& RP_MUSIC_STATUS(current_ms.handle) == 2)
 	{
 		stop();
 		current_tune = -1;
@@ -562,7 +563,7 @@ void Music::Music_Timer2(void)
 		return;
 	busy = 1;
 	if (current_ms.active && !music_status && current_ms.restart > 0 && current_ms.handle >= 0
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& RP_MUSIC_STATUS(current_ms.handle) == 2)
 	{
 		if (current_tune < 0)
 			current_tune = 0;
@@ -755,7 +756,7 @@ int Music::update_music(void)
 
 	if (!initialized)
 		return 0;
-	if (current_ms.active == 1 && current_ms.handle >= 0 && XMI_sequence_status(current_ms.handle) == 1)
+	if (current_ms.active == 1 && current_ms.handle >= 0 && RP_MUSIC_STATUS(current_ms.handle) == 1)
 	{
 		if ((measureEnded = end_measure(current_ms)) == 0 && current_tune == desired_tune)
 			return -1;
@@ -769,7 +770,7 @@ int Music::update_music(void)
 	}
 	else
 	{
-		if (current_ms.active == 1 && current_ms.handle >= 0 && XMI_sequence_status(current_ms.handle) == 2)
+		if (current_ms.active == 1 && current_ms.handle >= 0 && RP_MUSIC_STATUS(current_ms.handle) == 2)
 			stop();
 		if (desired_tune < 0)
 			return -1;
@@ -780,7 +781,7 @@ int Music::update_music(void)
 		}
 		if (key_array[desired_tune].used == 0)
 			return -2;
-		if (current_ms.handle < 0 || !current_ms.active || XMI_sequence_status(current_ms.handle) != 1)
+		if (current_ms.handle < 0 || !current_ms.active || RP_MUSIC_STATUS(current_ms.handle) != 1)
 		{
 			if (key_array[desired_tune].is_tune)
 			{
@@ -906,7 +907,7 @@ int Music::status(void)
 		return -1;
 	if (current_ms.active == 1 && music_play_state && music_stop_state
 		&& (!slow_stop_state || slow_stop_state > 5) && current_ms.active && current_ms.handle >= 0
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& RP_MUSIC_STATUS(current_ms.handle) == 2)
 		current_tune = -1;
 	if (music_status)
 		return desired_tune;

@@ -62,6 +62,7 @@
 #include "WAIT.H"
 #include "YAMM.H"
 #include "WORLD.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline Point::Point(void) {}

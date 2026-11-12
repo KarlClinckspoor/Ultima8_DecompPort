@@ -20,6 +20,7 @@
 #include "YAMM.H"
 #include "KERNEL.H"
 #include "UPROCESS.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }

@@ -14,6 +14,7 @@
 #include "MENU.H"
 #include "DISPATCH.H"
 #include "WAIT.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline MouseButtonStatus::MouseButtonStatus(void) {}
@@ -161,11 +162,15 @@ void Dispatcher::uninit(void)
 // Nonzero when a key is waiting in the BIOS buffer.
 int keyWaiting(void)
 {
+#ifdef REPLAY
+	RP_KEY_WAITING;
+#else
 	asm mov ah, 1
 	asm int 16h
 	asm jnz done
 	asm xor ax, ax
 done:
+#endif
 }
 
 void Dispatcher::poll(void)
@@ -200,8 +205,12 @@ void Dispatcher::poll(void)
 		key = 0;
 		char scan = 0;
 		char ascii = 0;
+#ifdef REPLAY
+		RP_KEY_BIOS;
+#else
 		asm xor ah, ah
 		asm int 16h
+#endif
 		scan = _AH;
 		ascii = _AL;
 		if (ascii)
@@ -506,7 +515,7 @@ unsigned char Dispatcher::getNextRecordedEvent(Event &e)
 		e.f_0e = dispatcherMemory[eventCounter].buttons;
 		ticks = dispatcherMemory[eventCounter].ticks;
 		while (atimer->getTicks() < ticks)
-			;
+			RP_YIELD();
 		eventCounter++;
 		return 1;
 	}

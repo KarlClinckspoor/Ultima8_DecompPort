@@ -3,6 +3,7 @@
 
 #include <dos.h>
 #include "CBIOS.H"
+#include "RPHOOK.H"
 
 void conputs(const char *s)
 {
@@ -30,8 +31,13 @@ int congetkey(void)
 	union REGS regs;
 	int key;
 
+#ifdef REPLAY
+	RP_KEY_BIOS;
+	regs.x.ax = _AX;
+#else
 	regs.h.ah = 0;
 	int86(0x16, &regs, &regs);
+#endif
 	key = regs.h.al;
 	if (key == 0)
 		key = regs.h.ah | 0x100;

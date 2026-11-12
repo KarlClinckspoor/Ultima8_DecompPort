@@ -8,6 +8,7 @@
 #include "CFILE.H"
 #include "CEXIT.H"
 #include "FILESPEC.H"
+#include "RPHOOK.H"
 
 #define NUM_SPECS	5
 

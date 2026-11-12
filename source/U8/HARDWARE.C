@@ -4,6 +4,7 @@
 #include "ERROR.H"
 #include "CPROTMEM.H"
 #include "HARDWARE.H"
+#include "RPHOOK.H"
 
 static char *hardwareErrors[5] =
 {
@@ -38,6 +39,9 @@ long HardwareChecker::getHardDriveSpace(int drive)
 	unsigned sectorsPerCluster, bytesPerSector, freeClusters;
 	long space;
 
+#ifdef REPLAY
+	space = RP_DISK_FREE;
+#else
 	asm {
 		mov	ah, 36h
 		mov	dx, drive
@@ -47,6 +51,7 @@ long HardwareChecker::getHardDriveSpace(int drive)
 		mov	bytesPerSector, cx
 	}
 	space = (long)sectorsPerCluster * bytesPerSector * freeClusters;
+#endif
 	return space;
 }
 

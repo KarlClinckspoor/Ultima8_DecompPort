@@ -49,6 +49,9 @@ sbIrq		dw	7
 	EXTRN	_sbstartdma:NEAR
 	EXTRN	_sbstopdma:NEAR
 	EXTRN	_sbfifopos:NEAR
+IFDEF REPLAY		; RP_PCM_HUNGRY
+	EXTRN	_rp_pcm_hungry:FAR
+ENDIF
 
 ; unsigned char DAC_update(void)
 ; Mixes into the next half once the card is no longer playing it.
@@ -75,6 +78,10 @@ _DAC_update	ENDP
 ; 1 once the card is no longer playing the half DAC_Output fills next.
 	PUBLIC	_DAC_AreYouHungry
 _DAC_AreYouHungry	PROC	NEAR
+IFDEF REPLAY		; RP_PCM_HUNGRY: the clock model answers (EQUIVALENCE.md 1.3)
+	call	far ptr _rp_pcm_hungry
+	ret
+ELSE
 	call	near ptr _sbfifopos
 	cmp	ax, DMA_HALF
 	jge	@@second
@@ -91,6 +98,7 @@ _DAC_AreYouHungry	PROC	NEAR
 @@full:
 	mov	ax, 0
 	ret
+ENDIF
 _DAC_AreYouHungry	ENDP
 
 ; Nothing calls this: stops the DMA loop if it is running.
