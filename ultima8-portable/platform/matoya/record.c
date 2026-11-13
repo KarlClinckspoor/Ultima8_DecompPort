@@ -95,6 +95,8 @@ static bool dump_final_done;
 static uint64_t events_taken;
 static uint32_t values_read[VALUE_MUSIC_READ + 1];
 static uint32_t periodic_checks;
+/* Set while record_pump_read handles a pump it has counted: the counts leave that pump out. */
+static bool pump_in_progress;
 
 /* ---- Recording ---- */
 
@@ -360,7 +362,7 @@ static void dump_record(int kind, int64_t game_us)
 	}
 	dump_put("CALL", 4);
 	dump_u32(4 * (2 + VALUE_MUSIC_READ + 1));
-	dump_u32((uint32_t) pumps);
+	dump_u32((uint32_t) (pumps - (pump_in_progress ? 1 : 0)));
 	dump_u32((uint32_t) events_taken);
 	for (int tag = 1; tag <= VALUE_MUSIC_READ; tag++)
 		dump_u32(values_read[tag]);
@@ -621,6 +623,8 @@ uint32_t record_pump_read(port_event *events, uint32_t max, uint32_t *count)
 		next.idle--;
 		return 0;
 	}
+	/* A final checkpoint written from here is as of before this pump. */
+	pump_in_progress = true;
 	if (next.op == OP_END || next.op == OP_EOF)
 		finished();
 	if (next.op != OP_PUMP && next.op != OP_EVENTS) {
@@ -629,6 +633,7 @@ uint32_t record_pump_read(port_event *events, uint32_t max, uint32_t *count)
 		snprintf(what, sizeof what, "the game took input where the recording has %s", op_name(next.op));
 		diverged(what);
 	}
+	pump_in_progress = false;
 	step = next.a;
 	if (next.op == OP_EVENTS) {
 		*count = next.b < max ? next.b : max;
@@ -644,7 +649,8 @@ uint32_t record_value(int tag, uint32_t live)
 	uint32_t v;
 
 	backend_ensure_root();
-	if (mode != MODE_OFF && tag > 0 && tag <= VALUE_MUSIC_READ)
+	/* Counted for CALL when taken: recorded, or matched in the replay. */
+	if (mode == MODE_RECORD && tag > 0 && tag <= VALUE_MUSIC_READ)
 		values_read[tag]++;
 	if (mode == MODE_RECORD) {
 		MTY_MutexLock(lock);
@@ -668,6 +674,8 @@ uint32_t record_value(int tag, uint32_t live)
 				next.op == OP_VALUE ? "another value" : op_name(next.op), "");
 		diverged(what);
 	}
+	if (tag > 0 && tag <= VALUE_MUSIC_READ)
+		values_read[tag]++;
 	v = next.b;
 	load_next();
 	return v;
