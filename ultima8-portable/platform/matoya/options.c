@@ -82,6 +82,8 @@ static void parse(void)
 			o->replay_until = atoi(args[++i]);
 		} else if (strcmp(a, "--shots") == 0 && next) {
 			o->shots = args[++i];
+		} else if (strcmp(a, "--dump") == 0 && next) {
+			o->dump = args[++i];
 		} else if (strcmp(a, "--shot-every") == 0 && next) {
 			o->shot_every = atoi(args[++i]);
 		} else if (strcmp(a, "--no-recording") == 0) {
@@ -142,6 +144,8 @@ void options_show_help(void)
 		"  --replay-until <s> with --replay: stop after the checkpoint at game second <s> (exit 0\n"
 		"                   if every checkpoint up to there matched)\n"
 		"  --shot-every <n> game seconds between them (default 60)\n"
+		"  --dump <dir>     with --record or --replay: the game's state at each checkpoint to\n"
+		"                   <dir>/STATE.OUT, to compare with the DOS replay build's\n"
 		"\n"
 		"  --help           this list\n"
 		"\n"

@@ -359,6 +359,31 @@ Stated on the game clock, which only pumps move, so both builds agree by constru
   billion pumps. The DOS replay's wall time per pump has to be measured on a hooked build
   before sessions are sized.
 
+## 6c. Revision 1.4: from W4 (the port's dump), binding on W5
+
+- `TIME` is never empty: its first 8 bytes (`ticks`, 0 without a timer; `theCurrentTick`) are
+  always written. This overrides clarification 3 for `TIME`.
+- `CALL` counts are as of just before this checkpoint: the pump in progress and the
+  checkpoint itself are not counted. The last `u32` counts periodic checkpoints.
+- `SCR ` before any frame was shown: 64000 zero bytes, then the palette.
+- `MAP `: the map number is `ItemCache::mapIn` (`ITEM/ITEMCACH.H`; -1 is written as 0xFFFF).
+  Length 0 when the item arrays are not allocated.
+- `PROC` list words: `n` is the list's `count` when allocated, else 0.
+- `UCOD`: the port finds `UnkProcess` by type; DOS has no RTTI and must use another test
+  (W5 names it; both must list the same processes).
+- **Final checkpoint:** written once, when the replay stops for any reason (END, end of file,
+  a divergence, a stop on request) or when the game itself exits. After a game exit the
+  kernel is gone, so `PROC` and `UCOD` have length 0; DOS writes its final at the same point
+  (after the kernel is freed, before the program ends).
+- **Save checkpoint sites:** port `game/u8/init.cpp` `save(int16_t)`, last statement; DOS
+  `source/U8/INIT.C` `save(short)`, last statement (`RP_CHECKPOINT_SAVE()`). The early return
+  for a dead Avatar writes none on either side.
+- **Usecode stack, for revision 2:** `Routine` is a 200-byte buffer with `sp`, `top`, `bp`,
+  `ip`; never dumped as stored (pointers are 4 bytes in DOS, 8 in the port). Far pointers on
+  the stack are 4 bytes in both. Planned normalisation: a pointer into a usecode stack is
+  (pid, buffer index); into unit code (unit, offset); into the YAMM heap (heap, handle).
+  Pointers to an intrinsic's own data have no order both builds share and are left out.
+
 ## 7. Open points (the orchestrator's, before the wave they block)
 
 1. `UCOD` stack bytes: revision 2, before W5 starts (needs W4's and W2's layout notes).
