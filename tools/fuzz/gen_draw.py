@@ -509,8 +509,65 @@ def sdfdxf_stack(t, v, dos, port, problems, ctx):
 sdfdxf_stack.problems = True
 
 
+def scale_args(rng, v, t, edge):
+	"""scale: a proper clip inside the pitch; the target rectangle near it (in, across or past
+	each edge), mostly smaller than the frame (a shrink), sometimes larger (drawn at the
+	frame's size); one case in twenty-five an empty one (x2 = x1 - 1 or y2 = y1 - 1: the
+	assembly's `div` by 0). Frame widths stay at most 322: SCALE.ASM's lineBuffer holds 324
+	bytes and its fill writes srcW / 2 + 1 words (scale.cpp; the game's widest frame is 307)."""
+	_clip_in_pitch(rng, v)
+	if _s16(v['fw']) > 322:
+		v['fw'] = 322
+	if edge:
+		return
+	cx1, cx2, cy1, cy2 = v['x1'], v['x2'], v['y1'], v['y2']
+	w, h = _s16(v['fw']), _s16(v['fh'])
+	dw = max(1, rng.choice((w // rng.randint(1, 6), rng.randint(1, w), w, w + rng.randint(1, 20))))
+	dh = max(1, rng.choice((h // rng.randint(1, 6), rng.randint(1, h), h, h + rng.randint(1, 20))))
+	sx1 = rng.choice((cx1 - rng.randint(0, dw), cx2 - rng.randint(0, dw), rng.randint(cx1, cx2), cx1, cx2 - dw + 1))
+	sy1 = rng.choice((cy1 - rng.randint(0, dh), cy2 - rng.randint(0, dh), rng.randint(cy1, cy2), cy1, cy2 - dh + 1))
+	sx2, sy2 = sx1 + dw - 1, sy1 + dh - 1
+	r = rng.random()
+	if r < 0.02:
+		sx2 = sx1 - 1
+	elif r < 0.04:
+		sy2 = sy1 - 1
+	for n, val in zip(('sx1', 'sy1', 'sx2', 'sy2'), (sx1, sy1, sx2, sy2)):
+		v[n] = _u16(val)
+
+
+SCALE_DIV = (0x00DB, 0x0103)    # SCALE.ASM's two `div` (segment 27h), read with iced-x86
+
+
+def scale_divide(t, v, dos, port, problems, ctx):
+	"""scale with an empty target rectangle (x2 = x1 - 1 or y2 = y1 - 1) that the viewport
+	test lets through: SCALE.ASM's `div dstW` / `div dstH` raises #DE (DOS ends the game), the
+	port calls Fatal before drawing (scale.cpp). Accepted only when the case's one problem is
+	#DE at the div for the empty side, the port did call Fatal (draw_fatal = 1), and it left
+	the pixels and lineBuffer as they were."""
+	if len(problems) != 1 or dos or len(port) != 1:
+		return False
+	m = DE_FAULT.match(problems[0])
+	if not m:
+		return False
+	dw = (_s16(v['sx2']) - _s16(v['sx1']) + 1) & 0xFFFF
+	dh = (_s16(v['sy2']) - _s16(v['sy1']) + 1) & 0xFFFF
+	want = SCALE_DIV[0] if dw == 0 else SCALE_DIV[1] if dh == 0 else None
+	if want is None or int(m[2], 16) != want:
+		return False
+	host = ctx['host']
+	addr, size = host.global_('draw_fatal')
+	if int.from_bytes(host.read(addr, size), 'little') != 1:
+		return False
+	return port[0]['buf:pixels'] == v['buf:pixels'] and port[0]['global:lineBuffer'] == bytes(324)
+
+
+scale_divide.problems = True
+
+
 GENERATORS = {'skip_frame': skip_frame, 'mix_table': mix_table, 'row_table_d': row_table_d, 'row_table_s': row_table_s}
 SHAPERS = {'vport_clip': vport_clip, 'clear_clip': clear_clip, 'copy_clips': copy_clips, 'box_args': box_args, 'line_args': line_args, 'rect_args': rect_args,
-           'frame_place': frame_place, 'flip_frame_place': flip_frame_place, 'sdfdxf_place': sdfdxf_place}
+           'frame_place': frame_place, 'flip_frame_place': flip_frame_place, 'sdfdxf_place': sdfdxf_place,
+           'scale_args': scale_args}
 KNOWN_CHECKS = {'word_wrap_fault': word_wrap_fault, 'drawline_divide_overflow': drawline_divide_overflow, 'transform_screen_si': transform_screen_si,
-                'sdfdxf_stack': sdfdxf_stack}
+                'sdfdxf_stack': sdfdxf_stack, 'scale_divide': scale_divide}

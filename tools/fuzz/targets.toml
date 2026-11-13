@@ -718,3 +718,46 @@ buffers = [
 ]
 port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame", "buf:mix"]
 note = "SkipDoubleTransformDraw mirrored; 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "scale"
+module = "SCALE"
+entry = "_scale"
+port = "fz_scale"
+ret = "void"
+args = [
+	{ name = "vp", type = "farptr:vport" },
+	{ name = "sx1", type = "i16", range = [-60, 380] }, { name = "sy1", type = "i16", range = [-40, 240] },
+	{ name = "sx2", type = "i16", range = [-60, 380] }, { name = "sy2", type = "i16", range = [-40, 240] },
+	{ name = "frame", type = "farptr:frame" },
+]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 210, 255, 256, 307, 322] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100] },
+	{ name = "fyoff", type = "i16", range = [-20, 100] },
+]
+shape = "scale_args"
+# FINDINGS-draw.md D5: an empty target rectangle: DOS #DE in `div`, the port calls Fatal.
+known = "empty target rectangle: DOS #DE, the port calls Fatal (FINDINGS-draw.md D5)"
+known_check = "scale_divide"
+# lineBuffer (DGROUP:2B52h, 324 bytes) keeps the last row decoded; both sides start each case
+# from the EXE's zeros and are compared after the call. The routine does not read the row
+# table (rows are the clip width apart from offset 0), but the Vport still names one.
+globals = [{ name = "lineBuffer", at = "0094:2B52", size = 324, port = "scale_lineBuffer" }]
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+]
+port_args = ["buf:vport", "buf:pixels", "arg:sx1", "arg:sy1", "arg:sx2", "arg:sy2", "buf:frame"]
+note = "shrinks a frame into a rectangle through lineBuffer (.386: movzx); FFh pixels are not drawn"
