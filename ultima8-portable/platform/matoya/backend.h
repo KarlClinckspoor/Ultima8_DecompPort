@@ -26,6 +26,7 @@ typedef struct {
 	const char *record;        /* --record DIR */
 	const char *replay;        /* --replay DIR */
 	const char *shots;         /* --shots DIR */
+	const char *dump;          /* --dump DIR: STATE.OUT, with --record or --replay */
 	int shot_every;            /* --shot-every SECS (game seconds) */
 	bool replay_view;
 	bool no_recording;
@@ -93,7 +94,7 @@ typedef struct {
 #define CLOCK_QUANTUM_US 1000
 
 /* Values from outside the game that it reads between pumps. */
-enum { VALUE_FILE_TIME = 1, VALUE_DISK_FREE, VALUE_DAY_OF_WEEK, VALUE_TIME_NOW };
+enum { VALUE_FILE_TIME = 1, VALUE_DISK_FREE, VALUE_DAY_OF_WEEK, VALUE_TIME_NOW, VALUE_MUSIC_READ = 5 };
 
 /* Opens the recording or the replay, once the folders are chosen. App thread, or the first
  * file access before main. */

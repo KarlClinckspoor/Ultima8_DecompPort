@@ -55,6 +55,16 @@ int16_t plat_console_y(void);
 typedef uint64_t (*plat_digest_fn)(void);
 void plat_set_state_digest(plat_digest_fn fn);
 
+/* With --dump, each checkpoint also goes to STATE.OUT as a record of sections
+ * (docs/EQUIVALENCE.md section 4). The game registers fn, which writes its sections, SEED to
+ * MAP, each as tag, length and bytes, through put; the backend writes the record around them
+ * and adds SCR and CALL. fn must not change anything. */
+typedef void (*plat_dump_put)(const void *bytes, uint32_t length);
+typedef void (*plat_dump_fn)(plat_dump_put put);
+void plat_set_state_dump(plat_dump_fn fn);
+/* The game has just written a saved game: a save checkpoint when dumping. */
+void plat_checkpoint_save(void);
+
 /* The settings screen's debug views, which the game polls from its main loop. Display only. */
 enum {
 	PLAT_DEBUG_FOOTPADS,    /* every item's footpad (collision box) as a wireframe */
@@ -204,6 +214,14 @@ int16_t plat_midi_available(void);
 void plat_midi_send(const uint8_t *message, int16_t length);
 /* Which music synth the player chose: 'r' the MT-32, 'a' the AdLib, 0 neither. */
 char plat_music_device(void);
+/* A value the music code read back from the XMI driver (a sequence's status, measure count or
+ * branch index, a new sequence's handle), sign-extended: live is what the driver returned.
+ * Recordings note it (value tag 5), and a replay of a recording that has them gives the
+ * recorded value back. */
+int32_t plat_music_read(int32_t live);
+/* The same for a new sequence's handle, except that a replay takes the recorded value and
+ * returns live: the handle goes back to the sequencer that gave it. */
+int32_t plat_music_handle(int32_t live);
 
 /* AdLib: an OPL3 at any base port, written and read as the DOS drivers did with out and in.
  * port & 3: 0 the address, 1 the data, 2 the second bank's address, 3 its data. Reads give
