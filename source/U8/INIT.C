@@ -48,7 +48,6 @@
 #include "SPANKER.H"
 #include "INIT.H"
 #include "RPHOOK.H"
-
 #define NUM_FILES	40
 
 #define TRACE_STARTUP	((TraceLevel)50)
@@ -470,6 +469,5 @@ void save(short slot)
 			wait->then(Kernel::getProcess(pid));
 			wait->start();
 		}
-	}
-	RP_CHECKPOINT_SAVE();
+	}	RP_CHECKPOINT_SAVE();
 }

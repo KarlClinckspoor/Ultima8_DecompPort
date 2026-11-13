@@ -31,7 +31,6 @@
 #include "ERROR.H"
 #include "ITEMCACH.H"
 #include "RPHOOK.H"
-
 #define REGION_SHIFT	9
 #define REGIONS			64
 
