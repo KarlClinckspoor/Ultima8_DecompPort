@@ -222,6 +222,11 @@ where the game asks for input or a value where the recording has something else.
 records a session to a folder of your choosing (for a scripted run, too). `--shots <dir>`
 saves the game's screen every `--shot-every <n>` game seconds (default 60), named by the
 game second, in recordings and replays alike, so the two can be compared picture by picture.
+`--dump <dir>`, with `--record` or `--replay`, writes `<dir>/STATE.OUT`: the game's state at
+each checkpoint, at each save and at the end, section by section, in the format the DOS replay
+build writes too (`docs/EQUIVALENCE.md`); `tools/u8state.py` lists one and compares two.
+Recordings made by this version note the values the music code reads back from its driver
+(header line `rp=2`); a replay gives those values back, and replays older recordings as before.
 
 A replay needs the same game data (the recording notes a fingerprint of `STATIC` and
 `USECODE`, and warns when it differs) and plays its music on the device it was recorded with.
