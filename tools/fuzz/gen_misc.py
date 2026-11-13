@@ -815,3 +815,98 @@ def dac_out_stats(t, v, dos):
 
 
 STATS['dac_out_stats'] = dac_out_stats
+
+
+# ---- GETRGB / SETRGB: the VGA DAC ------------------------------------------------------------------
+#
+# The routines move palette triples through the DAC's ports: 3C7h (read index), 3C8h (write
+# index), 3C9h (data; each access steps to the next component, after the third to the next
+# entry, wrapping from 255 to 0). VgaDac models that; the palette holds 6-bit values as the
+# game's palettes do (0..63: a real DAC keeps 6 bits; masking is the platform's concern, not
+# these routines').
+
+class VgaDac:
+	size = 768
+
+	def __init__(self, init):
+		self.pal = bytearray(init)
+		self.ri = self.wi = self.rsub = self.wsub = 0
+
+	def inp(self, port, size):
+		if port != 0x3C9 or size != 1:
+			raise KeyError(port)
+		v = self.pal[3 * self.ri + self.rsub]
+		self.rsub += 1
+		if self.rsub == 3:
+			self.rsub, self.ri = 0, (self.ri + 1) & 0xFF
+		return v
+
+	def out(self, port, size, value):
+		if size != 1:
+			raise KeyError(port)
+		value &= 0xFF
+		if port == 0x3C7:
+			self.ri, self.rsub = value, 0
+		elif port == 0x3C8:
+			self.wi, self.wsub = value, 0
+		elif port == 0x3C9:
+			self.pal[3 * self.wi + self.wsub] = value
+			self.wsub += 1
+			if self.wsub == 3:
+				self.wsub, self.wi = 0, (self.wi + 1) & 0xFF
+		else:
+			raise KeyError(port)
+
+	def state(self):
+		return bytes(self.pal)
+
+
+_MASK63 = bytes(b & 63 for b in range(256))
+
+
+def vga_palette(rng, v, dev):
+	return rng.randbytes(dev.size).translate(_MASK63)
+
+
+def rgb_triples(rng, v, buffer):
+	return rng.randbytes(buffer.size).translate(_MASK63)
+
+
+def rgb_shape(rng, v, k):
+	"""Counts as PaletteData passes them (1..256, the whole palette and runs that wrap past
+	entry 255), and up to what fits the 64K buffer (count 0 and negative counts, 65536 entries
+	and more, would run the 16-bit offset round the segment: out of the domain)."""
+	if 'count' in v:
+		r = rng.random()
+		v['count'] = rng.choice([1, 2, 3, 255, 256, 257, 512]) if r < 0.3 else \
+			rng.randint(1, 256) if r < 0.85 else rng.randint(1, RGB_MAX)
+
+
+RGB_MAX = (0xFFF0 - 0x10) // 3
+
+
+def rgb_offset0(t, v, dos, port):
+	"""Accepts exactly one difference (FINDINGS-misc.md G1): GETCOLORRGB and GETCOLORBANKRGB
+	return at once when the buffer's OFFSET is 0 (`or di, di; je`); the port tests the pointer
+	for null. Under Phar Lap every allocation is its own selector at offset 0 (PORTING.md), so a
+	buffer from new (PaletteData::colors) is skipped on DOS. Required: the buffer at offset 0,
+	DOS left the buffer and the palette as they were, and the port filled the buffer from the
+	palette exactly as the model says (entry first + i mod 256, three bytes each)."""
+	if len(dos) != 1 or len(port) != 1 or t.buffers[0].offset != 0:
+		return False
+	d, p = dos[0], port[0]
+	if d['buf:rgb'] != v['buf:rgb'] or d['io'] != v['io:init'] or p['io'] != v['io:init']:
+		return False
+	pal, first = v['io:init'], v['first'] & 0xFF
+	n = v.get('count', 1)
+	want = bytearray(v['buf:rgb'])
+	for i in range(n):
+		e = (first + i) & 0xFF
+		want[3 * i:3 * i + 3] = pal[3 * e:3 * e + 3]
+	return p['buf:rgb'] == bytes(want)
+
+
+GENERATORS.update({'vga_palette': vga_palette, 'rgb_triples': rgb_triples})
+SHAPERS['rgb_shape'] = rgb_shape
+KNOWN_CHECKS['rgb_offset0'] = rgb_offset0
+IO_DEVICES = {'vga_dac': VgaDac}

@@ -148,6 +148,9 @@ class Target:
 	shape: str = ''                              # SHAPERS entry: sets the case's inputs together
 	fault_check: str = ''                        # FAULT_CHECKS entry: a DOS fault that is the `known` one
 	regs: dict = field(default_factory=dict)     # entry register -> input name, number or '@SYMBOL' offset
+	io: str = ''                                 # IO_DEVICES entry: the I/O ports' device model
+	io_init: str = ''                            # generator of the device's state (both sides)
+	io_port: str = ''                            # the port's FZ_GLOBAL holding the same state
 	note: str = ''
 
 
@@ -234,6 +237,8 @@ class Generator:
 		for g in self.t.globals:
 			if g.init.startswith('gen:'):
 				v['gen:' + g.name] = bytes(GENERATORS[g.init[4:]](rng, v, g))
+		if self.t.io:
+			v['io:init'] = bytes(GENERATORS[self.t.io_init](rng, v, IO_DEVICES[self.t.io]))
 		for b in self.t.buffers:
 			if b.fill == 'zero':
 				v['buf:' + b.name] = bytes(b.size)
@@ -425,6 +430,8 @@ class DosSide:
 			self.shadow = {}
 		pre = self.setup(v)
 		args = self.arg_bytes(v)
+		# The device model starts from the case's state; its state after each call is a result.
+		self.m.io = IO_DEVICES[self.t.io](v['io:init']) if self.t.io else None
 		results, problems = [], []
 		alltrace = []
 		where = None
@@ -441,6 +448,8 @@ class DosSide:
 			if trace:
 				alltrace += self.m.trace
 			results.append(self.collect(v))
+			if self.t.io:
+				results[-1]['io'] = self.m.io.state()
 			problems += [f'call {k + 1}: {p}' for p in self.abi(v, len(args))]
 		problems += self.stray_writes(pre, len(args))
 		if self.m.faulted:
@@ -612,6 +621,9 @@ class PortSide:
 				data = TRANSFORMS[self.t.port_init[g.name]](data, g, dos_results)
 			self.host.write(addr, data)
 		bufs = {b.name: ctypes.create_string_buffer(bytes(v['buf:' + b.name]), b.size) for b in self.t.buffers}
+		if self.t.io:
+			io_addr, io_size = self.host.global_(self.t.io_port)
+			self.host.write(io_addr, v['io:init'])
 		results = []
 		for _ in range(self.t.repeat):
 			call = []
@@ -633,6 +645,8 @@ class PortSide:
 			for b in self.t.buffers:
 				if b.compare:
 					r['buf:' + b.name] = bufs[b.name].raw[:b.size]
+			if self.t.io:
+				r['io'] = self.host.read(io_addr, io_size)
 			results.append(r)
 		return results
 
@@ -699,6 +713,10 @@ def known_call(t, v, dos_results, port_results, dos):
 # access straddling offset FFFFh at a given instruction, on inputs outside the routine's
 # domain). Such a case cannot be compared after the fault; it is counted as a known difference.
 FAULT_CHECKS = {}
+# I/O device models (target key `io`): a class built from the state bytes the case generated
+# (`io_init`), with inp(port, size), out(port, size, value) (KeyError for a port it does not
+# have) and state() -> bytes, compared with the port's `io_port` global after each call.
+IO_DEVICES = {}
 SHAPERS = {}
 
 
@@ -888,7 +906,7 @@ def _load_family_modules():
 	import importlib
 	from pathlib import Path
 	registries = {'GENERATORS': GENERATORS, 'SHAPERS': SHAPERS, 'TRANSFORMS': TRANSFORMS,
-	              'KNOWN_CHECKS': KNOWN_CHECKS, 'FAULT_CHECKS': FAULT_CHECKS, 'PROBES': PROBES, 'STATS': STATS}
+	              'KNOWN_CHECKS': KNOWN_CHECKS, 'FAULT_CHECKS': FAULT_CHECKS, 'IO_DEVICES': IO_DEVICES, 'PROBES': PROBES, 'STATS': STATS}
 	for path in sorted(Path(__file__).resolve().parent.glob('gen_*.py')):
 		mod = importlib.import_module(f'{__package__}.{path.stem}')
 		for name, reg in registries.items():
