@@ -250,3 +250,643 @@ symbol = "RecursiveAreaItemFinder::inArea()"
 port = "RecursiveAreaItemFinder::inArea"
 args = [{ name = "this", type = "ptr" }]
 returns = { type = "u8", range = [0, 1], edges = [0x80, 0xFF] }
+
+# ---- CACHENOD (source/XCACHE/CACHENOD.ASM; port game/xcache/cachenod.cpp via host/glue_cachenod.cpp) ----
+# Each routine works on 29-byte node headers at 32-bit offsets into the cache block at
+# CacheNodePtr::memBase. The block is 192K (gen_world.CACHE_BLOCK): the DOS side gives it one
+# big descriptor, so offsets past 64K and headers straddling a 64K boundary are reached on both
+# sides; the routines have no branch on the block's size. The CacheNodePtr argument (a far
+# pointer to the node's 4-byte offset) is the buffer cache_node. Compared: the whole block,
+# the five CacheNodePtr statics, the return value. Headers do not overlap (a link must be a
+# node's offset: following another header's size or sum would leave the block on both
+# sides), a node may be its own neighbour; links go to the case's ten nodes.
+[[target]]
+name = "CN_freeSpaceToBlockMru"
+module = "CACHENOD"
+entry = "CacheNodePtr::freeSpaceToBlockMru()"
+port = "fz_cn_freeSpaceToBlockMru"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_makeMru"
+module = "CACHENOD"
+entry = "CacheNodePtr::makeMru()"
+port = "fz_cn_makeMru"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_unlinkFromMruThread"
+module = "CACHENOD"
+entry = "CacheNodePtr::unlinkFromMruThread()"
+port = "fz_cn_unlinkFromMruThread"
+ret = "i16"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_unlinkFromBlockThread"
+module = "CACHENOD"
+entry = "CacheNodePtr::unlinkFromBlockThread()"
+port = "fz_cn_unlinkFromBlockThread"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_blockThreadInsertAfter"
+module = "CACHENOD"
+entry = "CacheNodePtr::blockThreadInsertAfter(CacheNodePtr)"
+port = "fz_cn_blockThreadInsertAfter"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_mruThreadReplace"
+module = "CACHENOD"
+entry = "CacheNodePtr::mruThreadReplace(CacheNodePtr)"
+port = "fz_cn_mruThreadReplace"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_addToFreeChain"
+module = "CACHENOD"
+entry = "CacheNodePtr::addToFreeChain()"
+port = "fz_cn_addToFreeChain"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setMergeLink"
+module = "CACHENOD"
+entry = "CacheNodePtr::setMergeLink(CacheNodePtr)"
+port = "fz_cn_setMergeLink"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_reset"
+module = "CACHENOD"
+entry = "CacheNodePtr::reset(CacheNodePtr)"
+port = "fz_cn_reset"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_shiftUpSet"
+module = "CACHENOD"
+entry = "CacheNodePtr::shiftUpSet(CacheNodePtr)"
+port = "fz_cn_shiftUpSet"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setDummyNodes"
+module = "CACHENOD"
+entry = "CacheNodePtr::setDummyNodes()"
+port = "fz_cn_setDummyNodes"
+ret = "void"
+args = []
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getSum"
+module = "CACHENOD"
+entry = "CacheNodePtr::getSum()"
+port = "fz_cn_getSum"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getSize"
+module = "CACHENOD"
+entry = "CacheNodePtr::getSize()"
+port = "fz_cn_getSize"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getLess"
+module = "CACHENOD"
+entry = "CacheNodePtr::getLess()"
+port = "fz_cn_getLess"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getMore"
+module = "CACHENOD"
+entry = "CacheNodePtr::getMore()"
+port = "fz_cn_getMore"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getNext"
+module = "CACHENOD"
+entry = "CacheNodePtr::getNext()"
+port = "fz_cn_getNext"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getPrev"
+module = "CACHENOD"
+entry = "CacheNodePtr::getPrev()"
+port = "fz_cn_getPrev"
+ret = "i32"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getHandle"
+module = "CACHENOD"
+entry = "CacheNodePtr::getHandle()"
+port = "fz_cn_getHandle"
+ret = "i16"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getSizeDiff"
+module = "CACHENOD"
+entry = "CacheNodePtr::getSizeDiff()"
+port = "fz_cn_getSizeDiff"
+ret = "u16"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_getType"
+module = "CACHENOD"
+entry = "CacheNodePtr::getType()"
+port = "fz_cn_getType"
+ret = "i16"
+args = [{ name = "node", type = "farptr:cache_node" }]
+inputs = [{ name = "carg", type = "u32" }]     # not passed on the DOS side; the glue ignores it
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setSize"
+module = "CACHENOD"
+entry = "CacheNodePtr::setSize(long)"
+port = "fz_cn_setSize"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "i32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_value", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setSum"
+module = "CACHENOD"
+entry = "CacheNodePtr::setSum(long)"
+port = "fz_cn_setSum"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "i32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_value", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setNext"
+module = "CACHENOD"
+entry = "CacheNodePtr::setNext(CacheNodePtr)"
+port = "fz_cn_setNext"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setPrev"
+module = "CACHENOD"
+entry = "CacheNodePtr::setPrev(CacheNodePtr)"
+port = "fz_cn_setPrev"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_node", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setType"
+module = "CACHENOD"
+entry = "CacheNodePtr::setType(CacheNodeType)"
+port = "fz_cn_setType"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "i16" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_value", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setSizeDiff"
+module = "CACHENOD"
+entry = "CacheNodePtr::setSizeDiff(unsigned char)"
+port = "fz_cn_setSizeDiff"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u8" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_value", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_setHandle"
+module = "CACHENOD"
+entry = "CacheNodePtr::setHandle(unsigned int)"
+port = "fz_cn_setHandle"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "u16" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_value", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_shiftUpAsm"
+module = "CACHENOD"
+entry = "CacheNodePtr::shiftUpAsm(long)"
+port = "fz_cn_shiftUpAsm"
+ret = "farptr:cache"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "i32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_shift", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+	# The handle store: DOS writes DGROUP:2A40h + handle * 4 (CacheHandler::handles is the
+	# pointer at 2A40h, not the table: FINDINGS-world.md, W-1); the port writes the table. The
+	# port's table (glue_cachenod.cpp) is declared the counterpart of those DGROUP bytes, so
+	# what is compared is the value stored at handle * 4 from either base. Handles 0..63 and
+	# FFFDh..FFFFh (no store); a larger handle would make DOS write over other DGROUP data.
+	{ name = "handles", at = "CacheHandler::handles", size = 256, port = "cache_handles", init = "image" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
+[[target]]
+name = "CN_shiftFreeBlock"
+module = "CACHENOD"
+entry = "CacheNodePtr::shiftFreeBlock(long)"
+port = "fz_cn_shiftFreeBlock"
+ret = "void"
+args = [{ name = "node", type = "farptr:cache_node" }, { name = "carg", type = "i32" }]
+buffers = [
+	{ name = "cache", size = 0x30000, fill = "gen:cache_world_shiftfree", compare = true },
+	{ name = "cache_node", size = 4, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "memBase", at = "CacheNodePtr::memBase", size = 4, port = "", init = "farptr:cache", compare = false },
+	{ name = "cache", at = "CacheNodePtr::cache", size = 4, port = "cache_cache", init = "cache_cache" },
+	{ name = "blockRoot", at = "CacheNodePtr::blockRoot", size = 4, port = "cache_blockRoot", init = "cache_blockRoot" },
+	{ name = "freeRoot", at = "CacheNodePtr::freeRoot", size = 4, port = "cache_freeRoot", init = "cache_freeRoot" },
+	{ name = "largestFreeNode", at = "CacheNodePtr::largestFreeNode", size = 4, port = "cache_largestFreeNode", init = "cache_largestFreeNode" },
+	{ name = "freeBytes", at = "CacheNodePtr::freeBytes", size = 4, port = "cache_freeBytes", init = "cache_freeBytes" },
+]
+port_args = ["buf:cache", "buf:cache_node", "in:carg"]
+
