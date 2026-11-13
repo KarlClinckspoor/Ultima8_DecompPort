@@ -201,10 +201,11 @@ class Generator:
 			self.combos *= len(i.edge_values)
 		self.n_edge = self.combos if self.combos <= budget // 2 else budget // 2
 		self.pattern = {b.name: self.rng.randbytes(b.size) for b in target.buffers if b.fill == 'pattern'}
+		self.extras = {}             # DosSide.extras(): DOS-side values generators and port args may use
 
 	def case(self, k):
 		rng = self.rng
-		v = {}
+		v = dict(self.extras)
 		if k < self.n_edge and self.combos <= self.budget // 2:
 			n = k
 			for i in self.t.inputs:
@@ -374,6 +375,17 @@ class DosSide:
 			self.sync(self.bufsel[b.name], b.offset, data)
 			pre[('buf', b.name)] = data
 		return pre
+
+	def extras(self):
+		"""Values only the DOS side knows, for generators (a structure holding a buffer's
+		selector) and for port arguments (`sel:<buffer>`, `addr:<map address>`: the glue
+		translates DOS selectors and offsets back to host pointers): 'sel:<buffer>' for every
+		buffer, 'addr:<spec>' for every such port argument."""
+		out = {'sel:' + name: sel for name, sel in self.bufsel.items()}
+		for pa in self.t.port_args:
+			if pa.startswith('addr:'):
+				out[pa] = self.map.resolve(pa[5:])[1]
+		return out
 
 	def reg_value(self, spec, v):
 		if isinstance(spec, int):
@@ -569,6 +581,8 @@ class PortSide:
 			kind, name = pa.split(':', 1)
 			if kind == 'buf':
 				types.append(ctypes.c_void_p)
+			elif kind in ('sel', 'addr'):
+				types.append(ctypes.c_uint16)
 			else:
 				typ = args[name]['type'] if kind == 'arg' else inputs[name].type
 				types.append(CTYPES[typ])
@@ -602,7 +616,8 @@ class PortSide:
 		for _ in range(self.t.repeat):
 			call = []
 			for kind, name in self.plan:
-				call.append(ctypes.addressof(bufs[name]) if kind == 'buf' else v[name])
+				call.append(ctypes.addressof(bufs[name]) if kind == 'buf' else
+				            v[kind + ':' + name] if kind in ('sel', 'addr') else v[name])
 			r = {}
 			ret = self.f(*call)
 			if self.t.ret != 'void':
@@ -805,6 +820,7 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 	dos = DosSide(t, ne, mapfile, patches)
 	port = PortSide(t, host)
 	gen = Generator(t, seed, budget)
+	gen.extras = dos.extras()
 	image = {g.name: dos.regions[sel][off:off + g.size] for g, sel, off in dos.globals}
 	failures = known = 0
 	label = 'DIFFERS'

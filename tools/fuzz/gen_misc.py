@@ -516,3 +516,300 @@ GENERATORS['dcmp8_src'] = dcmp8_src
 GENERATORS['dcmp8_dest'] = dcmp8_dest
 SHAPERS['dcmp8_shape'] = dcmp8_shape
 STATS['dcmp8_stats'] = dcmp8_stats
+
+
+# ---- DAC / SBDAC: the channel setters, the volume tables, the mixer, the clip -----------------
+#
+# DAC.ASM's state is four 36-byte Channel records at DAC._DATA+1000h (glue_dac.cpp lays out the
+# fields), VolumeTable at DAC._DATA+0 (16 rows of 256), the scratch words of the slow mixing path
+# and silentBlocks; SBDAC's fillHalf, clipTable and the DMA buffer's selector. Samples live in
+# one 64K segment (the buffer `seg`); a record's chSeg is its selector.
+
+DAC_VT = 0x3E6E                                  # DAC._DATA+0: VolumeTable's DGROUP offset
+DAC_CLIP = 0x5118                                # SBDAC._DATA+6: clipTable
+MIX_RATE = 11025
+
+
+def _w(b, at, v):
+	struct.pack_into('<H', b, at, v & 0xFFFF)
+
+
+def dac_volume_table(rng, v, g):
+	"""VolumeTable as BuildVolumeTables leaves it: row r, byte b: the high byte of
+	(16 r) * (signed b) (the BuildVolumeTables target compares the two builders)."""
+	out = bytearray()
+	for r in range(16):
+		for b in range(256):
+			s = b - 256 if b & 0x80 else b
+			out.append(((r * 16 * s) & 0xFFFF) >> 8)
+	return bytes(out)
+
+
+def _dac_step(rate):
+	rate &= 0xFFFF
+	return rate // MIX_RATE, ((rate % MIX_RATE) << 16) // MIX_RATE
+
+
+def dac_channels(rng, v, g):
+	"""Four records for the setters: random fields, chSeg the sample segment's selector three
+	times in four, chVolTable a row of VolumeTable three times in four."""
+	b = bytearray(rng.randbytes(144))
+	for i in range(4):
+		r = 36 * i
+		b[r] = rng.choice([0, 1, 2, rng.getrandbits(8)])
+		if rng.random() < 0.75:
+			_w(b, r + 4, v['sel:seg'])
+		if rng.random() < 0.75:
+			_w(b, r + 34, DAC_VT + 256 * rng.randint(0, 15))
+	return bytes(b)
+
+
+def dac_setter_shape(rng, v, k):
+	"""The sample far pointer (offset | selector << 16): the sample segment's selector, any
+	offset (the DOS positions wrap at 64K; the port's count from the pointer: the glue adds the
+	offset back modulo 64K)."""
+	if 'sample' in v:
+		off = rng.choice([0, 1, 0x20, 0xFFFF, 0x8000]) if rng.random() < 0.2 else rng.getrandbits(16)
+		v['sample'] = (v['sel:seg'] << 16) | off
+
+
+def _dac_fast_high(pos, frac, step, sfrac):
+	t = ((((step << 16) | sfrac) << 7) + 0xFFFF + ((pos << 16) | frac)) & 0xFFFFFFFF
+	return t >> 16
+
+
+def dac_mix_channels(rng, v, g):
+	"""Four records for the mixer, none of which reaches the end of a sample it does not loop
+	(that path calls digital_call_back, a far call into the sound manager the harness cannot
+	make without a call stub): a channel that is released or does not loop has its stop past
+	where the whole-block test puts the block's last sample, so it mixes on the fast path;
+	looping channels get stops anywhere (fast and slow paths, loops inside the block, restart
+	before or after the stop). Volumes are rows 0..15 of VolumeTable (all DGTL_channel_volume
+	can give for 0..32767)."""
+	b = bytearray(rng.randbytes(144))
+	busy = 0
+	for i in range(4):
+		r = 36 * i
+		state = rng.choice([0, 1, 1, 1, 2])
+		rate = rng.choice([11025, 22050, 8000, 5512, 44100, 0, 65535, rng.getrandbits(16)])
+		step, sfrac = _dac_step(rate)
+		pos, frac = rng.getrandbits(16), rng.getrandbits(16)
+		if rng.random() < 0.5:
+			pos = rng.randint(0, 0xF000)
+		loop = rng.getrandbits(16) if rng.random() < 0.5 else 0
+		high = _dac_fast_high(pos, frac, step, sfrac)
+		if state == 2 or loop == 0:
+			# no end in this block: the fast path, stop above `high` (high wraps at 64K like the
+			# assembly's 32-bit sum, so `high < stop` is the routine's own test)
+			if high >= 0xFFFF:
+				state, loop = 1, loop or 1
+		if state != 0 and (state == 2 or loop == 0):
+			stop = rng.randint(high + 1, 0xFFFF)
+		else:
+			r2 = rng.random()
+			stop = rng.randint(0, 0xFFFF) if r2 < 0.4 else \
+				min(0xFFFF, pos + rng.randint(0, 2 * 128 * (step + 1)))
+		restart = rng.randint(0, stop) if rng.random() < 0.8 else rng.getrandbits(16)
+		b[r] = state
+		busy += state
+		_w(b, r + 2, loop)
+		_w(b, r + 4, v['sel:seg'])
+		_w(b, r + 14, restart)
+		_w(b, r + 16, stop)
+		_w(b, r + 22, pos)
+		_w(b, r + 24, frac)
+		_w(b, r + 26, step)
+		_w(b, r + 28, sfrac)
+		_w(b, r + 34, DAC_VT + 256 * rng.randint(0, 15))
+	if rng.random() < 0.15:
+		for i in range(4):
+			b[36 * i] = 0                        # all idle: the silence and pause paths
+	elif rng.random() < 0.03:
+		# states adding up to 0 as bytes (80h + 80h): DRV_UpdateHardware's test sums them in AL
+		for i in range(4):
+			b[36 * i] = (0x80, 0x80, 0, 0)[i]
+	return bytes(b)
+
+
+def dac_mix_shape(rng, v, k):
+	v['fh'] = rng.choice([0, 0x80])
+	v['paused'] = rng.choice([0, 0, 1, rng.getrandbits(16)])
+	v['silent'] = rng.choice([20, 1, 0, 0xFFFF, 0x8000, rng.getrandbits(16)])
+
+
+def dac_sums(rng, v, g):
+	"""DACBuffer before a call: random words (the mixer clears the first 128 and adds into
+	them; the rest are not its to touch)."""
+	return rng.randbytes(g.size)
+
+
+def dac_output_sums(rng, v, g):
+	"""DACBuffer for DAC_Output alone: the first 128 sums within what four channels can add
+	(-480..476) or the clip table's range (-512..511), and one case in seven with sums outside
+	it (FINDINGS-misc.md S1)."""
+	out = []
+	wide = rng.random() < 1 / 7
+	for _ in range(256):
+		r = rng.random()
+		if wide and r < 0.3:
+			s = rng.getrandbits(16)
+		elif r < 0.1:
+			s = rng.choice([-512, -511, -481, -480, 476, 477, 510, 511, 0, -1, 1])
+		else:
+			s = rng.randint(-512, 511)
+		out.append(s & 0xFFFF)
+	return struct.pack('<256H', *out)
+
+
+def dac_vol_model_dos(volume):
+	ax = volume if volume <= 255 else 255
+	return (DAC_VT + (((ax << 4) & 0xFFFF) & 0xFF00)) & 0xFFFF
+
+
+def dac_vol_model_port(volume):
+	ax = volume if volume <= 255 else 255
+	return DAC_VT + 256 * ((((ax << 4) & 0xFFFF) >> 8) & 15)
+
+
+def dac_negative_volume(t, v, dos, port):
+	"""Accepts exactly one difference (FINDINGS-misc.md S2): a negative volume. DGTL_channel_volume
+	clamps only from above (a signed compare with 255), so the row (volume << 4) >> 8 of a
+	negative volume is 80h..FFh and chVolTable points past VolumeTable (into DGROUP; the mixer
+	would scale samples by whatever bytes lie there); the port keeps the row to the table
+	(row & 15). Required: a channel 0..3 and volume < 0, the records equal but for that channel's
+	chVolTable, which matches each side's model."""
+	ch, vol = _s16(v['channel']), _s16(v['volume'])
+	if not 0 <= ch <= 3 or vol >= 0 or len(dos) != 1 or len(port) != 1:
+		return False
+	d, p = dos[0], port[0]
+	if set(k for k in d if d[k] != p.get(k)) != {'global:chans'}:
+		return False
+	dc, pc = bytearray(d['global:chans']), bytearray(p['global:chans'])
+	at = 36 * ch + 34
+	if struct.unpack_from('<H', dc, at)[0] != dac_vol_model_dos(vol) or \
+			struct.unpack_from('<H', pc, at)[0] != dac_vol_model_port(vol):
+		return False
+	dc[at:at + 2] = pc[at:at + 2]
+	return dc == pc
+
+
+def _dac_dgroup(dos, v):
+	"""DGROUP as the case set it up (the image, the declared globals), zero past its limit up
+	to the end of the last page (unmapped memory: never read without a fault)."""
+	sel = dos.ds
+	mem = bytearray(dos.regions[sel])
+	for g, gsel, off in dos.globals:
+		if gsel == sel and g.init != 'image':
+			from .harness import global_init_dos, pack_scalar_n
+			mem[off:off + g.size] = global_init_dos(dos, g, v) if ':' in g.init else pack_scalar_n(v[g.init], g.size)
+	return mem + bytes((-len(mem)) % 0x1000)
+
+
+def dac_clip_outside(t, v, dos, port):
+	"""Accepts exactly one difference (FINDINGS-misc.md S1): DAC_Output indexes clipTable with
+	the sum + 512 unchecked; a sum outside -512..511 reads other DGROUP bytes on DOS, while the
+	port clamps the index to the table (0 below, FFh above). Required: only the DMA buffer
+	differs, the half written matches the DOS model (the table or DGROUP's byte at clipTable +
+	512 + sum) and the port model (the clamped table) byte for byte, and some sum was outside."""
+	if len(dos) != 1 or len(port) != 1:
+		return False
+	d, p = dos[0], port[0]
+	if set(k for k in d if d[k] != p.get(k)) != {'buf:dma'}:
+		return False
+	mem = _dac_dgroup(dos, v)
+	sums = struct.unpack_from('<128h', v['gen:sums'])
+	fh = v['fh']
+	clip = lambda i: 0 if i < 384 else 0xFF if i >= 640 else i - 384
+	outside = False
+	for i, s in enumerate(sums):
+		idx = (DAC_CLIP + 512 + s) & 0xFFFF
+		if idx >= len(mem):
+			return False
+		outside |= not -512 <= s <= 511
+		if d['buf:dma'][fh + i] != mem[idx] or p['buf:dma'][fh + i] != clip(min(1023, max(0, s + 512))):
+			return False
+	return outside and d['buf:dma'][128 - fh:256 - fh] == p['buf:dma'][128 - fh:256 - fh]
+
+
+_DAC_FAULT = re.compile(r'call 1: fault: #GP \(emulated\): 1-byte read past the limit of selector ([0-9A-F]{4})h '
+                        r'\(0x[0-9a-f]+ bytes\) at offset ([0-9A-F]{4})h at ([0-9A-F]{4}):([0-9A-F]{4})')
+
+
+def dac_clip_fault(t, v, dos_results, port_results, problems, where, dos):
+	"""The same difference (S1) where the DOS read leaves DGROUP's mapped pages: #GP. Required:
+	that fault alone, a byte read in DGROUP at the offset the first sum whose index lies past
+	DGROUP predicts, at `mov al, clipTable[bx+512]`."""
+	if len(problems) != 1:
+		return False
+	m = _DAC_FAULT.fullmatch(problems[0])
+	if not m or int(m[1], 16) != dos.ds or int(m[3], 16) != dos.code_sel:
+		return False
+	limit = len(_dac_dgroup(dos, v))
+	sums = struct.unpack_from('<128h', v['gen:sums'])
+	first = next(((DAC_CLIP + 512 + s) & 0xFFFF for s in sums if (DAC_CLIP + 512 + s) & 0xFFFF >= limit), None)
+	if first is None or int(m[2], 16) != first:
+		return False
+	return _instruction(dos, int(m[4], 16)).startswith('mov al,[bx+')
+
+
+def dac_mix_stats(t, v, dos):
+	c = Counter()
+	b = v['gen:chans']
+	states = [b[36 * i] for i in range(4)]
+	if (sum(states) & 0xFF) == 0:
+		c['idle'] += 1
+		return c
+	for i in range(4):
+		r = 36 * i
+		if states[i] in (1, 2):
+			pos, frac, step, sfrac, stop, loop = (struct.unpack_from('<H', b, r + o)[0] for o in (22, 24, 26, 28, 16, 2))
+			fast = _dac_fast_high(pos, frac, step, sfrac) < stop
+			c['channels on the fast path' if fast else 'channels on the slow path (looping)'] += 1
+	return c
+
+
+GENERATORS.update({'dac_volume_table': dac_volume_table, 'dac_channels': dac_channels,
+                   'dac_mix_channels': dac_mix_channels, 'dac_sums': dac_sums, 'dac_output_sums': dac_output_sums})
+SHAPERS.update({'dac_setter_shape': dac_setter_shape, 'dac_mix_shape': dac_mix_shape})
+KNOWN_CHECKS = {'dac_negative_volume': dac_negative_volume, 'dac_clip_outside': dac_clip_outside}
+FAULT_CHECKS['dac_clip_fault'] = dac_clip_fault
+STATS['dac_mix_stats'] = dac_mix_stats
+
+
+def dac_set_voice_rebase(t, v, dos, port):
+	"""Accepts exactly one difference (FINDINGS-misc.md S4): DGTL_set_voice swaps the sample
+	without moving the play position. DOS positions are offsets in the sample's segment, so
+	chPos, chRestart and chStop keep pointing at the same bytes of the segment; the port's
+	positions count from the sample's address, so after the swap they count from the new
+	address: in DOS terms they move by the new sample's offset. Required: a channel 0..3, the
+	records equal except chRestart, chStop and chPos of that channel, each the DOS value plus
+	the new sample's offset (mod 64K)."""
+	ch = _s16(v['channel'])
+	if not 0 <= ch <= 3 or len(dos) != 1 or len(port) != 1:
+		return False
+	d, p = dos[0], port[0]
+	if set(k for k in d if d[k] != p.get(k)) != {'global:chans'}:
+		return False
+	dc, pc = bytearray(d['global:chans']), bytearray(p['global:chans'])
+	off = v['sample'] & 0xFFFF
+	for field in (14, 16, 22):
+		at = 36 * ch + field
+		if (struct.unpack_from('<H', dc, at)[0] + off) & 0xFFFF != struct.unpack_from('<H', pc, at)[0]:
+			return False
+		dc[at:at + 2] = pc[at:at + 2]
+	return dc == pc
+
+
+KNOWN_CHECKS['dac_set_voice_rebase'] = dac_set_voice_rebase
+
+
+def dac_out_stats(t, v, dos):
+	c = Counter()
+	sums = struct.unpack_from('<128h', v['gen:sums'])
+	out = sum(not -512 <= s <= 511 for s in sums)
+	c['cases with sums outside -512..511'] += out > 0
+	c['DOS faulted past DGROUP'] += not dos
+	return c
+
+
+STATS['dac_out_stats'] = dac_out_stats
