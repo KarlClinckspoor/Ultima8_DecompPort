@@ -101,6 +101,7 @@ class Machine:
 		self.mapped = {}                                 # GDT index -> bytes mapped
 		self.code_sels = set()
 		self.limits = {}
+		self.big = set()                                  # GDT indices of define_big segments
 		self.next_extra = FIRST_EXTRA_INDEX
 		self.fault = None
 		self.trace = None
@@ -179,6 +180,7 @@ class Machine:
 		self.gdt[8 * idx:8 * idx + 8] = struct.pack('<HHBBBB', limit & 0xFFFF, base & 0xFFFF, (base >> 16) & 0xFF,
 		                                            ACC_DATA, (limit >> 16) & 0x0F, (base >> 24) & 0xFF)
 		self.limits[sel] = size
+		self.big.add(idx)
 		self.uc.mem_write(GDT_BASE + 8 * idx, bytes(self.gdt[8 * idx:8 * idx + 8]))
 		return sel
 
@@ -252,7 +254,11 @@ class Machine:
 	def _on_mem_invalid(self, uc, access, address, size, value, user):
 		idx, off = divmod(address, STRIDE)
 		kind = MEM_KINDS.get(access, f'access {access}')
-		if idx == 0:
+		big = [(i, self.limits[i * 8]) for i in self.big if i * STRIDE <= address < i * STRIDE + self.limits[i * 8] + SLOT]
+		if big:
+			i, lim = big[0]
+			why = f'past the limit of selector {i * 8:04X}h ({lim:#x} bytes) at offset {address - i * STRIDE:X}h'
+		elif idx == 0:
 			why = 'through a null selector'
 		elif access == UC_MEM_WRITE_PROT:
 			why = f'to code segment {idx * 8:04X}h (a CS override or a code selector in a data register)'

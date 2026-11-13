@@ -197,6 +197,7 @@ globals = [
 	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:area_y", compare = false },
 ]
 port_args = ["buf:finder", "buf:area_x", "buf:area_y"]
+stats = "returns"
 note = "1 when the referent's x, y lie in left..right, top..bottom (unsigned, edges in)"
 
 [[target]]
@@ -1141,4 +1142,5 @@ globals = [
 ]
 port_args = ["buf:dl_self", "buf:dl_nodes", "buf:dl_edges", "name:dl_node:dl_other", "buf:dl_x", "buf:dl_y", "buf:dl_z",
              "buf:dl_type", "buf:dl_status", "buf:dl_typeflags"]
+stats = "returns"
 note = "orders two overlapping item nodes: by x, y, z, the unknown1 flag, then the depth sum (0 apart, 1 over, 2 under)"
