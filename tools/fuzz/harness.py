@@ -369,6 +369,8 @@ class DosSide:
 		for g, sel, off in self.globals:
 			if g.init == 'image':
 				data = self.regions[sel][off:off + g.size]
+			elif g.init.startswith('sel:'):
+				data = struct.pack('<H', self.bufsel[self._buf(g.init[4:]).name])
 			elif g.init.startswith('farptr:'):
 				b = self._buf(g.init[7:])
 				data = struct.pack('<HH', b.offset, self.bufsel[b.name])
@@ -445,7 +447,9 @@ class DosSide:
 		r = {}
 		ax, dx = self.m.reg('ax'), self.m.reg('dx')
 		ret = self.t.ret
-		if ret.startswith('farptr:'):
+		if ret.startswith('name:'):
+			r['ret'] = convs.CONVS[ret[5:]].dos_name(ax, convs.Context(None, v))
+		elif ret.startswith('farptr:'):
 			# A far pointer into a buffer, compared by where it points (the port's glue returns
 			# the offset from the buffer's start).
 			b = self._buf(ret[7:])
@@ -575,11 +579,15 @@ class PortSide:
 			kind, name = pa.split(':', 1)
 			if kind == 'buf':
 				types.append(ctypes.c_void_p)
+			elif kind == 'name':
+				# name:<conv>:<input>: a DOS name (offset) the port gets as its own (slot number).
+				types.append(ctypes.c_uint16)
 			else:
 				typ = args[name]['type'] if kind == 'arg' else inputs[name].type
 				types.append(CTYPES[typ])
 			self.plan.append((kind, name))
-		self.f = host.function(target.port, types, 'u32' if target.ret.startswith('farptr:') else target.ret)
+		cret = 'u32' if target.ret.startswith('farptr:') else 'u16' if target.ret.startswith('name:') else target.ret
+		self.f = host.function(target.port, types, cret)
 		self.host = host
 		self.port_init_active = condition(target.port_init_if, host)
 		self.globals = []
@@ -621,12 +629,18 @@ class PortSide:
 		for _ in range(self.t.repeat):
 			call = []
 			for kind, name in self.plan:
-				call.append(ctypes.addressof(bufs[name]) if kind == 'buf' else v[name])
+				if kind == 'name':
+					conv, inp = name.split(':', 1)
+					call.append(convs.CONVS[conv].to_port_name(v[inp], ctx))
+				else:
+					call.append(ctypes.addressof(bufs[name]) if kind == 'buf' else v[name])
 			r = {}
 			ret = self.f(*call)
 			if self.t.ret != 'void':
 				if self.t.ret.startswith('farptr:'):
 					r['ret'] = f'{self.t.ret[7:]}+{ret:X}h'
+				elif self.t.ret.startswith('name:'):
+					r['ret'] = convs.CONVS[self.t.ret[5:]].port_name(ret & 0xFFFF, ctx)
 				else:
 					r['ret'] = ret & ((1 << WIDTH[self.t.ret]) - 1)
 			for g, addr in self.globals:
@@ -774,6 +788,9 @@ def compare(dos, port):
 		for key in d:
 			if d[key] != p.get(key):
 				diffs.append((k, key, d[key], p.get(key)))
+		for key in p:
+			if key not in d:                     # a stub call the port made and DOS did not
+				diffs.append((k, key, None, p[key]))
 	return diffs
 
 
@@ -891,7 +908,8 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 			if isinstance(dv, (bytes, bytearray)) and isinstance(pv, (bytes, bytearray)) and len(dv) > 16:
 				out(f'    {call}{key}: {describe_bytes(dv, pv)}')
 			else:
-				out(f'    {call}{key}: DOS {show_value(key, dv, t)}, port {show_value(key, pv, t) if pv is not None else "-"}')
+				out(f'    {call}{key}: DOS {show_value(key, dv, t) if dv is not None else "-"}, '
+				    f'port {show_value(key, pv, t) if pv is not None else "-"}')
 		for x in problems:
 			out(f'    DOS side: {x}')
 		out(disassemble(dos, trace, where))

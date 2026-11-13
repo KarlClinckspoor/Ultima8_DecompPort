@@ -283,9 +283,7 @@ def area_world_inarea(rng, v, buffer):
 
 @gen('from_case')
 def from_case(rng, v, buffer):
-	"""A buffer another generator built: the case value named like the buffer
-	(`world_<buffer name>`, or for the item arrays `area_x`, ...). The buffer's name says which:
-	`<key>` in values."""
+	"""A buffer another generator of the case built: the case value named like the buffer."""
 	key = buffer.name
 	data = v[key]
 	if len(data) != buffer.size:
@@ -447,3 +445,409 @@ def motion_world(rng, v, buffer):
 	v['describe'] = (f'item {item} at ({ix}, {iy}, {iz}) size ({xs}, {ys}, {zs}) type {typ} flags {tf.hex(" ")} '
 	                 f'status {status:04X}h; mover {xd}x{yd}x{zd} from {frm} move {move} to {to}, floorGap {floor_gap}')
 	return tracker
+
+
+# ---- DLASM: display-list nodes and edges ------------------------------------------------------
+# DOS (DLIST.INC): nodes and edges in segments of their own, named by their offsets there. The
+# port (dlist.h): blocks of slots, named by slot number, nodes with an 8-byte vtable pointer
+# first. One description below (field, DOS offset, size, what it holds); the port's offsets
+# come from the compiled port (glue_dlasm.cpp: fz_dl_offset, by field name), so the two
+# cannot drift. Names are converted (DOS node i at offset i * DL_NODE_STRIDE, edge j at
+# j * DL_EDGE_STRIDE; port slot i, j; 0 is none on both), vtable words to the port objects'
+# vtable pointers (DL_ItemNode's and DL_ShadowSquareNode's DGROUP vtables; the glue's node
+# classes whose draw() is the stub). Comparison is of DOS-layout bytes: the port's state is
+# converted back.
+
+DL_NODE_STRIDE = 40                    # DLITEMNODE is 39 bytes
+DL_EDGE_STRIDE = 12
+DL_VT = {0x5931: 1, 0x59DB: 2}         # U8.MAP: DL_ItemNode::, DL_ShadowSquareNode:: (vtables in DGROUP)
+DL_VT_DOS = {k: v for v, k in DL_VT.items()}
+DL_NODE_FIELDS = [                     # name, DOS offset, size, holds
+	('vptr', 0, 2, 'vptr'), ('markNext', 2, 2, 'node'), ('next', 4, 2, 'node'), ('prev', 6, 2, 'node'),
+	('above', 8, 2, 'edge'), ('below', 10, 2, 'edge'), ('left', 12, 2, ''), ('top', 14, 2, ''),
+	('right', 16, 2, ''), ('bottom', 18, 2, ''), ('flags', 20, 1, ''), ('referent', 21, 2, ''),
+	('screenX', 23, 2, ''), ('screenY', 25, 2, ''), ('x', 27, 2, ''), ('y', 29, 2, ''), ('z', 31, 2, ''),
+	('xd', 33, 2, ''), ('yd', 35, 2, ''), ('zd', 37, 2, ''),
+]
+DL_EDGE_FIELDS = [('upper', 'node'), ('lower', 'node'), ('nextAbove', 'edge'), ('prevAbove', 'edge'),
+                  ('nextBelow', 'edge'), ('prevBelow', 'edge')]
+DLN_WAITING, DLN_MARKED, DLN_DRAWING, DLN_SHADOW = 0x01, 0x08, 0x20, 0x40
+
+
+class _DlLayout:
+	"""The port's node layout, asked of the host once."""
+	_cache = {}
+
+	@classmethod
+	def get(cls, host):
+		if id(host) not in cls._cache:
+			import ctypes
+			lib = host.lib
+			lib.fz_dl_offset.argtypes = [ctypes.c_char_p]
+			lib.fz_dl_offset.restype = ctypes.c_int
+			lib.fz_dl_slot.restype = ctypes.c_int
+			lib.fz_dl_vptr.argtypes = [ctypes.c_int]
+			lib.fz_dl_vptr.restype = ctypes.c_uint64
+			offs = {}
+			for name, _, _, holds in DL_NODE_FIELDS:
+				if holds == 'vptr':
+					continue
+				o = lib.fz_dl_offset(name.encode())
+				if o < 0:
+					raise ValueError(f'glue_dlasm.cpp has no node field {name}')
+				offs[name] = o
+			vptrs = {k: lib.fz_dl_vptr(k) for k in (1, 2)}
+			cls._cache[id(host)] = (lib.fz_dl_slot(), offs, vptrs)
+		return cls._cache[id(host)]
+
+
+def _name_to_index(v, stride, what):
+	if v % stride:
+		raise ValueError(f'{what} name {v:04X}h is not a multiple of {stride}')
+	return v // stride
+
+
+class DlNames:
+	"""Names of nodes (or edges): for stub arguments, return values, port arguments."""
+
+	def __init__(self, stride, what):
+		self.stride, self.what = stride, what
+
+	def dos_name(self, v, ctx):
+		if v == 0:
+			return 'none'
+		return f'{self.what} {v // self.stride}' if v % self.stride == 0 else f'{self.what} name {v:04X}h (no {self.what})'
+
+	def port_name(self, v, ctx):
+		return 'none' if v == 0 else f'{self.what} {v}'
+
+	def to_port_name(self, v, ctx):
+		return _name_to_index(v, self.stride, self.what)
+
+
+class DlNodes(DlNames):
+	"""A node segment (DOS) / node block (port): DL_NODE_STRIDE-byte DOS slots."""
+
+	def __init__(self):
+		super().__init__(DL_NODE_STRIDE, 'node')
+
+	def port_size(self, dos_size, host):
+		return dos_size // DL_NODE_STRIDE * _DlLayout.get(host)[0]
+
+	def to_port(self, dos, ctx):
+		slot, offs, vptrs = _DlLayout.get(ctx.host)
+		n = len(dos) // DL_NODE_STRIDE
+		out = bytearray(n * slot)
+		for i in range(n):
+			d, p = i * DL_NODE_STRIDE, i * slot
+			if not any(dos[d:d + DL_NODE_STRIDE]):
+				continue                                  # an unused slot stays zero
+			for name, off, size, holds in DL_NODE_FIELDS:
+				val = int.from_bytes(dos[d + off:d + off + size], 'little')
+				if holds == 'vptr':
+					if val not in DL_VT:
+						raise ValueError(f'node {i}: vtable word {val:04X}h is no node class the glue has')
+					out[p:p + 8] = vptrs[DL_VT[val]].to_bytes(8, 'little')
+					continue
+				if holds == 'node':
+					val = _name_to_index(val, DL_NODE_STRIDE, 'node')
+				elif holds == 'edge':
+					val = _name_to_index(val, DL_EDGE_STRIDE, 'edge')
+				out[p + offs[name]:p + offs[name] + size] = val.to_bytes(size, 'little')
+		return bytes(out)
+
+	def to_dos(self, port, ctx):
+		slot, offs, vptrs = _DlLayout.get(ctx.host)
+		back = {v: DL_VT_DOS[k] for k, v in vptrs.items()}
+		n = len(port) // slot
+		out = bytearray(n * DL_NODE_STRIDE)
+		for i in range(n):
+			d, p = i * DL_NODE_STRIDE, i * slot
+			if not any(port[p:p + slot]):
+				continue
+			for name, off, size, holds in DL_NODE_FIELDS:
+				if holds == 'vptr':
+					val = back.get(int.from_bytes(port[p:p + 8], 'little'), 0xEEEE)
+				else:
+					val = int.from_bytes(port[p + offs[name]:p + offs[name] + size], 'little')
+					if holds == 'node':
+						val *= DL_NODE_STRIDE
+					elif holds == 'edge':
+						val *= DL_EDGE_STRIDE
+				out[d + off:d + off + size] = (val & ((1 << (8 * size)) - 1)).to_bytes(size, 'little')
+		return bytes(out)
+
+	def dos_ptr(self, off, ctx):
+		return f'node {off // DL_NODE_STRIDE}' + (f'+{off % DL_NODE_STRIDE}' if off % DL_NODE_STRIDE else '')
+
+	def port_ptr(self, off, ctx):
+		slot = _DlLayout.get(ctx.host)[0]
+		return f'node {off // slot}' + (f'+{off % slot} (port layout)' if off % slot else '')
+
+
+class DlEdges(DlNames):
+	"""The edge segment / block: the same 12-byte layout on both sides; names converted."""
+
+	def __init__(self):
+		super().__init__(DL_EDGE_STRIDE, 'edge')
+
+	def port_size(self, dos_size, host):
+		return dos_size
+
+	def _conv(self, data, to_port):
+		out = bytearray(data)
+		for j in range(1, len(data) // 12):
+			for k, (_, holds) in enumerate(DL_EDGE_FIELDS):
+				o = 12 * j + 2 * k
+				val = int.from_bytes(data[o:o + 2], 'little')
+				stride = DL_NODE_STRIDE if holds == 'node' else DL_EDGE_STRIDE
+				val = _name_to_index(val, stride, holds) if to_port else (val * stride) & 0xFFFF
+				out[o:o + 2] = val.to_bytes(2, 'little')
+		return bytes(out)
+
+	def to_port(self, dos, ctx):
+		return self._conv(dos, True)
+
+	def to_dos(self, port, ctx):
+		return self._conv(port, False)
+
+	def dos_ptr(self, off, ctx):
+		return f'edge {off // 12}+{off % 12}'
+
+	port_ptr = dos_ptr
+
+
+class DlNameArray:
+	"""A run of 16-bit node names (a queue's head and tail; the shadow square grid)."""
+
+	def port_size(self, dos_size, host):
+		return dos_size
+
+	def to_port(self, dos, ctx):
+		return b''.join(_name_to_index(int.from_bytes(dos[i:i + 2], 'little'), DL_NODE_STRIDE, 'node').to_bytes(2, 'little')
+		                for i in range(0, len(dos), 2))
+
+	def to_dos(self, port, ctx):
+		return b''.join(((int.from_bytes(port[i:i + 2], 'little') * DL_NODE_STRIDE) & 0xFFFF).to_bytes(2, 'little')
+		                for i in range(0, len(port), 2))
+
+	def dos_ptr(self, off, ctx):
+		return f'+{off}'
+
+	port_ptr = dos_ptr
+
+
+class DlItemNode(DlNodes):
+	"""One item node on its own (DL_ItemNode::compare's `this`): one DOS slot, one port slot."""
+
+	def port_size(self, dos_size, host):
+		return _DlLayout.get(host)[0]
+
+	def to_port(self, dos, ctx):
+		return super().to_port(bytes(DL_NODE_STRIDE) + dos, ctx)[_DlLayout.get(ctx.host)[0]:]
+
+	def to_dos(self, port, ctx):
+		return super().to_dos(bytes(len(port)) + port, ctx)[DL_NODE_STRIDE:]
+
+
+convs.register('dl_nodes', DlNodes())
+convs.register('dl_edges', DlEdges())
+convs.register('dl_node', DlNames(DL_NODE_STRIDE, 'node'))
+convs.register('dl_names', DlNameArray())
+convs.register('dl_itemnode', DlItemNode())
+
+
+def _dl_node_bytes(f):
+	b = bytearray(DL_NODE_STRIDE)
+	for name, off, size, _ in DL_NODE_FIELDS:
+		b[off:off + size] = (f.get(name, 0) & ((1 << (8 * size)) - 1)).to_bytes(size, 'little')
+	return b
+
+
+def _rand_rect(rng, cx, cy):
+	l = cx + rng.randint(-120, 400)
+	t = cy + rng.randint(-120, 280)
+	if rng.random() < 0.05:
+		l, t = rng.choice([-32768, 32767, 0]), rng.choice([-32768, 32767, 0])
+	return l, t, l + rng.choice([0, 1, rng.randint(0, 160)]), t + rng.choice([0, 1, rng.randint(0, 160)])
+
+
+DL_NODES_SIZE = DL_NODE_STRIDE * 64
+DL_EDGES_SIZE = DL_EDGE_STRIDE * 80
+
+
+def dl_build(rng, v, mode):
+	"""Shadow squares (nodes 1..30, the 6 x 5 grid), item nodes after them, edges between
+	them (each node's above and below lists, consistent and finite), the two queues
+	(consistent next/prev chains of distinct nodes), flags, and the camera and clip values."""
+	nsq = 30
+	nitems = rng.randint(1, 14)
+	n = 1 + nsq + nitems
+	cam_h, cam_v = (rng.randint(-200, 2000), rng.randint(-200, 2000)) if rng.random() < 0.9 else \
+	    (rng.choice([-32768, 32767]), rng.choice([-32768, 32767]))
+	lc, tc = cam_h - rng.randint(0, 64), cam_v - rng.randint(0, 64)
+	nodes = [None] + [dict() for _ in range(n - 1)]
+	for i in range(1, n):
+		f = nodes[i]
+		if i <= nsq:
+			r, c = divmod(i - 1, 6)
+			l, t = lc + 64 * c, tc + 64 * r
+			f.update(vptr=0x59DB, left=l, top=t, right=l + 63, bottom=t + 63, flags=DLN_SHADOW)
+		else:
+			l, t, rr, b = _rand_rect(rng, cam_h, cam_v)
+			fl = rng.choice([0, 0, DLN_WAITING, DLN_MARKED, DLN_DRAWING, 0x80, rng.getrandbits(8) & ~DLN_SHADOW])
+			if mode == 'sort' and rng.random() < 0.8:
+				fl &= ~DLN_MARKED
+			f.update(vptr=0x5931, left=l, top=t, right=rr, bottom=b, flags=fl, referent=rng.randrange(1, MAX_ITEMS),
+			         **{k: rng.randint(-50, 2000) for k in ('screenX', 'screenY', 'x', 'y', 'z')},
+			         **{k: rng.choice([0, 1, 8, 32, 64, 120]) for k in ('xd', 'yd', 'zd')})
+		f['markNext'] = rng.choice([0, rng.randrange(1, n)]) * DL_NODE_STRIDE
+	# Edges: items over squares and over other items (upper over lower).
+	edges = [None]
+	items = list(range(nsq + 1, n))
+	for u in items:
+		for low in rng.sample(range(1, n), min(n - 1, rng.randint(0, 4))):
+			if low != u:
+				edges.append((u, low))
+	edges = edges[:DL_EDGES_SIZE // DL_EDGE_STRIDE]
+	above = {i: [] for i in range(1, n)}
+	below = {i: [] for i in range(1, n)}
+	for j, (u, low) in enumerate(edges[1:], 1):
+		below[u].append(j)
+		above[low].append(j)
+	e = bytearray(DL_EDGES_SIZE)
+	for j, (u, low) in enumerate(edges[1:], 1):
+		la, lb = above[low], below[u]
+		ia, ib = la.index(j), lb.index(j)
+		vals = [u * DL_NODE_STRIDE, low * DL_NODE_STRIDE,
+		        (la[ia + 1] if ia + 1 < len(la) else 0) * 12, (la[ia - 1] if ia else 0) * 12,
+		        (lb[ib + 1] if ib + 1 < len(lb) else 0) * 12, (lb[ib - 1] if ib else 0) * 12]
+		struct.pack_into('<6H', e, 12 * j, *vals)
+	for i in range(1, n):
+		nodes[i]['above'] = (above[i][0] if above[i] else 0) * 12
+		nodes[i]['below'] = (below[i][0] if below[i] else 0) * 12
+	# Queues: distinct nodes, linked both ways; other nodes' links point anywhere.
+	pool = items[:] + (rng.sample(range(1, nsq + 1), 2) if rng.random() < 0.15 else [])   # squares too, now and then
+	rng.shuffle(pool)
+	k = rng.randint(0, len(pool))
+	wait, draw = pool[:k], (pool[k:k + rng.randint(0, 3)] if rng.random() < 0.3 else [])
+	for i in range(1, n):
+		nodes[i]['next'] = rng.choice([0, rng.randrange(1, n)]) * DL_NODE_STRIDE
+		nodes[i]['prev'] = rng.choice([0, rng.randrange(1, n)]) * DL_NODE_STRIDE
+	for q, fl in ((wait, DLN_WAITING), (draw, DLN_DRAWING)):
+		for a, i in enumerate(q):
+			nodes[i]['next'] = (q[a + 1] if a + 1 < len(q) else 0) * DL_NODE_STRIDE
+			nodes[i]['prev'] = (q[a - 1] if a else 0) * DL_NODE_STRIDE
+			if rng.random() < 0.8:
+				nodes[i]['flags'] |= fl
+	qbytes = lambda q: struct.pack('<HH', (q[0] if q else 0) * DL_NODE_STRIDE, (q[-1] if q else 0) * DL_NODE_STRIDE)
+	nb = bytearray(DL_NODE_STRIDE) + b''.join(_dl_node_bytes(nodes[i]) for i in range(1, n))
+	v['dl_nodes'] = bytes(nb.ljust(DL_NODES_SIZE, b'\0'))
+	v['dl_edges'] = bytes(e)
+	v['dl_wait'], v['dl_draw'] = qbytes(wait), qbytes(draw)
+	v['dl_squares'] = b''.join(struct.pack('<H', i * DL_NODE_STRIDE) for i in range(1, nsq + 1))
+	v['dl_lc'], v['dl_tc'], v['dl_h'], v['dl_v'] = lc & 0xFFFF, tc & 0xFFFF, cam_h & 0xFFFF, cam_v & 0xFFFF
+	v['dl_cl'] = rng.choice([0, -8, rng.randint(-20, 20)]) & 0xFFFF
+	v['dl_ct'] = rng.choice([0, rng.randint(-20, 20)]) & 0xFFFF
+	v['dl_cr'] = rng.choice([319, 320, rng.randint(250, 340)]) & 0xFFFF
+	v['dl_cb'] = rng.choice([199, 200, rng.randint(150, 220)]) & 0xFFFF
+	v['dl_animating'] = rng.choice([0, 0, 1, 0x80])
+	v['dl_nodename'] = rng.choice(items) * DL_NODE_STRIDE
+	q = rng.choice([wait, draw, []])
+	v['dl_queue'] = qbytes(q)
+	v['dl_addnode'] = rng.choice([0] + [i * DL_NODE_STRIDE for i in items if i not in q])
+	v['describe'] = (f'{nitems} items (nodes {nsq + 1}..{n - 1}), {len(edges) - 1} edges, waiting {wait}, drawing {draw}, '
+	                 f'queue {q}, camera ({cam_h}, {cam_v}), animating {v["dl_animating"]}, '
+	                 f'node {v["dl_nodename"] // DL_NODE_STRIDE}, add {v["dl_addnode"] // DL_NODE_STRIDE}')
+	return v['dl_nodes']
+
+
+for _mode in ('queue', 'draw', 'sort'):
+	gen(f'dl_world_{_mode}')(lambda rng, v, buffer, _m=_mode: dl_build(rng, v, _m))
+
+
+def _dl_items_arrays():
+	return {k: bytearray(n) for k, n in (('dl_x', 2 * MAX_ITEMS), ('dl_y', 2 * MAX_ITEMS), ('dl_z', MAX_ITEMS),
+	                                     ('dl_type', 2 * MAX_ITEMS), ('dl_status', 2 * MAX_ITEMS),
+	                                     ('dl_typeflags', 8 * NUM_TYPES))}
+
+
+def _dl_put_item(rng, arr, item, X, Y, z, typ=None, tf=None):
+	"""Item `item` at display-list x, y (world / 4), z, with a type and its typeflag record."""
+	typ = rng.randrange(NUM_TYPES) if typ is None else typ
+	struct.pack_into('<H', arr['dl_x'], 2 * item, ((X << 2) | rng.randrange(4)) & 0xFFFF)
+	struct.pack_into('<H', arr['dl_y'], 2 * item, ((Y << 2) | rng.randrange(4)) & 0xFFFF)
+	arr['dl_z'][item] = z & 0xFF
+	struct.pack_into('<H', arr['dl_type'], 2 * item, typ)
+	struct.pack_into('<H', arr['dl_status'], 2 * item, rng.getrandbits(16))
+	if tf is None:
+		tf = bytearray(rng.randbytes(8))
+		if rng.random() < 0.3:
+			tf[3] &= 0x0F                                 # flat
+		if rng.random() < 0.3:
+			tf[4] &= 0xF0                                 # no animation
+	arr['dl_typeflags'][8 * typ:8 * typ + 8] = tf
+	return typ
+
+
+@gen('dl_newitems')
+def dl_newitems(rng, v, buffer):
+	"""newitem's bits (one per item; 0480h bytes), the flagged items' positions around the
+	camera (on screen, at each screen edge, off it), types animated or not, and
+	animatingitem's bits before the call."""
+	arr = _dl_items_arrays()
+	newitem = bytearray(0x480)
+	cam_h, cam_v = rng.randint(-100, 3000), rng.randint(-100, 3000)
+	if rng.random() < 0.1:
+		cam_h, cam_v = rng.choice([-32768, 32767, 0]), rng.choice([-32768, 32767, 0])
+	items = rng.sample(range(MAX_ITEMS), rng.randint(0, 40))
+	if rng.random() < 0.2:
+		items += [0, 31, 32, MAX_ITEMS - 1]
+	for i in set(items):
+		newitem[i >> 3] |= 1 << (i & 7)
+		z = rng.randrange(256)
+		sx = cam_h + rng.choice([rng.randint(-300, 600), -1, 0, 320, 319, -128, 448])
+		sy = cam_v + rng.choice([rng.randint(-300, 500), -1, 0, 200, 199, -128, 328])
+		X = sy + z + sx // 2
+		Y = X - sx
+		if rng.random() < 0.05:
+			X, Y = rng.getrandbits(14), rng.getrandbits(14)
+		_dl_put_item(rng, arr, i, max(0, min(0x3FFF, X)), max(0, min(0x3FFF, Y)), z)
+	for k, b in arr.items():
+		v[k] = bytes(b)
+	v['dl_h'], v['dl_v'] = cam_h & 0xFFFF, cam_v & 0xFFFF
+	v['dl_animitems'] = rng.randbytes(0x480) if rng.random() < 0.3 else bytes(0x480)
+	v['describe'] = f'{len(set(items))} new items, camera ({cam_h}, {cam_v})'
+	return bytes(newitem)
+
+
+@gen('dl_compare')
+def dl_compare(rng, v, buffer):
+	"""DL_ItemNode::compare: this node (its own 40-byte buffer, DOS layout) and the other node
+	(in the node segment), whose item's position, sizes and type come from the item arrays;
+	this node's box placed against the other's on each side, touching, overlapping by one,
+	one apart, or anywhere, so that each ordering rule decides some cases."""
+	nodes = dl_build(rng, v, 'queue')
+	arr = _dl_items_arrays()
+	items = [i for i in range(31, len(nodes) // DL_NODE_STRIDE) if any(nodes[i * DL_NODE_STRIDE:(i + 1) * DL_NODE_STRIDE])]
+	other = rng.choice(items)
+	o_ref = struct.unpack_from('<H', nodes, other * DL_NODE_STRIDE + 21)[0]
+	X, Y, Z = rng.randint(0, 0x3FFF), rng.randint(0, 0x3FFF), rng.randrange(256)
+	if rng.random() < 0.05:
+		X, Y = rng.choice([0, 0x3FFF]), rng.choice([0, 0x3FFF])
+	_dl_put_item(rng, arr, o_ref, X, Y, Z)
+	s_ref = rng.choice([o_ref, rng.randrange(1, MAX_ITEMS)])
+	if s_ref != o_ref:
+		_dl_put_item(rng, arr, s_ref, rng.getrandbits(14), rng.getrandbits(14), rng.randrange(256))
+	near = lambda c, size: c + rng.choice([-size - 1, -size, -size + 1, -1, 0, 1, size - 1, size, size + 1,
+	                                       rng.randint(-size - 64, size + 64)])
+	x, y, z = near(X, 64), near(Y, 64), near(Z, 64) if rng.random() < 0.9 else rng.randint(-0x8000, 0x7FFF)
+	sizes = [rng.choice([0, 1, 8, 16, 32, 64, 120]) for _ in range(3)]
+	this = {'vptr': 0x5931, 'referent': s_ref, 'x': x, 'y': y, 'z': z, 'xd': sizes[0], 'yd': sizes[1], 'zd': sizes[2],
+	        'screenX': x - y + rng.choice([0, 0, -1, 1, rng.randint(-40, 40)]), 'screenY': (x + y) // 2 - z}
+	for k in arr:
+		v[k] = bytes(arr[k])
+	v['dl_self'] = bytes(_dl_node_bytes(this))
+	v['dl_other'] = other * DL_NODE_STRIDE
+	v['describe'] += f'; other node {other} (item {o_ref} at {X}, {Y}, {Z}); this item {s_ref} at {x}, {y}, {z} size {sizes}'
+	return nodes
