@@ -29,6 +29,15 @@
  *
  * The black box: unless turned off, every session that is not a replay or a scripted test is
  * recorded to recordings/<date>-<time>/ in the home folder, and the newest five are kept.
+ *
+ * The header line rp=2 says the recording also holds the values the music code read back from
+ * the XMI driver (value tag 5); a replay takes those values only from a recording that says
+ * so, so older recordings replay as they always did.
+ *
+ * --dump DIR (with --record or --replay) writes DIR/STATE.OUT: the game's state at each
+ * checkpoint, a save and the end, as sections the DOS replay build writes too
+ * (docs/EQUIVALENCE.md, sections 4 and 5). The game writes its own sections
+ * (plat_set_state_dump); the record around them, the screen and the counts are written here.
  */
 #include <stddef.h>
 #include <stdio.h>
@@ -66,6 +75,27 @@ static plat_digest_fn digest_fn;
 static uint32_t checks;
 static uint64_t pumps;
 
+/* The recordings this version makes: rp=2 adds the music driver's read-backs (tag 5). */
+#define RP_LEVEL 2
+
+/* ---- STATE.OUT ---- */
+
+#define DUMP_FILE "STATE.OUT"
+#define DUMP_VERSION 1
+/* Every tenth periodic checkpoint is a full one, with the screen. */
+#define DUMP_FULL_EVERY 10
+
+enum { DUMP_LIGHT, DUMP_FULL, DUMP_SAVE, DUMP_FINAL };
+
+static plat_dump_fn dump_fn;
+static FILE *dump_out;
+static uint32_t dump_index;
+static bool dump_final_done;
+/* For the CALL section: events the pumps took, values read by tag, periodic checkpoints. */
+static uint64_t events_taken;
+static uint32_t values_read[VALUE_MUSIC_READ + 1];
+static uint32_t periodic_checks;
+
 /* ---- Recording ---- */
 
 static char session[PATH_SIZE];
@@ -96,10 +126,17 @@ static char *replay_argv[MAX_ARGS + 1];
 static char work[PATH_SIZE];
 static bool reported;
 static bool game_exited;
+/* The recording's rp= line; 0 when it has none. */
+static int replay_rp;
 
 void plat_set_state_digest(plat_digest_fn fn)
 {
 	digest_fn = fn;
+}
+
+void plat_set_state_dump(plat_dump_fn fn)
+{
+	dump_fn = fn;
 }
 
 bool record_replaying(void)
@@ -239,6 +276,130 @@ static void data_fingerprint(char out[17])
 	snprintf(out, 17, "%016llx", (unsigned long long) h);
 }
 
+/* ---- STATE.OUT: little-endian, no padding ---- */
+
+static void dump_bytes(const void *bytes, uint32_t length)
+{
+	if (length > 0 && fwrite(bytes, 1, length, dump_out) != length) {
+		fprintf(stderr, "u8: could not write %s; the dump stops here\n", DUMP_FILE);
+		fclose(dump_out);
+		dump_out = NULL;
+	}
+}
+
+/* The game's sections go through this. */
+static void dump_put(const void *bytes, uint32_t length)
+{
+	if (dump_out != NULL)
+		dump_bytes(bytes, length);
+}
+
+static void dump_u16(uint16_t v)
+{
+	uint8_t b[2] = { (uint8_t) v, (uint8_t) (v >> 8) };
+
+	dump_put(b, 2);
+}
+
+static void dump_u32(uint32_t v)
+{
+	uint8_t b[4] = { (uint8_t) v, (uint8_t) (v >> 8), (uint8_t) (v >> 16), (uint8_t) (v >> 24) };
+
+	dump_put(b, 4);
+}
+
+static void dump_section(const char *tag, const void *bytes, uint32_t length)
+{
+	dump_put(tag, 4);
+	dump_u32(length);
+	dump_put(bytes, length);
+}
+
+static void dump_open(const char *dir)
+{
+	char file[PATH_SIZE];
+
+	if (!path_make_dirs(dir) || !path_join(file, sizeof file, dir, DUMP_FILE)
+		|| (dump_out = fopen(file, "wb")) == NULL) {
+		fprintf(stderr, "u8: could not create %s in %s; not dumping\n", DUMP_FILE, dir);
+		return;
+	}
+	dump_put("U8ST", 4);
+	dump_u16(DUMP_VERSION);
+	dump_u16(0);
+	fflush(dump_out);
+	fprintf(stderr, "u8: dumping the game's state to %s\n", file);
+}
+
+/* One checkpoint record. Game thread. The counts are those before this checkpoint. */
+static void dump_record(int kind, int64_t game_us)
+{
+	static uint8_t screen[PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT + 3 * 256];
+	const uint8_t *pixels = video_screen();
+	uint8_t k = (uint8_t) kind;
+
+	if (dump_out == NULL)
+		return;
+	dump_put("CHK ", 4);
+	dump_u32(dump_index++);
+	dump_u32((uint32_t) (game_us / 1000));
+	dump_put(&k, 1);
+	if (dump_fn != NULL)
+		dump_fn(dump_put);
+	/* The frame last shown (the game's screen memory now, as VGA memory was) and the DAC. */
+	/* Before the first frame, screen memory as after the mode set: all 0. */
+	if (kind != DUMP_LIGHT) {
+		if (pixels != NULL)
+			memcpy(screen, pixels, PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT);
+		else
+			memset(screen, 0, PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT);
+		plat_video_get_palette(0, 256, screen + PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT);
+		dump_section("SCR ", screen, sizeof screen);
+	} else {
+		dump_section("SCR ", NULL, 0);
+	}
+	dump_put("CALL", 4);
+	dump_u32(4 * (2 + VALUE_MUSIC_READ + 1));
+	dump_u32((uint32_t) pumps);
+	dump_u32((uint32_t) events_taken);
+	for (int tag = 1; tag <= VALUE_MUSIC_READ; tag++)
+		dump_u32(values_read[tag]);
+	dump_u32(periodic_checks);
+	dump_put("END ", 4);
+	dump_u32(0);
+	if (dump_out != NULL)
+		fflush(dump_out);
+}
+
+/* The last record, once: when the replay reaches the recording's end, or the game ends. */
+static void dump_final(void)
+{
+	if (dump_final_done)
+		return;
+	dump_final_done = true;
+	dump_record(DUMP_FINAL, game_clock_us());
+}
+
+void plat_checkpoint_save(void)
+{
+	dump_record(DUMP_SAVE, game_clock_us());
+}
+
+int32_t plat_music_read(int32_t live)
+{
+	/* Only a recording made with them has these values to give back. */
+	if (mode == MODE_RECORD || (mode == MODE_REPLAY && replay_rp >= 2))
+		return (int32_t) record_value(VALUE_MUSIC_READ, (uint32_t) live);
+	return live;
+}
+
+int32_t plat_music_handle(int32_t live)
+{
+	/* Taken from a replay in its place, but the sequencer's own handle is kept. */
+	plat_music_read(live);
+	return live;
+}
+
 /* ---- Writing ---- */
 
 static void write_header(void)
@@ -254,6 +415,7 @@ static void write_header(void)
 	fprintf(out, "music=%c\n", plat_music_device() ? plat_music_device() : '-');
 	fprintf(out, "quantum=%d\n", CLOCK_QUANTUM_US);
 	fprintf(out, "data=%s\n", data_print);
+	fprintf(out, "rp=%d\n", RP_LEVEL);
 	for (int i = 1; i < o->game_argc; i++)
 		fprintf(out, "arg=%s\n", o->game_argv[i]);
 	fprintf(out, "end\n");
@@ -311,6 +473,7 @@ void record_pump_write(uint32_t quanta, const port_event *events, uint32_t count
 	MTY_MutexLock(lock);
 	if (!closed) {
 		pumps++;
+		events_taken += count;
 		if (quanta == 0 && count == 0) {
 			idle++;
 		} else if (count == 0) {
@@ -419,6 +582,8 @@ static const char *op_name(int op)
 
 static void stop_replay(int code)
 {
+	/* Every way a replay stops on the game thread: the end, a divergence, --replay-until. */
+	dump_final();
 	reported = true;
 	fflush(stderr);
 	backend_stop(code);
@@ -433,6 +598,7 @@ static void diverged(const char *what)
 
 static void finished(void)
 {
+	dump_final();
 	if (next.op == OP_END)
 		fprintf(stderr, "u8: replay finished: the recording ends at game time %.3f s; %u "
 			"checkpoints matched\n", (double) game_clock_us() / 1e6, checks);
@@ -467,6 +633,7 @@ uint32_t record_pump_read(port_event *events, uint32_t max, uint32_t *count)
 	if (next.op == OP_EVENTS) {
 		*count = next.b < max ? next.b : max;
 		memcpy(events, next.events, *count * sizeof *events);
+		events_taken += *count;
 	}
 	load_next();
 	return step;
@@ -477,6 +644,8 @@ uint32_t record_value(int tag, uint32_t live)
 	uint32_t v;
 
 	backend_ensure_root();
+	if (mode != MODE_OFF && tag > 0 && tag <= VALUE_MUSIC_READ)
+		values_read[tag]++;
 	if (mode == MODE_RECORD) {
 		MTY_MutexLock(lock);
 		if (!closed) {
@@ -508,6 +677,9 @@ void record_checkpoint(int64_t game_us)
 {
 	uint64_t digest = digest_fn != NULL ? digest_fn() : 0;
 
+	/* Before the digest is compared, so a replay's first differing state is in the dump too. */
+	dump_record(periodic_checks % DUMP_FULL_EVERY == 0 ? DUMP_FULL : DUMP_LIGHT, game_us);
+	periodic_checks++;
 	if (mode == MODE_RECORD) {
 		MTY_MutexLock(lock);
 		if (!closed) {
@@ -549,6 +721,8 @@ void record_checkpoint(int64_t game_us)
 void record_game_exit(void)
 {
 	game_exited = true;
+	if (mode != MODE_OFF)
+		dump_final();
 }
 
 int record_finish(int code)
@@ -733,6 +907,8 @@ static void begin_replay(const char *where)
 			music = line[6] == 'r' || line[6] == 'a' ? line[6] : 0;
 		else if (strncmp(line, "data=", 5) == 0)
 			snprintf(print, sizeof print, "%s", line + 5);
+		else if (strncmp(line, "rp=", 3) == 0)
+			replay_rp = atoi(line + 3);
 		else if (strncmp(line, "quantum=", 8) == 0 && atoi(line + 8) != CLOCK_QUANTUM_US) {
 			fprintf(stderr, "u8: %s was made with a clock step of %s us; this version uses %d\n",
 				file, line + 8, CLOCK_QUANTUM_US);
@@ -787,5 +963,11 @@ void record_start(void)
 
 		black_box_dir(dir, sizeof dir);
 		begin_recording(dir, true);
+	}
+	if (o->dump != NULL) {
+		if (mode != MODE_OFF && (o->replay != NULL || o->record != NULL))
+			dump_open(o->dump);
+		else
+			fprintf(stderr, "u8: --dump works with --record or --replay; not dumping\n");
 	}
 }

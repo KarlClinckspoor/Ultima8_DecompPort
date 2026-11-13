@@ -2,6 +2,7 @@
 // name: INIT.C
 
 #include "u8port.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -413,4 +414,6 @@ void save(int16_t slot)
 			wait->start();
 		}
 	}
+	// A save checkpoint for --dump (RP_CHECKPOINT_SAVE() in the DOS replay build).
+	plat_checkpoint_save();
 }
