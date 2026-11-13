@@ -43,11 +43,14 @@ def flag(rng):
     return rng.randbytes(S.FLAG_LEN)
 
 
-def proc(rows=((3, 7, 0, 1, 2, 0), (9, 12, 0, 4, 1, 1))):
-    """rows: (slot, pid, ref, type, ndepend, nnotify)."""
-    b = struct.pack('<HHB', 64, len(rows), 1)
-    for slot, pid, ref, typ, nd, nn in rows:
-        b += struct.pack('<HHHHBiHHH', slot, pid, ref, typ, 2, -5, 0x10, 0, 0)
+def proc(rows=((3, 7, 0, 1, 2, 0), (9, 12, 0, 4, 1, 1)), maxp=64):
+    """rows: (slot, pid, ref, type, ndepend, nnotify[, flags]); flags default 0x10 (not
+    PROC_PHANTOM)."""
+    b = struct.pack('<HHB', maxp, len(rows), 1)
+    for row in rows:
+        slot, pid, ref, typ, nd, nn = row[:6]
+        flags = row[6] if len(row) > 6 else 0x10
+        b += struct.pack('<HHHHBiHHH', slot, pid, ref, typ, 2, -5, flags, 0, 0)
         b += struct.pack('<H', nd) + struct.pack(f'<{nd}H', *range(nd))
         b += struct.pack('<H', nn) + struct.pack(f'<{nn}H', *range(nn))
     return b
@@ -75,17 +78,21 @@ def call(pumps=10, events=2, checks=1):
     return struct.pack('<8I', pumps, events, 1, 2, 3, 4, 5, checks)
 
 
-def checkpoint(index, game_ms=None, kind=None, seed_=0, **over):
+def checkpoint(index, game_ms=None, kind=None, seed_=0, periodic=None, **over):
+    """One checkpoint with every section valid. kind None: periodic, full when its periodic
+    number (default: index, as when no save came before) is 0, 10, 20, ..."""
     rng = random.Random(seed_ * 1000 + index)
+    if periodic is None:
+        periodic = index
     if kind is None:
-        kind = 1 if index % 10 == 0 else 0
+        kind = 1 if periodic % 10 == 0 else 0
     if game_ms is None:
         game_ms = (index + 1) * 1000
     secs = {
         'SEED': seed(index, 99), 'TIME': time_(index * 18, index * 30), 'ITEM': item(rng),
         'NPC ': npc(rng), 'FLAG': flag(rng), 'PROC': proc(), 'UCOD': ucod(), 'CAM ': cam(),
-        'MAP ': map_(), 'SCR ': scr(rng, index) if kind in S.SCREEN_KINDS else b'',
-        'CALL': call(pumps=index * 60, checks=index),
+        'MAP ': map_(), 'SCR ': scr(rng, index) if kind in (1, 2, 3) else b'',
+        'CALL': call(pumps=index * 60, checks=periodic),
     }
     for k, v in over.items():
         secs[k.ljust(4) if len(k) < 4 else k] = v
@@ -104,9 +111,22 @@ def dump(cps, version=1, reserved=0):
     return b'U8ST' + struct.pack('<HH', version, reserved) + b''.join(pack_checkpoint(c) for c in cps)
 
 
-def session(n=12, seed_=0, last_kind=3):
+def series(kinds: str, seed_=0):
+    """Checkpoints from a string: p periodic (full at periodic numbers 0, 10, ...), s save,
+    f final. game_ms follows the index; a save repeats the time before it."""
+    cps, periodic, ms = [], 0, 0
+    for i, k in enumerate(kinds):
+        if k == 'p':
+            ms = (periodic + 1) * 1000
+        cps.append(checkpoint(i, game_ms=ms, kind={'p': None, 's': 2, 'f': 3}[k], seed_=seed_,
+                              periodic=periodic))
+        periodic += k == 'p'
+    return cps
+
+
+def session(n=12, seed_=0):
     """n checkpoints: periodic ones, full at 0 and 10, the last one final."""
-    return [checkpoint(i, seed_=seed_, kind=(last_kind if i == n - 1 else None)) for i in range(n)]
+    return series('p' * (n - 1) + 'f', seed_)
 
 
 def write_recording(folder: Path, body=b'\x05\x00\x00', data='0123456789abcdef'):
