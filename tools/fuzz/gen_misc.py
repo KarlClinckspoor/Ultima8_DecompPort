@@ -308,3 +308,211 @@ GENERATORS['viewfile_text'] = viewfile_text
 SHAPERS['vf_shape'] = vf_shape
 FAULT_CHECKS['vf_underrun'] = vf_underrun
 STATS['vf_stats'] = vf_stats
+
+
+# ---- DCMP8: one Sonarc block ----------------------------------------------------------------------
+#
+# The block (lib/DCMP8.ASM, game/sound/dcmp8.cpp): +0 word bytes in the block, +2 word samples,
+# +4 word balancing the checksum (the block's first `bytes / 2` words XOR to 0ACEDh), +6 byte
+# mode 8..21 (a row of width_table), +7 byte filter order, then `order` coefficient words, then
+# the samples' variable-length codes, read LSB first: a run of one bits (its length from the
+# trailing ones of the next 8 bits, 0..8; the table is called trailing_zeros) and a value whose width and sign treatment the row
+# gives for that run. Every bit string decodes, so a valid block is any code bits, cut where the
+# decoder stops reading (dcmp8_read below models how far that is), with the header and the
+# checksum word set. The game's blocks come from SOUND.FLX and the E*.FLX speech files (32-byte
+# sample header, then blocks; large speech samples have a 256-byte chunk table first), at most
+# 1400h - order samples (the decompression buffer, dsfxman.cpp).
+
+DCMP8_DEST = 0x1400
+DCMP8_SRC = 0x3000
+
+
+def _dcmp8_width_table():
+	"""width_table from lib/DCMP8.ASM itself (the source of the code under test)."""
+	from pathlib import Path
+	text = (Path(__file__).resolve().parents[2] / 'lib' / 'DCMP8.ASM').read_text()
+	part = text[text.index('width_table'):text.index('unpack_samples\tPROC')]
+	vals = []
+	for line in part.splitlines():
+		line = line.strip()
+		if line.startswith('db'):
+			for x in line[2:].split(','):
+				x = x.strip()
+				vals.append(int(x[:-1], 16) if x.endswith('h') else int(x))
+	return bytes(vals)
+
+
+WIDTH_TABLE = _dcmp8_width_table()
+
+
+def _trailing_ones(b):
+	"""What DCMP8's `trailing_zeros` table holds: its comment says trailing zero bits, but the
+	entries are the trailing one bits of the index (1 -> 1, 3 -> 2, FFh -> 8, 0 -> 0)."""
+	n = 0
+	while b & 1:
+		b >>= 1
+		n += 1
+	return n
+
+
+def dcmp8_read(payload, mode, count):
+	"""(bytes unpack_samples loads, bytes holding the bits it uses) for `count` samples of
+	`mode`, or None if it loads past the end of `payload`. The two differ by one when the last
+	shift refills the window with a byte none of whose bits is used: the decoder reads one byte
+	past the code bits (in about half the game's blocks; FINDINGS-misc.md D2)."""
+	row = WIDTH_TABLE[27 * (mode - 8):27 * (mode - 7)]
+	if len(payload) < 2:
+		return None
+	dx = payload[0] | payload[1] << 8
+	pos, ch, bits = 2, 8, 0
+
+	def shift(n):
+		nonlocal dx, pos, ch, bits
+		bits += n
+		if ch < n:
+			dx >>= ch
+			n -= ch
+			if pos >= len(payload):
+				return False
+			dx = (dx & 0xFF) | payload[pos] << 8
+			pos += 1
+			ch = 8
+		dx >>= n
+		ch -= n
+		return True
+
+	for _ in range(count or 0x10000):
+		z = _trailing_ones(dx & 0xFF)
+		if not shift(row[z]) or not shift(row[9 + z]):
+			return None
+	return pos, max(2, (bits + 7) // 8)
+
+
+def dcmp8_make(rng, mode, order, count, coefs=None, payload=None, odd=None):
+	"""A block with the given header fields, random coefficients and code bits unless given,
+	cut where the decoder stops, and the checksum word set."""
+	if coefs is None:
+		pick = lambda: rng.choice([0, 1, -1, 0x7FFF, -0x8000]) if rng.random() < 0.1 else rng.randint(-6000, 6000)
+		coefs = [pick() for _ in range(order)]
+	if payload is None:
+		payload = rng.randbytes(2 * count + 4)
+	# Cut after the last byte whose bits are used, as the game's blocks are; the decoder may
+	# load one byte more (the random bytes after the block, the same on both sides).
+	n = dcmp8_read(payload, mode, count)[1]
+	body = bytearray(struct.pack('<HHHBB', 0, count, 0, mode, order))
+	body += struct.pack(f'<{order}h', *coefs) + payload[:n]
+	if odd is None:
+		odd = rng.random() < 0.5
+	if len(body) % 2 and not odd:
+		body += bytes([rng.getrandbits(8)])           # padding the decoder never reads
+	struct.pack_into('<H', body, 0, len(body))
+	x = 0
+	for i in range(len(body) // 2):
+		x ^= struct.unpack_from('<H', body, 2 * i)[0]
+	struct.pack_into('<H', body, 4, x ^ 0xACED)
+	return bytes(body)
+
+
+_dcmp8_real = None
+
+
+def dcmp8_real_blocks():
+	"""The game's own blocks, read from the game folder (`game_english` in tools/dos/paths.toml)
+	at run time; never stored in the repository. [] if the folder is not there."""
+	global _dcmp8_real
+	if _dcmp8_real is not None:
+		return _dcmp8_real
+	import tomllib
+	from pathlib import Path
+	_dcmp8_real = []
+	paths = Path(__file__).resolve().parents[1] / 'dos' / 'paths.toml'
+	try:
+		folder = Path(tomllib.loads(paths.read_text())['game_english']) / 'SOUND'
+		files = sorted(folder.glob('*.FLX'))
+	except (OSError, KeyError, ValueError):
+		return _dcmp8_real
+	for f in files:
+		if f.name.upper() == 'MUSIC.FLX':
+			continue
+		data = f.read_bytes()
+		n = struct.unpack_from('<I', data, 0x54)[0]
+		for i in range(n):
+			off, size = struct.unpack_from('<II', data, 0x80 + 8 * i)
+			rec = data[off:off + size]
+			for start in (32, 32 + 256):
+				blocks = _dcmp8_walk(rec, start)
+				if blocks:
+					_dcmp8_real += blocks
+					break
+	return _dcmp8_real
+
+
+def _dcmp8_walk(rec, at):
+	out = []
+	while at + 8 <= len(rec):
+		n = struct.unpack_from('<H', rec, at)[0]
+		if n < 8 or at + n > len(rec):
+			return []
+		blk = rec[at:at + n]
+		x = 0
+		for i in range(n // 2):
+			x ^= struct.unpack_from('<H', blk, 2 * i)[0]
+		if x != 0xACED:
+			return []
+		out.append(blk)
+		at += n
+	return out if out and at == len(rec) else []
+
+
+def dcmp8_shape(rng, v, k):
+	"""Picks the case's kind: a real block (two cases in five, when the game folder is there),
+	or a synthetic one with edge values of mode, order and count."""
+	kinds = ['synth'] * 2 + ['real'] * 2 + ['edge']
+	v['dc_kind'] = rng.choice(kinds) if dcmp8_real_blocks() else rng.choice(['synth', 'synth', 'edge'])
+
+
+def dcmp8_src(rng, v, buffer):
+	kind = v['dc_kind']
+	if kind == 'real':
+		blk = rng.choice(dcmp8_real_blocks())
+	elif kind == 'edge':
+		mode = rng.choice([8, 14, 15, 21, rng.randint(8, 21)])
+		order = rng.choice([0, 1, 2, 10, 16, 32, 255])
+		count = rng.choice([1, 2, 3, 255, 256, DCMP8_DEST - order - 1, DCMP8_DEST - order])
+		fill = rng.choice(['zero', 'ones', 'random', 'alt'])
+		payload = {'zero': bytes(2 * count + 4), 'ones': b'\xff' * (2 * count + 4),
+		           'alt': bytes([0x55, 0xAA]) * (count + 2), 'random': None}[fill]
+		blk = dcmp8_make(rng, mode, order, count, payload=payload)
+	else:
+		mode = rng.randint(8, 21)
+		order = rng.choice([0, rng.randint(1, 16), rng.randint(1, 32)])
+		count = rng.randint(1, DCMP8_DEST - order) if rng.random() < 0.3 else rng.randint(1, 1100)
+		blk = dcmp8_make(rng, mode, order, count)
+	v['dc_mode'], v['dc_order'], v['dc_count'] = blk[6], blk[7], struct.unpack_from('<H', blk, 2)[0]
+	v['dc_len'] = len(blk)
+	return blk + rng.randbytes(buffer.size - len(blk))
+
+
+def dcmp8_dest(rng, v, buffer):
+	"""The decompression buffer: the filter's history (the first `order` bytes) cleared, as
+	SONARC's decompress does, the rest random."""
+	order = v['dc_order']
+	return bytes(order) + rng.randbytes(buffer.size - order)
+
+
+def dcmp8_stats(t, v, dos):
+	c = Counter()
+	c[v['dc_kind']] += 1
+	c['order 0'] += v['dc_order'] == 0
+	c['fills the buffer'] += v['dc_order'] + v['dc_count'] == DCMP8_DEST
+	c['one sample'] += v['dc_count'] == 1
+	c['odd length'] += v['dc_len'] & 1
+	if dos:
+		c['returned -1'] += dos[0]['ret'] == 0xFFFF
+	return c
+
+
+GENERATORS['dcmp8_src'] = dcmp8_src
+GENERATORS['dcmp8_dest'] = dcmp8_dest
+SHAPERS['dcmp8_shape'] = dcmp8_shape
+STATS['dcmp8_stats'] = dcmp8_stats

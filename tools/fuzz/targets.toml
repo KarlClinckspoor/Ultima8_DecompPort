@@ -396,3 +396,31 @@ stats = "vf_stats"
 known = "an empty, one-byte or LF-first text: DOS faults, the port writes 4 GB past the text (FINDINGS-misc.md V1)"
 fault_check = "vf_underrun"
 note = "NULs the byte two before each LF, stores base + each line's start; at most 2000 lines"
+
+# DCMP8 (lib/DCMP8.ASM, linked into U8.EXE as a finished object; port game/sound/dcmp8.cpp via
+# host/glue_dcmp8.cpp): one Sonarc block, pascal convention. The block comes from
+# gen_misc.dcmp8_src: two cases in five one of the game's own 9181 blocks (SOUND.FLX and the
+# E*.FLX speech files, read from the game folder at run time, never committed), the rest
+# synthetic valid blocks (every mode 8..21, orders 0..32 and 255, counts 1 to 1400h - order, code
+# bits random, all zero, all one, alternating; cut after the last used byte, the checksum word
+# set; odd and even lengths); the rest of the 3000h-byte source buffer is random (the decoder
+# loads one byte past the code bits in half the blocks: FINDINGS-misc.md D2). The destination is
+# the 1400h-byte decompression buffer (dsfxman.cpp), its first `order` bytes cleared as SONARC's
+# decompress does, the rest random; compared whole, with the return value. Nothing is excluded.
+# Blocks the game cannot produce (modes outside 8..21, a failing checksum, counts past the
+# buffer) are out of scope; FINDINGS-misc.md D1 notes what each side does with them.
+[[target]]
+name = "DCMP8"
+module = "DCMP8"
+entry = "DCMP8"
+port = "fz_DCMP8"
+convention = "pascal"
+ret = "i16"
+args = [{ name = "src", type = "farptr:src" }, { name = "dest", type = "farptr:dest" }]
+shape = "dcmp8_shape"
+buffers = [
+	{ name = "src", size = 0x3000, fill = "gen:dcmp8_src", offset = 0x10 },
+	{ name = "dest", size = 0x1400, fill = "gen:dcmp8_dest", compare = true },
+]
+stats = "dcmp8_stats"
+note = "decodes one block's variable-length codes, then the order-n prediction filter; -1 on a bad checksum"
