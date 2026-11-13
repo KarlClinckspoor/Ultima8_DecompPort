@@ -328,7 +328,9 @@ Stated on the game clock, which only pumps move, so both builds agree by constru
   clock model's pending count, up to `BLOCKS_AHEAD` blocks a call. This site moves to **W3**
   (it is assembly and timing); W1 leaves `SBDAC.ASM` untouched.
 - **Music:** hooks are `RP_MUSIC_READ(expr)`: retail `expr`; replay calls the driver and returns
-  `rp_value(5)`. Sites: every used return value of the four calls of tag 5 in `AMUSIC.CPP`.
+  `rp_value(5)`. `XMI_register_sequence` uses `RP_MUSIC_HANDLE(expr)` instead: the
+  recorded handle is consumed and dropped and the build keeps its own driver's handle, since
+  the handle goes back into that driver (the port does the same in replay: W4). Sites: every used return value of the four calls of tag 5 in `AMUSIC.CPP`.
 - **Busy-waits with no pump on either side** (would hang a replay build if reached; no session
   may reach them until fixed on both sides together): `MUSICFLS.CPP` ~461, `while
   (XMI_sequence_status(...) != 2) ;` (MT-32 timbre loading); `WORLD.C` ~655, `while

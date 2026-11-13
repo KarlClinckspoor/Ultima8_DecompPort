@@ -28,6 +28,7 @@
 #include "EDITEM.H"
 #include "STATGUMP.H"
 #include "CONTGUMP.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline Point::Point(void) {}
@@ -520,6 +521,9 @@ void ContainerGump::commandMouseLeft(Event &event)
 		{
 			if (event.isAlt() && event.isShift() && event.isCtrl())
 			{
+#ifdef REPLAY
+				day = RP_DAY_OF_WEEK;
+#else
 				asm {
 					push ax
 					push cx
@@ -531,6 +535,7 @@ void ContainerGump::commandMouseLeft(Event &event)
 					pop cx
 					pop ax
 				}
+#endif
 				if (cheats1[day] == cheatcheck1 && cheats2[day] == cheatcheck2 && cheats3[day] == cheatcheck3)
 					cheat = 1;
 				else if (cheatcheck1 == code1 && cheatcheck2 == code2 && cheatcheck3 == code3)

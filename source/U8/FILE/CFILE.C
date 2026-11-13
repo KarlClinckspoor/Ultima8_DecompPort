@@ -10,6 +10,7 @@
 #include "CDESC.H"
 #include "CEXIT.H"
 #include "SYSTEM.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline SimpleVirtualString::SimpleVirtualString(void) { string = 0; size = 0; }
@@ -325,10 +326,14 @@ long BaseFile::getTime(void)
 
 	if (is_valid())
 	{
+#ifdef REPLAY
+		time = RP_FILE_HANDLE_TIME;
+#else
 		struct stat info;
 		if (fstat(handle, &info))
 			fileError(FILE_STAT_FAILED);
 		time = info.st_atime;
+#endif
 	}
 	else
 		fileError(FILE_STAT_FAILED);

@@ -23,6 +23,7 @@
 #include "WORLD.H"
 #include "YAMM.H"
 #include "DEBUGUMP.H"
+#include "RPHOOK.H"
 
 // Menu and hot key commands.
 #define CMD_LOAD_UNIT		0
