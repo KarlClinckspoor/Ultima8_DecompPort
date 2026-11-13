@@ -18,26 +18,44 @@ Finding from the spike: the replay build must end through the game's own `Exit()
 (`MISC\CEXIT.C`). A bare `exit()` from inside the kernel loop gives a general protection fault in
 the extender and leaves DOSBox-X hanging.
 
+## Wave 1: merged 2026-11-12
+
+Gates run by the orchestrator on `equiv/main` after the merges: G1 `GATE PASS` and `U8.EXE`
+byte-identical to the baseline (debug data included); G2 Release with GCC only; G3 the three
+short Portuguese recordings, every checkpoint matching; G4 `U8RP.EXE` links with every `rp_*`
+symbol resolved, starts headless and leaves through `Exit()`; G7 `u8fuzz --quick` exit 0.
+
 ## Packages
 
 | Id | Package | Branch | State |
 | --- | --- | --- | --- |
-| W1 | Hooks in `source/` | | not started |
-| W2 | DOS recorder, `build.py --replay` | | not started (spike stub and option exist) |
-| W3 | Interrupt deferral | | waits for W1, W2 |
-| W4 | Dump writer, port | | not started |
-| W5 | Dump writer, DOS | | waits for W2 and contract revision 2 |
-| W6 | Golden tools, DOSBox-X runner | | not started |
-| W7 | Sessions | | on hold: English recordings wait for the user |
+| W1 | Hooks in `source/` | `equiv/w1-hooks` | merged; reviewed (the review caught debug-data drift, fixed) |
+| W2 | DOS recorder, `build.py --replay` | `equiv/w2-recorder` | merged |
+| W3 | Interrupt deferral, timer and sound card sites | `equiv/w3-deferral` | wave 2 |
+| W4 | Dump writer, port | `equiv/w4-portdump` | merged |
+| W5 | Dump writer, DOS | `equiv/w5-dosdump` | wave 2 |
+| W6 | Golden tools, DOSBox-X runner | `equiv/w6-golden` | merged |
+| W7 | Sessions | | on hold: English recordings wait for the user; a scripted intro is possible |
 | W8 | Divergence hunting | | waits for W7 |
-| W9 | Assembly fuzzing | | not started |
-| W10 | Music | | waits for W6 |
+| W9 | Assembly fuzzing | `equiv/w9-fuzz` | harness merged; reviewed; targets split in wave 2 |
+| W10 | Music | | waits for a first DOS session |
 | W11 | Coverage, sanitisers | | waits for W7 |
 | W12 | CI, README claim | | waits for W8 |
 
+## Findings so far
+
+1. **Port bug: `RandInt`.** DOS's routine (`RANDINT.ASM`) adds the wrong carry (`inc cx` leaves
+   CF alone); the port computes `seed * 10003h + 1`. They differ on half of all seeds and part
+   at the 5th call from the initial seed. Fix verified on all 2^32 seeds, **not applied**: it
+   retires the kept Portuguese recordings, so it waits for the user.
+2. **Port saves are not loadable by DOS.** `Kernel::load` faults on the port's `KERNEL.DAT`
+   (retail does too). Sessions cannot start from a port-made save until that is fixed.
+3. **Replay speed.** 1.41 billion pumps in a 6-minute recording; DOS wall time unmeasured.
+4. **Extender limit:** no more than the retail 149 segments.
+
 ## Open questions
 
-1. Contract open points: `EQUIVALENCE.md` section 7 (usecode stack bytes, item extended data, the `[W1]` rows).
-2. The kept recordings are Portuguese and have no `rp=2` line, so they are port-only tests; DOS sessions need new recordings.
-3. Phar Lap: the SDK archive in `U8\tools` is 2.5, not 3.0. The three 3.0 files the build needs are the ones the repository already tracks under `out/`.
+1. Apply the `RandInt` fix to the port? (the user's decision)
+2. Port save format: make it DOS-loadable (a port fix), or only start DOS sessions from a new game?
+3. Contract: `UCOD` stack bytes and item extended data are still revision-2 items.
 4. The uncommitted live-view work in the main checkout is not on `equiv/main`.
