@@ -41,6 +41,8 @@ target_sources(u8fuzzhost PRIVATE
     "${U8_GAME_DIR}/u8/msdl.cpp"
     "${U8_GAME_DIR}/u8/msdr.cpp"
     "${U8_GAME_DIR}/sound/dcmp8.cpp"
+    "${U8_GAME_DIR}/u8/getrgb.cpp"
+    "${U8_GAME_DIR}/u8/setrgb.cpp"
 )
 # ---- end of the mouse and misc block
 

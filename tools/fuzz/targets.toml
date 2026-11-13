@@ -659,3 +659,107 @@ ret = "void"
 inputs = [{ name = "paused", type = "u16" }]
 globals = [{ name = "paused", at = "_DAC_IsPaused", size = 2, port = "dac_is_paused", init = "paused" }]
 note = "DAC_IsPaused = 0"
+
+# GETRGB, SETRGB (source/U8/GETRGB.ASM, SETRGB.ASM; port game/u8/getrgb.cpp, setrgb.cpp via
+# host/glue_rgb.cpp). Pascal. The DOS side runs against a VGA DAC model on ports 3C7h..3C9h
+# (target key `io`, gen_misc.VgaDac); the port side against the glue's vga_palette under
+# plat_video_get/set_palette. Compared: the whole palette (768 bytes) and the RGB buffer (whole).
+# The index argument is a full 16-bit word (the DAC takes its low byte); counts from
+# gen_misc.rgb_shape. Nothing is excluded; DOS-side registers, SP and stray writes are checked.
+[[target]]
+name = "GETCOLORRGB"
+module = "GETRGB"
+entry = "GETCOLORRGB"
+port = "fz_GETCOLORRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "rgb", type = "farptr:rgb" }]
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 3, fill = "random", offset = 0x10, compare = true }]
+port_args = ["arg:first", "buf:rgb"]
+note = "reads one palette entry into rgb (an rgb whose offset is 0 is skipped: see GETCOLORRGB_at0)"
+
+# The same with the buffer at offset 0, where every Phar Lap allocation is (FINDINGS-misc.md G1).
+[[target]]
+name = "GETCOLORRGB_at0"
+module = "GETRGB"
+entry = "GETCOLORRGB"
+port = "fz_GETCOLORRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "rgb", type = "farptr:rgb" }]
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 3, fill = "random", offset = 0, compare = true }]
+port_args = ["arg:first", "buf:rgb"]
+known = "an rgb at offset 0: DOS reads nothing (it tests the offset), the port reads the entry (FINDINGS-misc.md G1)"
+known_check = "rgb_offset0"
+note = "DOS returns at once for an offset of 0"
+
+[[target]]
+name = "GETCOLORBANKRGB"
+module = "GETRGB"
+entry = "GETCOLORBANKRGB"
+port = "fz_GETCOLORBANKRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "count", type = "i16" }, { name = "rgb", type = "farptr:rgb" }]
+shape = "rgb_shape"
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 0xFFE0, fill = "random", offset = 0x10, compare = true }]
+port_args = ["arg:first", "arg:count", "buf:rgb"]
+note = "reads count entries from first on (the index wraps at 256)"
+
+[[target]]
+name = "GETCOLORBANKRGB_at0"
+module = "GETRGB"
+entry = "GETCOLORBANKRGB"
+port = "fz_GETCOLORBANKRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "count", type = "i16" }, { name = "rgb", type = "farptr:rgb" }]
+shape = "rgb_shape"
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 0xFFE0, fill = "random", offset = 0, compare = true }]
+port_args = ["arg:first", "arg:count", "buf:rgb"]
+known = "an rgb at offset 0: DOS reads nothing (it tests the offset), the port reads the entries (FINDINGS-misc.md G1)"
+known_check = "rgb_offset0"
+note = "DOS returns at once for an offset of 0"
+
+[[target]]
+name = "SETCOLORRGB"
+module = "SETRGB"
+entry = "SETCOLORRGB"
+port = "fz_SETCOLORRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "rgb", type = "farptr:rgb" }]
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 3, fill = "gen:rgb_triples", offset = 0 }]
+port_args = ["arg:first", "buf:rgb"]
+note = "writes one palette entry (no test of the pointer on either side)"
+
+[[target]]
+name = "SETCOLORBANKRGB"
+module = "SETRGB"
+entry = "SETCOLORBANKRGB"
+port = "fz_SETCOLORBANKRGB"
+convention = "pascal"
+ret = "void"
+args = [{ name = "first", type = "u16" }, { name = "count", type = "i16" }, { name = "rgb", type = "farptr:rgb" }]
+shape = "rgb_shape"
+io = "vga_dac"
+io_init = "vga_palette"
+io_port = "vga_palette"
+buffers = [{ name = "rgb", size = 0xFFE0, fill = "gen:rgb_triples", offset = 0x10 }]
+port_args = ["arg:first", "arg:count", "buf:rgb"]
+note = "writes count entries from first on; past entry 255 later entries land on earlier ones"

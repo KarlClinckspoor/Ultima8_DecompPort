@@ -40,6 +40,7 @@ from unicorn import (Uc, UcError, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK
                      UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_MEM_WRITE_PROT, UC_MEM_FETCH_PROT,
                      UC_MEM_READ_UNMAPPED, UC_MEM_WRITE_UNMAPPED, UC_MEM_FETCH_UNMAPPED)
 from unicorn import x86_const as X
+from unicorn import UC_HOOK_INSN
 
 GDT_ENTRIES = 256
 SLOT = 0x10000                   # a segment's addressable size
@@ -106,6 +107,12 @@ class Machine:
 		self.trace = None
 		self.uc.hook_add(UC_HOOK_INTR, self._on_intr)
 		self.uc.hook_add(UC_HOOK_MEM_INVALID, self._on_mem_invalid)
+		# I/O ports: `io` is the device model of the call (an object with inp(port, size) and
+		# out(port, size, value)), or None: then any in or out stops the routine with a fault
+		# naming the port (I/O is not modelled unless a target declares a device).
+		self.io = None
+		self.uc.hook_add(UC_HOOK_INSN, self._on_in, None, 1, 0, X.UC_X86_INS_IN)
+		self.uc.hook_add(UC_HOOK_INSN, self._on_out, None, 1, 0, X.UC_X86_INS_OUT)
 		self.trampolines = set()
 		self.watchdog, self.deadline, self.timed_out = None, None, False
 		self.defines = []                                 # replayed by renew()
@@ -236,6 +243,30 @@ class Machine:
 		cs, ip = uc.reg_read(X.UC_X86_REG_CS), uc.reg_read(X.UC_X86_REG_IP)
 		self.fault = self.fault or Fault(f'#GP (emulated): {size}-byte {kind} {why}', cs, ip)
 		return False
+
+	def _io_fault(self, uc, what):
+		cs, ip = uc.reg_read(X.UC_X86_REG_CS), uc.reg_read(X.UC_X86_REG_IP)
+		self.fault = self.fault or Fault(what, cs, ip)
+		uc.emu_stop()
+
+	def _on_in(self, uc, port, size, user):
+		if self.io is None:
+			self._io_fault(uc, f'in from port {port:04X}h: I/O not modelled')
+			return 0
+		try:
+			return self.io.inp(port, size) & ((1 << (8 * size)) - 1)
+		except KeyError:
+			self._io_fault(uc, f'in from port {port:04X}h: not a port of the device model')
+			return 0
+
+	def _on_out(self, uc, port, size, value, user):
+		if self.io is None:
+			self._io_fault(uc, f'out {value:X}h to port {port:04X}h: I/O not modelled')
+			return
+		try:
+			self.io.out(port, size, value)
+		except KeyError:
+			self._io_fault(uc, f'out {value:X}h to port {port:04X}h: not a port of the device model')
 
 	def _on_code(self, uc, address, size, user):
 		self.trace.append((uc.reg_read(X.UC_X86_REG_CS), uc.reg_read(X.UC_X86_REG_IP)))
@@ -391,6 +422,24 @@ def selftest():
 			raise RuntimeError(f'protected-mode self-test: second divide error after renew gave {f2.what!r}')
 	else:
 		raise RuntimeError('protected-mode self-test: second divide error not raised')
+	# I/O: without a device an out faults (mov dx,3C8h; out dx,al); with one, in reads it
+	# (mov dx,3C9h; in al,dx).
+	_probe([0xBA, 0xC8, 0x03, 0xEE, 0xCB], fault='I/O not modelled')
+
+	class _Dev:
+		def inp(self, port, size):
+			return 0x5A if port == 0x3C9 else 0
+
+		def out(self, port, size, value):
+			pass
+	m = Machine()
+	a, cseg = m.alloc_selector(), m.alloc_selector()
+	m.define(a, 0x100)
+	m.define(cseg, 0x40, code=True, data=bytes([0xBA, 0xC9, 0x03, 0xEC, 0xCB]))
+	m.io = _Dev()
+	m.call(cseg, 0, ss=a, sp=0x100, ds=a, es=a)
+	if m.reg('ax') & 0xFF != 0x5A:
+		raise RuntimeError(f'protected-mode self-test: in al,dx read {m.reg("ax") & 0xFF:02X}h, expected 5Ah')
 	# A routine that never returns is stopped: jmp $.
 	_probe([0xEB, 0xFE], fault='did not return', seconds=0.3)
 	return True
