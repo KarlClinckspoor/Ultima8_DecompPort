@@ -890,3 +890,64 @@ globals = [
 ]
 port_args = ["buf:cache", "buf:cache_node", "in:carg"]
 
+
+# ---- MOTCHECK (source/U8/MOTCHECK.ASM; port game/u8/motcheck.cpp via host/glue_motcheck.cpp) ----
+
+[[target]]
+name = "MotionCheck"
+module = "MOTCHECK"
+entry = "MotionTracker::check(unsigned short,MotionTrackerInternalFlags far&)"
+port = "fz_MotionCheck"
+ret = "void"
+args = [
+	{ name = "tracker", type = "farptr:tracker" },
+	{ name = "item", type = "u16", range = [0, 9215] },     # set by the generator; below MAX_ITEMS
+	{ name = "mflags", type = "farptr:mot_flags" },
+]
+buffers = [
+	# The tracker in the DOS layout (32h bytes); the glue converts it to the port's (whose
+	# collisions pointer is 8 bytes) and back, field by field; compared whole.
+	{ name = "tracker", size = 0x32, fill = "gen:motion_world", offset = 0x20, compare = true },
+	{ name = "mot_flags", size = 0x15, fill = "gen:from_case", offset = 0x08, compare = true },
+	{ name = "mot_x", size = 18432, fill = "gen:from_case" },
+	{ name = "mot_y", size = 18432, fill = "gen:from_case" },
+	{ name = "mot_z", size = 9216, fill = "gen:from_case" },
+	{ name = "mot_type", size = 18432, fill = "gen:from_case" },
+	{ name = "mot_status", size = 18432, fill = "gen:from_case" },
+	{ name = "mot_typeflags", size = 16384, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "xArray", at = "ItemData::xArray", size = 4, port = "", init = "farptr:mot_x", compare = false },
+	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:mot_y", compare = false },
+	{ name = "zArray", at = "ItemData::zArray", size = 4, port = "", init = "farptr:mot_z", compare = false },
+	{ name = "typeArray", at = "ItemData::typeArray", size = 4, port = "", init = "farptr:mot_type", compare = false },
+	{ name = "statusArray", at = "ItemData::statusArray", size = 4, port = "", init = "farptr:mot_status", compare = false },
+	# GlobalTypes.typeFlags, the far pointer at _GlobalTypes + 4 (TYPEOBJECT.toFlags)
+	{ name = "typeFlags", at = "0094:AD48", size = 4, port = "", init = "farptr:mot_typeflags", compare = false },
+]
+port_args = ["buf:tracker", "arg:item", "buf:mot_flags", "buf:mot_x", "buf:mot_y", "buf:mot_z", "buf:mot_type",
+             "buf:mot_status", "buf:mot_typeflags"]
+stats = "stubs"
+note = "tests the item's footprint against the move: support (surface) first, then the six faces"
+
+# surfaceFlags and volumeFlags take the TypeFlag by reference: DOS passes its stack copy, of
+# which only the first four bytes are the record (the rest of the 8 are other locals); the
+# port passes a full copy. colbuf.cpp reads only the first word (sea, land; solid, damaging,
+# roof), so the first four bytes are compared (deref:4).
+[[target.stubs]]
+symbol = "CollisionBuffer::surfaceFlags(TypeFlag far&)"
+port = "CollisionBuffer::surfaceFlags"
+args = [{ name = "type", type = "deref:4" }]
+returns = { type = "i16", edges = [0, 1, 2, 3, 0x7FFF, -1] }
+
+[[target.stubs]]
+symbol = "CollisionBuffer::volumeFlags(TypeFlag far&)"
+port = "CollisionBuffer::volumeFlags"
+args = [{ name = "type", type = "deref:4" }]
+returns = { type = "i16", edges = [0, 1, 0x100, 0xFF, -1] }
+
+[[target.stubs]]
+symbol = "MotionTracker::collision(unsigned short,short,short,short,unsigned char)"
+port = "MotionTracker::collision"
+args = [{ name = "this", type = "ptr" }, { name = "item", type = "u16" }, { name = "dx", type = "i16" },
+        { name = "dy", type = "i16" }, { name = "dz", type = "i16" }, { name = "hit", type = "u8" }]

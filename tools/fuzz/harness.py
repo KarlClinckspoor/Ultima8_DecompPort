@@ -824,7 +824,27 @@ def disassemble(dos, trace, where):
 	return '\n'.join([head] + [l for _, l in window])
 
 
-def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, verbose=False, out=print):
+def coverage_report(dos, executed):
+	"""The routine's instructions (from its entry to its module piece's end, or the next public
+	name) never executed in any case: (executed, total, [unexecuted 'SSSS:OOOO instruction'])."""
+	from iced_x86 import Decoder, Formatter, FormatterSyntax
+	piece = dos.piece
+	start, end = dos.ip, (piece.off + piece.length) if piece else dos.ip + 0x40
+	for name, (s, o) in dos.map.publics.items():
+		if s == dos.cs and dos.ip < o < end:
+			end = o
+	data = dos.loaded[dos.cs][start:end]
+	fm = Formatter(FormatterSyntax.MASM)
+	total, missed = 0, []
+	for ins in Decoder(16, data, ip=start):
+		total += 1
+		if ins.ip not in executed:
+			missed.append(f'{dos.cs:04X}:{ins.ip:04X} {fm.format(ins)}')
+	return total - len(missed), total, missed
+
+
+def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, verbose=False, out=print,
+               coverage=False):
 	dos = DosSide(t, ne, mapfile, patches)
 	port = PortSide(t, host)
 	gen = Generator(t, seed, budget)
@@ -835,11 +855,14 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 	from collections import Counter
 	stats = Counter()
 	t0 = time.perf_counter()
+	executed = set()
 	for k in range(budget):
 		v = gen.case(k)
 		if verbose:
 			out(f'  case {k}: ' + ', '.join(f'{i.name}={fmt(v[i.name], i.type)}' for i in t.inputs))
-		d, problems, where, _ = dos.run(v)
+		d, problems, where, tr = dos.run(v, trace=coverage)
+		if coverage:
+			executed.update(ip for cs, ip in tr if cs == dos.code_sel)
 		p = port.run(v, image, d)
 		diffs = compare(d, p)
 		if t.stats:
@@ -873,4 +896,6 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 			out(f'    DOS side: {x}')
 		out(disassemble(dos, trace, where))
 	info = {'known_active': known_active, 'stats': stats, 'probes': dict(_probed)}
+	if coverage:
+		info['coverage'] = coverage_report(dos, executed)
 	return budget, failures, known, time.perf_counter() - t0, info
