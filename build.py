@@ -260,6 +260,31 @@ def compile_line(m, clock=None):
 	                f'bcc @D:\\RSP\\{m.stem}.RSP D:\\STUB\\{m.stem}{ext} >> D:\\RUN.LOG']
 
 
+def recompile(args, mods, tools, work, stems):
+	"""Compile only these C modules in the build folder an earlier build left (--recompile)."""
+	if not (work / 'OBJ').is_dir():
+		raise SystemExit(f'--recompile needs the build folder of an earlier build in {work}')
+	times = source_times()
+	for p in sorted(SOURCE.rglob('*')):
+		if p.is_file() and p.suffix.upper() in ('.C', '.CPP', '.ASM', '.H', '.INC'):
+			rel = dos_path(p.relative_to(SOURCE))
+			place(p, work / 'SRC' / rel, times.get(rel.as_posix(), FIXED_TIME))
+	by_stem = {m.stem: m for m in mods}
+	batch = []
+	for stem in stems:
+		m = by_stem.get(stem)
+		if m is None or m.asm or not (work / 'RSP' / f'{stem}.RSP').exists():
+			raise SystemExit(f'--recompile: {stem} is not a C module of the earlier build')
+		(work / 'OBJ' / f'{stem}.OBJ').unlink(missing_ok=True)
+		# The flags line may have changed: the response file again, with the earlier include list.
+		rsp = work / 'RSP' / f'{stem}.RSP'
+		include = rsp.read_bytes().decode('latin1').split()[-1]
+		write(rsp, ' '.join(CC_FLAGS + (('-DREPLAY',) if args.replay else ()) + m.flags + ('-nD:\\OBJ', include)) + '\n')
+		batch += compile_line(m)
+	print(f'recompiling {" ".join(stems)}')
+	(work.parent / 'compile.log').write_text(run_dos(args, tools, work, batch, timeout=600))
+
+
 def seconds(hms):
 	h, m, s = (int(x) for x in hms.split(':'))
 	return h * 3600 + m * 60 + s
@@ -357,6 +382,9 @@ def main():
 	                help='the replay build: -DREPLAY, the replay-only modules linked in, no comparison; '
 	                     'writes out/U8RP.EXE')
 	ap.add_argument('--link-only', action='store_true', help='reuse the objects in out/dos/OBJ')
+	ap.add_argument('--recompile', metavar='STEM[,STEM]',
+	                help='reuse out/dos from an earlier build: copy source/ in again, compile only these C '
+	                     'modules (no TLIB pass), then link; for iterating on one module')
 	args = ap.parse_args()
 	BUILD_CLOCK.clear()
 	BUILD_CLOCK.update(RELEASES[args.release]['clock'])
@@ -371,7 +399,9 @@ def main():
 	if len(stems) != len(mods) or set(order) != set(stems):
 		raise SystemExit(f'lib/U8.LNK and the sources disagree: {sorted(set(order) ^ set(stems))}')
 
-	if not args.link_only:
+	if args.recompile:
+		recompile(args, mods, tools, work, [x.strip().upper() for x in args.recompile.split(',')])
+	elif not args.link_only:
 		print(f'compiling {len(mods)} modules')
 		(out / 'compile.log').write_text(run_dos(args, tools, work, prepare(args, mods, work), timeout=1800))
 		for stem, (day, clock, stamp) in BUILD_CLOCK.items():
