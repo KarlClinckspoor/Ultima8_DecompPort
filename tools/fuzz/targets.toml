@@ -129,3 +129,270 @@ buffers = [
 ]
 port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "arg:color"]
 note = "plots one pixel through the row table; -1 outside the clip rectangle, else FFh:colour"
+
+# ---- mouse and misc family ---------------------------------------------------------------------
+# Worker 3's targets (tools/fuzz/TARGETS.md, "Mouse and misc"); helpers in tools/fuzz/gen_misc.py,
+# glue in host/glue_ms.cpp, glue_viewfile.cpp, glue_dcmp8.cpp, glue_dac.cpp; findings in
+# tools/fuzz/FINDINGS-misc.md.
+#
+# MS* (source/U8/MS*.ASM; port game/u8/ms*.cpp via host/glue_ms.cpp): the viewport scrolls.
+# Inputs come from gen_misc.ms_shape: four cases in five inside the domain (a block of
+# width * height bytes inside the 64K pixel segment, shifts 0 to the full width/height; the game
+# uses 320 x 200 at offset 0 with shifts 1..319 / 1..199), one in five outside it (shifts beyond
+# the size or negative, an empty or wrapping block, for the diagonals dy = height: 65536 rows).
+# The pixel segment is random per case and compared whole (64K: the moved block and the strip it
+# uncovers, which both sides leave as it was). Nothing is excluded from the comparison.
+# Known (gen_misc.ms_wrap_straddle, FINDINGS-misc.md M1): outside the domain the copies wrap round
+# the segment, and where a `rep movsw` reaches a word at offset FFFFh DOS faults (#GP) while the
+# port wraps the word's second byte to offset 0. Accepted only for that fault, at a rep movsw, on
+# the pixel selector, on inputs outside the domain; a fault inside the domain fails.
+
+[[target]]
+name = "MoveScreenUp"
+module = "MSUP"
+entry = "_MoveScreenUp"
+port = "fz_MoveScreenUp"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "one forward block copy of width * (height - dy) bytes, dy rows up"
+
+[[target]]
+name = "MoveScreenDown"
+module = "MSDOWN"
+entry = "_MoveScreenDown"
+port = "fz_MoveScreenDown"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "one backward block copy of width * (height - dy) bytes from the last pixel"
+
+[[target]]
+name = "MoveScreenLeft"
+module = "MSLEFT"
+entry = "_MoveScreenLeft"
+port = "fz_MoveScreenLeft"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height rows of width - dx bytes, forward"
+
+[[target]]
+name = "MoveScreenRight"
+module = "MSRIGHT"
+entry = "_MoveScreenRight"
+port = "fz_MoveScreenRight"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height rows of width - dx bytes, each copied backward"
+
+[[target]]
+name = "MoveScreenUpLeft"
+module = "MSUL"
+entry = "_MoveScreenUpLeft"
+port = "fz_MoveScreenUpLeft"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height - dy rows of width - dx bytes, forward from the top"
+
+[[target]]
+name = "MoveScreenUpRight"
+module = "MSUR"
+entry = "_MoveScreenUpRight"
+port = "fz_MoveScreenUpRight"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height - dy rows of width - dx bytes from the top, each copied backward"
+
+[[target]]
+name = "MoveScreenDownLeft"
+module = "MSDL"
+entry = "_MoveScreenDownLeft"
+port = "fz_MoveScreenDownLeft"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height - dy rows of width - dx bytes from the bottom, forward"
+
+[[target]]
+name = "MoveScreenDownRight"
+module = "MSDR"
+entry = "_MoveScreenDownRight"
+port = "fz_MoveScreenDownRight"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "xshift", type = "i16" }, { name = "yshift", type = "i16" }]
+inputs = [
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" }, { name = "y1", type = "i16" },
+	{ name = "y2", type = "i16" }, { name = "top", type = "u16" }, { name = "ytflag", type = "u8" },
+]
+shape = "ms_shape"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:ms_ytable", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:xshift", "arg:yshift"]
+stats = "ms_stats"
+known = "outside the domain a word copy reaches offset FFFFh: DOS faults, the port wraps (FINDINGS-misc.md M1)"
+fault_check = "ms_wrap_straddle"
+note = "height - dy rows of width - dx bytes from the bottom, each copied backward"
+
+# VIEWFILE (source/U8/VIEWFILE.ASM; port game/u8/viewfile.cpp via host/glue_viewfile.cpp).
+# A 386 routine in a 16-bit segment (EDI, ECX, ESI; repne scasb with the 32-bit address size).
+# The text buffer is the whole segment from offset 0 (the routine scans from offset 0 of the
+# text's segment; Phar Lap gave each allocation its own selector, so text was always at 0), random
+# after the text, and compared whole (the NULs); the offsets buffer (8192 bytes: 2000 lines of 4)
+# is random beforehand and compared whole; the line count is compared. `this` is passed (a
+# 4-byte struct the routine never reads). Nothing is excluded from the comparison.
+# Known (gen_misc.vf_underrun, FINDINGS-misc.md V1): for an empty text, a one-byte text, or one
+# starting with LF, parse NULs the byte at text + edi - 2 with edi 0 or 1: DOS faults (EDI
+# FFFFFFFEh/FFFFFFFFh is past the segment limit); the port's uint32_t index wraps the same way
+# and it writes 4 GB past the text (a crash in the game; the glue gives it a page there).
+# Accepted only for exactly that fault and exactly that one byte written with 0.
+[[target]]
+name = "ViewFileParse"
+module = "VIEWFILE"
+entry = "VIEWFILE.VIEWFILE_TEXT+0"     # ViewFile::parse(unsigned long far*, char far*, unsigned long, unsigned long)
+port = "fz_ViewFileParse"
+ret = "i16"
+args = [
+	{ name = "file", type = "farptr:file" }, { name = "offsets", type = "farptr:offsets" },
+	{ name = "text", type = "farptr:text" }, { name = "len", type = "u32" }, { name = "base", type = "u32" },
+]
+inputs = [{ name = "size", type = "u32", range = [0x8000, 0x8000] }]
+shape = "vf_shape"
+buffers = [
+	{ name = "file", size = 4, fill = "random", offset = 0x10 },
+	{ name = "offsets", size = 8192, fill = "random", offset = 0x20, compare = true },
+	{ name = "text", size = 0x8000, fill = "gen:viewfile_text", compare = true },
+]
+globals = [
+	# Port-only: what the glue saw written outside the text (glue_viewfile.cpp); read by the
+	# fault check, never compared.
+	{ name = "guard", at = "", size = 8, port = "viewfile_guard", init = "size" },
+	{ name = "wrap", at = "", size = 2, port = "viewfile_wrap", init = "size" },
+	{ name = "under", at = "", size = 2, port = "viewfile_under", init = "size" },
+]
+port_args = ["buf:offsets", "buf:text", "arg:len", "arg:base", "in:size"]
+# The routine uses ESI and EDI without saving them (`USES ds` only), against the Borland C
+# convention. A property of the original that C++ cannot have; its one caller,
+# ViewFile::loadFile (007A:1E12), keeps nothing in SI or DI, and loadFile's caller
+# ViewFile::setFile pushes SI and DI on entry and pops them before returning, with no value
+# live in them across the call (checked in U8.EXE's code), so the game never sees it.
+# (FINDINGS-misc.md V2.) The other preserved registers (BP, DS, SS), SP and DF are checked.
+exclude.si = "clobbered by the original (ESI as a scratch), invisible to its callers: see above"
+exclude.di = "clobbered by the original (EDI is the scan pointer), invisible to its callers: see above"
+stats = "vf_stats"
+known = "an empty, one-byte or LF-first text: DOS faults, the port writes 4 GB past the text (FINDINGS-misc.md V1)"
+fault_check = "vf_underrun"
+note = "NULs the byte two before each LF, stores base + each line's start; at most 2000 lines"

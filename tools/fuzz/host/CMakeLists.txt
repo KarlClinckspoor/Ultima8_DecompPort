@@ -29,6 +29,20 @@ file(GLOB FUZZ_GLUE CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/glue_*.cpp")
 add_library(u8fuzzhost SHARED ${FUZZ_PORT_SOURCES} ${FUZZ_GLUE} "${CMAKE_CURRENT_SOURCE_DIR}/fuzzhost.cpp")
 set_target_properties(u8fuzzhost PROPERTIES PREFIX "" OUTPUT_NAME u8fuzzhost)
 
+# ---- mouse and misc family: port sources linked as they are (glue_ms.cpp, ...). Modules whose
+# statics a glue file needs are included there instead (glue_dac.cpp: dac.cpp, sbdac.cpp).
+target_sources(u8fuzzhost PRIVATE
+    "${U8_GAME_DIR}/u8/msup.cpp"
+    "${U8_GAME_DIR}/u8/msdown.cpp"
+    "${U8_GAME_DIR}/u8/msleft.cpp"
+    "${U8_GAME_DIR}/u8/msright.cpp"
+    "${U8_GAME_DIR}/u8/msul.cpp"
+    "${U8_GAME_DIR}/u8/msur.cpp"
+    "${U8_GAME_DIR}/u8/msdl.cpp"
+    "${U8_GAME_DIR}/u8/msdr.cpp"
+)
+# ---- end of the mouse and misc block
+
 # The game's include path: every folder under game/, and platform/.
 file(GLOB_RECURSE U8_GAME_DIRS LIST_DIRECTORIES true "${U8_GAME_DIR}/*")
 set(U8_INCLUDE_DIRS "${U8_GAME_DIR}")
