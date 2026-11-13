@@ -424,3 +424,238 @@ buffers = [
 ]
 stats = "dcmp8_stats"
 note = "decodes one block's variable-length codes, then the order-n prediction filter; -1 on a bad checksum"
+
+# DAC (source/U8/DAC.ASM; port game/u8/dac.cpp via host/glue_dac.cpp, which includes dac.cpp and
+# sbdac.cpp for their statics). The channel setters: the four DOS Channel records (144 bytes at
+# DAC._DATA+1000h) are a global compared byte for byte; the glue unpacks them into the port's
+# channels before the call and packs them back after (glue_dac.cpp: chSeg is the 64K sample
+# segment's selector, positions are its offsets, chVolTable a DGROUP offset into VolumeTable;
+# chPad and chSpare, which the port lacks, are carried through). Records start random (chSeg and
+# chVolTable mostly meaningful); the channel number covers -2..5 and the extremes; the 16-bit
+# arguments are full-range with edges; the sample far pointer is the segment's selector with any
+# offset (gen_misc.dac_setter_shape). Nothing is excluded; the stray-write check covers the rest
+# of DGROUP. cli/sti (DGTL_play, _ambient, _release) run in the emulator at CPL 0.
+
+[[target]]
+name = "DGTL_channel_volume"
+module = "DAC"
+entry = "_DGTL_channel_volume"
+port = "fz_DGTL_channel_volume"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }, { name = "volume", type = "i16" }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel", "arg:volume"]
+note = "sets chVolume and chVolTable (row min(volume, 255) / 16)"
+known = "a negative volume: DOS points chVolTable past VolumeTable, the port keeps the row inside (FINDINGS-misc.md S2)"
+known_check = "dac_negative_volume"
+
+[[target]]
+name = "DGTL_channel_rate"
+module = "DAC"
+entry = "_DGTL_channel_rate"
+port = "fz_DGTL_channel_rate"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }, { name = "rate", type = "i16" }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel", "arg:rate"]
+note = "step = rate / 11025 in 16.16 (unsigned rate), live and base"
+
+[[target]]
+name = "DGTL_play"
+module = "DAC"
+entry = "_DGTL_play"
+port = "fz_DGTL_play"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }, { name = "sample", type = "u32" }, { name = "length", type = "i16" }, { name = "rate", type = "i16" }, { name = "volume", type = "i16" }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel", "arg:sample", "arg:length", "arg:rate", "arg:volume"]
+note = "starts a one-shot sample"
+known = "a negative volume: DOS points chVolTable past VolumeTable, the port keeps the row inside (FINDINGS-misc.md S2)"
+known_check = "dac_negative_volume"
+
+[[target]]
+name = "DGTL_stop"
+module = "DAC"
+entry = "_DGTL_stop"
+port = "fz_DGTL_stop"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel"]
+note = "makes the channel idle"
+
+[[target]]
+name = "DGTL_play_ambient"
+module = "DAC"
+entry = "_DGTL_play_ambient"
+port = "fz_DGTL_play_ambient"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }, { name = "sample", type = "u32" }, { name = "length", type = "i16" }, { name = "loopStart", type = "i16" }, { name = "loopLength", type = "i16" }, { name = "rate", type = "i16" }, { name = "volume", type = "i16" }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel", "arg:sample", "arg:length", "arg:loopStart", "arg:loopLength", "arg:rate", "arg:volume"]
+note = "starts a looping sample (stop at the loop end when loopLength is nonzero)"
+known = "a negative volume: DOS points chVolTable past VolumeTable, the port keeps the row inside (FINDINGS-misc.md S2)"
+known_check = "dac_negative_volume"
+
+[[target]]
+name = "DGTL_release"
+module = "DAC"
+entry = "_DGTL_release"
+port = "fz_DGTL_release"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel"]
+note = "lets a looping channel play to its end"
+
+[[target]]
+name = "DGTL_set_voice"
+module = "DAC"
+entry = "_DGTL_set_voice"
+port = "fz_DGTL_set_voice"
+ret = "void"
+args = [{ name = "channel", type = "i16", range = [-2, 5], edges = [-32768, 32767, -1, 4] }, { name = "sample", type = "u32" }, { name = "length", type = "i16" }, { name = "loopStart", type = "i16" }, { name = "loopLength", type = "i16" }]
+shape = "dac_setter_shape"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "arg:channel", "arg:sample", "arg:length", "arg:loopStart", "arg:loopLength"]
+note = "swaps the sample, keeping the play position"
+# Known (gen_misc.dac_set_voice_rebase, FINDINGS-misc.md S4): DOS keeps the play position as a
+# segment offset, the port as an offset from the new sample's address. DGTL_set_voice has no
+# caller in U8.EXE (U8.MAP marks it idle) or in the port.
+known = "set_voice: DOS keeps chPos/chRestart/chStop as segment offsets, the port rebases them to the new sample (FINDINGS-misc.md S4)"
+known_check = "dac_set_voice_rebase"
+
+[[target]]
+name = "StopAllChannels"
+module = "DAC"
+entry = "DAC._TEXT+0x33"           # StopAllChannels PROC NEAR (0001:08AF; static, called by DGTL_init and DGTL_shutdown)
+port = "fz_StopAllChannels"
+call = "near"
+ret = "void"
+globals = [{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_channels" }]
+buffers = [{ name = "seg", size = 0x10000, fill = "zero" }]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0"]
+note = "chState = idle in all four records"
+
+# BuildVolumeTables (near, static; DGTL_init's first call): VolumeTable starts zero, as DGROUP
+# has it before start-up, and is compared whole after. It uses SI and DI without saving them: an
+# internal helper, not a C function; its one caller DGTL_init saves SI (`USES si`) and loads DI
+# for DAC_Init right after (DGTL_init itself returns with DI changed: FINDINGS-misc.md S3).
+[[target]]
+name = "BuildVolumeTables"
+module = "DAC"
+entry = "DAC._TEXT+0"               # 0001:087C
+port = "fz_BuildVolumeTables"
+call = "near"
+ret = "void"
+inputs = [{ name = "zero", type = "u8", range = [0, 0] }]
+globals = [{ name = "vt", at = "DAC._DATA+0", size = 4096, port = "dac_volume_table", init = "zero" }]
+exclude.si = "a near assembly helper (no C caller): its caller DGTL_init saves SI itself"
+exclude.di = "a near assembly helper (no C caller): DGTL_init loads DI right after the call"
+note = "16 rows of 256: the high byte of (16 * row) * signed sample"
+
+# DRV_UpdateHardware (DAC) with what it calls near in SBDAC: DAC_Output (the clip into the DMA
+# buffer), DAC_Pause, DAC_UnPause. The four records come from gen_misc.dac_mix_channels: idle,
+# playing, released; one-shot and looping; rates 0..65535; positions anywhere in the 64K sample
+# segment (random bytes); every channel that would reach the end of a sample it does not loop is
+# kept off that path, which calls digital_call_back (a far call into the sound manager: needs a
+# call stub; FINDINGS-misc.md, out of reach). Compared: the records, DACBuffer (all 256 words),
+# VolumeTable (unchanged), silentBlocks, DAC_IsPaused, fillHalf and the 256-byte DMA buffer (the
+# port queues the block; the glue puts it where DOS clipped it, at fillHalf). Not compared, with
+# reasons: blockStart, runLength, runEnd, mixIndex (DAC.ASM's scratch words for one call, locals
+# in the port; declared so the stray-write check allows them), bufSelector (the DMA buffer's
+# selector, read by DAC_Output; the port has no selector). Nothing else is excluded.
+[[target]]
+name = "DRV_UpdateHardware"
+module = "DAC"
+entry = "_DRV_UpdateHardware"
+port = "fz_DRV_UpdateHardware"
+ret = "void"
+inputs = [{ name = "fh", type = "u8" }, { name = "paused", type = "u16" }, { name = "silent", type = "u16" }]
+shape = "dac_mix_shape"
+globals = [
+	{ name = "chans", at = "DAC._DATA+0x1000", size = 144, port = "dac_chans", init = "gen:dac_mix_channels" },
+	{ name = "vt", at = "DAC._DATA+0", size = 4096, port = "dac_volume_table", init = "gen:dac_volume_table" },
+	{ name = "sums", at = "_DACBuffer", size = 512, port = "dac_buffer", init = "gen:dac_sums" },
+	{ name = "silent", at = "DAC._DATA+0x10A0", size = 2, port = "dac_silent_blocks", init = "silent" },
+	{ name = "paused", at = "_DAC_IsPaused", size = 2, port = "dac_is_paused", init = "paused" },
+	{ name = "fillHalf", at = "SBDAC._DATA+0", size = 1, port = "dac_fillhalf", init = "fh" },
+	{ name = "bufSelector", at = "SBDAC._DATA+0x40A", size = 2, port = "", init = "sel:dma", compare = false },
+	{ name = "blockStart", at = "DAC._DATA+0x1098", size = 2, port = "", compare = false },
+	{ name = "runLength", at = "DAC._DATA+0x109A", size = 2, port = "", compare = false },
+	{ name = "runEnd", at = "DAC._DATA+0x109C", size = 2, port = "", compare = false },
+	{ name = "mixIndex", at = "DAC._DATA+0x109E", size = 1, port = "", compare = false },
+]
+buffers = [
+	{ name = "seg", size = 0x10000, fill = "random" },
+	{ name = "dma", size = 256, fill = "random", compare = true },
+]
+port_args = ["buf:seg", "sel:seg", "addr:DAC._DATA+0", "buf:dma"]
+stats = "dac_mix_stats"
+note = "mixes 128 samples of each playing channel into DACBuffer, clips them into the DMA buffer; idle: silence, then pause"
+
+# SBDAC (source/U8/SBDAC.ASM; port game/u8/sbdac.cpp, in glue_dac.cpp). DAC_Output: a register
+# interface (SI = the sums, here DACBuffer), called near. Sums from gen_misc.dac_output_sums.
+# Compared: the DMA buffer and fillHalf. Known (S1): sums outside -512..511 (four channels add at
+# most -480..476) index past clipTable: DOS reads other DGROUP bytes or faults past the limit,
+# the port clamps; accepted only where both sides match their models byte for byte.
+[[target]]
+name = "DAC_Output"
+module = "SBDAC"
+entry = "_DAC_Output"
+port = "fz_DAC_Output"
+call = "near"
+ret = "void"
+regs = { si = "@_DACBuffer" }
+inputs = [{ name = "fh", type = "u8" }, { name = "paused", type = "u16" }, { name = "silent", type = "u16" }]
+shape = "dac_mix_shape"
+globals = [
+	{ name = "sums", at = "_DACBuffer", size = 512, port = "dac_buffer", init = "gen:dac_output_sums" },
+	{ name = "fillHalf", at = "SBDAC._DATA+0", size = 1, port = "dac_fillhalf", init = "fh" },
+	{ name = "bufSelector", at = "SBDAC._DATA+0x40A", size = 2, port = "", init = "sel:dma", compare = false },
+]
+buffers = [{ name = "dma", size = 256, fill = "random", compare = true }]
+port_args = ["buf:dma"]
+known = "sums outside -512..511: DOS reads past clipTable (or faults), the port clamps (FINDINGS-misc.md S1)"
+known_check = "dac_clip_outside"
+stats = "dac_out_stats"
+fault_check = "dac_clip_fault"
+note = "clips 128 sums through clipTable into the DMA buffer half at fillHalf, flips fillHalf"
+
+# DAC_Pause / DAC_UnPause: near, DAC_IsPaused compared. AX (left 1 or 0 by the assembly, whose
+# comment calls them int) is not compared: the only caller, DRV_UpdateHardware, ignores it, and
+# the port's functions are void.
+[[target]]
+name = "DAC_Pause"
+module = "SBDAC"
+entry = "_DAC_Pause"
+port = "fz_DAC_Pause"
+call = "near"
+ret = "void"
+inputs = [{ name = "paused", type = "u16" }]
+globals = [{ name = "paused", at = "_DAC_IsPaused", size = 2, port = "dac_is_paused", init = "paused" }]
+note = "DAC_IsPaused = 1"
+
+[[target]]
+name = "DAC_UnPause"
+module = "SBDAC"
+entry = "_DAC_UnPause"
+port = "fz_DAC_UnPause"
+call = "near"
+ret = "void"
+inputs = [{ name = "paused", type = "u16" }]
+globals = [{ name = "paused", at = "_DAC_IsPaused", size = 2, port = "dac_is_paused", init = "paused" }]
+note = "DAC_IsPaused = 0"
