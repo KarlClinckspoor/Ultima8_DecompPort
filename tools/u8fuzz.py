@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 
 from fuzz import porthost                                  # noqa: E402
 from fuzz.harness import load_targets, run_target          # noqa: E402
-from fuzz.machine import Machine                           # noqa: E402
+from fuzz import machine                                    # noqa: E402
 from fuzz.mapfile import MapFile                           # noqa: E402
 from fuzz.ne import NEImage                                # noqa: E402
 
@@ -93,7 +93,7 @@ def main():
 	exe = reference_exe(args.exe)
 	ne = NEImage(exe)
 	mapfile = MapFile(args.map)
-	Machine().selftest()
+	machine.selftest()
 	build_dir = Path(args.build_dir) if args.build_dir else porthost.default_build_dir()
 	lib = build_dir / porthost.LIBNAME if args.no_build else porthost.build(build_dir)
 	host = porthost.PortHost(lib)
@@ -102,10 +102,12 @@ def main():
 	if args.patch:
 		print('u8fuzz: original patched at ' + ', '.join(f'{s:04X}:{o:04X}={b.hex()}' for s, o, b in args.patch))
 	total, bad, known = 0, 0, []
+	probes_seen = {}
 	t0 = time.perf_counter()
 	for t in targets:
-		n, failures, nknown, secs = run_target(t, ne, mapfile, host, cases, seed, args.patch, args.max_reports, args.verbose)
+		n, failures, nknown, secs, info = run_target(t, ne, mapfile, host, cases, seed, args.patch, args.max_reports, args.verbose)
 		total += n
+		probes_seen.update(info['probes'])
 		calls = n * t.repeat
 		status = 'ok' if not failures else f'{failures} DIFFER'
 		bad += failures
@@ -113,11 +115,16 @@ def main():
 			status += f', {nknown} known differences'
 			known.append((t.name, nknown))
 			bad += nknown if args.strict else 0
-		elif t.known and not failures:
+		elif info['known_active'] and not failures:
 			# A known difference that no longer shows: the entry is stale (the port was fixed?).
 			status += '; marked `known` but none seen: remove `known` and `known_check`'
 			bad += 1
 		print(f'{t.name:<20} {n:>8} cases {calls:>8} calls {secs:7.2f}s  {status}')
+		if info['stats']:
+			st = info['stats']
+			print('    ' + ', '.join(f'{k}: {st[k]}' for k in st))
+	if probes_seen:
+		print('u8fuzz: port probes: ' + ', '.join(f'{k} = {v}' for k, v in sorted(probes_seen.items())))
 	summary = f'u8fuzz: {total} cases, {bad} failing'
 	if known:
 		summary += ', known differences in ' + ', '.join(f'{name} ({k})' for name, k in known) 		           + (' (failing: --strict)' if args.strict else ' (not failing; --strict to fail)')

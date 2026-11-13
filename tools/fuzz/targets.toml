@@ -22,7 +22,12 @@ entry = "_RandInt"
 port = "fz_RandInt"
 ret = "i16"
 repeat = 8                     # a sequence of 8 steps from each seed, compared after each step
-inputs = [{ name = "seed", type = "u32" }]
+# Edges add seeds whose low word is 5555h (3 * 5555h = FFFFh, so the +1 carries out of the low
+# word: the step the assembly gets wrong the rare way) and neighbours; the random phase picks
+# an edge one case in eight.
+inputs = [{ name = "seed", type = "u32", edges = [0x00005555, 0xFFFF5555, 0x80005555, 0x7FFF5555, 0x12345555,
+                                                  0xAAAA5555, 0x00005554, 0x00005556, 0xFFFF5554, 0xFFFF5556] }]
+stats = "randint_steps"
 globals = [{ name = "seed", at = "RANDINT._DATA+0", size = 4, port = "randint_seed", init = "seed" }]
 note = "the assembly's comment: seed = seed * 10003h + 1; returns the new high word"
 # FOUND BY THIS HARNESS: the assembly does not compute seed * 10003h + 1. Its last two
@@ -32,10 +37,12 @@ note = "the assembly's comment: seed = seed * 10003h + 1; returns the new high w
 # formula, so about half of all steps give a high word one less than DOS (and from then on the
 # sequences part). The difference is accepted here only where both sides match their written
 # models exactly (harness.randint_carry: randint_step_dos and randint_step_port); anything
-# else fails. Remove `known` and `known_check` once the port follows the assembly; u8fuzz then
-# reports the entry as stale if it is left in.
+# else fails. `known_if` keeps this to a port that still has the old formula (probed at start-up,
+# harness.probe_randint_port); with the port fixed it does not apply and every case is compared
+# directly, so the entry can stay until it is tidied away.
 known = "port RandInt computes seed * 10003h + 1; DOS adds the wrong carry (inc/adc), see above"
 known_check = "randint_carry"
+known_if = "randint_port=old"
 
 [[target]]
 name = "Ultima5Random"
@@ -48,8 +55,10 @@ inputs = [{ name = "seed", type = "u32", edges = [0x0BAD0BAD] }]
 globals = [{ name = "seed", at = "RANDINT._DATA+0", size = 4, port = "randint_seed", init = "seed" }]
 # The port's seed is set so that the port's RandInt step reaches the seed DOS reached (see the
 # RandInt entry: the steps differ); both sides then draw the same random word, and what is
-# compared is this routine's range arithmetic, the return value and the stepped seed.
+# compared is this routine's range arithmetic, the return value and the stepped seed. Only
+# while the port has the old step (probe); with the fixed port both sides step alike.
 port_init = { seed = "randint_preimage" }
+port_init_if = "randint_port=old"
 note = "a..b inclusive either way round, unsigned; the full range skips the divide"
 
 [[target]]
@@ -82,7 +91,8 @@ args = [{ name = "n", type = "i16" }]
 inputs = [{ name = "seed", type = "u32" }]
 globals = [{ name = "seed", at = "RANDINT._DATA+0", size = 4, port = "randint_seed", init = "seed" }]
 port_init = { seed = "randint_preimage" }     # as Ultima5Random
-note = "0..n-1 unsigned; n = 0 gives the whole word"
+port_init_if = "randint_port=old"
+note = "0..n-1 unsigned; n = 0 returns 0 (the divide is skipped and DX is still 0)"
 
 # ---- VDPUTPIX (source/U8/VDPUTPIX.ASM; port game/u8/vdputpix.cpp via host/glue_vdputpix.cpp) ----
 

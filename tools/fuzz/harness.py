@@ -16,7 +16,7 @@ import struct
 import time
 from dataclasses import dataclass, field
 
-from .machine import Machine, Fault, STUB_SEL, RENEW_CALLS
+from .machine import Machine, Fault, STUB_SEL, RENEW_CALLS, NEAR_RETURN
 from .generators import GENERATORS
 from .porthost import CTYPES
 
@@ -140,7 +140,10 @@ class Target:
 	faults: str = ''                             # justification if DOS-side faults are accepted
 	known: str = ''                              # a known, reported difference (see README)
 	known_check: str = ''                        # KNOWN_CHECKS entry: is a difference the known one?
+	known_if: str = ''                           # 'probe=value': `known` applies only then
 	port_init: dict = field(default_factory=dict)  # global -> transform of its port-side value
+	port_init_if: str = ''                       # 'probe=value': `port_init` applies only then
+	stats: str = ''                              # STATS entry: counts printed after the target
 	note: str = ''
 
 
@@ -267,6 +270,10 @@ class DosSide:
 			self.unpatched[n] = unpatched
 			size = len(data) if not seg.is_data else max(seg.mem_size, len(data))
 			if n == self.cs and target.call == 'near':
+				# The return trampoline goes at NEAR_RETURN; refuse rather than overwrite code there.
+				if len(data) > NEAR_RETURN:
+					raise ValueError(f'{target.name}: code segment {n:#x} has bytes at {NEAR_RETURN:04X}h, where the '
+					                 f'near-return trampoline goes')
 				size = 0x10000          # room for the near-return trampoline
 			self.m.define(sel_of(n), size, code=not seg.is_data, data=data)
 		# An import or an OS fixup inside the routine's own module is a call the harness cannot
@@ -295,7 +302,9 @@ class DosSide:
 			self.m.define(sel, b.limit or (b.offset + b.size))
 			self.bufsel[b.name] = sel
 		# The writable regions whose changes are checked: data segments and the stack.
-		self.regions = {n * 8: self.loaded[n] for n in segs if ne.segments[n].is_data and n != self.stack_seg}
+		# A data segment's memory beyond its file bytes (a BSS tail, minalloc > length) is zero.
+		self.regions = {n * 8: self.loaded[n].ljust(ne.segments[n].mem_size, b'\0')
+		                for n in segs if ne.segments[n].is_data and n != self.stack_seg}
 
 	def arg_bytes(self, v):
 		out = []
@@ -378,7 +387,7 @@ class DosSide:
 				self.m.call(self.code_sel, self.ip, far=self.t.call == 'far', ss=self.ss, sp=self.sp0, ds=self.ds,
 				            es=self.es, args=args, regs=v['regs'], trace=trace)
 			except Fault as f:
-				problems.append(f'call {k + 1}: {f.what} at {f.cs:04X}:{f.ip:04X}')
+				problems.append(f'call {k + 1}: fault: {f.what} at {f.cs:04X}:{f.ip:04X}')
 				where = (f.cs, f.ip)
 				if trace:
 					alltrace += self.m.trace
@@ -388,6 +397,10 @@ class DosSide:
 			results.append(self.collect(v))
 			problems += [f'call {k + 1}: {p}' for p in self.abi(v, len(args))]
 		problems += self.stray_writes(pre, len(args))
+		if self.m.faulted:
+			# Unicorn misreports every exception after the first on the same machine.
+			self.m = self.m.renew()
+			self.shadow = {}
 		return results, problems, where, alltrace
 
 	def collect(self, v):
@@ -452,6 +465,14 @@ class DosSide:
 				continue
 			if self.reread(self.bufsel[b.name], b.offset, b.size) != pre[('buf', b.name)]:
 				bad.append(f'input buffer {b.name} was written')
+		# The rest of each buffer's segment (before its offset, after its end up to the limit)
+		# is zero and must stay so.
+		for b in self.t.buffers:
+			sel = self.bufsel[b.name]
+			for lo, hi in ((0, b.offset), (b.offset + b.size, self.m.limits[sel])):
+				if hi > lo and any(self.reread(sel, lo, hi - lo)):
+					bad.append(f'write outside buffer {b.name}: selector {sel:04X}h offsets {lo:04X}-{hi - 1:04X}')
+					self.sync(sel, lo, bytes(hi - lo))
 		return bad
 
 
@@ -508,6 +529,7 @@ class PortSide:
 			self.plan.append((kind, name))
 		self.f = host.function(target.port, types, target.ret)
 		self.host = host
+		self.port_init_active = condition(target.port_init_if, host)
 		self.globals = []
 		for g in target.globals:
 			addr, size = host.global_(g.port)
@@ -518,7 +540,7 @@ class PortSide:
 	def run(self, v, image_bytes, dos_results=()):
 		for g, addr in self.globals:
 			data = pack_scalar_n(v[g.init], g.size) if g.init != 'image' else image_bytes[g.name]
-			if g.name in self.t.port_init:
+			if g.name in self.t.port_init and self.port_init_active:
 				data = TRANSFORMS[self.t.port_init[g.name]](data, g, dos_results)
 			self.host.write(addr, data)
 		bufs = {b.name: ctypes.create_string_buffer(bytes(v['buf:' + b.name]), b.size) for b in self.t.buffers}
@@ -590,6 +612,74 @@ def randint_carry(t, v, dos, port):
 KNOWN_CHECKS = {'randint_carry': randint_carry}
 
 
+# ---- probes: what the linked port implements -------------------------------------------------
+# A known difference, or an input transform that compensates for one, applies only while the
+# port has the difference. A probe asks the host library once which variant it holds, and the
+# targets' `known_if` / `port_init_if` ('probe=value') switch on that, so fixing the port needs
+# no change to the targets file.
+
+def probe_randint_port(host):
+	"""'old' if the port's RandInt computes seed * 10003h + 1, 'fixed' if it computes what
+	the assembly does (randint_step_dos), 'other' if neither. Probed on seeds where the two
+	differ in each way (a carry out of bit 31, and the +1 carrying out of the low word)."""
+	addr, size = host.global_('randint_seed')
+	f = host.function('fz_RandInt', [], 'i16')
+	saved = host.read(addr, size)
+	seeds = [0x00008000 * 0x10003 + 1, 0x00005555, 0xFFFF5555, 0x7FFF7FFF]
+	seeds = [x & 0xFFFFFFFF for x in seeds if randint_step_dos(x & 0xFFFFFFFF) != randint_step_port(x & 0xFFFFFFFF)]
+	got = []
+	for x in seeds:
+		host.write(addr, x.to_bytes(4, 'little'))
+		f()
+		got.append(int.from_bytes(host.read(addr, 4), 'little'))
+	host.write(addr, saved)
+	if got == [randint_step_port(x) for x in seeds]:
+		return 'old'
+	if got == [randint_step_dos(x) for x in seeds]:
+		return 'fixed'
+	return 'other'
+
+
+PROBES = {'randint_port': probe_randint_port}
+_probed = {}
+
+
+def probe(name, host):
+	if name not in _probed:
+		_probed[name] = PROBES[name](host)
+	return _probed[name]
+
+
+def condition(spec, host):
+	"""'' is always true; 'probe=value' is true when the probe gives that value."""
+	if not spec:
+		return True
+	name, want = spec.split('=', 1)
+	return probe(name, host) == want
+
+
+# ---- statistics --------------------------------------------------------------------------------
+
+def randint_steps(t, v, dos):
+	"""Counts the DOS steps of each kind where the assembly and seed * 10003h + 1 part."""
+	from collections import Counter
+	c = Counter()
+	seed = v['seed']
+	for _ in dos:
+		t3 = (seed * 3) & 0xFFFFFFFF
+		carry32 = ((t3 >> 16) + (seed & 0xFFFF)) >> 16
+		lost = (t3 & 0xFFFF) == 0xFFFF
+		c['steps'] += 1
+		c['carry out of bit 31 (DOS adds it)'] += bool(carry32) and not lost
+		c['+1 carry out of the low word (DOS loses it)'] += lost and not carry32
+		c['both'] += bool(carry32) and lost
+		seed = randint_step_dos(seed)
+	return c
+
+
+STATS = {'randint_steps': randint_steps}
+
+
 # ---- comparison and reports ------------------------------------------------------------------
 
 def compare(dos, port):
@@ -653,6 +743,9 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 	image = {g.name: dos.regions[sel][off:off + g.size] for g, sel, off in dos.globals}
 	failures = known = 0
 	label = 'DIFFERS'
+	known_active = bool(t.known) and condition(t.known_if, host)
+	from collections import Counter
+	stats = Counter()
 	t0 = time.perf_counter()
 	for k in range(budget):
 		v = gen.case(k)
@@ -661,11 +754,13 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 		d, problems, where, _ = dos.run(v)
 		p = port.run(v, image, d)
 		diffs = compare(d, p)
+		if t.stats:
+			stats += STATS[t.stats](t, v, d)
 		if not diffs and not problems:
 			continue
-		if t.faults and not diffs and all('exception' in x for x in problems):
+		if t.faults and not diffs and problems and all(': fault: exception ' in x for x in problems):
 			continue
-		if diffs and not problems and t.known_check and KNOWN_CHECKS[t.known_check](t, v, d, p):
+		if diffs and not problems and known_active and t.known_check and KNOWN_CHECKS[t.known_check](t, v, d, p):
 			known += 1
 			continue
 		failures += 1
@@ -685,4 +780,5 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 		for x in problems:
 			out(f'    DOS side: {x}')
 		out(disassemble(dos, trace, where))
-	return budget, failures, known, time.perf_counter() - t0
+	info = {'known_active': known_active, 'stats': stats, 'probes': dict(_probed)}
+	return budget, failures, known, time.perf_counter() - t0, info

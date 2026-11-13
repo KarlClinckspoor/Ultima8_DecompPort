@@ -56,8 +56,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(MINGW)
-    # One file for Python's ctypes to load: the C and C++ runtimes go in. As in the game's
-    # MinGW link, GCC's per-file copies of U8_INLINE functions are the same code.
-    target_link_options(u8fuzzhost PRIVATE -static -static-libgcc -static-libstdc++
-        -Wl,--allow-multiple-definition)
+    # One file for Python's ctypes to load: the C and C++ runtimes go in. (The game's MinGW
+    # link needs --allow-multiple-definition for GCC's per-file copies of U8_INLINE functions,
+    # which -fkeep-inline-functions emits; this host does not use that flag and links without.
+    # Add it back if a module added here brings such copies in.)
+    target_link_options(u8fuzzhost PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

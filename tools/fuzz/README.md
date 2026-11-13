@@ -34,8 +34,9 @@ uv run python tools/fuzz/selftest.py                    # proves differences are
 ## How it works
 
 **DOS side** (`machine.py`, `ne.py`, `mapfile.py`). Unicorn in `UC_MODE_16` with CR0.PE set
-and a GDT of 256 286-style descriptors at linear 1000h. NE segment *n* gets selector *n*·8,
-with its own 64K slot at linear *n*·10000h; only the segments a target declares are mapped
+and a GDT of 256 286-style descriptors (in the last stride, FFh·20000h). NE segment *n* gets
+selector *n*·8, with its own 64K slot at linear *n*·20000h (the 64K after each slot is never
+mapped, a guard); only the segments a target declares are mapped
 (the routine's code segment, DGROUP = NE segment 94h, the stack = 95h, and `segments`), with
 their relocations applied (internal references become those selectors; imports and OS fixups
 inside the routine's module stop the run with an error). Every other descriptor is
@@ -56,13 +57,28 @@ segment), where emulation stops. Things learned getting there, each checked at s
 - Unicorn does not see host writes to code it has translated: after rewriting code the
   harness calls `ctl_remove_cache` (so the stub is never rewritten per case), and after
   adding or removing the trace hook, `ctl_flush_tb`.
-- Unicorn (QEMU) does not check segment limits on data accesses. Each segment is mapped only
-  up to its limit rounded to a 4K page, so an access past the page faults (unmapped); the
-  bytes between the limit and the page end are checked for writes after each case.
+- Unicorn (QEMU) does not check segment limits, null selectors or descriptor types on data
+  accesses; the harness gets the faults from the memory map instead, reported as
+  `#GP (emulated)` with the cause:
+  - each segment is mapped only up to its limit rounded to a 4K page, so an access past the
+    page faults (unmapped); the bytes between the limit and the page end are checked for
+    writes after each case;
+  - a word access at offset FFFFh of a 64K segment would spill into the next slot: the guard
+    64K after every slot makes it fault, as the 286 does;
+  - a null selector in ES (the default on entry) or any data register has base 0 in QEMU and
+    reads and writes linear 0 onwards without a fault: linear 0 to 20000h is never mapped, so
+    such an access faults;
+  - code segments are mapped read and execute only, so a write through a CS override or with
+    a code selector in a data register faults.
+- After a CPU exception, Unicorn misreports the next one on the same machine (a second
+  divide error came back as #DF, after which the interrupt hook was not called at all and
+  calls ended "stopped before returning"). After any fault the harness moves to a fresh
+  machine (`Machine.renew`) before the next call; `Machine.call` refuses to run on a faulted
+  machine.
 - Unicorn 2.1.4 gets slower with every `uc_emu_start` and crashes the process with an
   access violation after roughly 450 000 of them (reproduced with a 4-byte routine, with
   `until` and with the exits API alike). The harness moves to a fresh machine with the same
-  segments every 100 000 calls (`Machine.renew`, `RENEW_CALLS`).
+  segments every 100 000 calls (`Machine.renew`, `RENEW_CALLS`) as well.
 - An instruction count (`emu_start(count=…)`) makes each call several times slower, and a
   `timeout` starts a thread per call; instead a watchdog thread stops a routine that runs
   longer than 5 s.
@@ -79,6 +95,26 @@ ctypes a crash ends the fuzzer, and `-v` shows the case.) A module whose state i
 file-scope static is included into its glue file (`glue_randint.cpp` includes `randint.cpp`)
 instead of being linked separately; the code is still the port's, unchanged.
 
+**Known differences and the port's state.** A difference the port is known to have is
+accepted only through a check that both sides match written models (`known_check`), and only
+while the linked port has it: at start-up a probe asks the host library which variant it
+implements (`harness.PROBES`; one call of the port routine on seeds where the variants
+differ), and the targets' `known_if` / `port_init_if` (`"probe=value"`) switch on that. The
+summary prints each probe's answer. For RandInt (`randint_port`):
+
+- `old` (the port as it is: seed·10003h + 1): RandInt's differences are accepted where both
+  sides match their models, and counted ("known differences", failing only with `--strict`);
+  Ultima5Random and PseudoRandom start the port from the preimage of the DOS step
+  (`randint_preimage`), so they compare their own arithmetic.
+- `fixed` (the port computes what the assembly does): no known difference and no preimage;
+  every case is compared directly. Nothing in `targets.toml` has to change.
+- `other` (neither formula): nothing is accepted and nothing compensated; the differences
+  fail.
+- A `known` entry without `known_if` that shows no difference is reported stale and fails.
+
+`selftest.py --port-variants` builds the host from altered copies of `randint.cpp` (fixed,
+and a third formula) in a scratch folder and checks each state.
+
 **Each case**: inputs are drawn (edge values first, then seeded random), memory is set up the
 same on both sides (declared globals from inputs or from the EXE's initial data, buffers),
 the DOS routine runs `repeat` times, the port routine as many, and after each call the return
@@ -86,11 +122,13 @@ value, globals with `compare = true` and buffers with `compare = true` are compa
 side alone is checked for: SI, DI, BP, DS, SS preserved; SP back to its value after the
 arguments were pushed (C) or before (pascal); DF clear; no write outside the declared
 outputs in any loaded data segment, in the caller's stack frame (above the arguments), in
-input buffers, or past any segment's limit; no exception (unless `faults` says why one is
-acceptable).
+input buffers, in the rest of a buffer's segment (before its offset and after its end), or
+past any segment's limit (a data segment's BSS tail, memory beyond its file bytes, counts as
+part of it and starts zero); no fault (unless `faults` says why a CPU exception is
+acceptable; emulated #GP from the memory map and timeouts are never accepted).
 
 Speed, on this machine: about 50 µs per emulated call plus Python overhead; `--quick` over
-the six current targets takes about 15 s plus 10 s of start-up.
+the six current targets takes about 7 s plus 10 s of start-up (build check, map, self-test).
 
 ## Adding a target
 
@@ -110,7 +148,7 @@ the six current targets takes about 15 s plus 10 s of start-up.
 | `name`, `module`, `note` | target name (for `--only`), the `.ASM` module, a line on what it does |
 | `entry` | public symbol, `SSSS:OOOO`, or `MODULE.SEGMENT+off` |
 | `port` | the glue's exported function |
-| `call`, `convention` | `far` (default) or `near`; `c` (default) or `pascal` |
+| `call`, `convention` | `far` (default) or `near` (refused if the code segment has bytes at FFF0h, where the return trampoline goes); `c` (default) or `pascal` |
 | `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32` or `farptr:<buffer>`; scalar args may have `range`, `edges`, `ge`, `between` like inputs |
 | `ret` | `void`, `u8`/`i8` (AL), `i16`/`u16` (AX), `i32`/`u32` (DX:AX) |
 | `inputs` | other values: `{name, type, range = [lo, hi], edges = [...], ge = "other", between = ["a", "b"]}`; ranges are in the type's signedness |
@@ -123,7 +161,10 @@ the six current targets takes about 15 s plus 10 s of start-up.
 | `exclude` | `{reg = "why"}`: a preserved-register, `sp` or `df` check this routine is exempt from |
 | `faults` | why a DOS-side exception is acceptable (the case then passes if nothing else differs) |
 | `known`, `known_check` | a known difference and the check (`KNOWN_CHECKS` in `harness.py`) that accepts it only where both sides match written models; others in the target still fail; with no difference left, the entry is reported stale |
+| `known_if` | `"probe=value"`: `known` applies only while the probe gives that value (see above) |
 | `port_init` | `{global = "<transform>"}`: the port side's value derived from the DOS side's (see `randint_preimage`) |
+| `port_init_if` | `"probe=value"`: as `known_if`, for `port_init` |
+| `stats` | a `STATS` function in `harness.py` whose counts are printed after the target (RandInt: steps of each kind) |
 
 4. Run `--only <name> --cases 100000`, then prove the target can fail: patch a byte of the
    routine with `--patch` and check the report (and add the case to `selftest.py`).
@@ -137,18 +178,35 @@ convention) are stated at the top of `targets.toml`.
 - **Calls out of the routine.** A far call to another module needs that segment loaded and
   everything it touches declared; there are no call stubs yet (a stub segment that records a
   call and returns a chosen value). This blocks AREAFIND, MOTCHECK, DLASM, CALLDTOR (a
-  virtual call through a vtable) and the sound modules' callbacks.
+  virtual call through a vtable) and the sound modules' callbacks. The design they need:
+  - DOS side: a target lists `stubs = [{symbol, returns, args}]`. The callee's NE segment
+    gets a selector whose descriptor points at a harness stub segment; at the callee's offset
+    sits fixed code (like the loader stub, never rewritten per case) that copies the caller's
+    arguments from SS:SP+4 into a call log in the PARAM segment, bumps a counter, loads AX
+    (DX) from a per-call return table there and `retf`s. Per-case values go in the table, not
+    the code. The relocations already point at segment:offset, so no byte of the routine
+    changes. Virtual calls (CALLDTOR) need the object's vtable to point at a stub, i.e. the
+    vtable as a buffer.
+  - Port side: the glue defines the callee (`AreaItemFinder::gotoNextList`, ...) in the
+    host, recording its arguments and returning from the same table; the module that really
+    defines it must then not be linked.
+  - Compared: the two call logs (count, order, arguments) besides the usual results.
+  About a day with one proof routine; the larger cost is per routine, laying the world's
+  structures (item arrays, the finder object) out in both layouts.
 - **Hardware and DOS.** `in`/`out` (the VGA DAC in GETRGB/SETRGB, the PIC, the Sound
   Blaster), `int 21h` file calls, interrupt handlers and `cli`/`sti` timing are not modelled.
   An I/O-port hook (`UC_HOOK_INSN`) with a small device model would cover GETRGB/SETRGB.
 - **Segments over 64K.** Each selector has one 64K slot; CACHENOD's 32-bit offsets into the
   cache block (`CacheNodePtr::memBase`) need a big-limit descriptor over several slots.
+- **Descriptor checks the memory map cannot express**: execution from a data segment, a read
+  past a limit inside the segment's last mapped page, expand-down (stack) segments, privilege
+  levels. Descriptor loads themselves are QEMU's (type and presence are checked there).
 - **Selector values.** Selectors are the harness's (*n*·8, GDT, RPL 0), not Phar Lap's
   (LDT, its own numbering); code that compares or does arithmetic on selector values beyond
   loading them would see different numbers. Descriptor bases and limits are also the
   harness's; no routine should read them (`lsl`/`lar` would).
-- **Reads past a limit inside the last page** are not caught (writes are), and a read of
-  unset memory reads zero on the DOS side; the port side reads whatever its buffer holds.
+- **Reads of unset memory** read zero on the DOS side; the port side reads whatever its
+  buffer holds.
 - **Flags as results.** Only for C-callable routines; an assembly-to-assembly interface that
   returns in flags would need its glue to return them.
 - **Timing** (cycle counts, the PIT) is not modelled; nor is self-modifying code beyond the

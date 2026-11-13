@@ -22,7 +22,7 @@ Most draw routines load selectors from memory (`lds`, `les`, `push [bx]; pop ds`
 why the harness runs in protected mode. A real-mode harness with arranged segment bases
 could not run any of them.
 
-## Draw (worker 1): 17 modules, 21 routines
+## Draw (worker 1): 16 modules, 21 routines
 
 All take a `Vport far *` (VPORT.INC) and write pixels through its selector; the glue builds
 the port's `Vport` from the DOS bytes as `glue_vdputpix.cpp` does. The shape-drawing ones
@@ -49,7 +49,7 @@ and inputs shaped so that frames land partly inside, outside and across each cli
 | SDFDXF | `FlipSkipDoubleTransformDraw` | C | `game/u8/sdfdxf.cpp` | yes (frame generator) |
 | SCALE | `_scale` | C (Vport, rectangle, frame; its own data, `data: 2B52h`) | `game/u8/scale.cpp` | yes: declare its DGROUP tables as globals |
 
-## World (worker 2): 5 modules, 40 routines
+## World (worker 2): 5 modules, 40 public names (one of them data)
 
 | Module | Routine (public) | Class | Port | Harness |
 | --- | --- | --- | --- | --- |
@@ -57,9 +57,9 @@ and inputs shaped so that frames land partly inside, outside and across each cli
 | AREAFIND | `AreaItemFinder::inArea`, `AreaItemFinder::findNext` | D: reads `ItemData::xArray`, `yArray`, `nextArray`; far calls `gotoNextList`, `ItemFinder::meetsSearchCriteria` | `game/item/areafind.cpp` | partly: `inArea` if it makes no call (globals and the finder object as buffers); `findNext` no: needs call stubs |
 | MOTCHECK | `MotionTracker::check` | D: item arrays, `_GlobalTypes`, far calls `CollisionBuffer::surfaceFlags`/`volumeFlags`, `MotionTracker::collision` | `game/u8/motcheck.cpp` | no: needs call stubs (or loading those modules' segments with their state), and item arrays laid out on both sides |
 | DLASM | `DisplayListQueue::remove_head`, `::add_tail`, `DisplayList::draw`, `::checkNewItems`, `::sort`, `DL_ItemNode::compare` | D: display-list nodes, camera globals; far calls `draw`, `sort`, `trace` | `game/u8/dlasm.cpp` | partly: the queue routines and `compare` (structures as globals/buffers) if they make no call; `draw`/`sort`/`checkNewItems` need call stubs |
-| CACHENOD | 30 `CacheNodePtr::` routines (`getSize`, `setNext`, `makeMru`, `unlinkFromMruThread`, `shiftUpAsm`, `shiftFreeBlock`, ...), and the data `CacheNodePtr::memBase` | D: 29-byte node headers at 32-bit offsets into the cache block | `game/xcache/cachenod.cpp` | partly: the field getters and setters on a block under 64K now; the list and shift routines on a realistic block need segments over 64K (big-limit descriptors over several slots: a harness extension) |
+| CACHENOD | 29 `CacheNodePtr::` routines (`getSize`, `setNext`, `makeMru`, `unlinkFromMruThread`, `shiftUpAsm`, `shiftFreeBlock`, ...), and the data `CacheNodePtr::memBase` | D: 29-byte node headers at 32-bit offsets into the cache block | `game/xcache/cachenod.cpp` | partly: the field getters and setters on a block under 64K now; the list and shift routines on a realistic block need segments over 64K (big-limit descriptors over several slots: a harness extension) |
 
-## Mouse and misc (worker 3): 28 modules, 85 public names (6 of them data)
+## Mouse and misc (worker 3): 29 modules, 77 public names (6 of them data)
 
 The plan's "MS* mouse-direction" routines are the viewport scrolls `MoveScreen*`: class C,
 like the draw family; they are listed here to keep the families balanced.
@@ -93,15 +93,14 @@ like the draw family; they are listed here to keep the families balanced.
 
 | Family | Modules | Public names | done | yes | partly | no |
 | --- | --- | --- | --- | --- | --- | --- |
-| Draw | 17 | 21 | 1 | 19 | 1 | 0 |
-| World | 5 | 40 | 0 | 1 | 4 modules (≈ 34 names) | MOTCHECK, and the calling routines of the partly modules |
-| Mouse and misc | 28 | 85 (6 data) | 5 | 9 (MS* 8, VIEWFILE 1) | DAC (some of 11) | the rest: 13 E file/hardware, 17 F, CALLDTOR, GETRGB/SETRGB |
+| Draw | 16 | 21 | 1 | 19 | 1 | 0 |
+| World | 5 | 40 (1 data) | 0 | 1 | 4 modules (≈ 34 names) | MOTCHECK, and the calling routines of the partly modules |
+| Mouse and misc | 29 | 77 (6 data) | 5 | 9 (MS* 8, VIEWFILE 1) | DAC (some of its 11 routines) | the rest: the file modules (11 names), SBDAC, INTERUPT, NEWHOOK, GETRGB/SETRGB, CALLDTOR, and the 18 F names |
 
-By class (modules): A 1 (RANDINT); B 1 (COLLIDE); C 26 (draw 17, MS* 8, VIEWFILE);
-D 5 (AREAFIND, MOTCHECK, DLASM, CACHENOD, CALLDTOR); E 12 (GETRGB, SETRGB, FILEUTIL,
-OPENFILE, RCFILE, ROFILE, READFILE, SEEKFILE, WRITFILE, DAC, SBDAC, INTERUPT, NEWHOOK: 13,
-with DAC partly arithmetic); F 5 (GETREGS, SETREGS, REDIRECT, SMEMCPY, SB). (One module
-can sit in two classes; the class column above is per routine.)
+By class (modules, 50 in all): A 1 (RANDINT); B 1 (COLLIDE); C 25 (draw 16, MS* 8,
+VIEWFILE); D 5 (AREAFIND, MOTCHECK, DLASM, CACHENOD, CALLDTOR); E 13 (GETRGB, SETRGB,
+FILEUTIL, OPENFILE, RCFILE, ROFILE, READFILE, SEEKFILE, WRITFILE, DAC, SBDAC, INTERUPT,
+NEWHOOK; DAC is partly arithmetic); F 5 (GETREGS, SETREGS, REDIRECT, SMEMCPY, SB).
 
 Out of reach as the harness stands: routines that call out (MOTCHECK, CALLDTOR, the calling
 routines of AREAFIND and DLASM): need call stubs; the cache list routines over a realistic
@@ -126,6 +125,8 @@ already cover the port's `plat_file` path; no counterpart (F): nothing to compar
   ```
 
   (the formula of `harness.randint_step_dos`, checked against an instruction-level model of
-  the routine on 300 000 seeds and against Unicorn on the targets' cases). The target accepts
-  the difference only where both sides match these models, and reports the entry stale when
-  the port is fixed.
+  the routine on 300 000 seeds and against Unicorn on the targets' cases; the review found it
+  exact on all 2^32 seeds; `selftest.py --port-variants` builds the host with it and RandInt,
+  Ultima5Random and PseudoRandom then pass with nothing accepted). While the port has the old
+  formula (probed at start-up) the target accepts the difference only where both sides match
+  these models; with the fix linked, the acceptance switches off by itself.
