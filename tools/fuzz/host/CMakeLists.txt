@@ -24,6 +24,24 @@ set(FUZZ_PORT_SOURCES
     "${U8_GAME_DIR}/u8/vdputpix.cpp"
 )
 
+# ---- draw family (scale.cpp is included by glue_scale.cpp instead)
+list(APPEND FUZZ_PORT_SOURCES
+    "${U8_GAME_DIR}/u8/clrvpt.cpp"
+    "${U8_GAME_DIR}/u8/vdbox.cpp"
+    "${U8_GAME_DIR}/u8/vdrect.cpp"
+    "${U8_GAME_DIR}/u8/vdline.cpp"
+    "${U8_GAME_DIR}/u8/cpyvpt.cpp"
+    "${U8_GAME_DIR}/u8/tmsvrect.cpp"
+    "${U8_GAME_DIR}/u8/tmrsrect.cpp"
+    "${U8_GAME_DIR}/u8/cpyvd.cpp"
+    "${U8_GAME_DIR}/u8/skipdraw.cpp"
+    "${U8_GAME_DIR}/u8/flipskip.cpp"
+    "${U8_GAME_DIR}/u8/sdxf.cpp"
+    "${U8_GAME_DIR}/u8/sdfxf.cpp"
+    "${U8_GAME_DIR}/u8/sddxf.cpp"
+    "${U8_GAME_DIR}/u8/sdfdxf.cpp"
+)
+
 file(GLOB FUZZ_GLUE CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/glue_*.cpp")
 
 add_library(u8fuzzhost SHARED ${FUZZ_PORT_SOURCES} ${FUZZ_GLUE} "${CMAKE_CURRENT_SOURCE_DIR}/fuzzhost.cpp")
