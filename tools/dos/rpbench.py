@@ -53,6 +53,16 @@ def port_ini(game, music):
 	else:
 		struct.pack_into('<hhhh', data, 8, 1, 0x388, -1, -1)
 	ini.write_bytes(bytes(data))
+	# The installer copies the chosen music driver to AILXMI.DLL (the GOG folder has the MT-32's).
+	# The game finds the driver type there (AMUSIC.CPP Music::init: "MPU" at 315Dh), so the copy
+	# must hold the one the port plays: SOUND\A16MT32.DLL for music=r, else SOUND\A16SBFM.DLL.
+	sound = next((p for p in game.iterdir() if p.name.upper() == 'SOUND'), None)
+	want = 'A16MT32.DLL' if music == 'r' else 'A16SBFM.DLL'
+	src = next((p for p in sound.iterdir() if p.name.upper() == want), None) if sound else None
+	if src is None:
+		raise SystemExit(f'{game}: no SOUND/{want} for music={music}')
+	dll = next((p for p in game.iterdir() if p.name.upper() == 'AILXMI.DLL'), game / 'AILXMI.DLL')
+	dll.write_bytes(src.read_bytes())
 
 
 def write_conf(args, work, game, game_args):

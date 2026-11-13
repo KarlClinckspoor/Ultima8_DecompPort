@@ -49,6 +49,11 @@ extern "C" void rp_pit_tick(void)
 	asm popf
 }
 
+// The bound extender (lib/RUN286B.EXE) refuses the image ("Fatal error 286.2250 ... Bad .EXE
+// file") when an import of the retail one is gone: the replay BiosTimer no longer calls
+// DosRealFarCall, so the import is kept here, by a pointer nothing calls.
+void (far pascal *rpKeepDosRealFarCall)() = (void (far pascal *)())DosRealFarCall;
+
 // kernel.cpp Kernel::setPitDivisor's period:
 //
 //     divisor ? (uint32_t)((uint64_t)divisor * 1000000u / 1193182u) : 54925u
