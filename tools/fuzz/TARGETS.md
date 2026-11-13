@@ -66,28 +66,32 @@ like the draw family; they are listed here to keep the families balanced.
 
 | Module | Routine (public) | Class | Port | Harness |
 | --- | --- | --- | --- | --- |
-| MSUP, MSDOWN, MSLEFT, MSRIGHT, MSUL, MSUR, MSDL, MSDR | `MoveScreenUp`, `MoveScreenDown`, `MoveScreenLeft`, `MoveScreenRight`, `MoveScreenUpLeft`, `MoveScreenUpRight`, `MoveScreenDownLeft`, `MoveScreenDownRight` | C (Vport, shift) | `game/u8/ms*.cpp` | yes |
+| MSUP, MSDOWN, MSLEFT, MSRIGHT, MSUL, MSUR, MSDL, MSDR | `MoveScreenUp`, `MoveScreenDown`, `MoveScreenLeft`, `MoveScreenRight`, `MoveScreenUpLeft`, `MoveScreenUpRight`, `MoveScreenDownLeft`, `MoveScreenDownRight` | C (Vport, shift) | `game/u8/ms*.cpp` | **done** (the 64K pixel segment compared whole; outside the domain a known DOS fault, FINDINGS-misc.md M1) |
 | RANDINT | `_RandInt`, `_Ultima5Random`, `_SetRandomSeed`, `_GetRandomSeed`, `_PseudoRandom` | A | `game/u8/randint.cpp` | **done** (RandInt: a known difference, see below) |
-| VIEWFILE | `ViewFile::parse` | C (writes NULs into the text and line offsets; scans from offset 0 of the text's segment) | `game/u8/viewfile.cpp` | yes |
-| CALLDTOR | `Process::callDestructor` | D (virtual call through the object's vtable, using the caller's frame) | `game/u8/calldtor.cpp` | no: needs call stubs and a caller frame |
-| GETRGB | `GETCOLORRGB`, `GETCOLORBANKRGB` (pascal) | E (VGA DAC ports 3C7h/3C9h) | `game/u8/getrgb.cpp` (`plat_video_get_palette`) | no as it stands: needs an I/O hook with a DAC model and a platform stub in the host |
-| SETRGB | `SETCOLORRGB`, `SETCOLORBANKRGB` (pascal) | E (ports 3C8h/3C9h) | `game/u8/setrgb.cpp` | no, as GETRGB |
-| FILEUTIL | `fileerr` (data), `file_attribs`, `file_exists` | E (`int 21h`) | `game/u8/fileutil.cpp` | no: DOS calls |
-| OPENFILE | `OpenFile`, `CloseFile` | E | `game/u8/openfile.cpp` | no |
-| RCFILE | `SafeCreateFile` | E | `game/u8/rcfile.cpp` | no |
-| ROFILE | `SafeOpenFile` | E | `game/u8/rofile.cpp` | no |
-| READFILE | `ReadFile`, `_FileBytesTransferred` (data) | E | `game/u8/readfile.cpp` | no |
-| SEEKFILE | `SeekFile` | E | `game/u8/seekfile.cpp` | no |
-| WRITFILE | `WriteFile` | E | `game/u8/writfile.cpp` | no |
-| DAC | `DACBuffer` (data), `DAC_IsPaused`, `DGTL_init`, `DGTL_shutdown`, `DGTL_channel_volume`, `DGTL_channel_rate`, `DGTL_play`, `DGTL_stop`, `DGTL_play_ambient`, `DGTL_release`, `DGTL_set_voice`, `DRV_UpdateHardware` | E/A: the channel setters and the mixer (`DRV_UpdateHardware` filling `DACBuffer`) are arithmetic on the module's data; init and the callbacks reach SBDAC and the driver | `game/u8/dac.cpp` | partly: the channel routines and the mixer with the module's DGROUP data declared, if the callback (`digital_call_back`) is not reached; the rest no |
-| SBDAC | `_mondo`, `_DAC_update`, `_DAC_AreYouHungry`, `_DAC_Init`, `_DAC_Deinit`, `_DAC_Pause`, `_DAC_UnPause`, `_DAC_Output` | E (calls SB.ASM, `cli`) | `game/u8/sbdac.cpp` (replaced: `plat_pcm_queue`) | no |
-| INTERUPT | `setInterrupt`, `getInterrupt`, `disableInterrupt`, `enableInterrupt`, `sendEoi` | E (PIC ports, `int 21h`) | `game/u8/interupt.cpp` (replaced: emulated mask) | no |
-| NEWHOOK | `_mouseHook`, `_mouseActive`, `_fakeStackOverflowFlag`, `_fakeStack` (data) | E (mouse driver callback, stack switch) | `game/u8/newhook.cpp` (replaced) | no |
-| GETREGS | `getRegisters` | F (`sgdt`/`sldt`/`sidt`) | none | no |
-| SETREGS | `_getSetRegsCodeInfo` | F | none | no |
-| REDIRECT | `_getIntJumpTable`, `_getPatchPosition` | F (interrupt redirection) | none | no |
-| SMEMCPY | `superMemCopy` | F | none | no |
-| SB | 13 routines (`sbinit`, `sbdetect`, `sbstartdma`, ...) | F/E (Sound Blaster DSP and DMA) | none | no |
+| VIEWFILE | `ViewFile::parse` | C (writes NULs into the text and line offsets; scans from offset 0 of the text's segment; 386) | `game/u8/viewfile.cpp` | **done**; **port bug** V1 (writes 4 GB past the text for an empty, one-byte or LF-first text), DOS-side V2 |
+| (lib) DCMP8 | `DCMP8` (pascal; Speech Compression's decoder, `lib/DCMP8.ASM`) | B/C (a Sonarc block to samples) | `game/sound/dcmp8.cpp` | **done** (the game's 9181 blocks read at run time and synthetic valid blocks; D1, D2 notes) |
+| CALLDTOR | `Process::callDestructor` | D (virtual call through the object's vtable, using the caller's frame) | `game/u8/calldtor.cpp` | no: needs a call stub for the far virtual call (`Process::~Process` through the vtable at the object's +0, slot 4) and a caller frame ([bp + 6] is the calling member function's `this`) |
+| GETRGB | `GETCOLORRGB`, `GETCOLORBANKRGB` (pascal) | E (VGA DAC ports 3C7h/3C9h) | `game/u8/getrgb.cpp` (`plat_video_get_palette`) | **done** against a DAC model (I/O hook, `io = "vga_dac"`); finding G1 (a buffer at offset 0) |
+| SETRGB | `SETCOLORRGB`, `SETCOLORBANKRGB` (pascal) | E (ports 3C8h/3C9h) | `game/u8/setrgb.cpp` | **done** against the DAC model |
+| FILEUTIL | `fileerr` (data), `file_attribs`, `file_exists` | E (`int 21h` 43h) | `game/u8/fileutil.cpp` (`plat_file_exists`, `plat_dir_exists`, DOS error codes emulated) | no: needs an `int 21h` model (an interrupt hook answering AH = 43h with a scripted carry/AX/CX) and glue stubs of the `plat_*` calls driven by the same script; what would be compared is the error mapping (fileerr, bit 15) |
+| OPENFILE | `OpenFile`, `CloseFile` | E (`int 21h` 3Dh/3Eh) | `game/u8/openfile.cpp` | no: as FILEUTIL |
+| RCFILE | `SafeCreateFile` | E (`int 21h` 3Ch) | `game/u8/rcfile.cpp` | no: as FILEUTIL |
+| ROFILE | `SafeOpenFile` | E (`int 21h` 3Dh) | `game/u8/rofile.cpp` | no: as FILEUTIL |
+| READFILE | `ReadFile`, `_FileBytesTransferred` (data) | E (`int 21h` 42h/3Fh, in chunks of FFF0h) | `game/u8/readfile.cpp` | no: as FILEUTIL, with a file model; the chunking (FFF0h, the destination offset advanced in 16 bits) is the pure part worth comparing |
+| SEEKFILE | `SeekFile` | E (`int 21h` 42h) | `game/u8/seekfile.cpp` | no: as FILEUTIL |
+| WRITFILE | `WriteFile` | E (`int 21h` 40h, chunks) | `game/u8/writfile.cpp` | no: as READFILE |
+| DAC | `DACBuffer` (data), `DAC_IsPaused` (data), `DGTL_channel_volume`, `DGTL_channel_rate`, `DGTL_play`, `DGTL_stop`, `DGTL_play_ambient`, `DGTL_release`, `DGTL_set_voice`, `DRV_UpdateHardware`; statics `BuildVolumeTables`, `StopAllChannels` | A (the module's DGROUP data) | `game/u8/dac.cpp` | **done**: the seven setters, the two statics, the mixer with DAC_Output/Pause/UnPause (both data compared); findings S2 (negative volume), S3 (DOS-side), S4 (set_voice); the mixer path that ends a one-shot channel calls `digital_call_back` (far, the sound manager): **needs a call stub** for that callback, kept off in the inputs |
+| DAC | `DGTL_init`, `DGTL_shutdown` | E | `game/u8/dac.cpp` | no: BuildVolumeTables and StopAllChannels (their arithmetic) are done; the rest is `DAC_Init` / `DAC_Deinit` (SBDAC, called **near** in the same code segment: a stub there needs code bytes in segment 0001, which the stub design for far calls does not cover) |
+| SBDAC | `_DAC_Output`, `_DAC_Pause`, `_DAC_UnPause` | A (clip into the DMA buffer; a flag) | `game/u8/sbdac.cpp` | **done** (finding S1: sums outside the clip table) |
+| SBDAC | `_mondo` (data), `_DAC_update`, `_DAC_AreYouHungry`, `_DAC_Init`, `_DAC_Deinit` | E (SB.ASM's `sbfifopos`, DSP, DMA) | `game/u8/sbdac.cpp` (replaced: `plat_pcm_*`) | no: `DAC_update` / `DAC_AreYouHungry` need `_sbfifopos` (near, the 8237 DMA count) stubbed or modelled, and the port's DAC_update is a different loop (queue fill level), so only `mondo++` would compare; Init/Deinit drive the card (port: `plat_pcm_start`/`stop`) |
+| INTERUPT | `disableInterrupt`, `enableInterrupt`, `sendEoi` | E (PIC ports) | `game/u8/interupt.cpp` (emulated mask) | **done** against an 8259 model (`io = "pic8259"`); finding I1 (IRQs outside 0..15) |
+| INTERUPT | `setInterrupt`, `getInterrupt` | E (`int 21h` 25h/35h) | none (idle in U8.EXE, removed) | no: nothing to compare |
+| NEWHOOK | `_mouseHook`, `_mouseActive`, `_fakeStackOverflowFlag`, `_fakeStack` (data) | E (mouse driver callback, stack switch) | `game/u8/newhook.cpp` (replaced) | no: each matching handler is a far virtual call through a near vtable in DGROUP (`MouseHandler::handle`): **needs call stubs**; the parts without a call (nested call, no handler wanting the event: mouseLastX/Y, the guard word) could be done with a glue `MouseHandler` subclass, small value |
+| GETREGS | `getRegisters` | F (`sgdt`/`sldt`/`sidt`) | none | no: reads the harness's descriptor registers, no port counterpart |
+| SETREGS | `_getSetRegsCodeInfo` | F (ring-0 call gates, `lidt`) | none | no: nothing to compare |
+| REDIRECT | `_getIntJumpTable`, `_getPatchPosition` | F (interrupt redirection, self-patching INT) | none | no: nothing to compare |
+| SMEMCPY | `superMemCopy` | F (32-bit linear copy through a selector covering all memory) | none (memcpy on pointers) | no: would need a big-limit descriptor; no port function to compare |
+| SB | 13 routines (`sbinit`, `sbdetect`, `sbstartdma`, ...) | F/E (Sound Blaster DSP and DMA) | none | no: hardware with no port counterpart (the arithmetic of `sbsamplerate`, 256 - 1000000 / rate, has no port twin either) |
 
 ## Counts
 
@@ -95,7 +99,7 @@ like the draw family; they are listed here to keep the families balanced.
 | --- | --- | --- | --- | --- | --- | --- |
 | Draw | 16 | 21 | 1 | 19 | 1 | 0 |
 | World | 5 | 40 (1 data) | 0 | 1 | 4 modules (≈ 34 names) | MOTCHECK, and the calling routines of the partly modules |
-| Mouse and misc | 29 | 77 (6 data) | 5 | 9 (MS* 8, VIEWFILE 1) | DAC (some of its 11 routines) | the rest: the file modules (11 names), SBDAC, INTERUPT, NEWHOOK, GETRGB/SETRGB, CALLDTOR, and the 18 F names |
+| Mouse and misc | 29 (+ lib DCMP8) | 77 (6 data) | 34 (32 routines, 2 data compared) + DCMP8 + 2 DAC statics | 0 | 0 | 43: file modules 11, SBDAC 5, DAC init/shutdown 2, INTERUPT vectors 2, NEWHOOK 4, CALLDTOR 1, F 18 |
 
 By class (modules, 50 in all): A 1 (RANDINT); B 1 (COLLIDE); C 25 (draw 16, MS* 8,
 VIEWFILE); D 5 (AREAFIND, MOTCHECK, DLASM, CACHENOD, CALLDTOR); E 13 (GETRGB, SETRGB,
@@ -130,3 +134,12 @@ already cover the port's `plat_file` path; no counterpart (F): nothing to compar
   Ultima5Random and PseudoRandom then pass with nothing accepted). While the port has the old
   formula (probed at start-up) the target accepts the difference only where both sides match
   these models; with the fix linked, the acceptance switches off by itself.
+
+- **Mouse and misc family**: `FINDINGS-misc.md`. One port bug: **ViewFile::parse** (V1) writes
+  0 at `text + FFFFFFFFh` (or `FFFFFFFEh`) for an empty, one-byte or LF-first text (`uint32_t`
+  index `edi - 2` wraps; DOS GP-faults instead); debugger only. The rest are differences the game
+  cannot reach (MoveScreen* outside their domain, DAC_Output sums out of range, negative
+  volumes, DGTL_set_voice, an RGB buffer at offset 0, IRQs above 15) and two DOS-side register
+  clobbers its callers absorb. Calls still needing stubs: `digital_call_back` (the mixer's end
+  of a one-shot sample), `MouseHandler::handle` (NEWHOOK), `Process::~Process` (CALLDTOR), and
+  near calls inside segment 0001 (`DAC_Init`, `DAC_Deinit`, `sbfifopos`).
