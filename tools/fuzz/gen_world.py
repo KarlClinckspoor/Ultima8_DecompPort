@@ -367,3 +367,83 @@ def cache_world_build(rng, v, mode):
 
 for _mode in ('node', 'value', 'shift', 'shiftfree'):
 	gen(f'cache_world_{_mode}')(lambda rng, v, buffer, _m=_mode: cache_world_build(rng, v, _m))
+
+
+# ---- MOTCHECK: a mover's move against one item -------------------------------------------------
+# The tracker (DOS layout, 32h bytes; glue_motcheck.cpp converts), the move's flags
+# (MotionTrackerInternalFlags, 15h bytes, the same on both sides), and the item: its entries in
+# ItemData's arrays and its typeflag record (8 bytes at GlobalTypes.typeFlags[type]). Most
+# cases put the move through, next to or just short of the item's box, so that every face
+# test and both collision paths are reached; some take coordinates and moves to the 16-bit
+# extremes (where the products and the sign-extended differences matter).
+
+NUM_TYPES = 2048
+MT = struct.Struct('<HHhhh6shhhhhhhHHBHHH4sHBBB')     # DOS MotionTracker, 32h bytes
+MF = struct.Struct('<hhhHHBHHBBBBBB')                 # MotionTrackerInternalFlags, 15h bytes
+
+
+def _s(rng, lo, hi, edges=()):
+	return rng.choice(list(edges)) if edges and rng.random() < 0.15 else rng.randint(lo, hi)
+
+
+@gen('motion_world')
+def motion_world(rng, v, buffer):
+	extreme = rng.random() < 0.1
+	item = rng.choice([0, 1, MAX_ITEMS - 1]) if rng.random() < 0.05 else rng.randrange(MAX_ITEMS)
+	typ = rng.randrange(NUM_TYPES)
+	tf = bytearray(rng.randbytes(8))
+	if rng.random() < 0.3:
+		tf[2] = (tf[2] & 0x0F) | rng.choice([0, 0x10, 0xF0])          # x size 0, 1, 15
+		tf[3] = rng.choice([0, 0x01, 0x0F, 0x10, 0xF0, 0xFF, 0x11])     # y size / z size
+	if rng.random() < 0.3:
+		tf[0] &= ~0x41                                              # not fixed, not damaging
+	status = rng.getrandbits(16)
+	xs, ys, zs = (tf[2] >> 4) * 32, (tf[3] & 15) * 32, (tf[3] >> 4) * 8
+	if status & 0x20:
+		xs, ys = ys, xs
+	if extreme:
+		ix, iy = rng.choice([0, 1, 0x7FFF, 0x8000, 0xFFFF, rng.getrandbits(16)]), rng.choice([0, 0x8000, 0xFFFF, rng.getrandbits(16)])
+	else:
+		ix, iy = rng.randint(0x100, 0xFF00), rng.randint(0x100, 0xFF00)
+	iz = rng.randrange(256)
+	# The mover: size, and where it starts relative to the item's box (x - xs + 1 .. x).
+	xd, yd, zd = (_s(rng, 1, 256, (0, 1, 32, 512, 0x7FFF, -1)) for _ in range(3))
+	if extreme:
+		move = [rng.choice([0, 1, -1, 0x7FFF, -0x8000, rng.randint(-0x8000, 0x7FFF)]) for _ in range(3)]
+		frm = [rng.getrandbits(16), rng.getrandbits(16), rng.randrange(256)]
+	else:
+		# Start beside one face, move towards (or along, or away from) the box.
+		frm = [ix - xs // 2 + rng.randint(-300, 300), iy - ys // 2 + rng.randint(-300, 300), iz + rng.randint(-60, 60)]
+		tgt = [ix - rng.randint(0, max(xs, 1)), iy - rng.randint(0, max(ys, 1)), iz + rng.randint(0, max(zs, 1))]
+		move = [(t - f) + rng.randint(-8, 8) if rng.random() < 0.7 else rng.randint(-200, 200) for t, f in zip(tgt, frm)]
+		for k in range(3):
+			if rng.random() < 0.2:
+				move[k] = 0
+		frm = [frm[0] & 0xFFFF, frm[1] & 0xFFFF, max(0, min(255, frm[2]))]
+	move = [max(-0x8000, min(0x7FFF, m)) for m in move]
+	to = [(frm[0] + move[0]) & 0xFFFF, (frm[1] + move[1]) & 0xFFFF, (frm[2] + move[2]) & 0xFF]
+	if rng.random() < 0.3:
+		to[2] = (iz + zs + rng.choice([0, 0, 1, -1, rng.randint(0, 20)])) & 0xFF   # standing on the item
+	floor_gap = rng.choice([0, 1, 255, 0x7FFF, -1, rng.randint(0, 64)])
+	tracker = MT.pack(rng.getrandbits(16), rng.getrandbits(16), xd, yd, zd, rng.randbytes(6),
+	                  *(rng.getrandbits(15) for _ in range(6)), floor_gap,
+	                  rng.getrandbits(16), rng.getrandbits(16), rng.getrandbits(8), rng.getrandbits(16),
+	                  rng.getrandbits(16), rng.getrandbits(16), rng.randbytes(4), rng.getrandbits(16),
+	                  rng.getrandbits(8), rng.getrandbits(8), rng.getrandbits(8))
+	flags = MF.pack(move[0], move[1], move[2], frm[0], frm[1], frm[2], to[0], to[1], to[2],
+	                rng.choice([0, 1, 1, 0x80]), rng.getrandbits(8), rng.getrandbits(8),
+	                rng.choice([0, 0, 1, 0x40]), rng.getrandbits(8))
+	put = lambda size, i, val, fmt='<H': bytes(struct.pack_into(fmt, b := bytearray(size), i, val) or b)
+	v['item'] = item
+	v['mot_flags'] = flags
+	v['mot_x'] = put(2 * MAX_ITEMS, 2 * item, ix)
+	v['mot_y'] = put(2 * MAX_ITEMS, 2 * item, iy)
+	v['mot_z'] = put(MAX_ITEMS, item, iz, '<B')
+	v['mot_type'] = put(2 * MAX_ITEMS, 2 * item, typ)
+	v['mot_status'] = put(2 * MAX_ITEMS, 2 * item, status)
+	tfs = bytearray(8 * NUM_TYPES)
+	tfs[8 * typ:8 * typ + 8] = tf
+	v['mot_typeflags'] = bytes(tfs)
+	v['describe'] = (f'item {item} at ({ix}, {iy}, {iz}) size ({xs}, {ys}, {zs}) type {typ} flags {tf.hex(" ")} '
+	                 f'status {status:04X}h; mover {xd}x{yd}x{zd} from {frm} move {move} to {to}, floorGap {floor_gap}')
+	return tracker

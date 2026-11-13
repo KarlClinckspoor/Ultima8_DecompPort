@@ -71,6 +71,8 @@ def main():
 	ap.add_argument('--max-reports', type=int, default=3, help='differing cases printed per target')
 	ap.add_argument('--strict', action='store_true', help='known differences (targets with `known`) fail too')
 	ap.add_argument('-v', '--verbose', action='store_true', help='print every case before running it')
+	ap.add_argument('--coverage', action='store_true', help='trace every case and list the routine instructions '
+	                'never executed (slower)')
 	args = ap.parse_args()
 	sys.stdout.reconfigure(line_buffering=True)
 
@@ -105,7 +107,8 @@ def main():
 	probes_seen = {}
 	t0 = time.perf_counter()
 	for t in targets:
-		n, failures, nknown, secs, info = run_target(t, ne, mapfile, host, cases, seed, args.patch, args.max_reports, args.verbose)
+		n, failures, nknown, secs, info = run_target(t, ne, mapfile, host, cases, seed, args.patch, args.max_reports, args.verbose,
+		                                                  coverage=args.coverage)
 		total += n
 		probes_seen.update(info['probes'])
 		calls = n * t.repeat
@@ -120,6 +123,11 @@ def main():
 			status += '; marked `known` but none seen: remove `known` and `known_check`'
 			bad += 1
 		print(f'{t.name:<20} {n:>8} cases {calls:>8} calls {secs:7.2f}s  {status}')
+		if info.get('coverage'):
+			done, ninstr, missed = info['coverage']
+			print(f'    coverage: {done} of {ninstr} instructions executed' + (', never executed:' if missed else ''))
+			for m in missed[:60]:
+				print('      ' + m)
 		if info['stats']:
 			st = info['stats']
 			print('    ' + ', '.join(f'{k}: {st[k]}' for k in st))
