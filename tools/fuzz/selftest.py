@@ -103,6 +103,8 @@ def main():
 		for what, args, want, texts, absent in CHECKS:
 			args = [a.replace('{accept}', str(accept)) for a in args]
 			ok &= check(what, args, want, texts, absent, verbose)
+		import selftest_world                      # the world family's checks (selftest_world.py)
+		ok &= selftest_world.run(check, verbose)
 		if '--port-variants' in sys.argv:
 			old = 'seed = seed * 0x10003UL + 1;'
 			fixed = ('uint32_t t = seed * 3; uint32_t h = (t >> 16) + (uint16_t)seed; '

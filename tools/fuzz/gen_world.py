@@ -190,7 +190,13 @@ def stub_stats(t, v, dos):
 	return c
 
 
-STATS = {'collide': collide_stats, 'stubs': stub_stats}
+def return_stats(t, v, dos):
+	"""How often each return value came back (DOS side, first call)."""
+	from collections import Counter
+	return Counter({f'returned {dos[0]["ret"]}': 1}) if dos and 'ret' in dos[0] else Counter()
+
+
+STATS = {'collide': collide_stats, 'stubs': stub_stats, 'returns': return_stats}
 
 
 # ---- item arrays (ItemData) and AREAFIND's finder ---------------------------------------------
