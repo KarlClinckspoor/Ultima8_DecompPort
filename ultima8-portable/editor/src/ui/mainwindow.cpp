@@ -523,6 +523,7 @@ void MainWindow::buildMenus()
 	entry(file, tr("I&mport Names..."), this, [this] { importNames(); });
 	entry(file, tr("&Apply a Translation..."), this, [this] { applyTranslation(); });
 	entry(file, tr("&Export View as Image..."), this, [this] { exportView(); });
+	entry(file, tr("Export &Usecode as JSON..."), this, [this] { usecodeView_->exportJson(); });
 	file->addSeparator();
 	entry(file, tr("&Quit"), this, [this] { close(); }, QKeySequence::Quit);
 

@@ -32,6 +32,7 @@
 #include "ui/usecodegraph.h"
 #include "data/ucasm.h"
 #include "data/ucdecomp.h"
+#include "data/ucexport.h"
 #include "data/ucgen.h"
 #include "data/ucparse.h"
 
@@ -125,6 +126,7 @@ private slots:
 	void usecodeAssembly();
 	void usecodeDecompile();
 	void usecodeGenerate();
+	void usecodeExportJson();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -807,6 +809,54 @@ void Tests::usecodeGenerate()
 		qPrintable(lines.join(QStringLiteral("; "))));
 	QVERIFY(total > 1500);
 	QVERIFY(same * 100 / total >= 98);
+}
+
+// The JSON export holds every class: its record (base64, the shipped bytes), assembly that
+// assembles back to it, and its routines, with a summary that counts them.
+void Tests::usecodeExportJson()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	Ucexport::Stats stats;
+	int calls = 0;
+	const QByteArray json = Ucexport::toJson(u, &stats, &error, [&](int, int) { calls++; return true; });
+	QVERIFY2(!json.isEmpty(), qPrintable(error));
+	QCOMPARE(calls, u.classCount());
+	QJsonParseError perr;
+	const QJsonDocument doc = QJsonDocument::fromJson(json, &perr);
+	QVERIFY2(perr.error == QJsonParseError::NoError, qPrintable(perr.errorString()));
+	const QJsonObject root = doc.object();
+	QCOMPARE(root["format"].toString(), QStringLiteral("u8edit-usecode"));
+	QCOMPARE(root["sha1"].toString(), QString::fromLatin1(QCryptographicHash::hash(u.file(), QCryptographicHash::Sha1).toHex()));
+	const QJsonArray classes = root["classes"].toArray();
+	QCOMPARE(int(classes.size()), stats.classes);
+	QVERIFY(stats.classes > 500);
+	QCOMPARE(root["summary"].toObject()["lifted"].toInt(), stats.lifted);
+	QVERIFY(stats.lifted * 100 / stats.routines >= 98);
+	QVERIFY(stats.regenerated * 100 / stats.lifted >= 98);
+	int routines = 0;
+	bool sawStalag = false;
+	for (const QJsonValue &v : classes)
+	{
+		const QJsonObject c = v.toObject();
+		const int k = c["id"].toInt();
+		QVERIFY(u.hasClass(k));
+		QCOMPARE(QByteArray::fromBase64(c["record"].toString().toLatin1()), u.record(k));
+		int id = -1;
+		QCOMPARE(Ucasm::assemble(c["assembly"].toString(), &id, &error), u.record(k));
+		QCOMPARE(id, k);
+		routines += c["routines"].toArray().size();
+		if (k == 330)
+			for (const QJsonValue &r : c["routines"].toArray())
+				if (r.toObject()["text"].toString().contains(QStringLiteral("while (local_2 <= 10) {")))
+					sawStalag = r.toObject()["lifted"].toBool();
+	}
+	QCOMPARE(routines, stats.routines);
+	QVERIFY(sawStalag);
+	// Stopping gives nothing.
+	QVERIFY(Ucexport::toJson(u, nullptr, &error, [](int done, int) { return done < 10; }).isEmpty());
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

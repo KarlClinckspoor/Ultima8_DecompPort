@@ -35,6 +35,8 @@ public:
 	UsecodeGraph *graph() const { return graph_; }
 	// Shows the code as a graph of the current routine (true) or as a listing.
 	void setGraphMode(bool graph);
+	// Asks for a file and writes every class there as JSON (Ucexport).
+	void exportJson();
 
 	// What a class is for: "the class of shape 82 (KEY)", "NPC 2's class", "usecode egg type 4".
 	static QString classRole(const World &world, int classId);

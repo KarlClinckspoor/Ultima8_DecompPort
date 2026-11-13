@@ -2,6 +2,11 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <QSaveFile>
 #include <QHBoxLayout>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -17,6 +22,7 @@
 #include <QVBoxLayout>
 
 #include "data/disasm.h"
+#include "data/ucexport.h"
 #include "data/ucode.h"
 #include "data/world.h"
 #include "ui/names.h"
@@ -82,6 +88,10 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	graphButton_->setCheckable(true);
 	graphButton_->setToolTip(tr("Show the routine as a graph of blocks joined by its branches"));
 	connect(graphButton_, &QToolButton::toggled, this, &UsecodeView::setGraphMode);
+	auto *exportButton = new QToolButton;
+	exportButton->setText(tr("Export JSON..."));
+	exportButton->setToolTip(tr("Write every class to one JSON file: its bytes, assembly, events and routines, decompiled where they lift"));
+	connect(exportButton, &QToolButton::clicked, this, &UsecodeView::exportJson);
 	routines_ = new QComboBox;
 	routines_->setToolTip(tr("The class's routines: its events and those it calls"));
 	connect(routines_, &QComboBox::activated, this, [this](int index) {
@@ -120,6 +130,7 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	bar->addWidget(title_, 1);
 	bar->addWidget(routines_);
 	bar->addWidget(graphButton_);
+	bar->addWidget(exportButton);
 	tv->addLayout(bar);
 	tv->addWidget(stack_, 1);
 	right->addWidget(top);
@@ -150,6 +161,45 @@ void UsecodeView::setWorld(const World *world)
 	callers_->clear();
 	lines_.clear();
 	routines_->clear();
+}
+
+void UsecodeView::exportJson()
+{
+	if (!world_)
+	{
+		QMessageBox::information(this, tr("U8 Editor"), tr("Open a game folder first."));
+		return;
+	}
+	const QString path = QFileDialog::getSaveFileName(this, tr("Export Usecode as JSON"),
+		QDir(world_->dataDir()).filePath(QStringLiteral("usecode.json")), tr("JSON files (*.json);;All files (*)"));
+	if (path.isEmpty())
+		return;
+	QProgressDialog progress(tr("Decompiling the usecode..."), tr("Cancel"), 0, world_->usecode().classCount(), this);
+	progress.setWindowModality(Qt::WindowModal);
+	progress.setMinimumDuration(300);
+	Ucexport::Stats stats;
+	QString error;
+	const QByteArray json = Ucexport::toJson(world_->usecode(), &stats, &error, [&](int done, int) {
+		progress.setValue(done);
+		return !progress.wasCanceled();
+	});
+	progress.reset();
+	if (json.isEmpty())
+	{
+		if (!progress.wasCanceled())
+			QMessageBox::warning(this, tr("U8 Editor"), tr("Could not export the usecode: %1").arg(error));
+		return;
+	}
+	QSaveFile f(path);
+	if (!f.open(QIODevice::WriteOnly) || f.write(json) != json.size() || !f.commit())
+	{
+		QMessageBox::warning(this, tr("U8 Editor"), tr("Could not write %1: %2").arg(path, f.errorString()));
+		return;
+	}
+	QMessageBox::information(this, tr("U8 Editor"),
+		tr("Wrote %1 classes to %2.\n\n%3 of %4 routines decompile to C-like text (the rest are assembly); "
+		   "%5 of those generate back to the shipped bytes.")
+			.arg(stats.classes).arg(QDir::toNativeSeparators(path)).arg(stats.lifted).arg(stats.routines).arg(stats.regenerated));
 }
 
 void UsecodeView::setGraphMode(bool graph)
