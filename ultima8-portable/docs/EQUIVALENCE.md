@@ -339,6 +339,26 @@ Stated on the game clock, which only pumps move, so both builds agree by constru
   present as the recording's `music` key says, so detection takes the port's path.
 - `UPROCESS.C` 269 `getch()` (the unresolved-symbol prompt) is hooked but has no port path.
 
+## 6b. Revision 1.3: from W2 (the DOS recorder)
+
+- **No new segments.** The bound extender (`lib/RUN286B.EXE`) refuses an image with more than
+  the retail 149 segments ("Fatal error 286.2250 ... Bad .EXE file"). Replay-only code goes into
+  an existing code segment (`-zC<name>` in the module's flags line; `REPLAY.C` uses
+  `KERNEL_TEXT`), buffers are allocated, small statics go in DGROUP (about 49.5 KB of 64 KB used
+  after W2). A far array is a segment of its own and is not allowed.
+- **Added to the `rp_*` interface** (`REPLAY.H`): `void rp_pit_set_handler(void far *handler)`;
+  `void rp_pcm_start(unsigned rate)` (0 stops), `unsigned rp_pcm_queue(unsigned count)`,
+  `unsigned long rp_pcm_pending(void)`; `unsigned long rp_milliseconds(void)`,
+  `unsigned long rp_ticks(void)`. Their call sites are W3's.
+- **Ending:** the replay build leaves through `Exit()`: 0 the recording ended in step, 2 a
+  divergence, 3 a safety stop, 1 a setup error. `RPCALLS.OUT` holds the counts and the reason.
+- **Saved games (open, blocks sessions that start from a save):** DOS's `Kernel::load` faults on
+  the `KERNEL.DAT` the port writes (the retail program does too). Until the port's process
+  save format is loadable by DOS, a DOS session must start from a new game or a DOS-made save.
+- **Speed (open):** the port pumps after every process slot, so a 6-minute recording holds 1.41
+  billion pumps. The DOS replay's wall time per pump has to be measured on a hooked build
+  before sessions are sized.
+
 ## 7. Open points (the orchestrator's, before the wave they block)
 
 1. `UCOD` stack bytes: revision 2, before W5 starts (needs W4's and W2's layout notes).
