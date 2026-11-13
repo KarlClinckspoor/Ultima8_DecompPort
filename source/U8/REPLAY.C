@@ -35,8 +35,9 @@
 // DOS-only parts (file I/O, the directory listings, Exit) are under __BORLANDC__; on the host
 // the test supplies rp_host_read, rp_host_report and rp_host_exit.
 //
+// STATE.OUT (W5): checkpoint() hands each checkpoint to RPDUMP.C (DOS only).
+//
 // Left for later packages, marked where they sit:
-//   W5  checkpoint(kind): the STATE.OUT dump at each checkpoint (now it only counts).
 //   W3  how the PIT handler and the mouse handler are entered (rp_pit_set_handler, and the call
 //       in deliverMouse); W1/W3 the SBDAC.ASM sites for rp_pcm_start and rp_pcm_queue.
 
@@ -54,6 +55,9 @@
 #include <string.h>
 #endif
 #include "REPLAY.H"
+#ifdef __BORLANDC__
+#include "RPDUMP.H"
+#endif
 
 // RPHOOK.H (W1's) turns these library names into the rp_ ones for the whole program; here
 // they must stay the library's.
@@ -206,6 +210,9 @@ static rp_u32 checkpoints;
 static rp_u32 periodicChecks;
 static rp_u32 skipped;
 static rp_u32 nested;
+static int pumpCounted;           // pumps already counts the pump in progress (pumpRead)
+static rp_u32 dumpIndex;         // STATE.OUT's index: every checkpoint written
+static int finalDone;            // the final checkpoint is written; nothing follows it
 
 // Keys and mouse (events.c).
 static rp_u16 keyBuffer[KEY_BUFFER_SIZE];
@@ -254,6 +261,8 @@ static void resetState(void)
 	nextCheckMs = CHECK_MS;
 	nextSnapshotMs = SNAPSHOT_MS;
 	pumps = eventsTaken = checkpoints = periodicChecks = skipped = nested = 0;
+	pumpCounted = finalDone = 0;
+	dumpIndex = 0;
 	for (i = 0; i < 6; i++)
 		values[i] = 0;
 	keyHead = keyCount = 0;
@@ -609,6 +618,9 @@ static void endReplay(int code, const char far *why)
 {
 	if (ending)
 		return;
+	// The final checkpoint, whatever stopped the replay (record.c stop_replay); the kernel is
+	// still there.
+	checkpoint(3);
 	ending = 1;
 	writeReport(why);
 	ioExit(code);
@@ -639,6 +651,10 @@ static void atExit(void)
 {
 	if (ending)
 		return;
+	// The final checkpoint after a game exit (record.c record_game_exit): Exit() has run the
+	// game's exit systems, so the kernel is freed (PROC and UCOD have length 0); the static
+	// objects' destructors have not run yet (Borland's exit() calls the atexit functions first).
+	checkpoint(3);
 	ending = 1;
 	if (next.idle == 0 && next.op == OP_END)
 		sprintf(reason, "game exit where the recording ends (recorded exit code %ld)", (long) (rp_s32) next.a);
@@ -1039,12 +1055,35 @@ RP_C int rp_pcm_hungry(void)
 
 // ------------------------------------------------------------------ checkpoints (section 5)
 
-// W5: the STATE.OUT dump goes here. kind: 0 light, 1 full, 2 save, 3 final. The checkpoint's
-// index is `checkpoints` (those before it); its CHECK operation is still pending (it is taken
-// after the dump, as record.c computes the digest before load_next).
+// The STATE.OUT dump (RPDUMP.C). kind: 0 light, 1 full, 2 save, 3 final. A periodic checkpoint's
+// CHECK operation is still pending (it is taken after the dump, as record.c computes the digest
+// before load_next). The final one is written once, and nothing after it.
 static void checkpoint(int kind)
 {
-	(void) kind;
+	if (finalDone)
+		return;
+	if (kind == 3)
+		finalDone = 1;
+#ifdef __BORLANDC__
+	rp_dump_checkpoint(kind, dumpIndex, gameMs);
+	if (kind == 3)
+		rp_dump_close();
+#endif
+	dumpIndex++;
+}
+
+// Contract 6c: as of just before the checkpoint. A checkpoint inside a pump that pumpRead has
+// already counted (the final one at the recording's end, or at a divergence found there) does not
+// count that pump.
+RP_C void rp_call_counts(unsigned long *counts)
+{
+	int i;
+
+	counts[0] = pumps - (pumping && pumpCounted ? 1 : 0);
+	counts[1] = eventsTaken;
+	for (i = 1; i <= 5; i++)
+		counts[1 + i] = values[i];
+	counts[7] = periodicChecks;
 }
 
 // RPLENIENT: VALUE (and at a pump CHECK) operations the game did not ask for are dropped.
@@ -1103,6 +1142,7 @@ static rp_u32 pumpRead(rp_u16 *count)
 
 	*count = 0;
 	pumps++;
+	pumpCounted = 1;
 	if (next.idle > 0)
 	{
 		next.idle--;
@@ -1201,6 +1241,7 @@ RP_PUMP_LINKAGE void rp_pump(void)
 	if (ending)
 		return;
 	pumping = 1;
+	pumpCounted = 0;
 	// The state as the game left it, before this pump changes anything.
 	checkpointIfDue();
 	step = pumpRead(&count);
