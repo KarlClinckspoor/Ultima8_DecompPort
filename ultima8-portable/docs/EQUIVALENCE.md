@@ -19,6 +19,11 @@ port side exactly and the DOS side by rule; W1 confirms the DOS statement and re
   (exit 0): every part of the image identical; the debug part is not compared, since GOG's file
   has none. `--release gog` gives the build copy of `MAIN.C` the 2.13 string and clock; `source/`
   itself stays 2.12.
+- **G1 is also whole-file** (revision 1.2): the built `U8.EXE` must be byte-identical to the
+  baseline build (`baseline` in `paths.toml`: `equiv/main` built before the wave 1 hooks), debug
+  data included. The GOG file has no debug data, so `GATE PASS` alone lets line-number records
+  drift; W1's first version did exactly that. Rule that follows: in a module whose flags line has
+  `-y` (C) or `/zd` (assembly), a hook or include may not add a physical line.
 - **G4** is `python build.py --replay --release gog`, which writes `out/U8RP.EXE`.
 - Paths: `tools/dos/paths.toml` (untracked). Python: `uv venv && uv pip install -r
   tools/requirements.txt`, then `uv run python ...`.
@@ -68,7 +73,7 @@ FOCUS_LOST: nothing. Key and modifier numbers are libmatoya's (`MTY_Key`: set 1 
 | 2 | DISK_FREE | free bytes, capped at 0x7FFFFFFF | once per `plat_disk_free` |
 | 3 | DAY_OF_WEEK | 0 Sunday to 6 | once per `plat_day_of_week` |
 | 4 | TIME_NOW | seconds since 1970 | once per `plat_time_now` (only `randomize()` uses it) |
-| 5 | MUSIC_STATUS | the value `XMI_sequence_status` returned (1 playing, 2 done, ...) | once per call of `XMI_sequence_status` from `Music` (`amusic.cpp`) |
+| 5 | MUSIC_READ | a value the game read back from the XMI driver, as 32 bits | once per call, from `Music` (`amusic.cpp`), whose return value the game uses, of `XMI_sequence_status`, `XMI_measure_count`, `XMI_branch_index`, `XMI_register_sequence` (revision 1.2: status alone did not cover the game's music decisions). Both builds still make the real call, then use the recorded value |
 
 ### 1.3 Additions for the DOS side
 
@@ -312,6 +317,25 @@ Stated on the game clock, which only pumps move, so both builds agree by constru
 | W5 DOS dump | 4, 5 |
 | W6 tools | 0, 4 (reader), 5 |
 | W9 fuzzing | 0 |
+
+## 6a. Revision 1.2 corrections to sections 2 and 3 (from W1 and its review)
+
+- **No `delay()` and no `randomize()` call exists** in `source/`: P5 and the `randomize` row
+  have no DOS site and no macro.
+- **Digitised sound:** `_DAC_AreYouHungry` is dead code. The card position is read in
+  `_DAC_update` (`SBDAC.ASM`, `call near ptr _sbfifopos`), called from `SOUND/SNDMGR.C`. Under
+  `REPLAY`, `_DAC_update` must do what the port's `DAC_update` (`sbdac.cpp`) does: loop on the
+  clock model's pending count, up to `BLOCKS_AHEAD` blocks a call. This site moves to **W3**
+  (it is assembly and timing); W1 leaves `SBDAC.ASM` untouched.
+- **Music:** hooks are `RP_MUSIC_READ(expr)`: retail `expr`; replay calls the driver and returns
+  `rp_value(5)`. Sites: every used return value of the four calls of tag 5 in `AMUSIC.CPP`.
+- **Busy-waits with no pump on either side** (would hang a replay build if reached; no session
+  may reach them until fixed on both sides together): `MUSICFLS.CPP` ~461, `while
+  (XMI_sequence_status(...) != 2) ;` (MT-32 timbre loading); `WORLD.C` ~655, `while
+  (timer->seconds < 5) ;` (the test screen).
+- **Sound hardware:** the DOS replay runs with DOSBox-X's Sound Blaster and music device
+  present as the recording's `music` key says, so detection takes the port's path.
+- `UPROCESS.C` 269 `getch()` (the unresolved-symbol prompt) is hooked but has no port path.
 
 ## 7. Open points (the orchestrator's, before the wave they block)
 
