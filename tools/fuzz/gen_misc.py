@@ -910,3 +910,78 @@ GENERATORS.update({'vga_palette': vga_palette, 'rgb_triples': rgb_triples})
 SHAPERS['rgb_shape'] = rgb_shape
 KNOWN_CHECKS['rgb_offset0'] = rgb_offset0
 IO_DEVICES = {'vga_dac': VgaDac}
+
+
+# ---- INTERUPT: the 8259 PIC masks --------------------------------------------------------------------
+
+class Pic8259:
+	"""The master (20h, mask 21h) and slave (A0h, mask A1h) PICs as INTERUPT.ASM uses them:
+	the mask registers read and written whole, end-of-interrupt commands (20h) to the command
+	ports, which change no state the game can see (the in-service bits are not modelled: no
+	interrupt is ever raised here). State: the two masks."""
+	size = 2
+
+	def __init__(self, init):
+		self.mask = bytearray(init)
+		self.eois = 0
+
+	def inp(self, port, size):
+		if size == 1 and port in (0x21, 0xA1):
+			return self.mask[port == 0xA1]
+		raise KeyError(port)
+
+	def out(self, port, size, value):
+		if size != 1:
+			raise KeyError(port)
+		if port in (0x21, 0xA1):
+			self.mask[port == 0xA1] = value & 0xFF
+		elif port in (0x20, 0xA0) and value & 0xFF == 0x20:
+			self.eois += 1
+		else:
+			raise KeyError(port)
+
+	def state(self):
+		return bytes(self.mask)
+
+
+def pic_masks(rng, v, dev):
+	return rng.randbytes(2) if rng.random() < 0.8 else rng.choice([b'\0\0', b'\xff\xff', b'\xfe\xff'])
+
+
+def pic_bit_dos(irq, masks, enable):
+	"""The assembly's result: `cmp cl, 8; jge` is signed; the byte shift uses the count's low
+	five bits, so a count of 8 or more shifts the bit out."""
+	m = bytearray(masks)
+	cl = irq if irq < 0x80 else irq - 0x100
+	which = 0 if cl < 8 else 1
+	cl = (cl if which == 0 else cl - 8) & 0xFF
+	bit = (1 << (cl & 31)) & 0xFF
+	m[which] = m[which] & ~bit & 0xFF if enable else m[which] | bit
+	return bytes(m)
+
+
+def pic_bit_port(irq, masks, enable):
+	mask = masks[0] | masks[1] << 8
+	bit = 1 << (irq & 15)
+	mask = mask & ~bit & 0xFFFF if enable else mask | bit
+	return bytes([mask & 0xFF, mask >> 8])
+
+
+def pic_irq_outside(t, v, dos, port):
+	"""Accepts exactly one difference (FINDINGS-misc.md I1): an IRQ outside 0..15. DOS takes the
+	byte signed (a negative IRQ goes to the master) and shifts a byte by it (16 and up, or
+	below 0, shift the bit out: no change, or another bit for 8 + n); the port uses bit
+	irq & 15 of a 16-bit mask. Required: irq outside 0..15 and each side's masks as its model
+	gives."""
+	irq = v['irq'] & 0xFF
+	if irq < 16 or len(dos) != 1 or len(port) != 1:
+		return False
+	enable = t.name == 'enableInterrupt'
+	init = v['io:init']
+	return dos[0]['io'] == pic_bit_dos(irq, init, enable) and port[0]['io'] == pic_bit_port(irq, init, enable) \
+		and set(k for k in dos[0] if dos[0][k] != port[0].get(k)) == {'io'}
+
+
+GENERATORS['pic_masks'] = pic_masks
+KNOWN_CHECKS['pic_irq_outside'] = pic_irq_outside
+IO_DEVICES['pic8259'] = Pic8259

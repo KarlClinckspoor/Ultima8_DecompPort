@@ -763,3 +763,49 @@ io_port = "vga_palette"
 buffers = [{ name = "rgb", size = 0xFFE0, fill = "gen:rgb_triples", offset = 0x10 }]
 port_args = ["arg:first", "arg:count", "buf:rgb"]
 note = "writes count entries from first on; past entry 255 later entries land on earlier ones"
+
+# INTERUPT (source/U8/INTERUPT.ASM; port game/u8/interupt.cpp via host/glue_interupt.cpp): the PIC
+# mask routines against a model of the two 8259s (target key `io`, gen_misc.Pic8259). Compared:
+# the two mask bytes (the port's picMask). The IRQ is a byte argument, every value 0..255 (the
+# game passes 0, the timer). Nothing is excluded; the routines also push and pop AX..DX, checked
+# with the other registers. setInterrupt / getInterrupt (int 21h 25h/35h) are idle in U8.EXE and
+# gone from the port: out of reach and nothing to compare.
+[[target]]
+name = "disableInterrupt"
+module = "INTERUPT"
+entry = "_disableInterrupt"
+port = "fz_disableInterrupt"
+ret = "void"
+args = [{ name = "irq", type = "i8" }]
+io = "pic8259"
+io_init = "pic_masks"
+io_port = "pic_mask"
+known = "an IRQ outside 0..15: DOS shifts the bit out or takes it signed, the port uses irq & 15 (FINDINGS-misc.md I1)"
+known_check = "pic_irq_outside"
+note = "sets the IRQ's bit in the master's (0..7) or slave's (8..15) mask"
+
+[[target]]
+name = "enableInterrupt"
+module = "INTERUPT"
+entry = "_enableInterrupt"
+port = "fz_enableInterrupt"
+ret = "void"
+args = [{ name = "irq", type = "i8" }]
+io = "pic8259"
+io_init = "pic_masks"
+io_port = "pic_mask"
+known = "an IRQ outside 0..15: DOS shifts the bit out or takes it signed, the port uses irq & 15 (FINDINGS-misc.md I1)"
+known_check = "pic_irq_outside"
+note = "clears the IRQ's bit"
+
+[[target]]
+name = "sendEoi"
+module = "INTERUPT"
+entry = "_sendEoi"
+port = "fz_sendEoi"
+ret = "void"
+args = [{ name = "irq", type = "i8" }]
+io = "pic8259"
+io_init = "pic_masks"
+io_port = "pic_mask"
+note = "EOI to the slave (irq >= 8, signed) and the master: no mask changes on either side (the port's is empty)"
