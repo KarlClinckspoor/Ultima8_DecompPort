@@ -29,7 +29,9 @@ uv run python tools/fuzz/selftest.py                    # proves differences are
   (iced-x86) with the instructions executed in that case marked `*` and the last one `>`.
 - `--patch SEG:OFF=HEX` changes bytes of the loaded original (for the self-test, or to try a
   hypothesis about an instruction); `--strict` makes known differences fail too; `-v` prints
-  every case before running it (the way to find a case that crashes the port library).
+  every case before running it (the way to find a case that crashes the port library);
+  `--coverage` traces every case and lists the routine's instructions that no case executed
+  (from the entry to the module piece's end or the next public name; several times slower).
 
 ## How it works
 
@@ -149,12 +151,12 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `entry` | public symbol, `SSSS:OOOO`, or `MODULE.SEGMENT+off` |
 | `port` | the glue's exported function |
 | `call`, `convention` | `far` (default) or `near` (refused if the code segment has bytes at FFF0h, where the return trampoline goes); `c` (default) or `pascal` |
-| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32` or `farptr:<buffer>`; scalar args may have `range`, `edges`, `ge`, `between` like inputs |
-| `ret` | `void`, `u8`/`i8` (AL), `i16`/`u16` (AX), `i32`/`u32` (DX:AX) |
+| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32`, `farptr:<buffer>`, or `sel:<buffer>` (the buffer's selector alone: with an offset argument before it, a far pointer whose offset varies per case); scalar args may have `range`, `edges`, `ge`, `between` like inputs |
+| `ret` | `void`, `u8`/`i8` (AL), `i16`/`u16` (AX), `i32`/`u32` (DX:AX), `farptr:<buffer>` (DX:AX compared by where it points; the glue returns the offset from the buffer), `name:<conv>` (AX a name, compared by meaning) |
 | `inputs` | other values: `{name, type, range = [lo, hi], edges = [...], ge = "other", between = ["a", "b"]}`; ranges are in the type's signedness |
-| `globals` | `{name, at, size, port, init = "<input>" or "image", compare = true}`: DOS address, size, the port's FZ_GLOBAL name |
-| `buffers` | `{name, size, fill, offset, limit, compare, scratch}`; fill `zero`, `pattern` (fixed per run), `random` (with `elem`, `range`), `struct` (with `layout = [[type, name], ...]`, where type `sel`/`farptr` name another buffer), `gen:<name>` (a function in `generators.py`) |
-| `port_args` | what the glue function takes, in order: `arg:<name>`, `in:<input>`, `buf:<buffer>`; default the args (a farptr arg passes its buffer) |
+| `globals` | `{name, at, size, port, init, compare = true, conv}`: DOS address, size, the port's FZ_GLOBAL name; init `"<input>"` (or a case value a generator made: an integer or bytes), `"image"`, `"farptr:<buffer>"` or `"sel:<buffer>"` (DOS side only: `port = ""`, `compare = false`; the glue is handed the buffer); `conv` when the port's layout differs |
+| `buffers` | `{name, size, fill, offset, limit, compare, scratch, conv}`; fill `zero`, `pattern` (fixed per run), `random` (with `elem`, `range`), `struct` (with `layout = [[type, name], ...]`, where type `sel`/`farptr` name another buffer), `gen:<name>` (a function in `GENERATORS`: `generators.py`, `gen_world.py`); a buffer over 64K gets one big descriptor over several slots (32-bit offsets); `conv` (a `convs.CONVS` entry): the port gets the buffer in its own layout and its bytes are converted back for the comparison |
+| `port_args` | what the glue function takes, in order: `arg:<name>`, `in:<input>`, `buf:<buffer>`, `name:<conv>:<input>` (a DOS name, such as a node's offset, converted to the port's, a slot number); default the args (a farptr arg passes its buffer) |
 | `segments` | extra NE segments to load (far data, other code segments the routine calls) |
 | `repeat` | calls per case, state carried over (sequences) |
 | `es` | `null` (default) or `dgroup`: ES on entry |
@@ -164,7 +166,8 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `known_if` | `"probe=value"`: `known` applies only while the probe gives that value (see above) |
 | `port_init` | `{global = "<transform>"}`: the port side's value derived from the DOS side's (see `randint_preimage`) |
 | `port_init_if` | `"probe=value"`: as `known_if`, for `port_init` |
-| `stats` | a `STATS` function in `harness.py` whose counts are printed after the target (RandInt: steps of each kind) |
+| `stats` | a `STATS` function in `harness.py` (or `gen_world.STATS`) whose counts are printed after the target (RandInt: steps of each kind; `stubs`: calls per callee; `returns`; `collide`) |
+| `stubs` | call stubs, as `[[target.stubs]]` tables: `symbol`, `port`, `args`, `returns`, `effects`, `rows` (see "Calls out of the routine") |
 
 4. Run `--only <name> --cases 100000`, then prove the target can fail: patch a byte of the
    routine with `--patch` and check the report (and add the case to `selftest.py`).
@@ -173,31 +176,66 @@ Every exclusion needs its reason written in the targets file; the harness's own 
 exclusions (BX, CX, ES and flags other than DF are not results under the Borland C
 convention) are stated at the top of `targets.toml`.
 
+## Calls out of the routine (call stubs)
+
+A routine that calls other routines runs without them (`stubs.py`; the world family's
+AREAFIND, MOTCHECK and DLASM targets use it). A target lists its callees:
+
+```toml
+[[target.stubs]]
+symbol = "AreaItemFinder::gotoNextList()"        # the callee in U8.MAP
+port = "AreaItemFinder::gotoNextList"            # the name the glue's stub logs under
+args = [{ name = "this", type = "ptr" }]         # as the caller pushes them, C order
+effects = [{ arg = 0, offset = 0, size = 2, choose = "area_lists" }]
+returns = { type = "u8", range = [0, 1], edges = [0x80] }    # or "void" (the default)
+rows = 8                                         # entries in the per-call table
+```
+
+- Argument types: `u16`, `i16`, `u8` (a word, the low byte compared), `u32`, `i32`, `ptr` (a
+  far pointer, compared by what it points at: `finder+0h`, `node 35`, a declared global),
+  `deref:N` (a far pointer whose first N bytes are compared: pointers into the caller's
+  frame), `name:<conv>` (a 16-bit name, compared by meaning).
+- Per case and per call a table gives the return value (`returns`: a type, range, edges, or
+  `choose` = a list a generator put in the case) and the effects: values written through a
+  `ptr` argument (the way gotoNextList moves the finder on). Calls past the table return 0 and
+  change nothing, so a search loop always ends. A u8 return gets a random AH on the DOS side,
+  a 16-bit return a random DX, as a C callee leaves them.
+- DOS side: the callee's NE segment gets a code segment of the harness at its selector (the
+  routine's relocations already name segment and offset, so no byte of the routine changes):
+  at each stubbed offset a jump to a body generated once per run from the list and never
+  rewritten (a stub segment may not be one the target loads). The body saves what it uses,
+  appends the call to a log in a data segment of its own (its number, the caller's argument
+  words, the bytes behind `deref` pointers), counts it, writes the effects, loads AX and DX
+  from its row of the table (or zeros) and returns far (the callees are C functions: the
+  caller pops). Per case only that data segment is written. Virtual calls need nothing more:
+  the routine reads the far pointer from the vtable in DGROUP's image, which names the
+  function's segment and offset (DLASM's `DL_ItemNode::draw`, AREAFIND's other finder classes'
+  `inArea`); a vtable of the harness's own would be a buffer or a DGROUP global.
+- Port side: the glue defines the callee itself and has it call `fz_stub_call(name, n, args)`
+  (`host/fzstubs.h`, `host/glue_stubs.cpp`), so the module that really defines it is not
+  linked; that logs the call, applies the same effects and returns from the same table.
+- Compared after each call of the routine, besides the usual results: `stub calls` (how
+  many) and `stub call N` (the callee's name and its arguments by meaning), the first 48 of
+  them; a call one side makes and the other does not is reported with its name.
+- `selftest_world.py` proves it: a routine that calls out passes; patched to call with a
+  different argument, to skip a call, to call twice, or to pass another value or string to
+  `trace`, each fails naming the call; the stub body disassembles to what it should.
+
+## Comparison by meaning (`convs.py`)
+
+Where the port lays a structure out differently (pointer sizes, a vtable pointer, names that
+are slot numbers instead of offsets), a buffer, global, stub argument or return value names a
+conversion: the case's DOS bytes go to the port in its layout, and the port's come back in the
+DOS layout for the comparison. A conversion that cannot represent a value raises rather than
+making it equal. The world family's (`gen_world.py`): display-list nodes, edges, node names
+and name arrays (DLASM), one item node; the MOTCHECK tracker is converted in its glue file
+(field table with the port's offsets by `offsetof`).
+
 ## What it cannot model (as it stands)
 
-- **Calls out of the routine.** A far call to another module needs that segment loaded and
-  everything it touches declared; there are no call stubs yet (a stub segment that records a
-  call and returns a chosen value). This blocks AREAFIND, MOTCHECK, DLASM, CALLDTOR (a
-  virtual call through a vtable) and the sound modules' callbacks. The design they need:
-  - DOS side: a target lists `stubs = [{symbol, returns, args}]`. The callee's NE segment
-    gets a selector whose descriptor points at a harness stub segment; at the callee's offset
-    sits fixed code (like the loader stub, never rewritten per case) that copies the caller's
-    arguments from SS:SP+4 into a call log in the PARAM segment, bumps a counter, loads AX
-    (DX) from a per-call return table there and `retf`s. Per-case values go in the table, not
-    the code. The relocations already point at segment:offset, so no byte of the routine
-    changes. Virtual calls (CALLDTOR) need the object's vtable to point at a stub, i.e. the
-    vtable as a buffer.
-  - Port side: the glue defines the callee (`AreaItemFinder::gotoNextList`, ...) in the
-    host, recording its arguments and returning from the same table; the module that really
-    defines it must then not be linked.
-  - Compared: the two call logs (count, order, arguments) besides the usual results.
-  About a day with one proof routine; the larger cost is per routine, laying the world's
-  structures (item arrays, the finder object) out in both layouts.
 - **Hardware and DOS.** `in`/`out` (the VGA DAC in GETRGB/SETRGB, the PIC, the Sound
   Blaster), `int 21h` file calls, interrupt handlers and `cli`/`sti` timing are not modelled.
   An I/O-port hook (`UC_HOOK_INSN`) with a small device model would cover GETRGB/SETRGB.
-- **Segments over 64K.** Each selector has one 64K slot; CACHENOD's 32-bit offsets into the
-  cache block (`CacheNodePtr::memBase`) need a big-limit descriptor over several slots.
 - **Descriptor checks the memory map cannot express**: execution from a data segment, a read
   past a limit inside the segment's last mapped page, expand-down (stack) segments, privilege
   levels. Descriptor loads themselves are QEMU's (type and presence are checked there).
@@ -211,6 +249,9 @@ convention) are stated at the top of `targets.toml`.
   returns in flags would need its glue to return them.
 - **Timing** (cycle counts, the PIT) is not modelled; nor is self-modifying code beyond the
   invalidation above.
+- **Segments over 64K** are data only (`define_big`: one 386-style descriptor, byte limit up
+  to 1M, over the slots of reserved GDT indices); a code segment or the stack over 64K is not
+  modelled.
 - **Crashes in port code** end the fuzzer (ctypes); out-of-bounds reads in port code that do
   not crash are only caught if they change a compared result. Building the host with
   `-fsanitize=address` would catch them (not set up).
@@ -222,6 +263,12 @@ convention) are stated at the top of `targets.toml`.
 - `machine.py`: the protected-mode Unicorn machine. `ne.py`: NE loader and relocations.
   `mapfile.py`: `U8.MAP`. `porthost.py`: builds and loads the host library.
   `generators.py`: structured buffer contents.
+- `stubs.py`: call stubs (both sides). `convs.py`: conversions between layouts.
+  `gen_world.py`: the world family's generators, conversions and statistics.
 - `targets.toml`: the targets. `TARGETS.md`: every routine in the `.ASM` modules, by family.
-- `host/`: the host library (CMake), `fuzzhost.cpp` (the globals registry), `glue_*.cpp`.
-- `selftest.py`: runs u8fuzz on deliberately patched code and requires each run to fail.
+  `FINDINGS-world.md`: the world family's findings.
+- `host/`: the host library (CMake), `fuzzhost.cpp` (the globals registry), `glue_*.cpp`
+  (`glue_stubs.cpp`: the port side of the stubs; `glue_worlddata.cpp`: ItemData's arrays and
+  GlobalTypes as storage for the world family).
+- `selftest.py`: runs u8fuzz on deliberately patched code and requires each run to fail
+  (`selftest_world.py`: the world family's checks).
