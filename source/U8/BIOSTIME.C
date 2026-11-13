@@ -4,6 +4,7 @@
 #include <phapi.h>
 #include "KERNEL.H"
 #include "BIOSTIME.H"
+#include "RPHOOK.H"
 
 // Passes the PC timer tick on to the BIOS handler it replaced.
 BiosTimer::BiosTimer(void)
@@ -28,6 +29,10 @@ void BiosTimer::setTimerVector(unsigned long real, PIHANDLER prot)
 
 void BiosTimer::interruptHandler(unsigned long, unsigned long)
 {
+#ifdef REPLAY
+	// biostime.cpp: the BIOS keeps its own tick; nothing to chain to.
+	RP_BIOS_TIMER;
+#else
 	unsigned flags;
 
 	asm pushf
@@ -36,6 +41,7 @@ void BiosTimer::interruptHandler(unsigned long, unsigned long)
 	asm pop flags
 	DosRealFarCall(realVector, 0, 0, -1, flags);
 	asm popf
+#endif
 }
 
 void BiosTimer::process(void)

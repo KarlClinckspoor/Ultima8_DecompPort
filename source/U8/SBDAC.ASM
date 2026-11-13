@@ -10,7 +10,7 @@ SAMPLE_RATE	EQU	11025
 
 	EXTRN	_DAC_IsPaused:WORD
 	EXTRN	_DRV_UpdateHardware:FAR
-
+	INCLUDE	RPSBDAC.INC	; RP_DAC
 	.DATA
 
 fillHalf	db	0		; half DAC_Output fills next: 0 or DMA_HALF
