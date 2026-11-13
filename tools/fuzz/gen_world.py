@@ -291,3 +291,79 @@ def from_case(rng, v, buffer):
 	if len(data) != buffer.size:
 		raise ValueError(f'buffer {buffer.name}: {len(data)} bytes built, {buffer.size} declared')
 	return data
+
+
+# ---- CACHENOD: node headers in a cache block over 64K -----------------------------------------
+# CacheNode (CACHENOD.ASM's CN_*; the port's cache.h, the same packed 29 bytes): type (word),
+# handle, size (long), sizeDiff (byte), sum, next, prev (block thread), less, more (MRU or
+# free thread), all links 32-bit offsets into the block. The block is CACHE_BLOCK bytes: the
+# DOS side reaches it through one big descriptor (machine.define_big), so offsets past 64K and
+# headers that straddle a 64K boundary are exercised as the game's multi-megabyte block has
+# them. The routines have no branch on the block's size (the only branch is shiftUpAsm's
+# handle test), so a larger block runs no other code.
+
+CACHE_BLOCK = 0x30000
+HDR = 29
+CN = struct.Struct('<HHiBiiiii')
+
+
+def _cache_offsets(rng, n, top, out=None):
+	cand = [0, top, 0xFFFF - 3, 0x10000 - HDR + 1, 0x10000, 0xFFF0, 0x1FFF0, 0x20000 - 13, 0x2FF00]
+	# Headers do not overlap (a link field must hold a node's offset, never another header's
+	# size or sum: the routines would follow it out of the block); a node may be listed twice.
+	out = list(out or [])
+	while len(out) < n:
+		o = rng.choice(cand) if rng.random() < 0.3 else rng.randint(0, top)
+		o = min(max(o, 0), top)
+		if all(o == p or abs(o - p) >= HDR for p in out):
+			out.append(o)
+	return out
+
+
+def cache_world_build(rng, v, mode):
+	block = bytearray(CACHE_BLOCK)
+	top = CACHE_BLOCK - HDR
+	first = []
+	if mode in ('shift', 'shiftfree'):
+		# The node moves `distance` bytes down (or up, a negative distance) and its header (and
+		# for shiftUpAsm its size field's bytes) is copied: all inside the block.
+		dist = rng.choice([1, 2, HDR, 0x10000, -1, -2, 0]) if rng.random() < 0.3 else rng.randint(-0x8000, 0x18000)
+		this = rng.randint(max(0, dist), min(top, top + dist))
+		first = [this]
+		to = this - dist
+		if mode == 'shift':
+			room = CACHE_BLOCK - max(this, to)
+			size = rng.choice([HDR, HDR + 1, room, room - 1, 0, 1, 2]) if rng.random() < 0.3 else rng.randint(0, room)
+			size = min(size, room)
+		v['carg'] = dist & 0xFFFFFFFF
+	nodes = _cache_offsets(rng, 10, top, first)
+	if rng.random() < 0.15:
+		nodes[1] = nodes[0]                               # a node that is its own neighbour
+	this = nodes[0]
+	# Some data bytes between the headers, so copies move something (headers go over them).
+	for _ in range(8):
+		o = rng.randint(0, CACHE_BLOCK - 64)
+		block[o:o + 64] = rng.randbytes(64)
+	for o in nodes:
+		hdl = rng.choice([0, 1, 63, 0xFFFD, 0xFFFE, 0xFFFF]) if rng.random() < 0.5 else rng.randint(0, 63)
+		links = [rng.choice(nodes) for _ in range(4)]
+		struct.pack_into('<HHiBiiiii', block, o, rng.getrandbits(16), hdl, rng.getrandbits(31) - (1 << 30),
+		                 rng.getrandbits(8), rng.getrandbits(32) - (1 << 31), *links)
+	if mode == 'shift':
+		struct.pack_into('<i', block, this + 4, size)
+	if mode == 'node':
+		v['carg'] = rng.choice(nodes)
+	cache = rng.randint(0, top - 0x3A) if rng.random() < 0.7 else rng.choice([0, top - 0x3A, 0xFFC6])
+	v['cache_node'] = struct.pack('<I', this)
+	v['cache_cache'] = struct.pack('<I', cache)
+	v['cache_blockRoot'] = struct.pack('<I', rng.choice(nodes))
+	v['cache_freeRoot'] = struct.pack('<I', rng.choice(nodes))
+	v['cache_largestFreeNode'] = struct.pack('<I', rng.choice(nodes))
+	v['cache_freeBytes'] = struct.pack('<i', rng.getrandbits(32) - (1 << 31))
+	v['describe'] = (f'node {this:X}h, nodes ' + ' '.join(f'{o:X}h' for o in nodes) + f', arg {v.get("carg", 0):X}h, '
+	                 f'cache {cache:X}h')
+	return bytes(block)
+
+
+for _mode in ('node', 'value', 'shift', 'shiftfree'):
+	gen(f'cache_world_{_mode}')(lambda rng, v, buffer, _m=_mode: cache_world_build(rng, v, _m))

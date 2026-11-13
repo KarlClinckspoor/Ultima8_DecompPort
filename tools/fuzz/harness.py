@@ -445,7 +445,12 @@ class DosSide:
 		r = {}
 		ax, dx = self.m.reg('ax'), self.m.reg('dx')
 		ret = self.t.ret
-		if ret != 'void':
+		if ret.startswith('farptr:'):
+			# A far pointer into a buffer, compared by where it points (the port's glue returns
+			# the offset from the buffer's start).
+			b = self._buf(ret[7:])
+			r['ret'] = f'{b.name}+{(ax - b.offset) & 0xFFFF:X}h' if dx == self.bufsel[b.name] else f'{dx:04X}:{ax:04X}'
+		elif ret != 'void':
 			bits = WIDTH[ret]
 			r['ret'] = (ax & 0xFF) if bits == 8 else ax if bits == 16 else (dx << 16) | ax
 		for g, sel, off in self.globals:
@@ -574,7 +579,7 @@ class PortSide:
 				typ = args[name]['type'] if kind == 'arg' else inputs[name].type
 				types.append(CTYPES[typ])
 			self.plan.append((kind, name))
-		self.f = host.function(target.port, types, target.ret)
+		self.f = host.function(target.port, types, 'u32' if target.ret.startswith('farptr:') else target.ret)
 		self.host = host
 		self.port_init_active = condition(target.port_init_if, host)
 		self.globals = []
@@ -620,7 +625,10 @@ class PortSide:
 			r = {}
 			ret = self.f(*call)
 			if self.t.ret != 'void':
-				r['ret'] = ret & ((1 << WIDTH[self.t.ret]) - 1)
+				if self.t.ret.startswith('farptr:'):
+					r['ret'] = f'{self.t.ret[7:]}+{ret:X}h'
+				else:
+					r['ret'] = ret & ((1 << WIDTH[self.t.ret]) - 1)
 			for g, addr in self.globals:
 				if g.compare:
 					if g.conv:
