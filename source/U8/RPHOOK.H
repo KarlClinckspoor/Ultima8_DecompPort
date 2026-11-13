@@ -17,11 +17,15 @@
 //        #else
 //            <the original lines, untouched>
 //        #endif
-//    In an .ASM file it is TASM's IFDEF REPLAY (build.py passes /dREPLAY), with the hook's
-//    name in a comment on the IFDEF line.
-//  - library hooks: kbhit, getch, gets, delay, findfirst, findnext, _dos_findfirst,
-//    _dos_findnext and randomize are redefined under REPLAY only, so a file that calls one
-//    includes this header after the Borland headers.
+//    In an .ASM file it would be TASM's IFDEF REPLAY (build.py passes /dREPLAY), with the
+//    hook's name in a comment on the IFDEF line.
+//  - library hooks: kbhit, getch, gets, findfirst, findnext, _dos_findfirst and _dos_findnext
+//    are redefined under REPLAY only, so a file that calls one includes this header after the
+//    Borland headers. (The contract's delay and randomize have no call in source/, so they
+//    are not redefined.)
+//
+// A module compiled with line records (-y in its flags line, /zd for TASM) keeps its line
+// count: there a hook or the include takes the place of an existing blank line or shares one.
 //
 // The contract (names, sites, streams): ultima8-portable/docs/EQUIVALENCE.md, section 3.
 // tools/dos/hooksites.py lists every site and checks the names against this file.
@@ -71,8 +75,10 @@ void          rp_checkpoint_save(void);
 #define RP_SHIFT	_AL = rp_key_modifiers()
 // Mouse buttons (int 33h AX=3), result in BL.
 #define RP_MOUSE_STATE	_BX = rp_mouse_buttons()
-// The sequence status Music reads back (tag 5).
-#define RP_MUSIC_STATUS(h)	((unsigned)rp_value(5))
+// The values Music reads back from the XMI driver (tag 5): the driver is still called, the
+// value the game uses comes from the recording.
+#define RP_MUSIC_STATUS(h)	((void)XMI_sequence_status(h), (int)rp_value(5))
+#define RP_MUSIC_READ(expr)	((void)(expr), (int)rp_value(5))
 
 // ---- 3.2 Block hooks (REPLAY only: the site keeps the original lines under #else).
 // DISPATCH.C keyWaiting; retail: asm mov ah, 1 / asm int 16h / asm jnz done / asm xor ax, ax
@@ -86,9 +92,6 @@ void          rp_checkpoint_save(void);
 #define RP_DISK_FREE	((long)rp_value(2))
 // FILE\CFILE.C BaseFile::getTime; retail: the fstat call and info.st_atime.
 #define RP_FILE_HANDLE_TIME	((unsigned)rp_value(1))
-// SBDAC.ASM _DAC_AreYouHungry; retail: the procedure's body. The replay body calls
-// _rp_pcm_hungry; TASM does not read this file, so this line only names the hook.
-#define RP_PCM_HUNGRY	rp_pcm_hungry()
 // EVENT\CMOUSE.C MouseDevice; retail: the int 33h register code of each function.
 // init takes the port's values (driver present, two buttons) and makes no reset or speed call.
 #define RP_MOUSE_INIT	(installed_flag = 1, number_of_buttons = 2)
@@ -105,13 +108,10 @@ void          rp_checkpoint_save(void);
 #define kbhit()	rp_kbhit()
 #define getch()	rp_getch()
 #define gets(buffer)	rp_gets(buffer)
-#define delay(milliseconds)	rp_delay(milliseconds)
 #define findfirst(path, found, attrib)	rp_findfirst(path, found, attrib)
 #define findnext(found)	rp_findnext(found)
 #define _dos_findfirst(path, attrib, found)	rp_dos_findfirst(path, attrib, found)
 #define _dos_findnext(found)	rp_dos_findnext(found)
-#undef randomize
-#define randomize()	(srand((unsigned)rp_value(4)), rand())
 
 #else
 
@@ -121,6 +121,7 @@ void          rp_checkpoint_save(void);
 #define RP_SHIFT	_AH = 2; geninterrupt(0x16)
 #define RP_MOUSE_STATE	_AX = 3; geninterrupt(0x33)
 #define RP_MUSIC_STATUS(h)	XMI_sequence_status(h)
+#define RP_MUSIC_READ(expr)	expr
 #define RP_CHECKPOINT_SAVE()
 
 #endif
