@@ -1,0 +1,310 @@
+"""The mouse and misc family's helpers (tools/fuzz/TARGETS.md): input shapers, buffer
+generators, the known-fault checks and statistics of the MS* scroll targets, ViewFile::parse,
+DCMP8 and the DAC mixer. Loaded by harness._load_family_modules; the names below are merged
+into the harness's registries.
+"""
+import re
+import struct
+from collections import Counter
+
+# ---- MS*: the viewport scrolls (MoveScreenUp ... MoveScreenDownRight) -------------------------
+#
+# Each routine scrolls the block of width * height bytes that starts at ytable[0] in the
+# Vport's pixel segment, rows taken to be `width` apart. The game calls them only through
+# MoveScreen (game/u8/mvscn/mvscrn.cpp) from Camera, on the 320 x 200 global viewport, with
+# 1 <= |dx| <= 319 and 1 <= |dy| <= 199 (camera.cpp). The domain used here is wider: any
+# block that lies inside its 64K segment (top + width * height <= 10000h, width and height at
+# least 1) and shifts from 0 to the full width or height (for the diagonal routines dy below
+# the height: dy = height makes the row count 0, which counts down through 65536 rows).
+# Outside it (shifts beyond the size or negative, an empty or wrapping block) the counts wrap
+# and the copies run round the whole segment; one case in five is drawn there.
+
+MS_DIAGONAL = {'MoveScreenUpLeft', 'MoveScreenUpRight', 'MoveScreenDownLeft', 'MoveScreenDownRight'}
+MS_W_EDGES = [1, 2, 3, 4, 5, 7, 8, 16, 255, 256, 257, 318, 319, 320]
+MS_H_EDGES = [1, 2, 3, 4, 5, 100, 198, 199, 200]
+
+
+def _ms_shift(rng, dim, out):
+	if not out:
+		edges = [s for s in (0, 1, 2, dim - 1, dim) if 0 <= s <= dim]
+		return rng.choice(edges) if rng.random() < 0.5 else rng.randint(0, dim)
+	return rng.choice([dim + 1, dim + 2, 2 * dim, dim * 2 + 1, -1, -2, -dim, 32767, -32768,
+	                   rng.randint(dim + 1, max(dim + 1, 32767)), rng.randint(-32768, -1)])
+
+
+MS_WORK = 1 << 20
+
+
+def ms_work(v, w, h, xs, ys):
+	"""Bytes the routine moves, with its 16-bit counts (a row count of 0 runs 65536 rows)."""
+	rows = lambda n: (n & 0xFFFF) or 0x10000
+	if 'xshift' in v and 'yshift' in v:
+		return rows(h - ys) * ((w - xs) & 0xFFFF)
+	if 'xshift' in v:
+		return rows(h) * ((w - xs) & 0xFFFF)
+	return (w * (h - ys)) & 0xFFFF
+
+
+def ms_shape(rng, v, k):
+	"""Inputs of an MS* case: x1, x2, y1, y2 (the clip rectangle), top (ytable[0]), and the
+	shifts present among the target's inputs (xshift, yshift). v['ms_out'] says whether the
+	case was drawn outside the domain above."""
+	out = rng.random() < 0.2
+	if rng.random() < 0.4:
+		w = rng.choice(MS_W_EDGES)
+	else:
+		w = rng.randint(1, 320) if rng.random() < 0.85 else rng.randint(321, 2048)
+	hmax = 0x10000 // w
+	if rng.random() < 0.4:
+		hs = [h for h in MS_H_EDGES if h <= hmax] + [hmax]
+		h = rng.choice(hs)
+	else:
+		h = rng.randint(1, min(hmax, 400))
+	room = 0x10000 - w * h
+	r = rng.random()
+	top = 0 if r < 0.3 else room if r < 0.5 else rng.randint(0, room)
+	xs = _ms_shift(rng, w, False)
+	ys = _ms_shift(rng, h, False)
+	diagonal = 'xshift' in v and 'yshift' in v
+	if diagonal and ys == h:
+		ys = h - 1
+	for _ in range(20) if out else ():
+		w2, h2, xs2, ys2, top2 = w, h, xs, ys, top
+		what = rng.choice(['xshift', 'yshift', 'both', 'empty', 'wrap', 'fullrows'])
+		if what in ('xshift', 'both'):
+			xs2 = _ms_shift(rng, w, True)
+		if what in ('yshift', 'both'):
+			ys2 = _ms_shift(rng, h, True)
+		if what == 'empty':
+			# width or height 0 or negative (x2 < x1): counts wrap, row loops run 65536 times
+			if rng.random() < 0.5:
+				w2 = rng.choice([0, -1, -2, rng.randint(-400, 0)])
+			else:
+				h2 = rng.choice([0, -1, rng.randint(-200, 0)])
+		if what == 'wrap':
+			top2 = rng.randint(room + 1, 0xFFFF) if room < 0xFFFF else 0xFFFF
+		if what == 'fullrows':
+			ys2 = h                    # the diagonal routines: a row count of 0
+		# Some combinations copy gigabytes (32767 rows of 65000 bytes), seconds to minutes in the
+		# emulator; such cases are drawn again (MS_WORK bytes moved at most).
+		if ms_work(v, w2, h2, xs2, ys2) <= MS_WORK:
+			w, h, xs, ys, top = w2, h2, xs2, ys2, top2
+			break
+	x1 = rng.randint(-40, 360)
+	y1 = rng.randint(-4, 203)
+	v['x1'], v['x2'] = x1 & 0xFFFF, (x1 + w - 1) & 0xFFFF
+	v['y1'], v['y2'] = y1 & 0xFFFF, (y1 + h - 1) & 0xFFFF
+	v['top'] = top & 0xFFFF
+	v['w'], v['h'] = w & 0xFFFF, h & 0xFFFF
+	if 'xshift' in v:
+		v['xshift'] = xs & 0xFFFF
+	if 'yshift' in v:
+		v['yshift'] = ys & 0xFFFF
+	v['ms_out'] = out
+
+
+def _s16(x):
+	x &= 0xFFFF
+	return x - 0x10000 if x & 0x8000 else x
+
+
+def ms_in_domain(t, v):
+	"""Whether the case lies in the domain described above (from the inputs, not from how
+	they were drawn)."""
+	w = _s16(v['x2'] - v['x1'] + 1)
+	h = _s16(v['y2'] - v['y1'] + 1)
+	if w < 1 or h < 1 or v['top'] + w * h > 0x10000:
+		return False
+	if 'xshift' in v and not 0 <= _s16(v['xshift']) <= w:
+		return False
+	if 'yshift' in v:
+		ys = _s16(v['yshift'])
+		if not 0 <= ys <= h or (t.name in MS_DIAGONAL and ys == h):
+			return False
+	return True
+
+
+def ms_ytable(rng, values, buffer):
+	"""The row table: entry 0 is the block's top (the only one the routines read), the rest
+	random."""
+	n = buffer.size // 2
+	return struct.pack(f'<{n}H', values['top'], *(rng.getrandbits(16) for _ in range(n - 1)))
+
+
+_MS_FAULT = re.compile(r'call 1: fault: #GP \(emulated\): [12]-byte (?:read|write) past offset FFFFh of selector '
+                       r'([0-9A-F]{4})h \(a wrap the 286 faults on\) at ([0-9A-F]{4}):([0-9A-F]{4})')
+
+
+def _instruction(dos, ip):
+	from iced_x86 import Decoder, Formatter, FormatterSyntax
+	data = dos.loaded[dos.cs][ip:ip + 16]
+	return Formatter(FormatterSyntax.MASM).format(Decoder(16, data, ip=ip).decode())
+
+
+def ms_wrap_straddle(t, v, dos_results, port_results, problems, where, dos):
+	"""Accepts exactly one DOS-side difference: on inputs outside the domain, the copy wraps
+	round the 64K pixel segment and a `rep movsw` reaches a word at offset FFFFh, which the
+	286/386 faults on (#GP, a segment limit violation) and the port's SegMovs wraps to offset 0
+	(game/u8/segmem.h). Everything must match: the only problem is that fault, on the pixel
+	buffer's selector, at a `rep movsw` of the routine, and the inputs are outside the domain.
+	(The port's result cannot be compared with a DOS run that stopped half way; the cases
+	outside the domain that do not fault are compared in full like any other.)"""
+	if len(problems) != 1 or ms_in_domain(t, v):
+		return False
+	m = _MS_FAULT.fullmatch(problems[0])
+	if not m or int(m[1], 16) != dos.bufsel['pixels'] or int(m[2], 16) != dos.code_sel:
+		return False
+	return _instruction(dos, int(m[3], 16)) == 'rep movsw'
+
+
+def ms_stats(t, v, dos):
+	c = Counter()
+	inside = ms_in_domain(t, v)
+	c['in domain'] += inside
+	c['outside'] += not inside
+	c['outside, DOS faulted (word at FFFFh)'] += (not inside) and not dos
+	if inside:
+		w = _s16(v['x2'] - v['x1'] + 1)
+		h = _s16(v['y2'] - v['y1'] + 1)
+		for key, dim in (('xshift', w), ('yshift', h)):
+			if key in v:
+				s = _s16(v[key])
+				c[f'{key} 0'] += s == 0
+				c[f'{key} = size'] += s == dim
+		c['odd width'] += w & 1
+		c['block ends at FFFFh'] += v['top'] + w * h == 0x10000
+	return c
+
+
+GENERATORS = {'ms_ytable': ms_ytable}
+SHAPERS = {'ms_shape': ms_shape}
+FAULT_CHECKS = {'ms_wrap_straddle': ms_wrap_straddle}
+STATS = {'ms_stats': ms_stats}
+
+
+# ---- VIEWFILE: ViewFile::parse ------------------------------------------------------------------
+#
+# The debugger's source viewer (game/u8/debugump.cpp ViewFile::loadFile) reads a usecode source
+# file whole and splits it with parse: up to 2000 lines, each ended by LF, the byte two before
+# each LF (the CR of CR LF) made NUL. Cases: text of CR LF lines, of LF-only lines, random bytes,
+# dense LFs reaching the 2000-line limit (1999, 2000, 2001 lines and more), lengths that end
+# mid-line, the whole buffer, and the short or LF-first texts where parse writes before the text
+# (FINDINGS-misc.md V1; one case in twenty).
+
+VF_SIZE = 0x8000
+
+
+def vf_shape(rng, v, k):
+	kinds = ['crlf'] * 5 + ['lf'] * 2 + ['mixed'] * 2 + ['random', 'dense', 'limit', 'short']
+	kind = 'under' if rng.random() < 0.05 else rng.choice(kinds)
+	v['vf_kind'] = kind
+	v['size'] = VF_SIZE
+	v['base'] = rng.choice([0, 1, 0xFFFFFFFF, 0xFFFFFFFE, 0x7FFFFFFF, 0x10000]) if rng.random() < 0.2 \
+		else rng.getrandbits(32)
+
+
+def _vf_lines(rng, kind):
+	out = bytearray()
+	if kind == 'limit':
+		n = rng.choice([1998, 1999, 2000, 2001, 2002, 2500])
+		for _ in range(n):
+			out += bytes(rng.randint(32, 126) for _ in range(rng.randint(0, 3))) + rng.choice([b'\r\n', b'\n'])
+		return out
+	while len(out) < VF_SIZE:
+		if kind == 'random':
+			return bytearray(rng.randbytes(VF_SIZE))
+		if kind == 'dense':
+			out += rng.choice([b'\n', b'\r\n', b'x\n', b'\n\n', b'\r\r\n'])
+			continue
+		line = bytes(rng.randint(32, 126) for _ in range(rng.choice([0, 1, 2, rng.randint(0, 80)])))
+		end = b'\r\n' if kind == 'crlf' else b'\n' if kind == 'lf' else rng.choice([b'\r\n', b'\n', b'\r', b'\n\r', b''])
+		out += line + end
+		if rng.random() < 0.002:
+			break
+	return out
+
+
+def viewfile_text(rng, v, buffer):
+	"""The text buffer (VF_SIZE bytes, the segment from offset 0) and v['len']."""
+	kind = v['vf_kind']
+	if kind == 'under':
+		data = bytearray(rng.randbytes(VF_SIZE))
+		pick = rng.choice(['lf', 'lf', 'one', 'zero'])
+		if pick == 'lf':
+			data[0] = 0x0A
+			v['len'] = rng.choice([1, 2, rng.randint(1, VF_SIZE)])
+		else:
+			v['len'] = 1 if pick == 'one' else 0
+		return bytes(data)
+	if kind == 'short':
+		data = bytearray(rng.randbytes(VF_SIZE))
+		if data[0] == 0x0A:
+			data[0] = 0x0D
+		v['len'] = rng.choice([2, 3, 4])
+		return bytes(data)
+	text = _vf_lines(rng, kind)
+	if text[:1] == b'\n':
+		text[0:0] = b'.'           # an LF first is the case above
+	text = bytes(text[:VF_SIZE])
+	r = rng.random()
+	if r < 0.6:
+		n = len(text)                                    # the file as written
+	elif r < 0.8:
+		n = rng.randint(2, len(text)) if len(text) >= 2 else 2   # ends mid-line
+	else:
+		n = VF_SIZE                                      # the whole buffer
+	v['len'] = max(n, 2)
+	return text + rng.randbytes(VF_SIZE - len(text))
+
+
+def vf_underrun_expected(v):
+	"""Where the first line ends when that makes parse write outside the text, else None: at
+	edi = 1 (an LF first, or a one-byte text) or 0 (empty); parse NULs text[edi - 2]."""
+	n = v['len']
+	if n == 0:
+		return 0
+	if n == 1 or v['buf:text'][0] == 0x0A:
+		return 1
+	return None
+
+
+_VF_FAULT = re.compile(r'call 1: fault: #GP \(emulated\): 1-byte write past offset FFFFh of selector '
+                       r'([0-9A-F]{4})h \(a wrap the 286 faults on\) at ([0-9A-F]{4}):([0-9A-F]{4})')
+
+
+def vf_underrun(t, v, dos_results, port_results, problems, where, dos):
+	"""Accepts exactly one difference (FINDINGS-misc.md V1): for an empty text, a one-byte text
+	or one whose first byte is LF, the first line ends at edi = 0 or 1 and parse NULs
+	text[edi - 2]. DOS computes FFFFFFFEh or FFFFFFFFh in EDI, past the 64K limit: #GP (in the
+	emulator the 32-bit address lands just below the text selector's base, in the previous
+	slot's guard). The port's index is a uint32_t and wraps the same way, so it writes 4 GB past
+	the text (glue_viewfile.cpp gives that page to it). Required: that fault alone, at the
+	routine's `mov byte ptr es:[edi],0`, on inputs that predict it, and on the port side
+	exactly the byte at text + FFFFFFFEh + edi written, with 0, and nothing else outside the
+	text."""
+	edi = vf_underrun_expected(v)
+	if edi is None or len(problems) != 1 or len(port_results) != 1:
+		return False
+	m = _VF_FAULT.fullmatch(problems[0])
+	if not m or int(m[1], 16) != dos.bufsel['text'] - 8 or int(m[2], 16) != dos.code_sel:
+		return False
+	if _instruction(dos, int(m[3], 16)) != 'mov byte ptr es:[edi],0':
+		return False
+	p = port_results[0]
+	guard = int.from_bytes(p['port:guard'], 'little')
+	wrap = int.from_bytes(p['port:wrap'], 'little')
+	return guard == 1 << (32 + edi) and (wrap >> (8 * edi)) & 0xFF == 0
+
+
+def vf_stats(t, v, dos):
+	c = Counter()
+	c[v['vf_kind']] += 1
+	if dos:
+		c['lines = 2000 (the limit)'] += dos[0]['ret'] == 2000
+	return c
+
+
+GENERATORS['viewfile_text'] = viewfile_text
+SHAPERS['vf_shape'] = vf_shape
+FAULT_CHECKS['vf_underrun'] = vf_underrun
+STATS['vf_stats'] = vf_stats
