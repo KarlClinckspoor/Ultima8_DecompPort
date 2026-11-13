@@ -649,10 +649,12 @@ def dac_output_sums(rng, v, g):
 	it (FINDINGS-misc.md S1)."""
 	out = []
 	wide = rng.random() < 1 / 7
+	near = rng.random() < 0.5          # outside the table but inside DGROUP (no fault on DOS)
 	for _ in range(256):
 		r = rng.random()
 		if wide and r < 0.3:
-			s = rng.getrandbits(16)
+			s = rng.choice([rng.randint(-0x5318, -513), rng.randint(512, 0xB960 - 0x5318 - 1)]) if near \
+				else rng.getrandbits(16)
 		elif r < 0.1:
 			s = rng.choice([-512, -511, -481, -480, 476, 477, 510, 511, 0, -1, 1])
 		else:
@@ -705,7 +707,7 @@ def _dac_dgroup(dos, v):
 	return mem + bytes((-len(mem)) % 0x1000)
 
 
-def dac_clip_outside(t, v, dos, port):
+def dac_clip_outside(t, v, dos, port, dos_side=None):
 	"""Accepts exactly one difference (FINDINGS-misc.md S1): DAC_Output indexes clipTable with
 	the sum + 512 unchecked; a sum outside -512..511 reads other DGROUP bytes on DOS, while the
 	port clamps the index to the table (0 below, FFh above). Required: only the DMA buffer
@@ -716,7 +718,7 @@ def dac_clip_outside(t, v, dos, port):
 	d, p = dos[0], port[0]
 	if set(k for k in d if d[k] != p.get(k)) != {'buf:dma'}:
 		return False
-	mem = _dac_dgroup(dos, v)
+	mem = _dac_dgroup(dos_side, v)
 	sums = struct.unpack_from('<128h', v['gen:sums'])
 	fh = v['fh']
 	clip = lambda i: 0 if i < 384 else 0xFF if i >= 640 else i - 384

@@ -684,6 +684,16 @@ def randint_carry(t, v, dos, port):
 
 
 KNOWN_CHECKS = {'randint_carry': randint_carry}
+
+
+def known_call(t, v, dos_results, port_results, dos):
+	"""Runs the target's known check; a check that declares a `dos_side` parameter also gets
+	the DOS side (to rebuild the memory the case started from)."""
+	import inspect
+	f = KNOWN_CHECKS[t.known_check]
+	if 'dos_side' in inspect.signature(f).parameters:
+		return f(t, v, dos_results, port_results, dos_side=dos)
+	return f(t, v, dos_results, port_results)
 # A known DOS-side fault (target key `fault_check`): f(t, v, dos_results, port_results, problems,
 # where, dos_side) -> True only when the fault is exactly the known one (for instance a word
 # access straddling offset FFFFh at a given instruction, on inputs outside the routine's
@@ -841,7 +851,7 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 			continue
 		if t.faults and not diffs and problems and all(': fault: exception ' in x for x in problems):
 			continue
-		if diffs and not problems and known_active and t.known_check and KNOWN_CHECKS[t.known_check](t, v, d, p):
+		if diffs and not problems and known_active and t.known_check and known_call(t, v, d, p, dos):
 			known += 1
 			continue
 		if problems and known_active and t.fault_check and \
