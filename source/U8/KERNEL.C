@@ -1057,6 +1057,10 @@ void Kernel::save(char *name)
 
 void Kernel::setPitDivisor(unsigned short divisor)
 {
+#ifdef REPLAY
+	// kernel.cpp: plat_pit_set(timerVectorChanged ? pitTick : 0, period of the divisor).
+	RP_PIT_SET(timerVectorChanged, rp_pit_divisor_us(divisor));
+#else
 	asm pushf
 	asm cli
 	asm mov al, 0x36
@@ -1067,6 +1071,7 @@ void Kernel::setPitDivisor(unsigned short divisor)
 	asm nop
 	asm out 0x40, al
 	asm popf
+#endif
 }
 
 void Kernel::setPitPeriod(unsigned long microseconds)
@@ -1080,7 +1085,12 @@ void Kernel::setPitPeriod(unsigned long microseconds)
 	else
 		halt(__FILE__, 2293);	// __LINE__
 	pitDivisor = microseconds;
+#ifdef REPLAY
+	// kernel.cpp: plat_pit_set(timerVectorChanged ? pitTick : 0, pitPeriod), and no divisor.
+	RP_PIT_SET(timerVectorChanged, pitPeriod);
+#else
 	setPitDivisor(microseconds);
+#endif
 	asm popf
 }
 
@@ -1258,8 +1268,14 @@ void Kernel::seizeRealTimeVector(void)
 		halt(__FILE__, 2671);	// __LINE__
 		return;
 	}
+#ifdef REPLAY
+	// kernel.cpp: no vector; the flag, then plat_pit_set(pitTick, pitPeriod or the BIOS rate).
+	timerVectorChanged = 1;
+	RP_PIT_SET(1, pitPeriod ? pitPeriod : 54925UL);
+#else
 	Spanky::dosSetPassToProtVec(8, realTimeInterruptHandler, &origProt, &origReal);
 	timerVectorChanged = 1;
+#endif
 }
 
 void Kernel::releaseRealTimeVector(void)
@@ -1268,7 +1284,12 @@ void Kernel::releaseRealTimeVector(void)
 	REALPTR real;
 
 	if (timerVectorChanged) {
+#ifdef REPLAY
+		// kernel.cpp: plat_pit_set(0, 0).
+		RP_PIT_SET(0, 0UL);
+#else
 		Spanky::dosSetRealProtVec(8, origProt, origReal, &prot, &real);
+#endif
 		timerVectorChanged = 0;
 	}
 }

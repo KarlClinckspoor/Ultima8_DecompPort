@@ -62,6 +62,23 @@ void          rp_pit_set(int on, unsigned long period_us);
 int           rp_pcm_hungry(void);               /* nonzero when a block is due */
 void          rp_checkpoint_save(void);
 
+// Contract revision 1.3 (section 6b), defined in REPLAY.C; their call sites are W3's.
+void          rp_pit_set_handler(void far *handler);
+void          rp_pcm_start(unsigned rate);       /* 0 stops */
+unsigned      rp_pcm_queue(unsigned count);
+unsigned long rp_pcm_pending(void);
+unsigned long rp_milliseconds(void);
+unsigned long rp_ticks(void);
+
+// W3, the replay-only modules RPKERNEL.C and RPASM.ASM (section 3.3).
+// The PIT handler rp_pump runs: the port's Kernel::pitTick.
+void          rp_pit_tick(void);
+// setPitDivisor's period in microseconds, as kernel.cpp computes it (0: the BIOS rate).
+unsigned long rp_pit_divisor_us(unsigned divisor);
+// The mouse handler rp_pump calls: loads AX, BX, CX, DX and calls NEWHOOK.ASM's mouseHook as
+// the int 33h driver called it.
+void far      rp_mouse_hook(unsigned events, unsigned buttons, int x, int y);
+
 #ifdef __cplusplus
 }
 #endif
@@ -103,6 +120,21 @@ void          rp_checkpoint_save(void);
 #define RP_MOUSE_MOVE_TO(x, y)	rp_mouse_move_to(x, y)
 #define RP_MOUSE_SET_BOUNDS(l, t, r, b)	rp_mouse_set_bounds(l, t, r, b)
 #define RP_MOUSE_POSITION(px, py)	rp_mouse_state(px, py, 0)
+
+// ---- 3.3 The timer (W3): the game never takes IRQ 0 or programs the PIT; rp_pump runs the
+// handler (rp_pit_tick) on the replay clock. Block hooks in KERNEL.C setPitDivisor,
+// setPitPeriod, seizeRealTimeVector, releaseRealTimeVector (kernel.cpp's plat_pit_set calls).
+#define RP_PIT_SET(on, us)	(rp_pit_set_handler((void far *)rp_pit_tick), rp_pit_set((on) != 0, (us)))
+// BIOSTIME.C BiosTimer::interruptHandler; retail: the call of the BIOS handler it replaced. The
+// port's BiosTimer does nothing (biostime.cpp).
+#define RP_BIOS_TIMER	((void)0)
+// TASM sites (the .ASM line that includes the file names the hook in a comment): under REPLAY
+// the include renames the module's routines so that RPASM.ASM's take their names. Nothing
+// under retail.
+// SBDAC.ASM, RPSBDAC.INC: DAC_update, DAC_Init, DAC_Deinit, DAC_Output as sbdac.cpp's.
+#define RP_DAC
+// INTERUPT.ASM, RPINT.INC: disableInterrupt, enableInterrupt, sendEoi as interupt.cpp's.
+#define RP_PIC
 
 // ---- 3.4 The save checkpoint.
 #define RP_CHECKPOINT_SAVE()	rp_checkpoint_save()

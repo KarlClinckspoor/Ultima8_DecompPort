@@ -66,7 +66,7 @@ void MouseDevice::install_mouse_hook(void)
 #ifdef REPLAY
 	original_handler_mask = 0;
 	original_handler[0] = original_handler[1] = 0;
-	RP_MOUSE_SET_HANDLER((void far *)mouseHook);
+	RP_MOUSE_SET_HANDLER((void far *)rp_mouse_hook);
 #else
 	_ES = FP_SEG(mouseHook);
 	_DX = FP_OFF(mouseHook);
