@@ -42,6 +42,24 @@ symbol resolved, starts headless and leaves through `Exit()`; G7 `u8fuzz --quick
 | W11 | Coverage, sanitisers | | waits for W7 |
 | W12 | CI, README claim | | waits for W8 |
 
+## Paused 2026-11-13 (at the user's request), in the middle of wave 2
+
+On `equiv/main`: wave 1 (W1, W2, W4, W6, W9 harness), W9a (draw routines), the port dump's
+first follow-up, the strict dump validator, contracts up to revision 1.6.
+
+Not merged; each worker was stopped mid-task and can be resumed from its own branch:
+
+| Branch | Where it stopped |
+| --- | --- |
+| `equiv/w3-deferral` | retail gate passing; replay build and proof run in progress (was writing a speed benchmark) |
+| `equiv/w5-dosdump` | first version committed (88ec37b) and reviewed; the review's seven fixes not done |
+| `equiv/w4-portdump` | second follow-up committed (bceb4fa: phantoms, no screen after exit, bitfield check); reported passing; the orchestrator's own rebuild and validation was interrupted |
+| `equiv/w9b-world` | call stubs working; world routines in progress |
+| `equiv/w9c-misc` | its 20,000-case runs passing; quick gate was running; no report yet |
+
+To resume: merge `equiv/w4-portdump` after rebuilding the port and validating a fresh dump;
+restart the four stopped workers from their branches.
+
 ## Findings so far
 
 1. **Port bug: `RandInt`.** DOS's routine (`RANDINT.ASM`) adds the wrong carry (`inc cx` leaves
