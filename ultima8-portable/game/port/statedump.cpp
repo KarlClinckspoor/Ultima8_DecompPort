@@ -94,17 +94,29 @@ static void seedSection(void)
 	sectionEnd("SEED");
 }
 
+// Whether p is a process in the kernel's list now. Pointers are only compared: a process the
+// kernel has freed may still be named by its global (theGameTime and theAnimation after exit).
+static bool isLive(Process *p)
+{
+	if (!p || !Kernel::processList)
+		return false;
+	for (uint16_t i = 0; i < Kernel::maxProcesses; i++)
+		if (Kernel::processList[i] == p)
+			return true;
+	return false;
+}
+
 static void timeSection(void)
 {
 	sectionBegin();
 	u32(systemTimer ? systemTimer->ticks : 0);
 	u32(Kernel::theCurrentTick);
-	if (theGameTime) {
+	if (isLive(static_cast<Process *>(theGameTime))) {
 		u32(theGameTime->loops);
 		i16(theGameTime->pause);
 		u8(theGameTime->hourChanged);
 	}
-	if (theAnimation) {
+	if (isLive(static_cast<Process *>(theAnimation))) {
 		u32(theAnimation->f_38);
 		i32(theAnimation->f_3c);
 		i32(theAnimation->f_40);
@@ -239,9 +251,14 @@ static void usecodeSection(void)
 	sectionEnd("UCOD");
 }
 
+// Length 0 until the dispatcher has made the camera, and after it is freed.
 static void cameraSection(void)
 {
 	sectionBegin();
+	if (!theCamera) {
+		sectionEnd("CAM ");
+		return;
+	}
 	u16(Camera::_x);
 	u16(Camera::_y);
 	u8(Camera::_z);
