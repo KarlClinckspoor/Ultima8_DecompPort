@@ -56,6 +56,27 @@ CHECKS = [
 ]
 
 
+# ---- mouse and misc family (tools/fuzz/gen_misc.py): one patch per kind of comparison, and one
+# that a known check must refuse (a known difference's check accepts only its exact model).
+CHECKS_MISC = [
+	('misc, unpatched', ['--only', 'MoveScreenUp,DCMP8,DAC_Output,disableInterrupt'], 0,
+	 ['u8fuzz: 1200 cases, 0 failing'], ['DIFFERS']),
+	('MoveScreenUp: `and cx, 1` made `and cx, 0` (the odd byte is not moved: pixel comparison)',
+	 ['--only', 'MoveScreenUp', '--patch', '0040:06B6=00'], 1, ['DIFFERS: MoveScreenUp', 'buf:pixels: +'], []),
+	('DCMP8: checksum constant 0ACEDh made 0ACEEh (every block refused: return value)',
+	 ['--only', 'DCMP8', '--patch', '004B:0395=EE'], 1, ['DIFFERS: DCMP8', 'ret: DOS FFFFh'], []),
+	('DAC_Output: clipTable + 512 made + 513 (in-range sums off by one: the known check must refuse)',
+	 ['--only', 'DAC_Output', '--patch', '0001:1DAC=19'], 1, ['DIFFERS: DAC_Output', 'buf:dma: +'], []),
+]
+
+
+def check_misc(verbose):
+	ok = True
+	for what, args, want, texts, absent in CHECKS_MISC:
+		ok &= check(what, args, want, texts, absent, verbose)
+	return ok
+
+
 def run(args):
 	cmd = [sys.executable, str(U8FUZZ), '--cases', '300', '--seed', '5'] + args
 	r = subprocess.run(cmd, capture_output=True, text=True)
@@ -103,6 +124,7 @@ def main():
 		for what, args, want, texts, absent in CHECKS:
 			args = [a.replace('{accept}', str(accept)) for a in args]
 			ok &= check(what, args, want, texts, absent, verbose)
+		ok &= check_misc(verbose)
 		if '--port-variants' in sys.argv:
 			old = 'seed = seed * 0x10003UL + 1;'
 			fixed = ('uint32_t t = seed * 3; uint32_t h = (t >> 16) + (uint16_t)seed; '
