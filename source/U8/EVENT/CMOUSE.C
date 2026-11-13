@@ -4,6 +4,7 @@
 #include <dos.h>
 #include "..\MISC\CEXIT.H"
 #include "CMOUSE.H"
+#include "RPHOOK.H"
 
 unsigned MouseDevice::original_handler_mask = 0;
 unsigned MouseDevice::original_handler[2] = {0, 0};
@@ -25,6 +26,11 @@ MouseDevice::~MouseDevice(void)
 
 void MouseDevice::init(void)
 {
+#ifdef REPLAY
+	RP_MOUSE_INIT;
+	move_to(0, 0);
+	mouseLastX = mouseLastY = 0;
+#else
 	_AX = 0;
 	geninterrupt(0x33);
 	if (_AX == 0xFFFF)
@@ -39,19 +45,29 @@ void MouseDevice::init(void)
 	_CX = 3;
 	_DX = 0x10;
 	geninterrupt(0x33);
+#endif
 	install_mouse_hook();
 }
 
 int MouseDevice::reset(void)
 {
+#ifdef REPLAY
+	RP_MOUSE_RESET;
+#else
 	_AX = 0;
 	geninterrupt(0x33);
 	return _AX;
+#endif
 }
 
 // Swaps mouseHook in for every driver event, keeping the old handler.
 void MouseDevice::install_mouse_hook(void)
 {
+#ifdef REPLAY
+	original_handler_mask = 0;
+	original_handler[0] = original_handler[1] = 0;
+	RP_MOUSE_SET_HANDLER((void far *)mouseHook);
+#else
 	_ES = FP_SEG(mouseHook);
 	_DX = FP_OFF(mouseHook);
 	_AX = 0x14;
@@ -60,40 +76,57 @@ void MouseDevice::install_mouse_hook(void)
 	original_handler_mask = _CX;
 	original_handler[1] = _ES;
 	original_handler[0] = _DX;
+#endif
 }
 
 void MouseDevice::remove_mouse_hook(void)
 {
+#ifdef REPLAY
+	RP_MOUSE_SET_HANDLER(0);
+#else
 	_DX = original_handler[0];
 	_ES = original_handler[1];
 	_AX = 0x14;
 	_CX = original_handler_mask;
 	geninterrupt(0x33);
+#endif
 }
 
 // These four set only AL, so AH must already be 0.
 void MouseDevice::move_to(int x, int y)
 {
+#ifdef REPLAY
+	RP_MOUSE_MOVE_TO(x, y);
+#else
 	_AL = 4;
 	_CX = x;
 	_DX = y;
 	geninterrupt(0x33);
+#endif
 }
 
 void MouseDevice::set_x_bounds(int min, int max)
 {
+#ifdef REPLAY
+	RP_MOUSE_SET_BOUNDS(min, -1, max, -1);
+#else
 	_AL = 7;
 	_CX = min;
 	_DX = max;
 	geninterrupt(0x33);
+#endif
 }
 
 void MouseDevice::set_y_bounds(int min, int max)
 {
+#ifdef REPLAY
+	RP_MOUSE_SET_BOUNDS(-1, min, -1, max);
+#else
 	_AL = 8;
 	_CX = min;
 	_DX = max;
 	geninterrupt(0x33);
+#endif
 }
 
 void MouseDevice::set_speed(int x, int y)
@@ -123,6 +156,10 @@ void MouseDevice::freeze(void)
 {
 	int x, y;
 
+#ifdef REPLAY
+	RP_MOUSE_POSITION(&x, &y);
+	RP_MOUSE_SET_BOUNDS(x, y, x, y);
+#else
 	asm {
 		mov ax, 3
 		int 33h
@@ -137,10 +174,14 @@ void MouseDevice::freeze(void)
 		mov dx, y
 		int 33h
 	}
+#endif
 }
 
 void MouseDevice::release(void)
 {
+#ifdef REPLAY
+	RP_MOUSE_SET_BOUNDS(0, 0, 639, 199);
+#else
 	asm {
 		mov ax, 7
 		mov cx, 0
@@ -151,6 +192,7 @@ void MouseDevice::release(void)
 		mov dx, 199
 		int 33h
 	}
+#endif
 }
 
 char MouseDevice::is_installed(void)

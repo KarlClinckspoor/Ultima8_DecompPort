@@ -5,6 +5,7 @@
 #include "SYSTIMER.H"
 #include "CMSELECT.H"
 #include "DISPATCH.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline MouseButtonStatus::MouseButtonStatus(void) {}
@@ -60,8 +61,7 @@ void MouseSelectChronicler::handle(int mask, int buttons, int x, int y)
 		event._action = MOUSE_DOWN;
 	else
 		event._action = MOUSE_MOVED;
-	_AH = 2;
-	geninterrupt(0x16);
+	RP_SHIFT;
 	event.extraStatus = _AL;
 	write_event(&event);
 }

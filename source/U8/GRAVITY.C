@@ -16,6 +16,7 @@
 #include "SCRATCHM.H"
 #include "DSFXMAN.H"
 #include "GRAVITY.H"
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline void killAnimProcesses(unsigned short ref)
@@ -487,8 +488,7 @@ unsigned char GravityTrackerCling::move(void)
 	unsigned char buttons;
 	Boolean caught = 0;
 
-	_AX = 3;
-	geninterrupt(0x33);
+	RP_MOUSE_STATE;
 	buttons = _BL;
 	if (buttons & 2)
 	{

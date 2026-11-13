@@ -17,10 +17,10 @@
 #include "FLEX.H"
 #include "CGLOBVP.H"
 #include "SPANKER.H"
-#include "RPHOOK.H"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include "RPHOOK.H"
 
 // Inline in the shared headers when this file was built.
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
@@ -1336,7 +1336,7 @@ void Kernel::execute(unsigned long ticks, void (*idle)(void))
 		if (idle)
 			idle();
 		while (theCurrentTick + ticks > systemTimer->ticks)
-			;
+			RP_YIELD();
 	}
 }
 

@@ -9,6 +9,7 @@
 #include "CPROTMEM.H"
 #include "APPDEBUG.H"
 #include "SYSTEM.H"
+#include "RPHOOK.H"
 
 // Inline in the shared header when this file was built.
 inline SimpleVirtualString::operator char *(void) { return string; }
