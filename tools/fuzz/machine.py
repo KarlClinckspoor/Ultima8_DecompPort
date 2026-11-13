@@ -158,6 +158,30 @@ class Machine:
 			self.uc.ctl_remove_cache(base, base + SLOT)
 		return sel
 
+	def define_big(self, sel, size):
+		"""A data segment of more than 64K (for 32-bit offsets, as CACHENOD's cache block
+		uses): one 386-style descriptor (byte-granular, limit up to 1M) over the slots of
+		several consecutive GDT indices, which alloc_selector(count) reserved. The memory is
+		mapped contiguously up to the limit rounded to a page; the guard after it is the next
+		stride's upper half (or an unused slot). Data accesses past the limit fault (unmapped)
+		as with define()."""
+		self.defines.append((sel, size, 'big', b''))
+		idx = sel >> 3
+		if size <= SLOT:
+			raise ValueError(f'selector {sel:#x}: define_big for {size:#x} bytes (use define)')
+		if size > 0x100000 or idx + (size + STRIDE - 1) // STRIDE >= STUB_INDEX:
+			raise ValueError(f'selector {sel:#x}: {size:#x} bytes does not fit')
+		base = idx * STRIDE
+		pages = (size + PAGE - 1) // PAGE * PAGE
+		self.uc.mem_map(base, pages, UC_PROT_ALL)
+		self.mapped[idx] = pages
+		limit = size - 1
+		self.gdt[8 * idx:8 * idx + 8] = struct.pack('<HHBBBB', limit & 0xFFFF, base & 0xFFFF, (base >> 16) & 0xFF,
+		                                            ACC_DATA, (limit >> 16) & 0x0F, (base >> 24) & 0xFF)
+		self.limits[sel] = size
+		self.uc.mem_write(GDT_BASE + 8 * idx, bytes(self.gdt[8 * idx:8 * idx + 8]))
+		return sel
+
 	def renew(self):
 		"""A fresh machine with the same segments (their initial data, not their current
 		contents). Needed after any fault (see the module comment), and every RENEW_CALLS
@@ -166,14 +190,19 @@ class Machine:
 		exits."""
 		m = Machine()
 		for sel, size, code, data in self.defines:
-			m.define(sel, size, code=code, data=data)
+			if code == 'big':
+				m.define_big(sel, size)
+			else:
+				m.define(sel, size, code=code, data=data)
 		m.next_extra = self.next_extra
 		self.retired = True                               # ends its watchdog, so it can be freed
 		return m
 
-	def alloc_selector(self):
+	def alloc_selector(self, count=1):
+		"""The next free selector of the harness's own range; count > 1 reserves the slots of
+		that many consecutive GDT indices (for define_big)."""
 		sel = self.next_extra * 8
-		self.next_extra += 1
+		self.next_extra += count
 		if self.next_extra >= STUB_INDEX:
 			raise ValueError('out of extra selectors')
 		return sel

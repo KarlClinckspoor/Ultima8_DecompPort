@@ -129,3 +129,124 @@ buffers = [
 ]
 port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "arg:color"]
 note = "plots one pixel through the row table; -1 outside the clip rectangle, else FFh:colour"
+
+# ---- world family ---------------------------------------------------------------------------
+# COLLIDE, AREAFIND, MOTCHECK, DLASM, CACHENOD. Structures are built by gen_world.py
+# generators (one generator per case builds the whole structure; the others hand out its
+# parts); call stubs are stubs.py's; conversions between the DOS and the port's layouts
+# (comparison by meaning) are convs.py's, registered in gen_world.py. Findings:
+# tools/fuzz/FINDINGS-world.md.
+
+# ---- COLLIDE (source/U8/COLLIDE.ASM; port game/u8/collide.cpp via host/glue_collide.cpp) ----
+
+[[target]]
+name = "Collision"
+module = "COLLIDE"
+entry = "_Collision"
+port = "fz_Collision"
+ret = "i16"
+# int Collision(ShapeFrame far *frame, int originX, int originY, int x, int y). The frame's
+# far pointer is two arguments here, its offset `fo` (set per case by the generator: at the
+# start or the end of the segment, or anywhere) and the buffer's selector.
+args = [
+	{ name = "fo", type = "u16" },
+	{ name = "fsel", type = "sel:frame" },
+	# Full range with the 16-bit extremes: x - originX and xoff + (x - originX) wrap there. The
+	# generator moves (x, y) onto the frame's box, its edges and one past each edge three cases
+	# in four (gen_world.collide_frame), keeping ox, oy as drawn.
+	{ name = "ox", type = "i16", edges = [-32768, 32767, -1, 1] },
+	{ name = "oy", type = "i16", edges = [-32768, 32767, -1, 1] },
+	{ name = "x", type = "i16", edges = [-32768, 32767, -1, 1] },
+	{ name = "y", type = "i16", edges = [-32768, 32767, -1, 1] },
+]
+buffers = [
+	# The frame's 64K segment: the frame (header edge cases: zero, negative and largest width
+	# and height, hot spots at the extremes; rows sharing data; malformed rows with runs past
+	# the width; compressed and literal) at offset fo, the rest fixed non-zero bytes. The port
+	# reads a mirror of the segment (glue_collide.cpp) so that 16-bit offset wraps read the
+	# same bytes on both sides.
+	{ name = "frame", size = 0x10000, fill = "gen:collide_frame" },
+]
+port_args = ["buf:frame", "arg:fo", "arg:ox", "arg:oy", "arg:x", "arg:y"]
+stats = "collide"
+note = "1 when (x, y) is on a drawn pixel of the frame placed with its hot spot at the origin"
+
+# ---- AREAFIND (source/ITEM/AREAFIND.ASM; port game/item/areafind.cpp via host/glue_areafind.cpp) ----
+# The finder (AreaItemFinder, 50 bytes) has the same layout on both sides (itemfind.h), so it
+# is compared byte for byte. ItemData's arrays: DGROUP far pointers on the DOS side, set by
+# the glue on the port side, over MAX_ITEMS entries; item numbers below MAX_ITEMS
+# (gen_world.py: the DOS code doubles them in 16 bits, which wraps at 8000h, past the port's
+# arrays; the game has no such items).
+
+[[target]]
+name = "AreaInArea"
+module = "AREAFIND"
+entry = "AreaItemFinder::inArea()"
+port = "fz_AreaInArea"
+ret = "u8"                     # DOS: AX = 0 or 1 (mov ax, bx); the port's Boolean is the low byte
+args = [{ name = "finder", type = "farptr:finder" }]
+buffers = [
+	# referent at the edges (0, 1, MAX_ITEMS - 1) and anywhere; the rectangle with edges at 0,
+	# 7FFFh, 8000h, FFFFh, empty or inside out; the item on each edge, one inside, one outside.
+	{ name = "finder", size = 50, fill = "gen:area_world_inarea", offset = 0x10 },
+	{ name = "area_x", size = 18432, fill = "gen:from_case" },
+	{ name = "area_y", size = 18432, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "xArray", at = "ItemData::xArray", size = 4, port = "", init = "farptr:area_x", compare = false },
+	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:area_y", compare = false },
+]
+port_args = ["buf:finder", "buf:area_x", "buf:area_y"]
+note = "1 when the referent's x, y lie in left..right, top..bottom (unsigned, edges in)"
+
+[[target]]
+name = "AreaFindNext"
+module = "AREAFIND"
+entry = "AreaItemFinder::findNext()"
+port = "fz_AreaFindNext"
+ret = "void"
+args = [{ name = "finder", type = "farptr:finder" }]
+buffers = [
+	# Region lists through nextArray (chains of distinct items, ending in 0); the finder's
+	# vtable word is AreaItemFinder's (the real inArea, both sides) or SurfaceItemFinder's or
+	# RecursiveAreaItemFinder's (their inArea stubbed).
+	{ name = "finder", size = 50, fill = "gen:area_world", offset = 0x10, compare = true },
+	{ name = "area_x", size = 18432, fill = "gen:from_case" },
+	{ name = "area_y", size = 18432, fill = "gen:from_case" },
+	{ name = "area_next", size = 18432, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "xArray", at = "ItemData::xArray", size = 4, port = "", init = "farptr:area_x", compare = false },
+	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:area_y", compare = false },
+	{ name = "nextArray", at = "ItemData::nextArray", size = 4, port = "", init = "farptr:area_next", compare = false },
+]
+port_args = ["buf:finder", "buf:area_x", "buf:area_y", "buf:area_next"]
+# gotoNextList moves the finder to the next region's list: its effect is the referent it
+# leaves (0, a list head, or any listed item, per call). Calls past each table (8 rows)
+# return 0 and leave the referent alone, so a search always ends.
+stats = "stubs"
+note = "steps along the region lists to the next item in the area that meets the criteria"
+
+[[target.stubs]]
+symbol = "AreaItemFinder::gotoNextList()"
+port = "AreaItemFinder::gotoNextList"
+args = [{ name = "this", type = "ptr" }]
+effects = [{ arg = 0, offset = 0, size = 2, choose = "area_lists" }]
+
+[[target.stubs]]
+symbol = "ItemFinder::meetsSearchCriteria()"
+port = "ItemFinder::meetsSearchCriteria"
+args = [{ name = "this", type = "ptr" }]
+returns = { type = "u8", range = [0, 1], edges = [0x80, 0xFF] }
+
+[[target.stubs]]
+symbol = "SurfaceItemFinder::inArea()"
+port = "SurfaceItemFinder::inArea"
+args = [{ name = "this", type = "ptr" }]
+returns = { type = "u8", range = [0, 1], edges = [0x80, 0xFF] }
+
+[[target.stubs]]
+symbol = "RecursiveAreaItemFinder::inArea()"
+port = "RecursiveAreaItemFinder::inArea"
+args = [{ name = "this", type = "ptr" }]
+returns = { type = "u8", range = [0, 1], edges = [0x80, 0xFF] }

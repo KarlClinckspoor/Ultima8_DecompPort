@@ -16,9 +16,11 @@ import struct
 import time
 from dataclasses import dataclass, field
 
-from .machine import Machine, Fault, STUB_SEL, RENEW_CALLS, NEAR_RETURN
+from .machine import Machine, Fault, STUB_SEL, RENEW_CALLS, NEAR_RETURN, SLOT, STRIDE, PAGE
 from .generators import GENERATORS
 from .porthost import CTYPES
+from . import stubs as stubmod
+from . import convs
 
 WIDTH = {'u8': 8, 'i8': 8, 'u16': 16, 'i16': 16, 'u32': 32, 'i32': 32}
 SIGNED = {'i8', 'i16', 'i32'}
@@ -107,6 +109,7 @@ class Buffer:
 	limit: int = 0                # segment size on the DOS side (default offset + size)
 	compare: bool = False         # an output: compared after the call
 	scratch: bool = False         # the routine may write it, and what it writes is not compared
+	conv: str = ''                # convs.CONVS entry: the port's layout differs (compared by meaning)
 
 
 @dataclass
@@ -115,8 +118,11 @@ class Global:
 	at: str
 	size: int
 	port: str
-	init: str = 'image'           # an input name, or 'image' (U8.EXE's initial bytes, both sides)
+	init: str = 'image'           # an input name, or 'image' (U8.EXE's initial bytes, both sides),
+	                              # or 'farptr:<buffer>' (a far pointer to a buffer; DOS side only,
+	                              # port = "": the glue is handed the buffer itself)
 	compare: bool = True
+	conv: str = ''                # convs.CONVS entry: the port's value has another layout
 
 
 @dataclass
@@ -144,6 +150,7 @@ class Target:
 	port_init: dict = field(default_factory=dict)  # global -> transform of its port-side value
 	port_init_if: str = ''                       # 'probe=value': `port_init` applies only then
 	stats: str = ''                              # STATS entry: counts printed after the target
+	stubs: list = field(default_factory=list)    # call stubs (stubs.py): [{symbol, port, args, returns, ...}]
 	note: str = ''
 
 
@@ -160,7 +167,7 @@ def load_targets(doc):
 			inputs.append(Input(**i))
 		names = {i.name for i in inputs}
 		for a in args:
-			if not a['type'].startswith('farptr:') and a['name'] not in names:
+			if not a['type'].startswith(('farptr:', 'sel:')) and a['name'] not in names:
 				inputs.append(Input(a['name'], a['type'], *(a.get('range') or (None, None)), a.get('edges', []),
 				                    a.get('ge', ''), a.get('between', [])))
 				names.add(a['name'])
@@ -173,6 +180,7 @@ def load_targets(doc):
 				b['lo'], b['hi'] = b.pop('range')
 			bufs.append(Buffer(**b))
 		t['buffers'] = bufs
+		t['stubs'] = [stubmod.StubSpec.load(s) for s in t.get('stubs', [])]
 		if t.get('port_args') is None:
 			t['port_args'] = [('buf:' + a['type'][7:]) if a['type'].startswith('farptr:') else 'arg:' + a['name']
 			                  for a in args]
@@ -238,6 +246,8 @@ class Generator:
 					v['buf:' + b.name] = struct.pack(f'<{n}{fmt_}', *(el.random(rng) for _ in range(n)))
 		# The general registers' values on entry: the routine must not depend on them.
 		v['regs'] = {r: rng.getrandbits(16) for r in ('ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp')}
+		if self.t.stubs:
+			v['stubs'] = stubmod.generate(self.t.stubs, rng, v)
 		return v
 
 
@@ -298,13 +308,22 @@ class DosSide:
 		self.bufsel = {}
 		self.shadow = {}
 		for b in target.buffers:
-			sel = self.m.alloc_selector()
-			self.m.define(sel, b.limit or (b.offset + b.size))
+			size = b.limit or (b.offset + b.size)
+			if size > SLOT:
+				# A segment over 64K (32-bit offsets): one descriptor over several slots, whose
+				# GDT indices are reserved, and a free one after them as a guard.
+				pages = (size + PAGE - 1) // PAGE * PAGE
+				sel = self.m.alloc_selector((pages + STRIDE - 1) // STRIDE + 1)
+				self.m.define_big(sel, size)
+			else:
+				sel = self.m.alloc_selector()
+				self.m.define(sel, size)
 			self.bufsel[b.name] = sel
 		# The writable regions whose changes are checked: data segments and the stack.
 		# A data segment's memory beyond its file bytes (a BSS tail, minalloc > length) is zero.
 		self.regions = {n * 8: self.loaded[n].ljust(ne.segments[n].mem_size, b'\0')
 		                for n in segs if ne.segments[n].is_data and n != self.stack_seg}
+		self.stubs = stubmod.DosStubs(self, target.stubs, set(segs)) if target.stubs else None
 
 	def arg_bytes(self, v):
 		out = []
@@ -313,6 +332,10 @@ class DosSide:
 			if typ.startswith('farptr:'):
 				b = self._buf(typ[7:])
 				out.append(struct.pack('<HH', b.offset, self.bufsel[b.name]))
+			elif typ.startswith('sel:'):
+				# A buffer's selector alone (with an offset argument before it, a far pointer
+				# whose offset varies per case).
+				out.append(struct.pack('<H', self.bufsel[self._buf(typ[4:]).name]))
 			elif WIDTH[typ] == 8:
 				out.append(struct.pack('<H', v[a['name']] & 0xFF))
 			else:
@@ -344,7 +367,13 @@ class DosSide:
 		"""Memory as the case starts: returns {sel: bytes before the call} for the checked regions."""
 		pre = {sel: bytearray(img) for sel, img in self.regions.items()}
 		for g, sel, off in self.globals:
-			data = pack_scalar_n(v[g.init], g.size) if g.init != 'image' else self.regions[sel][off:off + g.size]
+			if g.init == 'image':
+				data = self.regions[sel][off:off + g.size]
+			elif g.init.startswith('farptr:'):
+				b = self._buf(g.init[7:])
+				data = struct.pack('<HH', b.offset, self.bufsel[b.name])
+			else:
+				data = value_bytes(v[g.init], g.size)
 			pre[sel][off:off + g.size] = data
 		for sel, data in pre.items():
 			self.sync(sel, 0, data)
@@ -354,6 +383,8 @@ class DosSide:
 			v['buf:' + b.name] = data
 			self.sync(self.bufsel[b.name], b.offset, data)
 			pre[('buf', b.name)] = data
+		if self.stubs:
+			self.stubs.case(v)
 		return pre
 
 	def sync(self, sel, off, data):
@@ -362,8 +393,13 @@ class DosSide:
 		sh = self.shadow.get(sel)
 		if sh is None:
 			sh = self.shadow[sel] = bytearray(self.m.read(sel, 0, self.m.limits[sel]))
-		for a, b in diff_ranges(sh[off:off + len(data)], data):
-			self.m.write(sel, off + a, data[a:b])
+		old = sh[off:off + len(data)]
+		# Whole 256-byte blocks that differ are written (finding the exact runs in Python cost
+		# more than writing them, with structures that change in many places per case).
+		for blk in range(0, len(data), 256):
+			e = min(blk + 256, len(data))
+			if old[blk:e] != data[blk:e]:
+				self.m.write(sel, off + blk, data[blk:e])
 		sh[off:off + len(data)] = data
 
 	def reread(self, sel, off, n):
@@ -395,7 +431,9 @@ class DosSide:
 			if trace:
 				alltrace += self.m.trace
 			results.append(self.collect(v))
-			problems += [f'call {k + 1}: {p}' for p in self.abi(v, len(args))]
+			if self.stubs:
+				results[-1].update(self.stubs.collect())
+			problems +=[f'call {k + 1}: {p}' for p in self.abi(v, len(args))]
 		problems += self.stray_writes(pre, len(args))
 		if self.m.faulted:
 			# Unicorn misreports every exception after the first on the same machine.
@@ -480,6 +518,15 @@ def pack_scalar_n(value, size):
 	return (value & ((1 << (8 * size)) - 1)).to_bytes(size, 'little')
 
 
+def value_bytes(value, size):
+	"""A global's initial bytes from a case value: an integer input, or bytes a generator made."""
+	if isinstance(value, (bytes, bytearray)):
+		if len(value) != size:
+			raise ValueError(f'a global of {size} bytes initialised from {len(value)} bytes')
+		return bytes(value)
+	return pack_scalar_n(value, size)
+
+
 def diff_ranges(a, b):
 	"""[(start, end)] of the runs of differing bytes; 256-byte blocks that are equal are skipped
 	whole (a Python loop over 64K bytes per case would dominate the run)."""
@@ -532,18 +579,39 @@ class PortSide:
 		self.port_init_active = condition(target.port_init_if, host)
 		self.globals = []
 		for g in target.globals:
+			if not g.port:
+				# DOS side only (a far pointer to a buffer: the glue is handed the buffer itself).
+				if g.compare:
+					raise ValueError(f'{target.name}: global {g.name} has no port counterpart but compare = true')
+				continue
 			addr, size = host.global_(g.port)
-			if size != g.size:
-				raise ValueError(f'{target.name}: port global {g.port} is {size} bytes, DOS {g.name} {g.size}')
+			want = convs.CONVS[g.conv].port_size(g.size, host) if g.conv else g.size
+			if size != want:
+				raise ValueError(f'{target.name}: port global {g.port} is {size} bytes, expected {want} '
+				                 f'(DOS {g.name}: {g.size})')
 			self.globals.append((g, addr))
+		self.bufconv = {b.name: convs.CONVS[b.conv] for b in target.buffers if b.conv}
+		self.stubs = stubmod.PortStubs(self, target.stubs, host) if target.stubs else None
 
 	def run(self, v, image_bytes, dos_results=()):
+		ctx = convs.Context(self.host, v)
 		for g, addr in self.globals:
-			data = pack_scalar_n(v[g.init], g.size) if g.init != 'image' else image_bytes[g.name]
+			data = value_bytes(v[g.init], g.size) if g.init != 'image' else image_bytes[g.name]
 			if g.name in self.t.port_init and self.port_init_active:
 				data = TRANSFORMS[self.t.port_init[g.name]](data, g, dos_results)
+			if g.conv:
+				data = convs.CONVS[g.conv].to_port(data, ctx)
 			self.host.write(addr, data)
-		bufs = {b.name: ctypes.create_string_buffer(bytes(v['buf:' + b.name]), b.size) for b in self.t.buffers}
+		bufs = {}
+		for b in self.t.buffers:
+			data = bytes(v['buf:' + b.name])
+			if b.name in self.bufconv:
+				data = self.bufconv[b.name].to_port(data, ctx)
+				bufs[b.name] = ctypes.create_string_buffer(data, len(data))
+			else:
+				bufs[b.name] = ctypes.create_string_buffer(data, b.size)
+		if self.stubs:
+			self.stubs.case(v, bufs)
 		results = []
 		for _ in range(self.t.repeat):
 			call = []
@@ -555,10 +623,19 @@ class PortSide:
 				r['ret'] = ret & ((1 << WIDTH[self.t.ret]) - 1)
 			for g, addr in self.globals:
 				if g.compare:
-					r['global:' + g.name] = self.host.read(addr, g.size)
+					if g.conv:
+						conv = convs.CONVS[g.conv]
+						r['global:' + g.name] = conv.to_dos(self.host.read(addr, conv.port_size(g.size, self.host)), ctx)
+					else:
+						r['global:' + g.name] = self.host.read(addr, g.size)
 			for b in self.t.buffers:
 				if b.compare:
-					r['buf:' + b.name] = bufs[b.name].raw[:b.size]
+					if b.name in self.bufconv:
+						r['buf:' + b.name] = self.bufconv[b.name].to_dos(bufs[b.name].raw, ctx)
+					else:
+						r['buf:' + b.name] = bufs[b.name].raw[:b.size]
+			if self.stubs:
+				r.update(self.stubs.collect())
 			results.append(r)
 		return results
 
@@ -678,6 +755,7 @@ def randint_steps(t, v, dos):
 
 
 STATS = {'randint_steps': randint_steps}
+STATS.update(convs.gen_world.STATS)          # the world family's (gen_world.py)
 
 
 # ---- comparison and reports ------------------------------------------------------------------
@@ -692,6 +770,8 @@ def compare(dos, port):
 
 
 def show_value(key, v, t):
+	if isinstance(v, str):                   # a call stub's log entry, already in words
+		return v
 	if isinstance(v, (bytes, bytearray)):
 		return v.hex(' ') if len(v) <= 16 else f'{len(v)} bytes'
 	return fmt(v, t.ret if key == 'ret' else 'u16')
@@ -769,6 +849,10 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 		_, _, where, trace = dos.run(v, trace=True)
 		out(f'  {label}: {t.name} case {k} (seed {seed})')
 		out('    inputs: ' + ', '.join(f'{i.name}={fmt(v[i.name], i.type)}' for i in t.inputs))
+		if v.get('describe'):                # what a structure generator built (gen_world.py)
+			out('    structures: ' + v['describe'])
+		if v.get('stubs'):
+			out('    stub returns: ' + stubmod.describe(t.stubs, v['stubs']))
 		regs = v['regs']
 		out('    registers on entry: ' + ' '.join(f'{r}={regs[r]:04X}' for r in regs))
 		for c, key, dv, pv in diffs:
