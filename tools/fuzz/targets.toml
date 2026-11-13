@@ -951,3 +951,194 @@ symbol = "MotionTracker::collision(unsigned short,short,short,short,unsigned cha
 port = "MotionTracker::collision"
 args = [{ name = "this", type = "ptr" }, { name = "item", type = "u16" }, { name = "dx", type = "i16" },
         { name = "dy", type = "i16" }, { name = "dz", type = "i16" }, { name = "hit", type = "u8" }]
+
+# ---- DLASM (source/U8/DLASM.ASM; port game/u8/dlasm.cpp via host/glue_dlasm.cpp) ----
+# Nodes and edges: DOS segments of their own (selectors in _DisplayListNodeSeg and
+# _DisplayListEdgeSeg), names are offsets; the port's blocks of slots, names are slot numbers,
+# nodes with an 8-byte vtable pointer. Compared by meaning: gen_world.py's DlNodes / DlEdges /
+# DlNameArray convert the case's DOS bytes to the port's layout and the port's back, from one
+# field list with the port's offsets read from the compiled port (fz_dl_offset); node i is DOS
+# offset 40 * i, edge j offset 12 * j. Every case: 30 shadow squares (nodes 1..30, the grid),
+# 1..14 item nodes, edges (above and below lists consistent and finite), the waiting and
+# drawing queues (consistent chains of distinct items), random flags.
+
+[[target]]
+name = "DLRemoveHead"
+module = "DLASM"
+entry = "DisplayListQueue::remove_head()"
+port = "fz_dl_remove_head"
+ret = "name:dl_node"
+args = [{ name = "queue", type = "farptr:dl_queue" }]
+buffers = [
+	{ name = "dl_nodes", size = 2560, fill = "gen:dl_world_queue", conv = "dl_nodes", compare = true },
+	{ name = "dl_edges", size = 960, fill = "gen:from_case", conv = "dl_edges" },
+	{ name = "dl_queue", size = 4, fill = "gen:from_case", conv = "dl_names", offset = 6, compare = true },
+]
+globals = [
+	{ name = "nodeSeg", at = "_DisplayListNodeSeg", size = 2, port = "", init = "sel:dl_nodes", compare = false },
+	{ name = "edgeSeg", at = "_DisplayListEdgeSeg", size = 2, port = "", init = "sel:dl_edges", compare = false },
+]
+port_args = ["buf:dl_nodes", "buf:dl_edges", "buf:dl_queue"]
+note = "unlinks and returns the first node, 0 when empty"
+
+[[target]]
+name = "DLAddTail"
+module = "DLASM"
+entry = "DisplayListQueue::add_tail(unsigned short)"
+port = "fz_dl_add_tail"
+ret = "void"
+args = [{ name = "queue", type = "farptr:dl_queue" }, { name = "dl_addnode", type = "u16" }]   # node: set by the generator (0 too)
+buffers = [
+	{ name = "dl_nodes", size = 2560, fill = "gen:dl_world_queue", conv = "dl_nodes", compare = true },
+	{ name = "dl_edges", size = 960, fill = "gen:from_case", conv = "dl_edges" },
+	{ name = "dl_queue", size = 4, fill = "gen:from_case", conv = "dl_names", offset = 6, compare = true },
+]
+globals = [
+	{ name = "nodeSeg", at = "_DisplayListNodeSeg", size = 2, port = "", init = "sel:dl_nodes", compare = false },
+	{ name = "edgeSeg", at = "_DisplayListEdgeSeg", size = 2, port = "", init = "sel:dl_edges", compare = false },
+]
+port_args = ["buf:dl_nodes", "buf:dl_edges", "buf:dl_queue", "name:dl_node:dl_addnode"]
+note = "appends the node (none for 0)"
+
+[[target]]
+name = "DLDraw"
+module = "DLASM"
+entry = "DisplayList::draw()"
+port = "fz_dl_draw"
+ret = "void"
+inputs = [{ name = "needslam", type = "u8" }]
+buffers = [
+	{ name = "dl_nodes", size = 2560, fill = "gen:dl_world_draw", conv = "dl_nodes", compare = true },
+	{ name = "dl_edges", size = 960, fill = "gen:from_case", conv = "dl_edges", compare = true },
+]
+globals = [
+	{ name = "nodeSeg", at = "_DisplayListNodeSeg", size = 2, port = "", init = "sel:dl_nodes", compare = false },
+	{ name = "edgeSeg", at = "_DisplayListEdgeSeg", size = 2, port = "", init = "sel:dl_edges", compare = false },
+	{ name = "waiting", at = "DisplayList::_waiting_queue", size = 4, port = "dl_waiting", init = "dl_wait", conv = "dl_names" },
+	{ name = "drawing", at = "DisplayList::_drawing_queue", size = 4, port = "dl_drawing", init = "dl_draw", conv = "dl_names" },
+	{ name = "animating", at = "DisplayList::animating", size = 1, port = "dl_animating", init = "dl_animating" },
+	{ name = "clip_l", at = "DisplayList::clip_l", size = 2, port = "dl_clip_l", init = "dl_cl" },
+	{ name = "clip_t", at = "DisplayList::clip_t", size = 2, port = "dl_clip_t", init = "dl_ct" },
+	{ name = "clip_r", at = "DisplayList::clip_r", size = 2, port = "dl_clip_r", init = "dl_cr" },
+	{ name = "clip_b", at = "DisplayList::clip_b", size = 2, port = "dl_clip_b", init = "dl_cb" },
+	{ name = "camera_h", at = "Camera::_h", size = 2, port = "camera_h", init = "dl_h" },
+	{ name = "camera_v", at = "Camera::_v", size = 2, port = "camera_v", init = "dl_v" },
+	{ name = "needSlam", at = "BaseCamera::needSlam", size = 1, port = "dl_needSlam", init = "needslam" },
+]
+port_args = ["buf:dl_nodes", "buf:dl_edges"]
+stats = "stubs"
+note = "moves waiting nodes to the drawing queue once nothing below waits, draws them; repeats while animating"
+
+[[target.stubs]]
+symbol = "DisplayList::draw(unsigned short)"
+port = "DisplayList::draw(n)"
+args = [{ name = "n", type = "name:dl_node" }]
+
+[[target.stubs]]
+symbol = "DL_ItemNode::draw()"
+port = "DL_ItemNode::draw"
+args = [{ name = "this", type = "ptr" }]
+
+[[target.stubs]]
+symbol = "DL_ShadowSquareNode::draw()"
+port = "DL_ShadowSquareNode::draw"
+args = [{ name = "this", type = "ptr" }]
+
+[[target.stubs]]
+symbol = "trace(TraceLevel,char far*,...)"
+port = "trace"
+args = [{ name = "level", type = "u16" }, { name = "msg", type = "deref:9" }]
+
+[[target]]
+name = "DLSort"
+module = "DLASM"
+entry = "DisplayList::sort(unsigned short)"
+port = "fz_dl_sort"
+ret = "u8"
+args = [{ name = "dl_nodename", type = "u16" }]          # an item node: set by the generator
+buffers = [
+	{ name = "dl_nodes", size = 2560, fill = "gen:dl_world_sort", conv = "dl_nodes", compare = true },
+	{ name = "dl_edges", size = 960, fill = "gen:from_case", conv = "dl_edges", compare = true },
+]
+globals = [
+	{ name = "nodeSeg", at = "_DisplayListNodeSeg", size = 2, port = "", init = "sel:dl_nodes", compare = false },
+	{ name = "edgeSeg", at = "_DisplayListEdgeSeg", size = 2, port = "", init = "sel:dl_edges", compare = false },
+	{ name = "squares", at = "_ShadowSquare", size = 60, port = "dl_squares", init = "dl_squares", conv = "dl_names" },
+	{ name = "squareLC", at = "_ShadowSquareLC", size = 2, port = "dl_squareLC", init = "dl_lc" },
+	{ name = "squareTC", at = "_ShadowSquareTC", size = 2, port = "dl_squareTC", init = "dl_tc" },
+]
+port_args = ["buf:dl_nodes", "buf:dl_edges", "name:dl_node:dl_nodename"]
+stats = "stubs"
+note = "sorts the node against the unmarked overlapping nodes above its shadow squares, and the squares"
+
+# The pairwise sort: mostly succeeds (1); a 0 makes sort return at once with its marks left.
+[[target.stubs]]
+symbol = "DisplayList::sort(unsigned short,unsigned short)"
+port = "DisplayList::sort(n, other)"
+args = [{ name = "n", type = "name:dl_node" }, { name = "other", type = "name:dl_node" }]
+returns = { type = "u8", range = [1, 1], edges = [0, 0x80, 0xFF] }
+rows = 64
+
+[[target]]
+name = "DLCheckNewItems"
+module = "DLASM"
+entry = "DisplayList::checkNewItems()"
+port = "fz_dl_checkNewItems"
+ret = "void"
+buffers = [
+	{ name = "dl_newitem", size = 0x480, fill = "gen:dl_newitems", compare = true },
+	{ name = "dl_animitems", size = 0x480, fill = "gen:from_case", compare = true },
+	{ name = "dl_x", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_y", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_z", size = 9216, fill = "gen:from_case" },
+	{ name = "dl_type", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_status", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_typeflags", size = 16384, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "newitem", at = "DisplayList::newitem", size = 4, port = "", init = "farptr:dl_newitem", compare = false },
+	{ name = "animatingitem", at = "DisplayList::animatingitem", size = 4, port = "", init = "farptr:dl_animitems", compare = false },
+	{ name = "xArray", at = "ItemData::xArray", size = 4, port = "", init = "farptr:dl_x", compare = false },
+	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:dl_y", compare = false },
+	{ name = "zArray", at = "ItemData::zArray", size = 4, port = "", init = "farptr:dl_z", compare = false },
+	{ name = "typeArray", at = "ItemData::typeArray", size = 4, port = "", init = "farptr:dl_type", compare = false },
+	{ name = "statusArray", at = "ItemData::statusArray", size = 4, port = "", init = "farptr:dl_status", compare = false },
+	{ name = "typeFlags", at = "0094:AD48", size = 4, port = "", init = "farptr:dl_typeflags", compare = false },
+	{ name = "camera_h", at = "Camera::_h", size = 2, port = "camera_h", init = "dl_h" },
+	{ name = "camera_v", at = "Camera::_v", size = 2, port = "camera_v", init = "dl_v" },
+]
+port_args = ["buf:dl_newitem", "buf:dl_animitems", "buf:dl_x", "buf:dl_y", "buf:dl_z", "buf:dl_type", "buf:dl_status",
+             "buf:dl_typeflags"]
+note = "flags in animatingitem each new item whose shape animates and whose box reaches the screen; clears newitem"
+
+[[target]]
+name = "DLCompare"
+module = "DLASM"
+entry = "DL_ItemNode::compare(unsigned short)"
+port = "fz_dl_compare"
+ret = "i16"
+args = [{ name = "self", type = "farptr:dl_self" }, { name = "dl_other", type = "u16" }]   # other: set by the generator
+buffers = [
+	{ name = "dl_nodes", size = 2560, fill = "gen:dl_compare", conv = "dl_nodes" },
+	{ name = "dl_edges", size = 960, fill = "gen:from_case", conv = "dl_edges" },
+	# this node (DOS layout, one 40-byte slot; the port gets one slot of its layout)
+	{ name = "dl_self", size = 40, fill = "gen:from_case", conv = "dl_itemnode", offset = 0x10 },
+	{ name = "dl_x", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_y", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_z", size = 9216, fill = "gen:from_case" },
+	{ name = "dl_type", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_status", size = 18432, fill = "gen:from_case" },
+	{ name = "dl_typeflags", size = 16384, fill = "gen:from_case" },
+]
+globals = [
+	{ name = "nodeSeg", at = "_DisplayListNodeSeg", size = 2, port = "", init = "sel:dl_nodes", compare = false },
+	{ name = "xArray", at = "ItemData::xArray", size = 4, port = "", init = "farptr:dl_x", compare = false },
+	{ name = "yArray", at = "ItemData::yArray", size = 4, port = "", init = "farptr:dl_y", compare = false },
+	{ name = "zArray", at = "ItemData::zArray", size = 4, port = "", init = "farptr:dl_z", compare = false },
+	{ name = "typeArray", at = "ItemData::typeArray", size = 4, port = "", init = "farptr:dl_type", compare = false },
+	{ name = "statusArray", at = "ItemData::statusArray", size = 4, port = "", init = "farptr:dl_status", compare = false },
+	{ name = "typeFlags", at = "0094:AD48", size = 4, port = "", init = "farptr:dl_typeflags", compare = false },
+]
+port_args = ["buf:dl_self", "buf:dl_nodes", "buf:dl_edges", "name:dl_node:dl_other", "buf:dl_x", "buf:dl_y", "buf:dl_z",
+             "buf:dl_type", "buf:dl_status", "buf:dl_typeflags"]
+note = "orders two overlapping item nodes: by x, y, z, the unknown1 flag, then the depth sum (0 apart, 1 over, 2 under)"
