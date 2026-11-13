@@ -51,13 +51,29 @@ and inputs shaped so that frames land partly inside, outside and across each cli
 
 ## World (worker 2): 5 modules, 40 public names (one of them data)
 
-| Module | Routine (public) | Class | Port | Harness |
+All **done** (W9b): every routine has a passing target, at least 20 000 cases each (Collision
+60 000), every instruction of each routine executed (`--coverage`); no difference found.
+`FINDINGS-world.md` has the one documented port difference the CACHENOD target compares by
+meaning (W-1, an idle routine) and the input domains the targets keep to (W-2..W-5).
+
+| Module | Routine (public) | Target | Compared | Notes |
 | --- | --- | --- | --- | --- |
-| COLLIDE | `Collision` | B (shape frame, point) | `game/u8/collide.cpp` | yes (frame generator, COLLIDE.ASM's SHAPEFRAME) |
-| AREAFIND | `AreaItemFinder::inArea`, `AreaItemFinder::findNext` | D: reads `ItemData::xArray`, `yArray`, `nextArray`; far calls `gotoNextList`, `ItemFinder::meetsSearchCriteria` | `game/item/areafind.cpp` | partly: `inArea` if it makes no call (globals and the finder object as buffers); `findNext` no: needs call stubs |
-| MOTCHECK | `MotionTracker::check` | D: item arrays, `_GlobalTypes`, far calls `CollisionBuffer::surfaceFlags`/`volumeFlags`, `MotionTracker::collision` | `game/u8/motcheck.cpp` | no: needs call stubs (or loading those modules' segments with their state), and item arrays laid out on both sides |
-| DLASM | `DisplayListQueue::remove_head`, `::add_tail`, `DisplayList::draw`, `::checkNewItems`, `::sort`, `DL_ItemNode::compare` | D: display-list nodes, camera globals; far calls `draw`, `sort`, `trace` | `game/u8/dlasm.cpp` | partly: the queue routines and `compare` (structures as globals/buffers) if they make no call; `draw`/`sort`/`checkNewItems` need call stubs |
-| CACHENOD | 29 `CacheNodePtr::` routines (`getSize`, `setNext`, `makeMru`, `unlinkFromMruThread`, `shiftUpAsm`, `shiftFreeBlock`, ...), and the data `CacheNodePtr::memBase` | D: 29-byte node headers at 32-bit offsets into the cache block | `game/xcache/cachenod.cpp` | partly: the field getters and setters on a block under 64K now; the list and shift routines on a realistic block need segments over 64K (big-limit descriptors over several slots: a harness extension) |
+| COLLIDE | `Collision` | `Collision` | return value; the frame's segment must stay unwritten | frames from a SHAPEFRAME generator at any offset of their segment, the point on, at and one past each edge, header extremes, 16-bit overflow of row and column; the port reads a mirror of the segment (W-2); columns within 510 of 32767 excluded (W-3) |
+| AREAFIND | `AreaItemFinder::inArea` | `AreaInArea` | return value (AL) | item below MAX_ITEMS (W-4) |
+| AREAFIND | `AreaItemFinder::findNext` | `AreaFindNext` | the finder (50 bytes, the same layout), the stub calls | stubs: `gotoNextList` (effect: the referent), `meetsSearchCriteria`, `SurfaceItemFinder::inArea`, `RecursiveAreaItemFinder::inArea`; AreaItemFinder's own inArea runs for real on both sides |
+| MOTCHECK | `MotionTracker::check` | `MotionCheck` | the tracker (DOS layout; the glue converts the port's, whose `collisions` pointer is 8 bytes), the move flags, the stub calls | stubs: `surfaceFlags`, `volumeFlags` (`deref:4`, W-5), `collision` |
+| DLASM | `DisplayListQueue::remove_head` | `DLRemoveHead` | return value (a node, by meaning), the queue, the nodes | |
+| DLASM | `DisplayListQueue::add_tail` | `DLAddTail` | the queue, the nodes | |
+| DLASM | `DisplayList::draw` | `DLDraw` | nodes, edges, both queues, `needSlam`, `animating`, the stub calls | stubs: `draw(n)`, `trace`, `DL_ItemNode::draw`, `DL_ShadowSquareNode::draw` (virtual calls through DGROUP's real vtables) |
+| DLASM | `DisplayList::checkNewItems` | `DLCheckNewItems` | newitem, animatingitem | |
+| DLASM | `DisplayList::sort` | `DLSort` | return value, nodes (marks), edges, the stub calls | stub: `sort(n, other)` |
+| DLASM | `DL_ItemNode::compare` | `DLCompare` | return value | |
+| CACHENOD | 29 `CacheNodePtr::` routines | `CN_<name>` | the whole 192K block, the five CacheNodePtr statics, return values (`shiftUpAsm`'s pointer by where it points) | the block over one big descriptor (offsets past 64K, headers straddling 64K); `shiftUpAsm`'s handle store compared by meaning (W-1) |
+| CACHENOD | `CacheNodePtr::memBase` (data) | (every `CN_` target) | set to the block on both sides | data, no routine |
+
+DLASM's names, nodes and edges are compared by meaning: DOS offsets against the port's slot
+numbers, the DOS node layout against the port's (which has a vtable pointer), converted from
+one field list (`gen_world.py`) with the port's offsets read from the compiled port.
 
 ## Mouse and misc (worker 3): 29 modules, 77 public names (6 of them data)
 
@@ -94,7 +110,7 @@ like the draw family; they are listed here to keep the families balanced.
 | Family | Modules | Public names | done | yes | partly | no |
 | --- | --- | --- | --- | --- | --- | --- |
 | Draw | 16 | 21 | 1 | 19 | 1 | 0 |
-| World | 5 | 40 (1 data) | 0 | 1 | 4 modules (≈ 34 names) | MOTCHECK, and the calling routines of the partly modules |
+| World | 5 | 40 (1 data) | 39 (+ the data word) | 0 | 0 | 0 |
 | Mouse and misc | 29 | 77 (6 data) | 5 | 9 (MS* 8, VIEWFILE 1) | DAC (some of its 11 routines) | the rest: the file modules (11 names), SBDAC, INTERUPT, NEWHOOK, GETRGB/SETRGB, CALLDTOR, and the 18 F names |
 
 By class (modules, 50 in all): A 1 (RANDINT); B 1 (COLLIDE); C 25 (draw 16, MS* 8,
@@ -102,9 +118,9 @@ VIEWFILE); D 5 (AREAFIND, MOTCHECK, DLASM, CACHENOD, CALLDTOR); E 13 (GETRGB, SE
 FILEUTIL, OPENFILE, RCFILE, ROFILE, READFILE, SEEKFILE, WRITFILE, DAC, SBDAC, INTERUPT,
 NEWHOOK; DAC is partly arithmetic); F 5 (GETREGS, SETREGS, REDIRECT, SMEMCPY, SB).
 
-Out of reach as the harness stands: routines that call out (MOTCHECK, CALLDTOR, the calling
-routines of AREAFIND and DLASM): need call stubs; the cache list routines over a realistic
-block: need segments over 64K; I/O and DOS (GETRGB, SETRGB, the file modules, SBDAC,
+Call stubs and segments over 64K exist since W9b (README, "Calls out of the routine"); the
+world family uses both, and CALLDTOR (a virtual call through the object's vtable, using the
+caller's frame) can build on the stubs. Out of reach as the harness stands: I/O and DOS (GETRGB, SETRGB, the file modules, SBDAC,
 INTERUPT, NEWHOOK, most of DAC): need device models, and for the file modules the sessions
 already cover the port's `plat_file` path; no counterpart (F): nothing to compare.
 
