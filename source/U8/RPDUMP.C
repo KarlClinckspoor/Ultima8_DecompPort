@@ -332,16 +332,6 @@ static unsigned listLength(List &l)
 	return l.isAllocated() ? l.count : 0;
 }
 
-static void putList(List &l)
-{
-	unsigned n = listLength(l);
-	unsigned i;
-
-	u16(n);
-	for (i = 0; i < n; i++)
-		u16(l.data[i]);
-}
-
 // ---------------------------------------------------------------- sections
 
 static void seedSection(void)
@@ -434,75 +424,115 @@ static void flagSection(void)
 	put(GlobalFlag::bits, 0x400);
 }
 
-static void processSection(void)
-{
-	unsigned long length;
-	unsigned i;
-	Process *p;
+// PROC and UCOD are built in memory with interrupts off, then written. The timer interrupt is
+// live in this build (until the deferral package): its real-time processes change the kernel's
+// lists between two reads, and a section measured in one pass and written in another came out
+// longer than its length. SECTION_BYTES is far above what 100 slots with their lists use.
+#define SECTION_BYTES 16384U
+static unsigned char *sectionBuffer;
+static unsigned sectionLength;
+static int sectionOverflow;
 
-	if (!kernelReadable())
+static void m8(unsigned char v)
+{
+	if (sectionLength >= SECTION_BYTES)
 	{
-		section("PROC", 0);
+		sectionOverflow = 1;
 		return;
 	}
-	length = 5;
-	for (i = 0; i < Kernel::maxProcesses; i++)
-	{
-		p = Kernel::processList[i];
-		if (Kernel::isProcess(p))
-			length += 23 + 2UL * listLength(p->dependList) + 2UL * listLength(p->notifyList);
-	}
-	section("PROC", length);
-	u16(Kernel::maxProcesses);
-	u16(Kernel::totalProcesses);
-	u8(Kernel::currentPriority);
-	for (i = 0; i < Kernel::maxProcesses; i++)
-	{
-		p = Kernel::processList[i];
-		if (!Kernel::isProcess(p))
-			continue;
-		u16(i);
-		u16(p->pid);
-		u16(p->ref);
-		u16((unsigned) p->processType);
-		u8(p->priority);
-		u32((unsigned long) p->result);
-		u16(p->flags);
-		u16(p->f_10);
-		u16(p->messageGroups);
-		putList(p->dependList);
-		putList(p->notifyList);
-	}
+	sectionBuffer[sectionLength++] = v;
 }
 
-static void usecodeSection(void)
+static void m16(unsigned v)
 {
-	unsigned long length = 0;
+	m8((unsigned char) v);
+	m8((unsigned char) (v >> 8));
+}
+
+static void m32(unsigned long v)
+{
+	m16((unsigned) v);
+	m16((unsigned) (v >> 16));
+}
+
+static void mList(List &l)
+{
+	unsigned n = listLength(l);
 	unsigned i;
+
+	m16(n);
+	for (i = 0; i < n; i++)
+		m16(l.data[i]);
+}
+
+static void kernelSections(void)
+{
+	unsigned procLength = 0, i;
+	Process *p;
 	UnkProcess *u;
 
-	if (kernelReadable())
-		for (i = 0; i < Kernel::maxProcesses; i++)
-			if (isUnkProcess(Kernel::processList[i]))
-				length += 12;
-	section("UCOD", length);
-	if (length == 0)
-		return;
-	for (i = 0; i < Kernel::maxProcesses; i++)
+	if (sectionBuffer == 0)
 	{
-		if (!isUnkProcess(Kernel::processList[i]))
-			continue;
-		u = (UnkProcess *) Kernel::processList[i];
-		u16(u->pid);
-		u16(u->unit);
-		// As UnkProcess::save writes it: offset = (unsigned) routine.ip.
-		u16(FP_OFF(u->routine.ip));
-		u16(u->thisOffset);
-		u8(u->thisSize);
-		u8(u->finished);
-		u8(u->running);
-		u8(u->routine.suspended);
+		sectionBuffer = (unsigned char *) malloc(SECTION_BYTES);
+		if (sectionBuffer == 0)
+		{
+			fail("dump: no memory for the PROC and UCOD buffer");
+			return;
+		}
 	}
+	sectionLength = 0;
+	sectionOverflow = 0;
+	asm	pushf
+	asm	cli
+	if (kernelReadable())
+	{
+		m16(Kernel::maxProcesses);
+		m16(Kernel::totalProcesses);
+		m8(Kernel::currentPriority);
+		for (i = 0; i < Kernel::maxProcesses; i++)
+		{
+			p = Kernel::processList[i];
+			if (!Kernel::isProcess(p))
+				continue;
+			m16(i);
+			m16(p->pid);
+			m16(p->ref);
+			m16((unsigned) p->processType);
+			m8(p->priority);
+			m32((unsigned long) p->result);
+			m16(p->flags);
+			m16(p->f_10);
+			m16(p->messageGroups);
+			mList(p->dependList);
+			mList(p->notifyList);
+		}
+		procLength = sectionLength;
+		for (i = 0; i < Kernel::maxProcesses; i++)
+		{
+			if (!isUnkProcess(Kernel::processList[i]))
+				continue;
+			u = (UnkProcess *) Kernel::processList[i];
+			m16(u->pid);
+			m16(u->unit);
+			// As UnkProcess::save writes it: offset = (unsigned) routine.ip.
+			m16(FP_OFF(u->routine.ip));
+			m16(u->thisOffset);
+			m8(u->thisSize);
+			m8(u->finished);
+			m8(u->running);
+			m8(u->routine.suspended);
+		}
+	}
+	asm	popf
+	if (sectionOverflow)
+	{
+		fail("dump: the PROC and UCOD sections exceed RPDUMP.C's 16 KB buffer");
+		return;
+	}
+	section("PROC", procLength);
+	put(sectionBuffer, procLength);
+	section("UCOD", sectionLength - procLength);
+	put(sectionBuffer + procLength, sectionLength - procLength);
 }
 
 static void cameraSection(void)
@@ -622,8 +652,7 @@ extern "C" void rp_dump_checkpoint(int kind, unsigned long index, unsigned long 
 	itemSection();
 	npcSection();
 	flagSection();
-	processSection();
-	usecodeSection();
+	kernelSections();
 	cameraSection();
 	mapSection();
 	screenSection(kind);
