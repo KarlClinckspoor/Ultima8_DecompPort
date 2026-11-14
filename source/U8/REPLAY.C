@@ -37,8 +37,9 @@
 //
 // Left for later packages, marked where they sit:
 //   W5  checkpoint(kind): the STATE.OUT dump at each checkpoint (now it only counts).
-//   W3  how the PIT handler and the mouse handler are entered (rp_pit_set_handler, and the call
-//       in deliverMouse); W1/W3 the SBDAC.ASM sites for rp_pcm_start and rp_pcm_queue.
+// W3's: the PIT handler is RPKERNEL.C's rp_pit_tick (the port's Kernel::pitTick), given by
+// KERNEL.C's RP_PIT_SET sites; the mouse handler is RPASM.ASM's rp_mouse_hook, which enters
+// NEWHOOK.ASM's hook with the driver's registers; RPASM.ASM's DAC_* call rp_pcm_*.
 
 #ifdef __BORLANDC__
 #include <dos.h>
@@ -140,10 +141,10 @@ enum { EVENT_KEY, EVENT_MOVE, EVENT_BUTTON, EVENT_FOCUS_LOST };
 #define SNAPSHOT_PUMPS 0xFFFFFUL
 
 typedef void (far *rp_pit_fn)(void);
-// The mouse handler as rp_pump calls it for now: a C far function taking the int 33h event
-// mask (AX), the buttons (BX), x (CX) and y (DX), like the port's plat_mouse_fn. W3 adapts the
-// entry to NEWHOOK.ASM's register convention (a thunk that loads AX, BX, CX, DX from these and
-// calls the hook) and gives that thunk to rp_mouse_set_handler.
+// The mouse handler as rp_pump calls it: a C far function taking the int 33h event mask (AX),
+// the buttons (BX), x (CX) and y (DX), like the port's plat_mouse_fn. The game gives
+// RPASM.ASM's rp_mouse_hook, which loads AX, BX, CX, DX from these and calls NEWHOOK.ASM's hook
+// as the driver did.
 typedef void (far *rp_mouse_fn)(unsigned events, unsigned buttons, int x, int y);
 
 struct rp_event
@@ -867,7 +868,7 @@ static rp_s16 clamp16(rp_s32 v, rp_s32 low, rp_s32 high)
 
 static void deliverMouse(rp_u16 events)
 {
-	// W3: how NEWHOOK.ASM's hook is entered (see rp_mouse_fn).
+	// rp_mouse_hook (see rp_mouse_fn).
 	if (mouseHandler != 0)
 		mouseHandler(events, mouseButtons, mouseX, mouseY);
 }
@@ -928,7 +929,7 @@ static void runPit(void)
 		&& n++ < MAX_CATCH_UP_PERIODS)
 	{
 		addPeriod(&pitNextMs, &pitNextUs, pitPeriodUs);
-		// W3: the handler given to rp_pit_set_handler (plat_pit_set's fn).
+		// The handler given to rp_pit_set_handler (plat_pit_set's fn): rp_pit_tick.
 		if (pitHandler != 0)
 			pitHandler();
 	}
