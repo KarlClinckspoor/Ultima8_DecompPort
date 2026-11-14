@@ -4,6 +4,9 @@
 // field at its DOS width, written one by one (only NpcData goes as stored, its layout being the
 // DOS one). The backend writes the record around these sections and adds SCR and CALL
 // (plat_set_state_dump). Host pointers are never written.
+// <bit> before u8port.h, whose packing pragma is for the game's own structs.
+#include <bit>
+
 #include "u8port.h"
 #include "plat.h"
 
@@ -28,6 +31,102 @@ static_assert(offsetof(NpcData, pad_0c) == 12, "NpcData layout");
 static_assert(offsetof(NpcData, equip) == 29, "NpcData layout");
 static_assert(offsetof(NpcData, mana) == 45, "NpcData layout");
 
+// NpcData's bitfields where Borland put them: low bit first within each 16-bit unit, the
+// units at offsets 27 and 47. Each field set alone must give exactly one bit.
+struct NpcBits
+{
+	uint8_t b[sizeof(NpcData)];
+};
+
+static constexpr bool onlyBit(NpcData d, uint32_t offset, uint8_t bit)
+{
+	NpcBits bits = std::bit_cast<NpcBits>(d);
+
+	for (uint32_t i = 0; i < sizeof bits.b; i++)
+		if (bits.b[i] != (i == offset ? (uint8_t)(1 << bit) : 0))
+			return false;
+	return true;
+}
+
+// Checked at compile time where the compiler can bit_cast bit-fields in a constant expression
+// (GCC; clang cannot yet), and by every build at start-up (checkNpcBits).
+#if defined(__clang__)
+#define NPC_STATIC_CHECK(setter, offset, bit, text)
+#else
+#define NPC_STATIC_CHECK(setter, offset, bit, text) 	static_assert(onlyBit([] { NpcData d{}; setter(d); return d; }(), offset, bit), text);
+#endif
+
+struct NpcBitCheck
+{
+	void (*set)(NpcData &);
+	uint32_t offset;
+	uint8_t bit;
+	const char *text;
+};
+
+#define NPC_BIT(field, value, offset, bit) 	{ [](NpcData &d) { d.field = value; }, offset, bit, 		"NpcData::" #field " = " #value " is not bit " #bit " of byte " #offset " as in DOS" },
+static const NpcBitCheck npcBitChecks[] = {
+	NPC_BIT(invincible, 1, 27, 0)
+	NPC_BIT(ascending, 1, 27, 1)
+	NPC_BIT(descending, 1, 27, 2)
+	NPC_BIT(animLock, 1, 27, 3)
+	NPC_BIT(flags1B_4, 1, 27, 4)
+	NPC_BIT(flags1B, 1, 27, 5)	// an 11-bit field: its lowest bit
+	NPC_BIT(flags1B, 0x400, 28, 7)	// ... and its highest
+	NPC_BIT(inUse, 1, 47, 0)
+	NPC_BIT(falling, 1, 47, 1)
+	NPC_BIT(firstStep, 1, 47, 2)
+	NPC_BIT(inCombat, 1, 47, 3)
+	NPC_BIT(dead, 1, 47, 4)
+	NPC_BIT(flags2F_5, 1, 47, 5)
+	NPC_BIT(combatPending, 1, 47, 6)
+	NPC_BIT(balancing, 1, 47, 7)
+	NPC_BIT(airWalk, 1, 48, 0)
+	NPC_BIT(swinging, 1, 48, 1)
+	NPC_BIT(immortal, 1, 48, 2)
+	NPC_BIT(withstandDeath, 1, 48, 3)
+	NPC_BIT(feignDeath, 1, 48, 4)
+	NPC_BIT(stunned, 1, 48, 5)
+	NPC_BIT(poisoned, 1, 48, 6)
+	NPC_BIT(pathfinding, 1, 48, 7)
+};
+
+#define NPC_SET(field, value) [](NpcData &d) { d.field = value; }
+NPC_STATIC_CHECK(NPC_SET(invincible, 1), 27, 0, "NpcData::invincible is bit 0 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(ascending, 1), 27, 1, "NpcData::ascending is bit 1 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(descending, 1), 27, 2, "NpcData::descending is bit 2 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(animLock, 1), 27, 3, "NpcData::animLock is bit 3 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(flags1B_4, 1), 27, 4, "NpcData::flags1B_4 is bit 4 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(flags1B, 1), 27, 5, "NpcData::flags1B starts at bit 5 of byte 27")
+NPC_STATIC_CHECK(NPC_SET(flags1B, 0x400), 28, 7, "NpcData::flags1B ends at bit 7 of byte 28")
+NPC_STATIC_CHECK(NPC_SET(inUse, 1), 47, 0, "NpcData::inUse is bit 0 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(falling, 1), 47, 1, "NpcData::falling is bit 1 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(firstStep, 1), 47, 2, "NpcData::firstStep is bit 2 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(inCombat, 1), 47, 3, "NpcData::inCombat is bit 3 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(dead, 1), 47, 4, "NpcData::dead is bit 4 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(flags2F_5, 1), 47, 5, "NpcData::flags2F_5 is bit 5 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(combatPending, 1), 47, 6, "NpcData::combatPending is bit 6 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(balancing, 1), 47, 7, "NpcData::balancing is bit 7 of byte 47")
+NPC_STATIC_CHECK(NPC_SET(airWalk, 1), 48, 0, "NpcData::airWalk is bit 0 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(swinging, 1), 48, 1, "NpcData::swinging is bit 1 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(immortal, 1), 48, 2, "NpcData::immortal is bit 2 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(withstandDeath, 1), 48, 3, "NpcData::withstandDeath is bit 3 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(feignDeath, 1), 48, 4, "NpcData::feignDeath is bit 4 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(stunned, 1), 48, 5, "NpcData::stunned is bit 5 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(poisoned, 1), 48, 6, "NpcData::poisoned is bit 6 of byte 48")
+NPC_STATIC_CHECK(NPC_SET(pathfinding, 1), 48, 7, "NpcData::pathfinding is bit 7 of byte 48")
+
+static void checkNpcBits(void)
+{
+	for (const NpcBitCheck &c : npcBitChecks) {
+		NpcData d{};
+
+		c.set(d);
+		if (!onlyBit(d, c.offset, c.bit))
+			plat_fatal(c.text);
+	}
+}
+
 #define DUMP_NPCS 256
 
 static plat_dump_put out;
@@ -43,7 +142,7 @@ static void put(const void *p, uint32_t n)
 			capacity *= 2;
 		uint8_t *grown = (uint8_t *)realloc(body, capacity);
 		if (grown == 0)
-			return;
+			plat_fatal("statedump: out of memory for a STATE.OUT section");
 		body = grown;
 		bodyCapacity = capacity;
 	}
@@ -235,7 +334,8 @@ static void usecodeSection(void)
 			Process *p = Kernel::processList[i];
 			UnkProcess *u = Kernel::isProcess(p) ? dynamic_cast<UnkProcess *>(p) : 0;
 
-			if (!u)
+			// A phantom is not a row, whatever its class (contract section 4).
+			if (!u || u->isPhantom())
 				continue;
 			u16(u->pid);
 			u16(u->unit);
@@ -305,5 +405,9 @@ static void stateDump(plat_dump_put put)
 // Registered before main, as the digest is.
 static struct RegisterStateDump
 {
-	RegisterStateDump(void) { plat_set_state_dump(stateDump); }
+	RegisterStateDump(void)
+	{
+		checkNpcBits();
+		plat_set_state_dump(stateDump);
+	}
 } registerStateDump;
