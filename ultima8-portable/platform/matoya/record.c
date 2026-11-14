@@ -95,6 +95,8 @@ static bool dump_final_done;
 static uint64_t events_taken;
 static uint32_t values_read[VALUE_MUSIC_READ + 1];
 static uint32_t periodic_checks;
+/* Set while record_pump_read handles a pump it has counted: the counts leave that pump out. */
+static bool pump_in_progress;
 
 /* ---- Recording ---- */
 
@@ -332,7 +334,7 @@ static void dump_open(const char *dir)
 }
 
 /* One checkpoint record. Game thread. The counts are those before this checkpoint. */
-static void dump_record(int kind, int64_t game_us)
+static void dump_record(int kind, bool screen_shown, int64_t game_us)
 {
 	static uint8_t screen[PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT + 3 * 256];
 	const uint8_t *pixels = video_screen();
@@ -348,7 +350,7 @@ static void dump_record(int kind, int64_t game_us)
 		dump_fn(dump_put);
 	/* The frame last shown (the game's screen memory now, as VGA memory was) and the DAC. */
 	/* Before the first frame, screen memory as after the mode set: all 0. */
-	if (kind != DUMP_LIGHT) {
+	if (screen_shown) {
 		if (pixels != NULL)
 			memcpy(screen, pixels, PLAT_SCREEN_WIDTH * PLAT_SCREEN_HEIGHT);
 		else
@@ -360,7 +362,7 @@ static void dump_record(int kind, int64_t game_us)
 	}
 	dump_put("CALL", 4);
 	dump_u32(4 * (2 + VALUE_MUSIC_READ + 1));
-	dump_u32((uint32_t) pumps);
+	dump_u32((uint32_t) (pumps - (pump_in_progress ? 1 : 0)));
 	dump_u32((uint32_t) events_taken);
 	for (int tag = 1; tag <= VALUE_MUSIC_READ; tag++)
 		dump_u32(values_read[tag]);
@@ -371,18 +373,20 @@ static void dump_record(int kind, int64_t game_us)
 		fflush(dump_out);
 }
 
-/* The last record, once: when the replay reaches the recording's end, or the game ends. */
-static void dump_final(void)
+/* The last record, once: when the replay stops (the recording's end, a divergence,
+ * --replay-until) or the game ends by itself. After the game's own exit the screen is not
+ * written: its program has ended, and the DOS build's screen is no longer the game's. */
+static void dump_final(bool game_ended)
 {
 	if (dump_final_done)
 		return;
 	dump_final_done = true;
-	dump_record(DUMP_FINAL, game_clock_us());
+	dump_record(DUMP_FINAL, !game_ended, game_clock_us());
 }
 
 void plat_checkpoint_save(void)
 {
-	dump_record(DUMP_SAVE, game_clock_us());
+	dump_record(DUMP_SAVE, true, game_clock_us());
 }
 
 int32_t plat_music_read(int32_t live)
@@ -583,7 +587,7 @@ static const char *op_name(int op)
 static void stop_replay(int code)
 {
 	/* Every way a replay stops on the game thread: the end, a divergence, --replay-until. */
-	dump_final();
+	dump_final(false);
 	reported = true;
 	fflush(stderr);
 	backend_stop(code);
@@ -598,7 +602,7 @@ static void diverged(const char *what)
 
 static void finished(void)
 {
-	dump_final();
+	dump_final(false);
 	if (next.op == OP_END)
 		fprintf(stderr, "u8: replay finished: the recording ends at game time %.3f s; %u "
 			"checkpoints matched\n", (double) game_clock_us() / 1e6, checks);
@@ -621,6 +625,8 @@ uint32_t record_pump_read(port_event *events, uint32_t max, uint32_t *count)
 		next.idle--;
 		return 0;
 	}
+	/* A final checkpoint written from here is as of before this pump. */
+	pump_in_progress = true;
 	if (next.op == OP_END || next.op == OP_EOF)
 		finished();
 	if (next.op != OP_PUMP && next.op != OP_EVENTS) {
@@ -629,6 +635,7 @@ uint32_t record_pump_read(port_event *events, uint32_t max, uint32_t *count)
 		snprintf(what, sizeof what, "the game took input where the recording has %s", op_name(next.op));
 		diverged(what);
 	}
+	pump_in_progress = false;
 	step = next.a;
 	if (next.op == OP_EVENTS) {
 		*count = next.b < max ? next.b : max;
@@ -644,7 +651,8 @@ uint32_t record_value(int tag, uint32_t live)
 	uint32_t v;
 
 	backend_ensure_root();
-	if (mode != MODE_OFF && tag > 0 && tag <= VALUE_MUSIC_READ)
+	/* Counted for CALL when taken: recorded, or matched in the replay. */
+	if (mode == MODE_RECORD && tag > 0 && tag <= VALUE_MUSIC_READ)
 		values_read[tag]++;
 	if (mode == MODE_RECORD) {
 		MTY_MutexLock(lock);
@@ -668,6 +676,8 @@ uint32_t record_value(int tag, uint32_t live)
 				next.op == OP_VALUE ? "another value" : op_name(next.op), "");
 		diverged(what);
 	}
+	if (tag > 0 && tag <= VALUE_MUSIC_READ)
+		values_read[tag]++;
 	v = next.b;
 	load_next();
 	return v;
@@ -678,7 +688,11 @@ void record_checkpoint(int64_t game_us)
 	uint64_t digest = digest_fn != NULL ? digest_fn() : 0;
 
 	/* Before the digest is compared, so a replay's first differing state is in the dump too. */
-	dump_record(periodic_checks % DUMP_FULL_EVERY == 0 ? DUMP_FULL : DUMP_LIGHT, game_us);
+	{
+		bool full = periodic_checks % DUMP_FULL_EVERY == 0;
+
+		dump_record(full ? DUMP_FULL : DUMP_LIGHT, full, game_us);
+	}
 	periodic_checks++;
 	if (mode == MODE_RECORD) {
 		MTY_MutexLock(lock);
@@ -722,7 +736,7 @@ void record_game_exit(void)
 {
 	game_exited = true;
 	if (mode != MODE_OFF)
-		dump_final();
+		dump_final(true);
 }
 
 int record_finish(int code)
