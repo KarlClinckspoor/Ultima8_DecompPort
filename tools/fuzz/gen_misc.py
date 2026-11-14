@@ -45,7 +45,7 @@ def ms_work(v, w, h, xs, ys):
 	return (w * (h - ys)) & 0xFFFF
 
 
-def ms_shape(rng, v, k):
+def ms_shape(rng, v, t, edge):
 	"""Inputs of an MS* case: x1, x2, y1, y2 (the clip rectangle), top (ytable[0]), and the
 	shifts present among the target's inputs (xshift, yshift). v['ms_out'] says whether the
 	case was drawn outside the domain above."""
@@ -194,7 +194,7 @@ STATS = {'ms_stats': ms_stats}
 VF_SIZE = 0x8000
 
 
-def vf_shape(rng, v, k):
+def vf_shape(rng, v, t, edge):
 	kinds = ['crlf'] * 5 + ['lf'] * 2 + ['mixed'] * 2 + ['random', 'dense', 'limit', 'short']
 	kind = 'under' if rng.random() < 0.05 else rng.choice(kinds)
 	v['vf_kind'] = kind
@@ -464,7 +464,7 @@ def _dcmp8_walk(rec, at):
 	return out if out and at == len(rec) else []
 
 
-def dcmp8_shape(rng, v, k):
+def dcmp8_shape(rng, v, t, edge):
 	"""Picks the case's kind: a real block (two cases in five, when the game folder is there),
 	or a synthetic one with edge values of mode, order and count."""
 	kinds = ['synth'] * 2 + ['real'] * 2 + ['edge']
@@ -564,7 +564,7 @@ def dac_channels(rng, v, g):
 	return bytes(b)
 
 
-def dac_setter_shape(rng, v, k):
+def dac_setter_shape(rng, v, t, edge):
 	"""The sample far pointer (offset | selector << 16): the sample segment's selector, any
 	offset (the DOS positions wrap at 64K; the port's count from the pointer: the glue adds the
 	offset back modulo 64K)."""
@@ -631,7 +631,7 @@ def dac_mix_channels(rng, v, g):
 	return bytes(b)
 
 
-def dac_mix_shape(rng, v, k):
+def dac_mix_shape(rng, v, t, edge):
 	v['fh'] = rng.choice([0, 0x80])
 	v['paused'] = rng.choice([0, 0, 1, rng.getrandbits(16)])
 	v['silent'] = rng.choice([20, 1, 0, 0xFFFF, 0x8000, rng.getrandbits(16)])
@@ -872,7 +872,7 @@ def rgb_triples(rng, v, buffer):
 	return rng.randbytes(buffer.size).translate(_MASK63)
 
 
-def rgb_shape(rng, v, k):
+def rgb_shape(rng, v, t, edge):
 	"""Counts as PaletteData passes them (1..256, the whole palette and runs that wrap past
 	entry 255), and up to what fits the 64K buffer (count 0 and negative counts, 65536 entries
 	and more, would run the 16-bit offset round the segment: out of the domain)."""

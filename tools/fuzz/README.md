@@ -149,7 +149,7 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `entry` | public symbol, `SSSS:OOOO`, or `MODULE.SEGMENT+off` |
 | `port` | the glue's exported function |
 | `call`, `convention` | `far` (default) or `near` (refused if the code segment has bytes at FFF0h, where the return trampoline goes); `c` (default) or `pascal` |
-| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32` or `farptr:<buffer>`; scalar args may have `range`, `edges`, `ge`, `between` like inputs |
+| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32`, `farptr:<buffer>`, or `sel:<buffer>` (the buffer's selector alone, a WORD; the buffer must be at offset 0; the port gets its address); scalar args may have `range`, `edges`, `ge`, `between` like inputs |
 | `ret` | `void`, `u8`/`i8` (AL), `i16`/`u16` (AX), `i32`/`u32` (DX:AX) |
 | `inputs` | other values: `{name, type, range = [lo, hi], edges = [...], ge = "other", between = ["a", "b"]}`; ranges are in the type's signedness |
 | `globals` | `{name, at, size, port, init = "<input>" or "image", compare = true}`: DOS address, size, the port's FZ_GLOBAL name |
@@ -160,12 +160,13 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `es` | `null` (default) or `dgroup`: ES on entry |
 | `exclude` | `{reg = "why"}`: a preserved-register, `sp` or `df` check this routine is exempt from |
 | `faults` | why a DOS-side exception is acceptable (the case then passes if nothing else differs) |
-| `known`, `known_check` | a known difference and the check (`KNOWN_CHECKS` in `harness.py`) that accepts it only where both sides match written models; others in the target still fail; with no difference left, the entry is reported stale |
+| `known`, `known_check` | a known difference and the check (`KNOWN_CHECKS` in `harness.py`) that accepts it only where both sides match written models; others in the target still fail; with no difference left, the entry is reported stale. A check with the attribute `problems = True` is also called for cases with DOS-side problems, as `f(t, values, dos, port, problems, {'bufsel', 'host'})`, and may accept a fault it models exactly (the draw family's `word_wrap_fault`, `drawline_divide_overflow`, `scale_divide`, `sdfdxf_stack`) |
 | `known_if` | `"probe=value"`: `known` applies only while the probe gives that value (see above) |
 | `port_init` | `{global = "<transform>"}`: the port side's value derived from the DOS side's (see `randint_preimage`) |
 | `port_init_if` | `"probe=value"`: as `known_if`, for `port_init` |
 | `stats` | a `STATS` function in `harness.py` whose counts are printed after the target (RandInt: steps of each kind) |
-| `shape` | a `SHAPERS` function f(rng, values, k) run after the inputs are drawn, setting inputs that depend on each other (a block that fits its segment, a shift up to the size) |
+| `shape` | a `SHAPERS` function `f(rng, values, target, edge_phase)` that adjusts a case's scalar inputs after they are drawn (relations `ge`/`between` cannot state: a clip inside the pitch, a frame placed across a clip edge) |
+| `seconds` | the DOS-side watchdog for this target (default 5 s) |
 | `fault_check` | a `FAULT_CHECKS` function f(t, v, dos, port, problems, where, dos_side): true only when a DOS-side fault is exactly the `known` one (written model of where and why); counted as a known difference |
 | `regs` | `{reg = spec}`: entry register values for a register interface (`si = "@_DACBuffer"`: a map symbol's offset; an input name; a number); the preserved-register check expects them back |
 | `io`, `io_init`, `io_port` | an `IO_DEVICES` model of the I/O ports the routine uses (`in`/`out`; without one any I/O faults), the generator of its state (both sides start from it) and the port's `FZ_GLOBAL` holding the same state; the model's state after each call is compared with that global |
@@ -178,11 +179,16 @@ write outside a buffer; never compared, read by a known or fault check as `port:
 `port_args` may also pass `sel:<buffer>` (the buffer's DOS selector) and `addr:<map address>`
 (an offset) as 16-bit values, for glue that translates DOS selectors and offsets back to host
 pointers. A known check that declares a `dos_side` parameter also gets the DOS side (to rebuild
-the memory the case started from). A family's helpers (generators, shapers, checks, devices,
-stats) live in `tools/fuzz/gen_<family>.py`, merged into the harness's registries at import.
+the memory the case started from). A family module may also define `FAULT_CHECKS` and `IO_DEVICES`.
+
 
 4. Run `--only <name> --cases 100000`, then prove the target can fail: patch a byte of the
    routine with `--patch` and check the report (and add the case to `selftest.py`).
+
+**Family modules.** A family's generators, shapers, known checks, stats, transforms and probes
+go in `tools/fuzz/gen_<family>.py` as dicts named `GENERATORS`, `SHAPERS`, `KNOWN_CHECKS`,
+`STATS`, `TRANSFORMS`, `PROBES`; `harness.py` merges every such module at import (a name defined
+twice is an error), so a family adds targets without editing the shared files.
 
 Every exclusion needs its reason written in the targets file; the harness's own default
 exclusions (BX, CX, ES and flags other than DF are not results under the Borland C
@@ -237,7 +243,8 @@ convention) are stated at the top of `targets.toml`.
 - `harness.py`: targets file, inputs, DOS side, port side, comparison, reports.
 - `machine.py`: the protected-mode Unicorn machine. `ne.py`: NE loader and relocations.
   `mapfile.py`: `U8.MAP`. `porthost.py`: builds and loads the host library.
-  `generators.py`: structured buffer contents.
+  `generators.py`: structured buffer contents. `gen_draw.py`: the draw family's shape-frame
+  generator, shapers and known checks; `FINDINGS-draw.md`: what the draw targets found.
 - `targets.toml`: the targets. `TARGETS.md`: every routine in the `.ASM` modules, by family.
 - `host/`: the host library (CMake), `fuzzhost.cpp` (the globals registry), `glue_*.cpp`.
 - `selftest.py`: runs u8fuzz on deliberately patched code and requires each run to fail.

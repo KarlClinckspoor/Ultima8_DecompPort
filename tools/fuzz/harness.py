@@ -144,8 +144,9 @@ class Target:
 	port_init: dict = field(default_factory=dict)  # global -> transform of its port-side value
 	port_init_if: str = ''                       # 'probe=value': `port_init` applies only then
 	stats: str = ''                              # STATS entry: counts printed after the target
-	# Family extensions (README, "Adding a target"); each is off when left empty:
-	shape: str = ''                              # SHAPERS entry: sets the case's inputs together
+	shape: str = ''                              # SHAPERS entry: adjusts a case's scalar inputs
+	seconds: float = 5.0                         # the DOS-side watchdog: a call running longer is stopped
+	# Mouse and misc family extensions (README, "Adding a target"); each is off when left empty:
 	fault_check: str = ''                        # FAULT_CHECKS entry: a DOS fault that is the `known` one
 	regs: dict = field(default_factory=dict)     # entry register -> input name, number or '@SYMBOL' offset
 	io: str = ''                                 # IO_DEVICES entry: the I/O ports' device model
@@ -167,7 +168,7 @@ def load_targets(doc):
 			inputs.append(Input(**i))
 		names = {i.name for i in inputs}
 		for a in args:
-			if not a['type'].startswith('farptr:') and a['name'] not in names:
+			if not a['type'].startswith(('farptr:', 'sel:')) and a['name'] not in names:
 				inputs.append(Input(a['name'], a['type'], *(a.get('range') or (None, None)), a.get('edges', []),
 				                    a.get('ge', ''), a.get('between', [])))
 				names.add(a['name'])
@@ -181,8 +182,8 @@ def load_targets(doc):
 			bufs.append(Buffer(**b))
 		t['buffers'] = bufs
 		if t.get('port_args') is None:
-			t['port_args'] = [('buf:' + a['type'][7:]) if a['type'].startswith('farptr:') else 'arg:' + a['name']
-			                  for a in args]
+			t['port_args'] = [('buf:' + a['type'].split(':', 1)[1]) if a['type'].startswith(('farptr:', 'sel:'))
+			                  else 'arg:' + a['name'] for a in args]
 		targets.append(Target(**t))
 	return targets
 
@@ -230,10 +231,9 @@ class Generator:
 				if lo is not None and lo <= hi:
 					v[i.name] = rng.randint(lo, hi) & ((1 << WIDTH[i.type]) - 1)
 		if self.t.shape:
-			# A shaper draws inputs that depend on each other (a block that fits its segment, a
-			# shift up to the viewport's size), overriding what was drawn above; k lets it run
-			# a fixed sweep of edge combinations first.
-			SHAPERS[self.t.shape](rng, v, k)
+			# Relations among inputs that `ge` / `between` cannot state (a family module's SHAPERS);
+			# it sees the phase so that it can leave the edge combinations alone or not.
+			SHAPERS[self.t.shape](rng, v, self.t, k < self.n_edge)
 		for g in self.t.globals:
 			if g.init.startswith('gen:'):
 				v['gen:' + g.name] = bytes(GENERATORS[g.init[4:]](rng, v, g))
@@ -333,6 +333,13 @@ class DosSide:
 			if typ.startswith('farptr:'):
 				b = self._buf(typ[7:])
 				out.append(struct.pack('<HH', b.offset, self.bufsel[b.name]))
+			elif typ.startswith('sel:'):
+				# A selector alone (`unsigned screen` in CPYVD): the routine addresses the buffer
+				# from offset 0 of it, so the buffer must sit at offset 0.
+				b = self._buf(typ[4:])
+				if b.offset:
+					raise ValueError(f'{self.t.name}: buffer {b.name} is passed by selector, so its offset must be 0')
+				out.append(struct.pack('<H', self.bufsel[b.name]))
 			elif WIDTH[typ] == 8:
 				out.append(struct.pack('<H', v[a['name']] & 0xFF))
 			else:
@@ -405,16 +412,8 @@ class DosSide:
 		sh = self.shadow.get(sel)
 		if sh is None:
 			sh = self.shadow[sel] = bytearray(self.m.read(sel, 0, self.m.limits[sel]))
-		old = sh[off:off + len(data)]
-		if old == data:
-			return
-		if len(data) > 0x1000 and sum(old[i:i + 256] != data[i:i + 256] for i in range(0, len(data), 256)) > 8:
-			# Mostly different (a buffer refilled at random per case): one write of the whole
-			# range costs far less than finding the differing runs byte by byte in Python.
-			self.m.write(sel, off, data)
-		else:
-			for a, b in diff_ranges(old, data):
-				self.m.write(sel, off + a, data[a:b])
+		for a, b in diff_ranges(sh[off:off + len(data)], data, coarse=True):
+			self.m.write(sel, off + a, data[a:b])
 		sh[off:off + len(data)] = data
 
 	def reread(self, sel, off, n):
@@ -438,7 +437,7 @@ class DosSide:
 		for k in range(self.t.repeat):
 			try:
 				self.m.call(self.code_sel, self.ip, far=self.t.call == 'far', ss=self.ss, sp=self.sp0, ds=self.ds,
-				            es=self.es, args=args, regs=v['regs'], trace=trace)
+				            es=self.es, args=args, regs=v['regs'], trace=trace, seconds=self.t.seconds)
 			except Fault as f:
 				problems.append(f'call {k + 1}: fault: {f.what} at {f.cs:04X}:{f.ip:04X}')
 				where = (f.cs, f.ip)
@@ -547,15 +546,17 @@ def global_init_dos(dos, g, v):
 	raise ValueError(f'{dos.t.name}: global {g.name}: unknown init {g.init!r}')
 
 
-def diff_ranges(a, b):
+def diff_ranges(a, b, coarse=False):
 	"""[(start, end)] of the runs of differing bytes; 256-byte blocks that are equal are skipped
-	whole (a Python loop over 64K bytes per case would dominate the run)."""
+	whole (a Python loop over 64K bytes per case would dominate the run). coarse: a differing
+	block is returned whole (for rewriting memory, where also writing its equal bytes changes
+	nothing and saves the byte loop)."""
 	out, n = [], min(len(a), len(b))
 	for blk in range(0, n, 256):
 		e = min(blk + 256, n)
 		if a[blk:e] == b[blk:e]:
 			continue
-		for a0, b0 in _diff_ranges(a[blk:e], b[blk:e]):
+		for a0, b0 in ([(0, e - blk)] if coarse else _diff_ranges(a[blk:e], b[blk:e])):
 			if out and out[-1][1] == blk + a0:
 				out[-1] = (out[-1][0], blk + b0)
 			else:
@@ -717,7 +718,6 @@ FAULT_CHECKS = {}
 # (`io_init`), with inp(port, size), out(port, size, value) (KeyError for a port it does not
 # have) and state() -> bytes, compared with the port's `io_port` global after each call.
 IO_DEVICES = {}
-SHAPERS = {}
 
 
 # ---- probes: what the linked port implements -------------------------------------------------
@@ -786,6 +786,34 @@ def randint_steps(t, v, dos):
 
 
 STATS = {'randint_steps': randint_steps}
+SHAPERS = {}
+
+
+# ---- family modules ----------------------------------------------------------------------------
+# Each family's helpers live in their own file, tools/fuzz/gen_<family>.py, which may define the
+# dicts GENERATORS, SHAPERS, KNOWN_CHECKS, STATS, TRANSFORMS, PROBES, FAULT_CHECKS and IO_DEVICES;
+# they are merged into the
+# harness's here (a name defined twice is an error), so a family adds targets without editing
+# this file.
+
+def _load_family_modules():
+	import importlib
+	import pkgutil
+	from pathlib import Path
+	registries = {'GENERATORS': GENERATORS, 'SHAPERS': SHAPERS, 'KNOWN_CHECKS': KNOWN_CHECKS, 'STATS': STATS,
+	              'TRANSFORMS': TRANSFORMS, 'PROBES': PROBES, 'FAULT_CHECKS': FAULT_CHECKS, 'IO_DEVICES': IO_DEVICES}
+	for info in sorted(pkgutil.iter_modules([str(Path(__file__).resolve().parent)]), key=lambda i: i.name):
+		if not info.name.startswith('gen_'):
+			continue
+		mod = importlib.import_module(f'{__package__}.{info.name}')
+		for attr, reg in registries.items():
+			for key, f in getattr(mod, attr, {}).items():
+				if key in reg:
+					raise ValueError(f'{info.name}.{attr}: {key!r} is already defined')
+				reg[key] = f
+
+
+_load_family_modules()
 
 
 # ---- comparison and reports ------------------------------------------------------------------
@@ -869,11 +897,19 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 			continue
 		if t.faults and not diffs and problems and all(': fault: exception ' in x for x in problems):
 			continue
-		if diffs and not problems and known_active and t.known_check and known_call(t, v, d, p, dos):
-			known += 1
-			continue
-		if problems and known_active and t.fault_check and \
-				FAULT_CHECKS[t.fault_check](t, v, d, p, problems, where, dos):
+		if known_active and t.known_check:
+			kc = KNOWN_CHECKS[t.known_check]
+			if getattr(kc, 'problems', False):
+				# A check marked `problems = True` may also accept DOS-side problems it models
+				# exactly (a fault the port cannot raise); it is given them, the buffers' selectors
+				# and the host library.
+				ok = kc(t, v, d, p, problems, {'bufsel': dos.bufsel, 'host': host})
+			else:
+				ok = bool(diffs) and not problems and known_call(t, v, d, p, dos)
+			if ok:
+				known += 1
+				continue
+		if problems and known_active and t.fault_check and 				FAULT_CHECKS[t.fault_check](t, v, d, p, problems, where, dos):
 			known += 1
 			continue
 		failures += 1
@@ -895,25 +931,3 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 		out(disassemble(dos, trace, where))
 	info = {'known_active': known_active, 'stats': stats, 'probes': dict(_probed)}
 	return budget, failures, known, time.perf_counter() - t0, info
-
-
-# ---- family modules ----------------------------------------------------------------------------
-# A family's helpers live in their own file, tools/fuzz/gen_<family>.py, which may define any of
-# GENERATORS, SHAPERS, TRANSFORMS, KNOWN_CHECKS, FAULT_CHECKS, PROBES, STATS; each is merged
-# into the registry of the same name here (a name defined twice is an error).
-
-def _load_family_modules():
-	import importlib
-	from pathlib import Path
-	registries = {'GENERATORS': GENERATORS, 'SHAPERS': SHAPERS, 'TRANSFORMS': TRANSFORMS,
-	              'KNOWN_CHECKS': KNOWN_CHECKS, 'FAULT_CHECKS': FAULT_CHECKS, 'IO_DEVICES': IO_DEVICES, 'PROBES': PROBES, 'STATS': STATS}
-	for path in sorted(Path(__file__).resolve().parent.glob('gen_*.py')):
-		mod = importlib.import_module(f'{__package__}.{path.stem}')
-		for name, reg in registries.items():
-			for key, f in getattr(mod, name, {}).items():
-				if key in reg:
-					raise ValueError(f'{path.name}: {name} entry {key!r} is defined twice')
-				reg[key] = f
-
-
-_load_family_modules()

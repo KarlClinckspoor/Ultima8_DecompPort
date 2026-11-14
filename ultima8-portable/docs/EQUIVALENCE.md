@@ -384,6 +384,54 @@ Stated on the game clock, which only pumps move, so both builds agree by constru
   (pid, buffer index); into unit code (unit, offset); into the YAMM heap (heap, handle).
   Pointers to an intrinsic's own data have no order both builds share and are left out.
 
+## 6d. Revision 1.5: where the two dump writers read the contract differently (settled)
+
+W5 wrote the DOS dump from the contract and the DOS source before reading the port's writer.
+Four readings differed; the DOS reading stands in each and the port was changed.
+
+- `CAM ` has length 0 while `theCamera == 0` (set in `U8Dispatcher`'s constructor, reset in
+  `U8Dispatcher::uninit`, same lines in both trees). Overrides "always 19 bytes".
+- `TIME`: the `GameTime` and `Animation` parts are written only while the object is a live
+  process (the pointer is non-null and equals some `processList[i]`; pointers are compared,
+  never followed). The port's first writer read both after the kernel had freed them.
+- `CALL` in a final checkpoint written from the end of the recording does not count the pump
+  in progress.
+- `CALL` values by tag count only reads that matched the recording.
+
+Also settled: `UCOD` rows are the processes whose vtable pointer is `UnkProcess`'s (DOS) or
+that are `UnkProcess` by type (port); neither tree has a subclass. The Borland `rand` state is
+read in DOS from the static in the library's RAND module (its DGROUP offset taken from
+`rand`'s first instructions, pattern-checked). `SCR ` in DOS is VGA memory through
+`VgaScreenDescriptor` and the hardware DAC read with the game's `GETCOLORBANKRGB`.
+
+Known content differences to expect in `SCR ` (not yet ruled on; wait for a real session): the
+palette before the game's first DAC write (BIOS default in DOS, zeros in the port); the frame
+before the switch to mode 13h; the frame in a final checkpoint after a game exit (DOS has
+already left graphics mode).
+
+## 6e. Revision 1.6: from the review of the DOS dump writer
+
+- **`UCOD` excludes phantoms.** A row is a process that is an `UnkProcess` and
+  `!isPhantom()`, tested explicitly on both sides. (Borland's destructor leaves the vtable
+  pointer, so a terminated process still in `processList` would otherwise be listed in DOS and
+  not in the port.) `PROC` lists phantoms.
+- **`SCR ` in a final checkpoint** is 64768 bytes when the final is written while the game
+  still runs (END, end of file, divergence, a stop on request) and has **length 0** when it is
+  written after the game's own exit: by then DOS has restored text mode. This overrides
+  clarification 1 for kind 3.
+- **Pinned memory.** DOS's `new` returns memory as it finds it; the port's is `calloc`. Under
+  `REPLAY` the DOS build zero-fills heap memory where the port does, so unused item slots and
+  the like are equal. This is a second deliberate difference from retail, bounded to the
+  replay build.
+- **Pinned palette.** Under `REPLAY`, right after the game sets mode 13h, the DAC is written
+  with zeros, as the port's palette starts.
+- **Order at a checkpoint divergence:** the periodic record is written and counted, then the
+  recording is checked, then the final is written (as `record.c` does).
+- **Saved games:** `Kernel::load` restores processes byte for byte, vtable pointers included,
+  so "a DOS-made save" means one made by the same replay executable.
+- The validator (`tools/u8state.py validate`) enforces every length and structure rule of this
+  section on every path; two identical but broken files do not compare as equal.
+
 ## 7. Open points (the orchestrator's, before the wave they block)
 
 1. `UCOD` stack bytes: revision 2, before W5 starts (needs W4's and W2's layout notes).
