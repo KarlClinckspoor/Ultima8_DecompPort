@@ -5,7 +5,7 @@
 	.MODEL	LARGE, C
 	LOCALS
 	.386
-
+	INCLUDE	RPINT.INC	; RP_PIC
 PIC1		EQU	20h	; master command port; its mask is PIC1 + 1
 PIC2		EQU	0A0h	; slave
 EOI		EQU	20h

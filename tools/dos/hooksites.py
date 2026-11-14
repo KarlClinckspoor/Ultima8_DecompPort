@@ -11,7 +11,12 @@ A site is one of:
   block    an `#ifdef REPLAY` (or `#if defined(REPLAY)`, `#ifndef REPLAY`, `#if !defined(REPLAY)`)
            block with an `#else`, named by the hook macro its REPLAY branch uses (TASM: `IFDEF
            REPLAY` / `IFNDEF REPLAY`, named by the `; RP_...` comment on that line);
-  library  a call of a library function RPHOOK.H redefines under REPLAY (kbhit, getch, ...).
+  library  a call of a library function RPHOOK.H redefines under REPLAY (kbhit, getch, ...);
+  include  (TASM) an `INCLUDE RP....INC ; RP_...` line standing where a blank line was: the
+           file is one IFDEF REPLAY block, so it assembles nothing for retail; under REPLAY it
+           renames routines of the module so that a replay-only module's take their names.
+
+Files marked `replay: only`, and headers that only they include, define the hooks: no sites.
 
 Stdlib only.
 """
@@ -197,13 +202,43 @@ def asm_sites(path, text):
 			start = None
 		if re.match(r'^\w+\s+ENDP\b', line, re.I):
 			proc = '-'
+		m = re.match(r'^\s*INCLUDE\s+(\S+)\s*(?:;\s*(RP_\w+))?', line, re.I)
+		if m and m.group(1).upper().startswith('RP'):
+			if not m.group(2):
+				problems.append(f'{rel}:{no}: INCLUDE {m.group(1)} with no ; RP_ name')
+			inc = path.parent / m.group(1)
+			if not inc.is_file():
+				problems.append(f'{rel}:{no}: {m.group(1)} is missing')
+			else:
+				body = inc.read_text(errors='replace')
+				# Everything in it under one IFDEF REPLAY: nothing for the retail build.
+				code = [x for x in body.split('\n') if x.strip() and not x.strip().startswith(';')]
+				if not code or not re.match(r'^\s*IFDEF\s+REPLAY\b', code[0], re.I) or \
+						not re.match(r'^\s*ENDIF\b', code[-1], re.I):
+					problems.append(f'{rel}:{no}: {m.group(1)} is not one IFDEF REPLAY ... ENDIF block')
+			sites.append([m.group(2) or '?', rel, proc, no, 'include', m.group(1).upper()])
 	return [tuple(x) for x in sites], problems
+
+
+def replay_only_files():
+	"""The files marked `replay: only`, and the headers only they include (REPLAY.H)."""
+	files = [p for p in sorted(SOURCE.rglob('*')) if p.is_file() and p.suffix.upper() in ('.C', '.CPP', '.H', '.ASM')]
+	only, includers = set(), {}
+	for path in files:
+		text = path.read_text(errors='replace')
+		marked = bool(re.search(r'^\s*(?://|;)\s*replay:\s*only\b', text, re.M))
+		if marked:
+			only.add(path)
+		for inc in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
+			includers.setdefault(re.split(r'[\\/]', inc)[-1].upper(), set()).add(marked)
+	return only | {p for p in files if p.suffix.upper() == '.H' and includers.get(p.name.upper()) == {True}}
 
 
 def scan():
 	names = header_names()
 	library = {n for n in names if not n.startswith('RP_')}
 	sites, problems = [], []
+	only = replay_only_files()
 	for path in sorted(SOURCE.rglob('*')):
 		if not path.is_file() or path == HEADER:
 			continue
@@ -211,8 +246,8 @@ def scan():
 		if ext not in ('.C', '.CPP', '.H', '.ASM'):
 			continue
 		text = path.read_text(errors='replace').replace('\r\n', '\n')
-		# The replay-only modules define the hooks; they are no sites.
-		if re.search(r'^\s*(?://|;)\s*replay:\s*only\b', text, re.M):
+		# The replay-only modules (and headers only they include) define the hooks; no sites.
+		if path in only:
 			continue
 		if ext == '.ASM':
 			s, p = asm_sites(path, text)
