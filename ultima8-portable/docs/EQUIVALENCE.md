@@ -409,6 +409,29 @@ palette before the game's first DAC write (BIOS default in DOS, zeros in the por
 before the switch to mode 13h; the frame in a final checkpoint after a game exit (DOS has
 already left graphics mode).
 
+## 6e. Revision 1.6: from the review of the DOS dump writer
+
+- **`UCOD` excludes phantoms.** A row is a process that is an `UnkProcess` and
+  `!isPhantom()`, tested explicitly on both sides. (Borland's destructor leaves the vtable
+  pointer, so a terminated process still in `processList` would otherwise be listed in DOS and
+  not in the port.) `PROC` lists phantoms.
+- **`SCR ` in a final checkpoint** is 64768 bytes when the final is written while the game
+  still runs (END, end of file, divergence, a stop on request) and has **length 0** when it is
+  written after the game's own exit: by then DOS has restored text mode. This overrides
+  clarification 1 for kind 3.
+- **Pinned memory.** DOS's `new` returns memory as it finds it; the port's is `calloc`. Under
+  `REPLAY` the DOS build zero-fills heap memory where the port does, so unused item slots and
+  the like are equal. This is a second deliberate difference from retail, bounded to the
+  replay build.
+- **Pinned palette.** Under `REPLAY`, right after the game sets mode 13h, the DAC is written
+  with zeros, as the port's palette starts.
+- **Order at a checkpoint divergence:** the periodic record is written and counted, then the
+  recording is checked, then the final is written (as `record.c` does).
+- **Saved games:** `Kernel::load` restores processes byte for byte, vtable pointers included,
+  so "a DOS-made save" means one made by the same replay executable.
+- The validator (`tools/u8state.py validate`) enforces every length and structure rule of this
+  section on every path; two identical but broken files do not compare as equal.
+
 ## 7. Open points (the orchestrator's, before the wave they block)
 
 1. `UCOD` stack bytes: revision 2, before W5 starts (needs W4's and W2's layout notes).
