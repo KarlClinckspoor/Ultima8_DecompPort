@@ -142,16 +142,19 @@ def main():
 	proc = subprocess.Popen([rprun.find_dosbox(args.dosbox), '-conf', str(conf), '-exit', '-silent', '-nogui',
 	                         '-nomenu', '-fastlaunch'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
 	last = None
+	ended = False
 	timed_out = False
 	while proc.poll() is None:
 		time.sleep(0.2)
 		now = time.monotonic() - start
 		c = read_calls(calls)
-		if c and c.get('end') == 'running':
+		# Every running report, and the first final one (the time the replay stopped, to 0.2 s).
+		if c and (c.get('end') == 'running' or not ended):
 			key = (int(c['pumps']), int(c['ms']))
 			if key != last:
 				samples.append((now, key[0], key[1]))
 				last = key
+			ended = c.get('end') != 'running'
 		if now > args.timeout:
 			proc.kill()
 			proc.wait()
@@ -166,7 +169,7 @@ def main():
 	text = ''.join(ch for ch in out.read_text(errors='replace') if ch.isprintable() or ch == '\n').strip() if out.exists() else ''
 	if text:
 		print('standard output:\n' + text)
-	print(f'{len(samples)} samples of RPCALLS.OUT while running')
+	print(f'{len(samples)} samples of RPCALLS.OUT (the running reports and the final one)')
 	spans = [('all', 0, 1 << 62)]
 	if args.split:
 		spans += [('before split', 0, args.split), ('after split', args.split, 1 << 62)]
