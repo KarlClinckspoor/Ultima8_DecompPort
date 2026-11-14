@@ -107,7 +107,7 @@ def checkpoint_digests(dump: S.Dump) -> list[dict]:
     for cp in dump.checkpoints:
         out.append({
             'index': cp.index, 'game_ms': cp.game_ms, 'kind': cp.kind,
-            'screen': f'scr-{cp.index}.png' if cp.kind in S.SCREEN_KINDS else None,
+            'screen': f'scr-{cp.index}.png' if len(cp.section('SCR ').data) == S.SCR_LEN else None,
             'sections': {S.name_of(s.tag): {'blake2b': blake(s.data), 'length': len(s.data)}
                          for s in cp.sections},
         })
@@ -138,6 +138,15 @@ def first_difference(a: list[dict], b: list[dict], names=('golden', 'port')):
 
 def differing_sections(x: dict, y: dict) -> list[str]:
     return [t for t in x['sections'] if x['sections'][t] != y['sections'].get(t)]
+
+
+def problems_text(problems, limit=3) -> str:
+    """Problems on one line: the errors' count and the first few."""
+    errors = [p for p in problems if not p.warning] or problems
+    text = '; '.join(str(p) for p in errors[:limit])
+    more = (f'; ... {len(errors) - limit} more (tools/u8state.py dump shows all)'
+            if len(errors) > limit else '')
+    return f'{len(errors)} problem{"s" if len(errors) != 1 else ""}: {text}{more}'
 
 
 # ------------------------------------------------------------------ golden files
@@ -228,11 +237,14 @@ def make(args, paths, runner=None, dosbox_version=None, out=print) -> int:
                     f'its last line: {last}')
                 return 1
         blobs = [{n: p.read_bytes() for n, p in r.files.items()} for r in results]
-        try:
-            dumps = [S.parse(b[STATE]) for b in blobs]
-        except S.DumpError as e:
-            out(f'make {args.name}: a DOS {STATE} does not parse: {e}')
-            return 1
+        dumps = []
+        for i, blob in enumerate(blobs, 1):
+            try:
+                dumps.append(S.parse(blob[STATE], complete=True))
+            except S.DumpError as e:
+                out(f'make {args.name}: DOS run {i}: {STATE} is not a valid dump: '
+                    + problems_text(e.problems) + '; nothing written')
+                return 1
         a, b = blobs
         if a[STATE] != b[STATE]:
             d = first_difference(checkpoint_digests(dumps[0]), checkpoint_digests(dumps[1]),
@@ -281,7 +293,7 @@ def make(args, paths, runner=None, dosbox_version=None, out=print) -> int:
             shutil.rmtree(stage)
         stage.mkdir(parents=True)
         for cp in dump.checkpoints:
-            if cp.kind in S.SCREEN_KINDS:
+            if len(cp.section('SCR ').data) == S.SCR_LEN:
                 S.scr_png(cp.section('SCR ').data, stage / f'scr-{cp.index}.png')
         (stage / 'golden.json').write_text(json.dumps(golden, indent=1) + '\n')
         if gdir.exists():
@@ -345,9 +357,9 @@ def verify_one(name, gdir: Path, session: Path | None, runner, outdir=None) -> t
             last = (output.strip().splitlines() or ['no output'])[-1]
             return False, f'FAIL {name}: the port wrote no {STATE} (exit {code}): {last}'
         try:
-            dump = S.read(st)
+            dump = S.read(st, complete=True)
         except S.DumpError as e:
-            return False, f'FAIL {name}: the port\'s {STATE} does not parse: {e}'
+            return False, f'FAIL {name}: the port\'s {STATE} is not a valid dump: ' + problems_text(e.problems)
         mine = checkpoint_digests(dump)
         d = first_difference(golden['checkpoints'], mine)
         if d is None:
@@ -420,11 +432,22 @@ def verify(args, paths, runner=None, out=print) -> int:
 # ------------------------------------------------------------------ compare
 
 def compare(args, out=print) -> int:
-    try:
-        dos, port = S.read(args.dos), S.read(args.port)
-    except S.DumpError as e:
-        out(f'compare: {e}')
+    # Both files are checked in full before they are compared: two broken files that are
+    # identical to each other still fail. A missing final checkpoint is only a warning here.
+    dumps, bad = [], False
+    for label, path in (('dos', args.dos), ('port', args.port)):
+        try:
+            d = S.read(path, complete=False)
+        except S.DumpError as e:
+            out(f'compare: {label} {path} is not a valid dump: ' + problems_text(e.problems))
+            bad = True
+            continue
+        for w in d.problems:
+            out(f'compare: warning: {label} {path}: {w}')
+        dumps.append(d)
+    if bad:
         return 2
+    dos, port = dumps
     da, db = checkpoint_digests(dos), checkpoint_digests(port)
     d = first_difference(da, db, ('dos', 'port'))
     if d is None:

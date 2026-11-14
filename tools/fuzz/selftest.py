@@ -77,6 +77,14 @@ def check_misc(verbose):
 	return ok
 
 
+def draw_checks():
+	"""The draw family's deliberate differences (targets under `# ---- draw family`)."""
+	return [
+		("SkipDraw: the compressed fill's odd pixel `rep stosb` made `rep movsb` (a frame byte, not the fill colour)",
+		 ['--only', 'SkipDraw', '--patch', '0043:05A4=F3A4'], 1, ['DIFFERS: SkipDraw', 'buf:pixels: +'], []),
+	]
+
+
 def run(args):
 	cmd = [sys.executable, str(U8FUZZ), '--cases', '300', '--seed', '5'] + args
 	r = subprocess.run(cmd, capture_output=True, text=True)
@@ -121,7 +129,7 @@ def main():
 		tmp = Path(tmp)
 		accept = tmp / 'accept.toml'
 		accept.write_text(ACCEPT_FAULTS)
-		for what, args, want, texts, absent in CHECKS:
+		for what, args, want, texts, absent in CHECKS + draw_checks():
 			args = [a.replace('{accept}', str(accept)) for a in args]
 			ok &= check(what, args, want, texts, absent, verbose)
 		ok &= check_misc(verbose)

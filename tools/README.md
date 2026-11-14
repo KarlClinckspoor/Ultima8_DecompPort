@@ -13,8 +13,9 @@ the `STATE.OUT` format; section 5, the checkpoint rule).
 ## Commands
 
 ```
-# A state dump: its checkpoints and section lengths (--fields: the decoded fixed-layout fields)
-uv run python tools/u8state.py dump STATE.OUT [--fields]
+# A state dump: its checkpoints and section lengths (--fields: the decoded fixed-layout fields),
+# then every rule it breaks, grouped by rule with byte offsets (-q: the rules only); exit 1 on errors
+uv run python tools/u8state.py dump STATE.OUT [--fields] [-q]
 uv run python tools/u8state.py png STATE.OUT INDEX screen.png
 
 # Run a DOS program headless in DOSBox-X, in a copy of a game folder
@@ -32,6 +33,13 @@ uv run python tools/u8golden.py compare DOS_STATE.OUT PORT_STATE.OUT [--out DIR]
 # Unit tests (the DOSBox-X ones are skipped when dosbox is not configured)
 uv run python -m unittest discover tools/tests
 ```
+
+Every path checks each dump in full before using it: the framing, then every rule of the
+format (lengths, PROC and UCOD structure, SCR by kind, game_ms and CALL never decreasing, the
+periodic counter, full periodic checkpoints at 0, 10, 20, ..., one final checkpoint at the end).
+The full list is in `u8state.py`'s docstring. `make` and `verify` reject a dump without its
+final checkpoint; `dump` and `compare` warn and go on. `compare` fails on a broken file even
+when both files are identical.
 
 A session folder is what the port records: `SESSION.U8R` and `stage/` (`GAMEDAT`, `SAVEGAME`).
 Recordings are not committed; `verify` finds each golden's session in `--sessions DIR/NAME` or in
@@ -61,7 +69,8 @@ to 1996-01-01 00:00 and host time sync is off.
 `goldens/NAME/golden.json` and `goldens/NAME/scr-<index>.png`. No dump, no recording, no game data.
 
 - `checkpoints`: for each, `index`, `game_ms`, `kind` (0 light, 1 full, 2 save, 3 final),
-  `screen` (the PNG's name, for kinds 1 to 3) and `sections`: for every section, by its tag
+  `screen` (the PNG's name, for each checkpoint with a 64768-byte SCR: kinds 1 and 2, and a
+  final written while the game still runs) and `sections`: for every section, by its tag
   without the padding space (`SEED`, `TIME`, `ITEM`, `NPC`, `FLAG`, `PROC`, `UCOD`, `CAM`,
   `MAP`, `SCR`, `CALL`), its BLAKE2b-256 digest (hex) and its length.
 - `session`: the SHA-256 of `SESSION.U8R`; the SHA-256 of the stage folder (for each file in
