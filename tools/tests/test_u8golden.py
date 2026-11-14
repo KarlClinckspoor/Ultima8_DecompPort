@@ -156,8 +156,34 @@ class Make(Base):
         self.assertIn('did not end cleanly', text)
         rc, text = self.run_make(fake_dos([b'garbage', b'garbage']))
         self.assertEqual(rc, 1)
-        self.assertIn('does not parse', text)
+        self.assertIn('not a valid dump', text)
         self.assertFalse((self.goldens / 'intro').exists())
+
+    def test_identical_invalid_runs_fail(self):
+        # Two identical runs still fail when the dump breaks a rule, and nothing is written.
+        cps = synth.session(12)
+        cps[3]['sections']['CAM '] = b'\0' * 18
+        bad = synth.dump(cps)
+        rc, text = self.run_make(fake_dos([bad, bad]))
+        self.assertEqual(rc, 1)
+        self.assertIn('[CAM-length]', text)
+        self.assertFalse((self.goldens / 'intro').exists())
+        part = synth.dump(self.cps[:5])
+        rc, text = self.run_make(fake_dos([part, part]))
+        self.assertEqual(rc, 1)
+        self.assertIn('[incomplete]', text)
+
+    def test_final_without_screen(self):
+        # A final written after the game's exit has no screen, so no PNG.
+        cps = synth.session(12)
+        for tag in ('PROC', 'UCOD', 'SCR '):
+            cps[11]['sections'][tag] = b''
+        data = synth.dump(cps)
+        rc, text = self.run_make(fake_dos([data, data]))
+        self.assertEqual(rc, 0, text)
+        g = json.loads((self.goldens / 'intro' / 'golden.json').read_text())
+        self.assertIsNone(g['checkpoints'][11]['screen'])
+        self.assertFalse((self.goldens / 'intro' / 'scr-11.png').exists())
 
     def test_replace_protection(self):
         self.assertEqual(self.run_make(fake_dos([self.good, self.good]))[0], 0)
@@ -195,7 +221,8 @@ class Verify(Base):
         self.assertIn('G6 PASS', text)
 
     def test_one_section_differs(self):
-        rc, text = self.run_verify(fake_port(self.variant(7, 'PROC', synth.proc(((1, 2, 0, 3, 0, 0),)))))
+        rc, text = self.run_verify(fake_port(self.variant(7, 'PROC', synth.proc(((3, 7, 5, 1, 2, 0),
+                                                                                 (9, 12, 0, 4, 1, 1))))))
         self.assertEqual(rc, 1)
         self.assertIn('FAIL intro: checkpoint 7 (game 8000 ms), section PROC', text)
         self.assertIn('G6 FAIL', text)
@@ -224,9 +251,23 @@ class Verify(Base):
         self.assertTrue((out / 'intro' / 'scr-11-diff.png').exists())
 
     def test_fewer_checkpoints(self):
+        # Without its final checkpoint the port's dump is incomplete: an error for verify.
         rc, text = self.run_verify(fake_port(synth.dump(self.cps[:8])))
         self.assertEqual(rc, 1)
-        self.assertIn('12 checkpoints (golden) != 8 (port)', text)
+        self.assertIn('not a valid dump', text)
+        self.assertIn('[incomplete]', text)
+        # A complete dump that ends early.
+        rc, text = self.run_verify(fake_port(synth.dump(synth.series('ppppppp' + 'f'))))
+        self.assertEqual(rc, 1)
+        self.assertIn('checkpoint 7', text)
+
+    def test_invalid_port_dump(self):
+        cps = synth.session(12)
+        cps[5]['sections']['UCOD'] = synth.ucod((7, 99))
+        rc, text = self.run_verify(fake_port(synth.dump(cps)))
+        self.assertEqual(rc, 1)
+        self.assertIn('[UCOD-pid]', text)
+        self.assertIn('byte ', text)
 
     def test_no_dump(self):
         rc, text = self.run_verify(fake_port(None))
@@ -282,7 +323,7 @@ class Compare(Base):
     def test_fields(self):
         cps = synth.session(12)
         cps[6]['sections']['TIME'] = synth.time_(6 * 18, 999)
-        cps[6]['sections']['CALL'] = synth.call(pumps=1)
+        cps[6]['sections']['CALL'] = synth.call(pumps=6 * 60 + 1, checks=6)
         rc, text = self.compare(self.good, synth.dump(cps))
         self.assertEqual(rc, 1)
         self.assertIn('checkpoint 6 (game 7000 ms), section TIME: digest differs', text)
@@ -313,6 +354,29 @@ class Compare(Base):
         rc, text = self.compare(self.good, b'U8ST\x01\x00\x00\x00CHK ')
         self.assertEqual(rc, 2)
         self.assertIn('truncated', text)
+
+    def test_identical_broken_files_fail(self):
+        cut = self.good[:len(self.good) // 2]
+        rc, text = self.compare(cut, cut)
+        self.assertEqual(rc, 2)
+        self.assertIn('dos', text)
+        self.assertIn('port', text)
+        self.assertIn('[truncated]', text)
+        cps = synth.session(12)
+        proc = synth.proc(((3, 7, 0, 1, 2, 0, 0x0008), (9, 12, 0, 4, 1, 1)))
+        cps[4]['sections']['PROC'] = proc
+        bad = synth.dump(cps)
+        rc, text = self.compare(bad, bad)
+        self.assertEqual(rc, 2)
+        self.assertEqual(text.count('[UCOD-phantom]'), 2)
+
+    def test_incomplete_is_a_warning(self):
+        part = synth.dump(self.cps[:6])
+        rc, text = self.compare(part, part)
+        self.assertEqual(rc, 0)
+        self.assertIn('warning', text)
+        self.assertIn('[incomplete]', text)
+        self.assertIn('identical: 6 checkpoints', text)
 
     def test_cli(self):
         a = self.files(self.good, self.good)
