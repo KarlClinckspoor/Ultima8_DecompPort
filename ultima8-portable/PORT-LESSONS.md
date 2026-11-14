@@ -151,3 +151,8 @@ takes scripted input. Keep it that way.
 - Build every compiler and configuration.
 - Put the clock and the input behind one function from the first day.
 - Read data from where the original read it, so mods behave the same everywhere.
+- A comment that states the formula is not the routine. `RANDINT.ASM` says seed * 10003h + 1 and
+  computes something else (an `inc` that leaves the carry for the `adc` after it). The port
+  followed the comment and its random numbers left DOS's at the fifth call, in every session,
+  with nothing looking wrong. Only running the original bytes beside the port's code
+  (`tools/u8fuzz.py`) showed it. Regression: `u8fuzz --quick --strict` fails if it comes back.
