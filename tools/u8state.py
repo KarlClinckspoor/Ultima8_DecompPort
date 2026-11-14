@@ -6,12 +6,30 @@ decode() turns a fixed-layout section into named fields; section_diff() says how
 one section differ (field by field where the layout is known, else the first differing byte);
 scr_image() turns a `SCR ` section into a pillow image.
 
-    uv run python tools/u8state.py dump STATE.OUT [--fields]
+    uv run python tools/u8state.py dump STATE.OUT [--fields] [--quiet]
     uv run python tools/u8state.py png STATE.OUT INDEX OUT.png
 
-The parser is strict: a bad magic, a truncated section, a section out of order, an unknown tag,
-a checkpoint index out of sequence or a screen that does not match the checkpoint's kind is an
-error that names its byte offset.
+Reading is in two steps, both on every path. frame() reads the framing and stops at the first
+error: magic, version, reserved field, truncation, a section missing, out of order or unknown,
+an index out of sequence, an unknown kind, a non-zero END field. validate() then checks every
+rule on the contents and returns all the problems, each with its byte offset and rule name:
+
+  lengths      SEED 8; TIME 8/15/30/37; ITEM 1 (present 0) or 147457 (present 1); NPC 1
+               (present 0) or 12545 (present 1); FLAG 0/1024; CAM 0/19; MAP 0/8, and 8 exactly
+               when ITEM is present; CALL 32
+  SCR          64768 in kinds 1 and 2, 0 in kind 0; in kind 3 64768 while the game runs (PROC
+               has its header) and 0 after the game's own exit (PROC empty after a checkpoint
+               that had the kernel); a final with PROC empty and no kernel ever seen may be
+               either, since the file cannot tell the two apart
+  PROC         0, or header + rows that consume the section exactly; slots strictly increasing
+               and below maxProcesses; each list's words present
+  UCOD         a multiple of 12 bytes; each pid a PROC row of the same checkpoint, not one with
+               PROC_PHANTOM (0x0008); rows in PROC slot order
+  across       game_ms never decreasing; CALL counters never decreasing; CALL's checkpoint
+               counter equal to the periodic checkpoints before; full periodic checkpoints at
+               periodic numbers 0, 10, 20, ... exactly; exactly one final checkpoint, the last
+               record. A file without one is incomplete: an error by default (parse(),
+               goldens, verify), a warning for `dump` and `compare`.
 """
 from __future__ import annotations
 
@@ -29,7 +47,7 @@ END = b'END '
 # Section tags, in the order the contract fixes.
 TAGS = ('SEED', 'TIME', 'ITEM', 'NPC ', 'FLAG', 'PROC', 'UCOD', 'CAM ', 'MAP ', 'SCR ', 'CALL')
 KINDS = {0: 'light', 1: 'full', 2: 'save', 3: 'final'}
-SCREEN_KINDS = (1, 2, 3)            # the kinds whose checkpoints carry SCR (section 5)
+SCREEN_KINDS = (1, 2, 3)            # the kinds whose checkpoints may carry SCR (kind 3: see validate)
 
 SCR_W, SCR_H = 320, 200
 SCR_PIXELS = SCR_W * SCR_H
@@ -50,11 +68,28 @@ def name_of(tag: str) -> str:
     return tag.strip()
 
 
+@dataclass
+class Problem:
+    """One broken rule: where (byte offset in the file), which rule, what."""
+    offset: int
+    rule: str
+    message: str
+    warning: bool = False
+
+    def __str__(self):
+        return (f'byte {self.offset} (0x{self.offset:x}): [{self.rule}] {self.message}'
+                + (' (warning)' if self.warning else ''))
+
+
 class DumpError(ValueError):
-    def __init__(self, offset: int, message: str):
-        super().__init__(f'byte {offset} (0x{offset:x}): {message}')
+    """The first error in a dump; `problems` holds every problem found (framing errors stop
+    the reading, so then it is that one alone)."""
+    def __init__(self, offset: int, message: str, rule: str = 'framing', problems=None):
+        super().__init__(f'byte {offset} (0x{offset:x}): [{rule}] {message}')
         self.offset = offset
+        self.rule = rule
         self.reason = message
+        self.problems = problems if problems is not None else [Problem(offset, rule, message)]
 
 
 @dataclass
@@ -88,80 +123,105 @@ class Checkpoint:
 class Dump:
     version: int
     checkpoints: list[Checkpoint]
+    problems: list[Problem] = field(default_factory=list)   # warnings left after parse()
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.checkpoints) and self.checkpoints[-1].kind == 3
 
 
-def parse(data: bytes) -> Dump:
-    """The whole file, strictly. Every section of the table must be present in each checkpoint,
-    in table order (a section that does not apply has length 0); SCR is 64768 bytes in the
-    checkpoints that carry a screen (kinds 1, 2, 3) and 0 bytes in light ones."""
+def frame(data: bytes) -> Dump:
+    """The file's framing alone: header, checkpoints, every section of the table once and in
+    order, END. Raises DumpError at the first framing error. Section contents are not looked at
+    (validate() does that)."""
     at = 0
 
     def take(n: int, what: str) -> bytes:
         nonlocal at
         if at + n > len(data):
-            raise DumpError(at, f'truncated: {what} needs {n} bytes, {len(data) - at} left')
+            raise DumpError(at, f'{what} needs {n} bytes, {len(data) - at} left', 'truncated')
         b = data[at:at + n]
         at += n
         return b
 
     if take(4, 'magic') != MAGIC:
-        raise DumpError(0, f'bad magic {data[:4]!r}, expected {MAGIC!r}')
+        raise DumpError(0, f'bad magic {data[:4]!r}, expected {MAGIC!r}', 'magic')
     version, reserved = struct.unpack('<HH', take(4, 'header'))
     if version != VERSION:
-        raise DumpError(4, f'version {version}, this reader knows {VERSION}')
+        raise DumpError(4, f'version {version}, this reader knows {VERSION}', 'version')
     if reserved != 0:
-        raise DumpError(6, f'reserved field is {reserved}, expected 0')
+        raise DumpError(6, f'reserved field is {reserved}, expected 0', 'reserved')
     cps: list[Checkpoint] = []
     while at < len(data):
         start = at
         tag = take(4, 'checkpoint tag')
         if tag != CHK:
-            raise DumpError(start, f'expected {CHK!r}, found {tag!r}')
+            raise DumpError(start, f'expected {CHK!r}, found {tag!r}', 'framing')
         index, game_ms, kind = struct.unpack('<IIB', take(9, 'checkpoint header'))
         if index != len(cps):
-            raise DumpError(start + 4, f'checkpoint index {index}, expected {len(cps)}')
+            raise DumpError(start + 4, f'checkpoint index {index}, expected {len(cps)} '
+                                       f'(indexes are consecutive from 0)', 'index')
         if kind not in KINDS:
-            raise DumpError(start + 12, f'unknown checkpoint kind {kind}')
+            raise DumpError(start + 12, f'unknown checkpoint kind {kind}', 'kind')
         cp = Checkpoint(index, game_ms, kind, start)
         want = 0
         while True:
             sat = at
             tag = take(4, 'section tag')
             if tag == END:
+                if want != len(TAGS):
+                    raise DumpError(sat, f'section {TAGS[want]!r} missing in {cp.where()} '
+                                         f'(found END)', 'section-order')
                 (zero,) = struct.unpack('<I', take(4, 'END field'))
                 if zero != 0:
-                    raise DumpError(sat + 4, f'END field is {zero}, expected 0')
+                    raise DumpError(sat + 4, f'END field is {zero}, expected 0', 'end-field')
                 break
             try:
                 name = tag.decode('ascii')
             except UnicodeDecodeError:
                 name = None
             if name not in TAGS:
-                raise DumpError(sat, f'unknown section tag {tag!r} in {cp.where()}')
+                raise DumpError(sat, f'unknown section tag {tag!r} in {cp.where()}', 'unknown-tag')
             pos = TAGS.index(name)
             if pos < want:
                 raise DumpError(sat, f'section {name!r} out of order in {cp.where()} '
-                                     f'(after {TAGS[want - 1]!r})')
+                                     f'(after {TAGS[want - 1]!r})', 'section-order')
             if pos > want:
                 raise DumpError(sat, f'section {TAGS[want]!r} missing in {cp.where()} '
-                                     f'(found {name!r})')
+                                     f'(found {name!r})', 'section-order')
             (length,) = struct.unpack('<I', take(4, f'{name!r} length'))
             body = take(length, f'section {name!r} of {cp.where()}')
-            if name == 'SCR ':
-                need = SCR_LEN if kind in SCREEN_KINDS else 0
-                if length != need:
-                    raise DumpError(sat, f'SCR is {length} bytes in a {cp.kind_name} checkpoint, '
-                                         f'expected {need}')
             cp.sections.append(Section(name, sat, body))
             want += 1
-        if want != len(TAGS):
-            raise DumpError(sat, f'section {TAGS[want]!r} missing in {cp.where()} (found END)')
         cps.append(cp)
     return Dump(version, cps)
 
 
-def read(path) -> Dump:
-    return parse(Path(path).read_bytes())
+def examine(data: bytes, complete: bool = True) -> tuple[Dump | None, list[Problem]]:
+    """Every problem in a dump, without raising: (the dump or None if its framing is broken,
+    the problems). complete: a missing final checkpoint is an error (else a warning)."""
+    try:
+        d = frame(data)
+    except DumpError as e:
+        return None, e.problems
+    return d, validate(d, complete)
+
+
+def parse(data: bytes, complete: bool = True) -> Dump:
+    """The whole file, strictly: framing and every rule of validate(). Raises DumpError (with
+    all problems attached) if anything is wrong; warnings (an incomplete file when complete is
+    False) are left in dump.problems."""
+    d, problems = examine(data, complete)
+    errors = [p for p in problems if not p.warning]
+    if errors:
+        e = errors[0]
+        raise DumpError(e.offset, e.message, e.rule, problems)
+    d.problems = problems
+    return d
+
+
+def read(path, complete: bool = True) -> Dump:
+    return parse(Path(path).read_bytes(), complete)
 
 
 # ------------------------------------------------------------------ decoding
@@ -265,32 +325,191 @@ def decode(tag: str, data: bytes) -> list[tuple[str, int]] | None:
     tag = tag.ljust(4)
     if tag in ('ITEM', 'NPC ', 'FLAG', 'SCR '):
         return None
-    if not data and tag in ('SEED', 'CAM ', 'MAP ', 'CALL', 'TIME'):
+    if not data and tag in ('CAM ', 'MAP '):
         return []
     return {'SEED': lambda d: _fields(d, SEED_SPEC), 'TIME': _time,
             'CAM ': lambda d: _fields(d, CAM_SPEC), 'MAP ': lambda d: _fields(d, MAP_SPEC),
             'CALL': lambda d: _fields(d, CALL_SPEC), 'PROC': _proc, 'UCOD': _ucod}[tag](data)
 
 
-def check_lengths(tag: str, data: bytes) -> str | None:
-    """None if the section's length is one the layout allows, else a description."""
-    tag = tag.ljust(4)
-    n = len(data)
-    fixed = {'ITEM': (0, 1, ITEM_LEN), 'NPC ': (0, 1, NPC_LEN), 'FLAG': (0, FLAG_LEN),
-             'SCR ': (0, SCR_LEN)}
-    if tag in fixed:
-        if n not in fixed[tag]:
-            return f'{n} bytes, expected one of {fixed[tag]}'
-        if tag in ('ITEM', 'NPC ') and n == 1 and data[0] != 0:
-            return 'present byte is not 0 but the arrays are missing'
-        if tag in ('ITEM', 'NPC ') and n > 1 and data[0] != 1:
-            return f'present byte is {data[0]} with the arrays there'
-        return None
-    try:
-        decode(tag, data)
-    except LayoutError as e:
-        return str(e)
-    return None
+# ------------------------------------------------------------------ validation
+
+PROC_PHANTOM = 0x0008
+UCOD_ROW_LEN = 12
+CAM_LEN, MAP_LEN, SEED_LEN, CALL_LEN = 19, 8, 8, 32
+TIME_LENS = (8, 15, 30, 37)
+PERIODIC_KINDS = (0, 1)
+
+# Lengths each section may have (SCR, PROC and UCOD have their own rules).
+LENGTHS = {'SEED': (SEED_LEN,), 'TIME': TIME_LENS, 'ITEM': (1, ITEM_LEN), 'NPC ': (1, NPC_LEN),
+           'FLAG': (0, FLAG_LEN), 'CAM ': (0, CAM_LEN), 'MAP ': (0, MAP_LEN), 'CALL': (CALL_LEN,)}
+
+
+def proc_rows(data: bytes, base: int, problems: list | None = None):
+    """PROC's rows as (slot, pid, flags, offset of the row in the file); checks the structure:
+    the header, rows that consume the section exactly, slots strictly increasing and below
+    maxProcesses, each list's words present. base: the file offset of the section's data."""
+    def bad(off, msg):
+        if problems is not None:
+            problems.append(Problem(base + off, 'PROC-structure', msg))
+        return rows
+
+    rows: list = []
+    if not data:
+        return rows
+    if len(data) < 5:
+        return bad(0, f'{len(data)} bytes, the header needs 5')
+    maxp, _total, _prio = struct.unpack_from('<HHB', data, 0)
+    at, last = 5, -1
+    while at < len(data):
+        row_at = at
+        if at + 23 > len(data):
+            return bad(at, f'row truncated: {len(data) - at} bytes left, a row needs at least 23')
+        slot, pid = struct.unpack_from('<HH', data, at)
+        (flags,) = struct.unpack_from('<H', data, at + 13)
+        if slot <= last:
+            bad(at, f'slot {slot} after slot {last}: slots must be strictly increasing')
+        if slot >= maxp:
+            bad(at, f'slot {slot} is not below maxProcesses {maxp}')
+        last = slot
+        at += 2 + 17
+        for lst in ('dependList', 'notifyList'):
+            if at + 2 > len(data):
+                return bad(at, f'slot {slot}: {lst} count truncated')
+            (n,) = struct.unpack_from('<H', data, at)
+            if at + 2 + 2 * n > len(data):
+                return bad(at, f'slot {slot}: {lst} count {n} runs past the section end '
+                               f'({(len(data) - at - 2) // 2} words left)')
+            at += 2 + 2 * n
+        rows.append((slot, pid, flags, base + row_at))
+    return rows
+
+
+def validate(dump: Dump, complete: bool = True) -> list[Problem]:
+    """Every rule of EQUIVALENCE.md section 4 (with its clarifications and revisions 1.1-1.5)
+    and section 5 that one file can show, as a list of problems (empty: the file is good).
+    complete: a file without a final checkpoint is an error; else it is a warning."""
+    out: list[Problem] = []
+
+    def err(off, rule, msg):
+        out.append(Problem(off, rule, msg))
+
+    kernel_seen = False          # some earlier checkpoint had the kernel (PROC header)
+    periodic = 0                 # periodic checkpoints before this one
+    prev_ms = None
+    prev_call = None
+    finals = []
+    for cp in dump.checkpoints:
+        sec = {s.tag: s for s in cp.sections}
+        w = cp.where()
+        # Lengths.
+        for tag, allowed in LENGTHS.items():
+            s = sec[tag]
+            if len(s.data) not in allowed:
+                err(s.offset, f'{name_of(tag)}-length',
+                    f'{name_of(tag)} is {len(s.data)} bytes in {w}, expected one of {allowed}')
+        for tag in ('ITEM', 'NPC '):
+            s = sec[tag]
+            if len(s.data) in LENGTHS[tag]:
+                want = 0 if len(s.data) == 1 else 1
+                if s.data[0] != want:
+                    err(s.offset + 8, f'{name_of(tag)}-present',
+                        f'{name_of(tag)} present byte is {s.data[0]} with length {len(s.data)} '
+                        f'in {w}, expected {want}')
+        item = sec['ITEM'].data
+        item_present = len(item) == ITEM_LEN
+        m = sec['MAP ']
+        if len(m.data) in (0, MAP_LEN) and (len(m.data) == MAP_LEN) != item_present:
+            err(m.offset, 'MAP-item', f'MAP is {len(m.data)} bytes in {w} while ITEM is '
+                                      f'{"present" if item_present else "absent"}: MAP is 8 bytes '
+                                      f'exactly when ITEM is present')
+        # PROC and UCOD.
+        p = sec['PROC']
+        rows = proc_rows(p.data, p.offset + 8, out)
+        by_pid = {}
+        for slot, pid, flags, off in rows:
+            by_pid.setdefault(pid, (slot, flags, off))
+        u = sec['UCOD']
+        if len(u.data) % UCOD_ROW_LEN:
+            err(u.offset, 'UCOD-length', f'UCOD is {len(u.data)} bytes in {w}, not a multiple of '
+                                         f'{UCOD_ROW_LEN}')
+        else:
+            last_slot = -1
+            for at in range(0, len(u.data), UCOD_ROW_LEN):
+                (pid,) = struct.unpack_from('<H', u.data, at)
+                off = u.offset + 8 + at
+                if pid not in by_pid:
+                    err(off, 'UCOD-pid', f'UCOD row for pid {pid} in {w} has no PROC row')
+                    continue
+                slot, flags, _ = by_pid[pid]
+                if flags & PROC_PHANTOM:
+                    err(off, 'UCOD-phantom', f'UCOD row for pid {pid} (slot {slot}) in {w}: its '
+                                             f'PROC row has PROC_PHANTOM set; phantom processes '
+                                             f'have no UCOD row')
+                if slot <= last_slot:
+                    err(off, 'UCOD-order', f'UCOD row for pid {pid} (slot {slot}) in {w} after '
+                                           f'slot {last_slot}: rows are in PROC slot order')
+                last_slot = max(last_slot, slot)
+        # SCR by kind.
+        s = sec['SCR ']
+        n = len(s.data)
+        if cp.kind in (1, 2) and n != SCR_LEN:
+            err(s.offset, 'SCR-length', f'SCR is {n} bytes in {w}, expected {SCR_LEN}')
+        elif cp.kind == 0 and n != 0:
+            err(s.offset, 'SCR-length', f'SCR is {n} bytes in {w}, expected 0')
+        elif cp.kind == 3:
+            if n not in (0, SCR_LEN):
+                err(s.offset, 'SCR-length', f'SCR is {n} bytes in {w}, expected 0 or {SCR_LEN}')
+            elif p.data and n != SCR_LEN:
+                err(s.offset, 'SCR-final', f'SCR is 0 bytes in {w} while the kernel still runs '
+                                           f'(PROC has its header): a final written while the '
+                                           f'game runs has the screen')
+            elif not p.data and kernel_seen and n != 0:
+                err(s.offset, 'SCR-final', f'SCR is {n} bytes in {w}, written after the game\'s '
+                                           f'own exit (PROC is empty and an earlier checkpoint had '
+                                           f'the kernel): such a final has SCR length 0')
+        # Across checkpoints.
+        if prev_ms is not None and cp.game_ms < prev_ms:
+            err(cp.offset + 8, 'game_ms', f'game_ms {cp.game_ms} in {w} is below the previous '
+                                          f'checkpoint\'s {prev_ms}')
+        prev_ms = cp.game_ms
+        if cp.kind in PERIODIC_KINDS:
+            want = 1 if periodic % 10 == 0 else 0
+            if cp.kind != want:
+                err(cp.offset + 12, 'full-periodic',
+                    f'{w} is periodic checkpoint number {periodic}: kind should be '
+                    f'{want} ({KINDS[want]}); full periodic checkpoints are numbers 0, 10, 20, ...')
+        c = sec['CALL']
+        if len(c.data) == CALL_LEN:
+            vals = struct.unpack('<8I', c.data)
+            if prev_call is not None:
+                for (name, _), a, b in zip(CALL_SPEC, prev_call, vals):
+                    if b < a:
+                        err(c.offset + 8, 'CALL-decrease',
+                            f'CALL {name} {b} in {w} is below the previous checkpoint\'s {a}')
+            if vals[7] != periodic:
+                err(c.offset + 8 + 28, 'CALL-periodic',
+                    f'CALL checkpoints is {vals[7]} in {w}; {periodic} periodic checkpoints '
+                    f'come before it')
+            prev_call = vals
+        if cp.kind in PERIODIC_KINDS:
+            periodic += 1
+        if cp.kind == 3:
+            finals.append(cp)
+        if p.data:
+            kernel_seen = True
+    # The final checkpoint.
+    last = dump.checkpoints[-1] if dump.checkpoints else None
+    for f in finals:
+        if f is not last:
+            err(f.offset + 12, 'final', f'{f.where()} is a final checkpoint but not the last '
+                                        f'record (there is exactly one final, at the end)')
+    if not finals:
+        off = last.offset if last else 8
+        out.append(Problem(off, 'incomplete', f'no final checkpoint: the run did not end properly '
+                                              f'({len(dump.checkpoints)} checkpoints)',
+                           warning=not complete))
+    return out
 
 
 def _item_diff(a: bytes, b: bytes, limit: int):
@@ -402,25 +621,46 @@ def scr_diff_image(a: bytes, b: bytes):
 
 # ------------------------------------------------------------------ CLI
 
+def report(problems: list[Problem], per_rule: int = 5, file=None) -> None:
+    """Problems grouped by rule: the count and the first few of each."""
+    file = file or sys.stdout
+    rules: dict[str, list[Problem]] = {}
+    for p in problems:
+        rules.setdefault(p.rule, []).append(p)
+    for rule, ps in rules.items():
+        kind = 'warning' if all(p.warning for p in ps) else 'error'
+        print(f'{kind} [{rule}]: {len(ps)} time{"s" if len(ps) != 1 else ""}', file=file)
+        for p in ps[:per_rule]:
+            print(f'    {p}', file=file)
+        if len(ps) > per_rule:
+            print(f'    ... {len(ps) - per_rule} more', file=file)
+
+
 def cmd_dump(args) -> int:
-    d = read(args.file)
-    print(f'{args.file}: version {d.version}, {len(d.checkpoints)} checkpoints')
-    for cp in d.checkpoints:
-        sizes = ' '.join(f'{name_of(s.tag)}={len(s.data)}' for s in cp.sections)
-        print(f'  #{cp.index:<4} {cp.game_ms:>9} ms  {cp.kind_name:<5}  {sizes}')
-        for s in cp.sections:
-            bad = check_lengths(s.tag, s.data)
-            if bad:
-                print(f'        {name_of(s.tag)}: {bad}')
-            elif args.fields:
-                f = decode(s.tag, s.data)
-                if f:
-                    print(f'        {name_of(s.tag)}: ' + ', '.join(f'{k}={v}' for k, v in f))
-    return 0
+    d, problems = examine(Path(args.file).read_bytes(), complete=False)
+    if d is not None and not args.quiet:
+        print(f'{args.file}: version {d.version}, {len(d.checkpoints)} checkpoints')
+        for cp in d.checkpoints:
+            sizes = ' '.join(f'{name_of(s.tag)}={len(s.data)}' for s in cp.sections)
+            print(f'  #{cp.index:<4} {cp.game_ms:>9} ms  {cp.kind_name:<5}  {sizes}')
+            if args.fields:
+                for s in cp.sections:
+                    try:
+                        f = decode(s.tag, s.data)
+                    except LayoutError as e:
+                        print(f'        {name_of(s.tag)}: not decoded: {e}')
+                        continue
+                    if f:
+                        print(f'        {name_of(s.tag)}: ' + ', '.join(f'{k}={v}' for k, v in f))
+    errors = [p for p in problems if not p.warning]
+    report(problems)
+    print(f'{args.file}: ' + (f'{len(errors)} errors' if errors else 'valid')
+          + (f', {len(problems) - len(errors)} warnings' if len(problems) > len(errors) else ''))
+    return 1 if errors else 0
 
 
 def cmd_png(args) -> int:
-    d = read(args.file)
+    d = read(args.file, complete=False)
     cp = d.checkpoints[args.index]
     s = cp.section('SCR ')
     if not s.data:
@@ -436,6 +676,7 @@ def main(argv=None) -> int:
     p = sub.add_parser('dump', help='list checkpoints and section lengths')
     p.add_argument('file')
     p.add_argument('--fields', action='store_true', help='also print the decoded fields')
+    p.add_argument('--quiet', '-q', action='store_true', help='only the problems')
     p.set_defaults(fn=cmd_dump)
     p = sub.add_parser('png', help="write a checkpoint's screen as PNG")
     p.add_argument('file')
