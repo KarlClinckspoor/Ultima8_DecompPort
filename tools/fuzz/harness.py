@@ -144,6 +144,8 @@ class Target:
 	port_init: dict = field(default_factory=dict)  # global -> transform of its port-side value
 	port_init_if: str = ''                       # 'probe=value': `port_init` applies only then
 	stats: str = ''                              # STATS entry: counts printed after the target
+	shape: str = ''                              # SHAPERS entry: adjusts a case's scalar inputs
+	seconds: float = 5.0                         # the DOS-side watchdog: a call running longer is stopped
 	note: str = ''
 
 
@@ -160,7 +162,7 @@ def load_targets(doc):
 			inputs.append(Input(**i))
 		names = {i.name for i in inputs}
 		for a in args:
-			if not a['type'].startswith('farptr:') and a['name'] not in names:
+			if not a['type'].startswith(('farptr:', 'sel:')) and a['name'] not in names:
 				inputs.append(Input(a['name'], a['type'], *(a.get('range') or (None, None)), a.get('edges', []),
 				                    a.get('ge', ''), a.get('between', [])))
 				names.add(a['name'])
@@ -174,8 +176,8 @@ def load_targets(doc):
 			bufs.append(Buffer(**b))
 		t['buffers'] = bufs
 		if t.get('port_args') is None:
-			t['port_args'] = [('buf:' + a['type'][7:]) if a['type'].startswith('farptr:') else 'arg:' + a['name']
-			                  for a in args]
+			t['port_args'] = [('buf:' + a['type'].split(':', 1)[1]) if a['type'].startswith(('farptr:', 'sel:'))
+			                  else 'arg:' + a['name'] for a in args]
 		targets.append(Target(**t))
 	return targets
 
@@ -221,6 +223,10 @@ class Generator:
 					lo, hi = max(i.lo, min(a, b)), min(i.hi, max(a, b))
 				if lo is not None and lo <= hi:
 					v[i.name] = rng.randint(lo, hi) & ((1 << WIDTH[i.type]) - 1)
+		if self.t.shape:
+			# Relations among inputs that `ge` / `between` cannot state (a family module's SHAPERS);
+			# it sees the phase so that it can leave the edge combinations alone or not.
+			SHAPERS[self.t.shape](rng, v, self.t, k < self.n_edge)
 		for b in self.t.buffers:
 			if b.fill == 'zero':
 				v['buf:' + b.name] = bytes(b.size)
@@ -313,6 +319,13 @@ class DosSide:
 			if typ.startswith('farptr:'):
 				b = self._buf(typ[7:])
 				out.append(struct.pack('<HH', b.offset, self.bufsel[b.name]))
+			elif typ.startswith('sel:'):
+				# A selector alone (`unsigned screen` in CPYVD): the routine addresses the buffer
+				# from offset 0 of it, so the buffer must sit at offset 0.
+				b = self._buf(typ[4:])
+				if b.offset:
+					raise ValueError(f'{self.t.name}: buffer {b.name} is passed by selector, so its offset must be 0')
+				out.append(struct.pack('<H', self.bufsel[b.name]))
 			elif WIDTH[typ] == 8:
 				out.append(struct.pack('<H', v[a['name']] & 0xFF))
 			else:
@@ -362,7 +375,7 @@ class DosSide:
 		sh = self.shadow.get(sel)
 		if sh is None:
 			sh = self.shadow[sel] = bytearray(self.m.read(sel, 0, self.m.limits[sel]))
-		for a, b in diff_ranges(sh[off:off + len(data)], data):
+		for a, b in diff_ranges(sh[off:off + len(data)], data, coarse=True):
 			self.m.write(sel, off + a, data[a:b])
 		sh[off:off + len(data)] = data
 
@@ -385,7 +398,7 @@ class DosSide:
 		for k in range(self.t.repeat):
 			try:
 				self.m.call(self.code_sel, self.ip, far=self.t.call == 'far', ss=self.ss, sp=self.sp0, ds=self.ds,
-				            es=self.es, args=args, regs=v['regs'], trace=trace)
+				            es=self.es, args=args, regs=v['regs'], trace=trace, seconds=self.t.seconds)
 			except Fault as f:
 				problems.append(f'call {k + 1}: fault: {f.what} at {f.cs:04X}:{f.ip:04X}')
 				where = (f.cs, f.ip)
@@ -480,15 +493,17 @@ def pack_scalar_n(value, size):
 	return (value & ((1 << (8 * size)) - 1)).to_bytes(size, 'little')
 
 
-def diff_ranges(a, b):
+def diff_ranges(a, b, coarse=False):
 	"""[(start, end)] of the runs of differing bytes; 256-byte blocks that are equal are skipped
-	whole (a Python loop over 64K bytes per case would dominate the run)."""
+	whole (a Python loop over 64K bytes per case would dominate the run). coarse: a differing
+	block is returned whole (for rewriting memory, where also writing its equal bytes changes
+	nothing and saves the byte loop)."""
 	out, n = [], min(len(a), len(b))
 	for blk in range(0, n, 256):
 		e = min(blk + 256, n)
 		if a[blk:e] == b[blk:e]:
 			continue
-		for a0, b0 in _diff_ranges(a[blk:e], b[blk:e]):
+		for a0, b0 in ([(0, e - blk)] if coarse else _diff_ranges(a[blk:e], b[blk:e])):
 			if out and out[-1][1] == blk + a0:
 				out[-1] = (out[-1][0], blk + b0)
 			else:
@@ -678,6 +693,33 @@ def randint_steps(t, v, dos):
 
 
 STATS = {'randint_steps': randint_steps}
+SHAPERS = {}
+
+
+# ---- family modules ----------------------------------------------------------------------------
+# Each family's helpers live in their own file, tools/fuzz/gen_<family>.py, which may define the
+# dicts GENERATORS, SHAPERS, KNOWN_CHECKS, STATS, TRANSFORMS and PROBES; they are merged into the
+# harness's here (a name defined twice is an error), so a family adds targets without editing
+# this file.
+
+def _load_family_modules():
+	import importlib
+	import pkgutil
+	from pathlib import Path
+	registries = {'GENERATORS': GENERATORS, 'SHAPERS': SHAPERS, 'KNOWN_CHECKS': KNOWN_CHECKS, 'STATS': STATS,
+	              'TRANSFORMS': TRANSFORMS, 'PROBES': PROBES}
+	for info in sorted(pkgutil.iter_modules([str(Path(__file__).resolve().parent)]), key=lambda i: i.name):
+		if not info.name.startswith('gen_'):
+			continue
+		mod = importlib.import_module(f'{__package__}.{info.name}')
+		for attr, reg in registries.items():
+			for key, f in getattr(mod, attr, {}).items():
+				if key in reg:
+					raise ValueError(f'{info.name}.{attr}: {key!r} is already defined')
+				reg[key] = f
+
+
+_load_family_modules()
 
 
 # ---- comparison and reports ------------------------------------------------------------------
@@ -760,9 +802,18 @@ def run_target(t, ne, mapfile, host, budget, seed, patches=(), max_reports=3, ve
 			continue
 		if t.faults and not diffs and problems and all(': fault: exception ' in x for x in problems):
 			continue
-		if diffs and not problems and known_active and t.known_check and KNOWN_CHECKS[t.known_check](t, v, d, p):
-			known += 1
-			continue
+		if known_active and t.known_check:
+			kc = KNOWN_CHECKS[t.known_check]
+			if getattr(kc, 'problems', False):
+				# A check marked `problems = True` may also accept DOS-side problems it models
+				# exactly (a fault the port cannot raise); it is given them, the buffers' selectors
+				# and the host library.
+				ok = kc(t, v, d, p, problems, {'bufsel': dos.bufsel, 'host': host})
+			else:
+				ok = bool(diffs) and not problems and kc(t, v, d, p)
+			if ok:
+				known += 1
+				continue
 		failures += 1
 		if failures > max_reports:
 			continue

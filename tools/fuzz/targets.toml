@@ -129,3 +129,635 @@ buffers = [
 ]
 port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "arg:color"]
 note = "plots one pixel through the row table; -1 outside the clip rectangle, else FFh:colour"
+
+# ---- draw family (source/U8/{CLRVPT,VDBOX,VDRECT,VDLINE,CPYVPT,TMSVRECT,TMRSRECT,CPYVD,SKIPDRAW,FLIPSKIP,
+#      SDXF,SDFXF,SDDXF,SDFDXF,SCALE}.ASM; port game/u8/<module>.cpp via host/glue_<module>.cpp;
+#      helpers in gen_draw.py; findings in FINDINGS-draw.md) ----
+#
+# The Vports are laid out as every Vport the game builds: rows y * pitch (row_table, pitch 16 to
+# 320), the clip rectangle inside the 200-row table and inside the pitch (the shapers'
+# _clip_in_pitch), so every offset a proper drawing reaches is below 64 000 and the pixel
+# buffer (64K, the whole segment) is compared whole. Sizes the game would not pass (inverted
+# corners, zero rows) are drawn on purpose in a share of cases; where those make the assembly
+# store a word across offset FFFFh of the 64K segment, the 286/386 raises #GP (the harness gets
+# it from the guard after the slot) while the port's 16-bit offsets wrap: that one fault, and
+# nothing else, is accepted by `word_wrap_fault` (FINDINGS-draw.md, D1).
+
+[[target]]
+name = "ClearViewport"
+module = "CLRVPT"
+entry = "_ClearViewport"
+port = "fz_ClearViewport"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "color", type = "u8" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+]
+# A share of clips with x2 < x1 (16-bit width: 65 5xx bytes a row) and y2 = y1 - 1 (no rows: the
+# routine returns). y2 < y1 - 1 is not drawn: the routine then walks 65 5xx row-table entries
+# from y1, past the table's end on both sides (DOS reads its segment, the port reads past its
+# array), which is no comparison.
+shape = "clear_clip"
+known = "a word store across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:color"]
+note = "fills the whole clip rectangle, rep stosw + rep stosb per row (.386: USES fs gs)"
+
+[[target]]
+name = "DrawBox"
+module = "VDBOX"
+entry = "_DrawBox"
+port = "fz_DrawBox"
+ret = "void"
+args = [
+	{ name = "vp", type = "farptr:vport" },
+	{ name = "bx1", type = "i16", range = [-60, 380] }, { name = "by1", type = "i16", range = [-40, 240] },
+	{ name = "bx2", type = "i16", range = [-60, 380] }, { name = "by2", type = "i16", range = [-40, 240] },
+	{ name = "color", type = "u8" },
+]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+]
+# Corners near the clip edges (in, on, past each), a share inverted in one direction (see
+# gen_draw.box_args; never both: 2^31 stores).
+shape = "box_args"
+known = "a word store across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:bx1", "arg:by1", "arg:bx2", "arg:by2", "arg:color"]
+note = "fills a clipped box, rows pitch apart (pitch = ytable[1] - ytable[0])"
+
+[[target]]
+name = "DrawRectangle"
+module = "VDRECT"
+entry = "_DrawRectangle"
+port = "fz_DrawRectangle"
+ret = "void"
+args = [
+	{ name = "vp", type = "farptr:vport" },
+	{ name = "bx1", type = "i16", range = [-60, 380] }, { name = "by1", type = "i16", range = [-40, 240] },
+	{ name = "bx2", type = "i16", range = [-60, 380] }, { name = "by2", type = "i16", range = [-40, 240] },
+	{ name = "color", type = "u8" },
+]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+]
+shape = "box_args"
+known = "a word store across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:bx1", "arg:by1", "arg:bx2", "arg:by2", "arg:color"]
+note = "a one-pixel outline; each side clipped off is left out"
+
+[[target]]
+name = "DrawLine"
+module = "VDLINE"
+entry = "_DrawLine"
+port = "fz_DrawLine"
+ret = "void"
+args = [
+	{ name = "vp", type = "farptr:vport" },
+	{ name = "lx1", type = "i16", edges = [-32768, 32767, -1] }, { name = "ly1", type = "i16", edges = [-32768, 32767, -1] },
+	{ name = "lx2", type = "i16", edges = [-32768, 32767, -1] }, { name = "ly2", type = "i16", edges = [-32768, 32767, -1] },
+	{ name = "color", type = "u8" },
+]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+]
+# Ends near the viewport 9 cases in 10 (in, on, across, vertical, horizontal, diagonal); the
+# rest and the edge phase keep the whole 16-bit range.
+shape = "line_args"
+# FINDINGS-draw.md D3: ends more than 32 767 apart make the clipping's idiv overflow: #DE on DOS,
+# the port keeps the low word. Accepted only at the idiv a model of the clipping finds overflowing.
+known = "idiv overflow in the clipping of ends > 32 767 apart: DOS #DE, the port draws on (FINDINGS-draw.md D3)"
+known_check = "drawline_divide_overflow"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:lx1", "arg:ly1", "arg:lx2", "arg:ly2", "arg:color"]
+note = "clipped by similar triangles (imul/idiv), then Bresenham from the left end"
+
+[[target]]
+name = "CopyViewport"
+module = "CPYVPT"
+entry = "_CopyViewport"
+port = "fz_CopyViewport"
+ret = "void"
+args = [{ name = "dest", type = "farptr:dvport" }, { name = "src", type = "farptr:svport" }]
+inputs = [
+	{ name = "dpitch", type = "u16", range = [16, 320], edges = [320] },
+	{ name = "spitch", type = "u16", range = [16, 320], edges = [320] },
+	{ name = "dflag", type = "u8" }, { name = "sflag", type = "u8" },
+	{ name = "dx1", type = "i16" }, { name = "dx2", type = "i16" },
+	{ name = "dy1", type = "i16", range = [0, 199] }, { name = "dy2", type = "i16", range = [0, 199], ge = "dy1" },
+	{ name = "sx1", type = "i16" }, { name = "sx2", type = "i16" },
+	{ name = "sy1", type = "i16", range = [0, 199] }, { name = "sy2", type = "i16", range = [0, 199], ge = "sy1" },
+]
+# Proper clips inside each pitch; a share with one side's x2 < x1 or y2 = y1 - 1
+# (gen_draw.copy_clips). A height below 0 is not drawn: 65 5xx rows would walk past both row
+# tables (no comparison).
+shape = "copy_clips"
+known = "a word move across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "dvport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "dpixels"], ["farptr", "dytable"], ["u8", "dflag"],
+		["i16", "dx1"], ["i16", "dy1"], ["i16", "dx2"], ["i16", "dy2"]] },
+	{ name = "svport", size = 15, fill = "struct", offset = 0x60, layout = [
+		["sel", "spixels"], ["farptr", "sytable"], ["u8", "sflag"],
+		["i16", "sx1"], ["i16", "sy1"], ["i16", "sx2"], ["i16", "sy2"]] },
+	{ name = "dytable", size = 400, fill = "gen:row_table_d", offset = 0x20 },
+	{ name = "sytable", size = 400, fill = "gen:row_table_s", offset = 0x30 },
+	{ name = "dpixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "spixels", size = 0x10000, fill = "random" },
+]
+port_args = ["buf:dvport", "buf:dytable", "buf:dpixels", "buf:svport", "buf:sytable", "buf:spixels"]
+note = "copies the smaller clip size from src's top left to dest's, both row tables from src's top row"
+
+[[target]]
+name = "CopyViewportShared"
+module = "CPYVPT"
+entry = "_CopyViewport"
+port = "fz_CopyViewport"
+ret = "void"
+args = [{ name = "dest", type = "farptr:dvport" }, { name = "src", type = "farptr:svport" }]
+inputs = [
+	{ name = "dpitch", type = "u16", range = [16, 320], edges = [320] },
+	{ name = "spitch", type = "u16", range = [16, 320], edges = [320] },
+	{ name = "dflag", type = "u8" }, { name = "sflag", type = "u8" },
+	{ name = "dx1", type = "i16" }, { name = "dx2", type = "i16" },
+	{ name = "dy1", type = "i16", range = [0, 199] }, { name = "dy2", type = "i16", range = [0, 199], ge = "dy1" },
+	{ name = "sx1", type = "i16" }, { name = "sx2", type = "i16" },
+	{ name = "sy1", type = "i16", range = [0, 199] }, { name = "sy2", type = "i16", range = [0, 199], ge = "sy1" },
+]
+# Both Vports on one pixel segment (two views of one screen): rows overlap, and forward word
+# moves smear as rep movsw does.
+shape = "copy_clips"
+known = "a word move across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "dvport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "dytable"], ["u8", "dflag"],
+		["i16", "dx1"], ["i16", "dy1"], ["i16", "dx2"], ["i16", "dy2"]] },
+	{ name = "svport", size = 15, fill = "struct", offset = 0x60, layout = [
+		["sel", "pixels"], ["farptr", "sytable"], ["u8", "sflag"],
+		["i16", "sx1"], ["i16", "sy1"], ["i16", "sx2"], ["i16", "sy2"]] },
+	{ name = "dytable", size = 400, fill = "gen:row_table_d", offset = 0x20 },
+	{ name = "sytable", size = 400, fill = "gen:row_table_s", offset = 0x30 },
+	{ name = "pixels", size = 0x10000, fill = "random", compare = true },
+]
+port_args = ["buf:dvport", "buf:dytable", "buf:pixels", "buf:svport", "buf:sytable", "buf:pixels"]
+note = "CopyViewport with source and destination in one segment"
+
+[[target]]
+name = "SaveRect"
+module = "TMSVRECT"
+entry = "_SaveRect"
+port = "fz_SaveRect"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "buffer", type = "farptr:buffer" }, { name = "rect", type = "farptr:rect" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	{ name = "rx1", type = "i16", range = [-60, 380] }, { name = "ry1", type = "i16", range = [-40, 240] },
+	{ name = "rx2", type = "i16", range = [-60, 380] }, { name = "ry2", type = "i16", range = [-40, 240] },
+]
+# The rect near the clip, in, across or past each edge; a share with x2 < x1 or zero rows
+# (65 536 rows); never both at once (gen_draw.rect_args).
+shape = "rect_args"
+known = "a word move across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+# The save buffer at offset 0 of its own 64K segment, as the port addresses it (16-bit offsets
+# from its start; tmsvrect.cpp).
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "rect", size = 8, fill = "struct", offset = 0x10, layout = [["i16", "rx1"], ["i16", "ry1"], ["i16", "rx2"], ["i16", "ry2"]] },
+	{ name = "pixels", size = 0x10000, fill = "random" },
+	{ name = "buffer", size = 0x10000, fill = "pattern", compare = true },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "buf:buffer", "buf:rect"]
+note = "copies the part of a rect inside the clip to a buffer laid out as the whole rect (.186)"
+
+[[target]]
+name = "RestoreRect"
+module = "TMRSRECT"
+entry = "_RestoreRect"
+port = "fz_RestoreRect"
+ret = "void"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "buffer", type = "farptr:buffer" }, { name = "rect", type = "farptr:rect" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	{ name = "rx1", type = "i16", range = [-60, 380] }, { name = "ry1", type = "i16", range = [-40, 240] },
+	{ name = "rx2", type = "i16", range = [-60, 380] }, { name = "ry2", type = "i16", range = [-40, 240] },
+]
+shape = "rect_args"
+known = "a word move across offset FFFFh: DOS #GP, the port wraps (FINDINGS-draw.md D1)"
+known_check = "word_wrap_fault"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "rect", size = 8, fill = "struct", offset = 0x10, layout = [["i16", "rx1"], ["i16", "ry1"], ["i16", "rx2"], ["i16", "ry2"]] },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "buffer", size = 0x10000, fill = "random" },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "buf:buffer", "buf:rect"]
+note = "SaveRect's reverse (.186; in CPYVD_TEXT)"
+
+# CPYVD: the screen is a selector argument (`sel:`), its segment 64K with the buffer at offset 0;
+# the port takes the buffer's address. All .386: ecx loads, xor eax, rep movsd (SlamScreen);
+# with 16-bit addressing the rep count is CX.
+
+[[target]]
+name = "ClearScreenOnly"
+module = "CPYVD"
+entry = "_ClearScreenOnly"
+port = "fz_ClearScreenOnly"
+ret = "void"
+args = [{ name = "screen", type = "sel:screen" }, { name = "color", type = "i16" }]
+buffers = [{ name = "screen", size = 0x10000, fill = "pattern", compare = true }]
+note = "64 000 bytes of color's low byte (mov ecx, 32000; rep stosw)"
+
+[[target]]
+name = "ClearAnyScreenOnly"
+module = "CPYVD"
+entry = "_ClearAnyScreenOnly"
+port = "fz_ClearAnyScreenOnly"
+ret = "void"
+args = [{ name = "screen", type = "sel:screen" }, { name = "color", type = "u8" }]
+buffers = [{ name = "screen", size = 0x10000, fill = "pattern", compare = true }]
+note = "as ClearScreenOnly, a byte colour"
+
+[[target]]
+name = "SlamScreen"
+module = "CPYVD"
+entry = "_SlamScreen"
+port = "fz_SlamScreen"
+ret = "void"
+args = [{ name = "screen", type = "sel:screen" }, { name = "image", type = "farptr:image" }]
+# The image at an odd offset of its own segment (BASECAM.C passes another Vport's segment at
+# its row 0); offset + 64 000 stays inside 64K. Screen and image never share a segment here
+# (the callers pass two different Vports).
+buffers = [
+	{ name = "screen", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "image", size = 64000, fill = "random", offset = 0x1F3 },
+]
+note = "64 000 bytes, rep movsd (16 000 dwords: a 386 instruction)"
+
+[[target]]
+name = "SlamWordScreen"
+module = "CPYVD"
+entry = "_SlamWordScreen"
+port = "fz_SlamWordScreen"
+ret = "void"
+args = [{ name = "screen", type = "sel:screen" }, { name = "image", type = "farptr:image" }]
+buffers = [
+	{ name = "screen", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "image", size = 64000, fill = "random", offset = 0x1F3 },
+]
+note = "64 000 bytes, rep movsw"
+
+[[target]]
+name = "SlamClearScreenOnly"
+module = "CPYVD"
+entry = "_SlamClearScreenOnly"
+port = "fz_SlamClearScreenOnly"
+ret = "void"
+note = "does nothing on DOS (enter/leave, pushes and pops); the port only presents the screen. Compared: nothing but the DOS-side checks (registers, stack, no write anywhere)"
+
+[[target]]
+name = "TransformScreen"
+module = "CPYVD"
+entry = "_TransformScreen"
+port = "fz_TransformScreen"
+ret = "void"
+args = [{ name = "screen", type = "sel:screen" }, { name = "table", type = "farptr:table" }]
+buffers = [
+	{ name = "screen", size = 0x10000, fill = "random", compare = true },
+	{ name = "table", size = 256, fill = "random", offset = 0x77 },
+]
+# FINDINGS-draw.md D2: the assembly reads from the caller's si (never set); the port from 0.
+# Accepted only where DOS matches the model with the entry si and the port with si = 0.
+known = "DOS reads the screen from the caller's si, the port from 0 (FINDINGS-draw.md D2)"
+known_check = "transform_screen_si"
+note = "maps 64 000 pixels through a table in place (ecx, xor eax, xlat)"
+
+[[target]]
+name = "SkipDraw"
+module = "SKIPDRAW"
+entry = "_SkipDraw"
+port = "fz_SkipDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "frame_place"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame"]
+note = "draws the frame, rep movsw/movsb and stosw/stosb runs (.386 module, 16-bit code); 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "FlipSkipDraw"
+module = "FLIPSKIP"
+entry = "_FlipSkipDraw"
+port = "fz_FlipSkipDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "flip_frame_place"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame"]
+note = "mirrored: rows drawn right to left (std; rep stosw for fills); 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "SkipTransformDraw"
+module = "SDXF"
+entry = "_SkipTransformDraw"
+port = "fz_SkipTransformDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }, { name = "remap", type = "farptr:remap" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "frame_place"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+	{ name = "remap", size = 256, fill = "random", offset = 0x35 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame", "buf:remap"]
+note = "each covered screen pixel p becomes remap[p] (dec cx / jne loops); 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "FlipSkipTransformDraw"
+module = "SDFXF"
+entry = "_FlipSkipTransformDraw"
+port = "fz_FlipSkipTransformDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }, { name = "remap", type = "farptr:remap" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "flip_frame_place"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+	{ name = "remap", size = 256, fill = "random", offset = 0x35 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame", "buf:remap"]
+note = "SkipTransformDraw mirrored; 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "SkipDoubleTransformDraw"
+module = "SDDXF"
+entry = "_SkipDoubleTransformDraw"
+port = "fz_SkipDoubleTransformDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }, { name = "mix", type = "farptr:mix" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "frame_place"
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+	{ name = "mix", size = 0xFF00, fill = "gen:mix_table", offset = 0x80 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame", "buf:mix"]
+note = "shape pixel s over p: mix[mix[s] * 256 + p], or s when mix[s] = FFh; 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "FlipSkipDoubleTransformDraw"
+module = "SDFDXF"
+entry = "_FlipSkipDoubleTransformDraw"
+port = "fz_FlipSkipDoubleTransformDraw"
+ret = "i16"
+args = [{ name = "vp", type = "farptr:vport" }, { name = "x", type = "i16" }, { name = "y", type = "i16" }, { name = "frame", type = "farptr:frame" }, { name = "mix", type = "farptr:mix" }]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	# The frame: sizes 1 up (the edges add the game's largest and 255 / 256), hot spots negative
+	# and positive, flags 0 or 1 (gen_draw.skip_frame makes the rows).
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 129, 210, 255, 256, 307, 320] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100], edges = [-35, 171] },
+	{ name = "fyoff", type = "i16", range = [-20, 100], edges = [174] },
+	# Where the hot spot lands: placed across the clip edges 3 cases in 4 by the shaper.
+	{ name = "x", type = "i16", range = [-120, 440], edges = [-32768, 32767] },
+	{ name = "y", type = "i16", range = [-80, 280], edges = [-32768, 32767] },
+]
+shape = "sdfdxf_place"
+# FINDINGS-draw.md D4: an uncompressed frame drawn whole breaks SDFDXF.ASM's stack (the port
+# calls Fatal there); accepted only where a model of the row loop says so and the port did call
+# Fatal. DOS then runs on through the corrupt stack, usually until the watchdog: 1 s here, as no
+# proper call of the routine takes a tenth of that.
+known = "uncompressed whole rows break SDFDXF.ASM's stack; the port calls Fatal (FINDINGS-draw.md D4)"
+known_check = "sdfdxf_stack"
+seconds = 1.0
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+	{ name = "mix", size = 0xFF00, fill = "gen:mix_table", offset = 0x80 },
+]
+port_args = ["buf:vport", "buf:ytable", "buf:pixels", "arg:x", "arg:y", "buf:frame", "buf:mix"]
+note = "SkipDoubleTransformDraw mirrored; 1 when the frame misses the clip, else 0"
+
+[[target]]
+name = "scale"
+module = "SCALE"
+entry = "_scale"
+port = "fz_scale"
+ret = "void"
+args = [
+	{ name = "vp", type = "farptr:vport" },
+	{ name = "sx1", type = "i16", range = [-60, 380] }, { name = "sy1", type = "i16", range = [-40, 240] },
+	{ name = "sx2", type = "i16", range = [-60, 380] }, { name = "sy2", type = "i16", range = [-40, 240] },
+	{ name = "frame", type = "farptr:frame" },
+]
+inputs = [
+	{ name = "pitch", type = "u16", range = [16, 320], edges = [320, 256] },
+	{ name = "ytflag", type = "u8" },
+	{ name = "x1", type = "i16" }, { name = "x2", type = "i16" },
+	{ name = "y1", type = "i16", range = [0, 199] },
+	{ name = "y2", type = "i16", range = [0, 199], ge = "y1" },
+	{ name = "fcomp", type = "u8", range = [0, 1] },
+	{ name = "fw", type = "i16", range = [1, 80], edges = [1, 2, 3, 127, 128, 210, 255, 256, 307, 322] },
+	{ name = "fh", type = "i16", range = [1, 40], edges = [1, 2, 176, 200] },
+	{ name = "fxoff", type = "i16", range = [-40, 100] },
+	{ name = "fyoff", type = "i16", range = [-20, 100] },
+]
+shape = "scale_args"
+# FINDINGS-draw.md D5: an empty target rectangle: DOS #DE in `div`, the port calls Fatal.
+known = "empty target rectangle: DOS #DE, the port calls Fatal (FINDINGS-draw.md D5)"
+known_check = "scale_divide"
+# lineBuffer (DGROUP:2B52h, 324 bytes) keeps the last row decoded; both sides start each case
+# from the EXE's zeros and are compared after the call. The routine does not read the row
+# table (rows are the clip width apart from offset 0), but the Vport still names one.
+globals = [{ name = "lineBuffer", at = "0094:2B52", size = 324, port = "scale_lineBuffer" }]
+buffers = [
+	{ name = "vport", size = 15, fill = "struct", offset = 0x40, layout = [
+		["sel", "pixels"], ["farptr", "ytable"], ["u8", "ytflag"],
+		["i16", "x1"], ["i16", "y1"], ["i16", "x2"], ["i16", "y2"]] },
+	{ name = "ytable", size = 400, fill = "gen:row_table", offset = 0x20 },
+	{ name = "pixels", size = 0x10000, fill = "pattern", compare = true },
+	{ name = "frame", size = 0xFFF0, fill = "gen:skip_frame", offset = 0x10 },
+]
+port_args = ["buf:vport", "buf:pixels", "arg:sx1", "arg:sy1", "arg:sx2", "arg:sy2", "buf:frame"]
+note = "shrinks a frame into a rectangle through lineBuffer (.386: movzx); FFh pixels are not drawn"
