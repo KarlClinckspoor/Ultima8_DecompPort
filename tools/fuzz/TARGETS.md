@@ -32,22 +32,28 @@ and inputs shaped so that frames land partly inside, outside and across each cli
 | Module | Routine (public) | Class | Port | Harness |
 | --- | --- | --- | --- | --- |
 | VDPUTPIX | `PutPixel` | C | `game/u8/vdputpix.cpp` `PutPixel` | **done** |
-| VDBOX | `DrawBox` | C | `game/u8/vdbox.cpp` | yes |
-| VDRECT | `DrawRectangle` | C | `game/u8/vdrect.cpp` | yes |
-| VDLINE | `DrawLine` | C | `game/u8/vdline.cpp` | yes |
-| CLRVPT | `ClearViewport` | C | `game/u8/clrvpt.cpp` | yes |
-| CPYVPT | `CopyViewport` | C (two Vports) | `game/u8/cpyvpt.cpp` | yes |
-| TMSVRECT | `SaveRect` | C (Vport, buffer, Rect) | `game/u8/tmsvrect.cpp` | yes |
-| TMRSRECT | `RestoreRect` | C (in CPYVD_TEXT) | `game/u8/tmrsrect.cpp` | yes |
-| CPYVD | `ClearScreenOnly`, `SlamScreen`, `SlamWordScreen`, `TransformScreen`, `ClearAnyScreenOnly` | C (a screen selector argument; the port takes `uint8_t *`) | `game/u8/cpyvd.cpp` | yes |
-| CPYVD | `SlamClearScreenOnly` | C (the VGA screen A000h; the port also calls `plat_video_present`) | `game/u8/cpyvd.cpp` | partly: the glue must stub the platform call and give `VgaScreen` a buffer; the DOS side needs a selector for the screen, which comes from DGROUP data |
-| SKIPDRAW | `SkipDraw` | C (Vport, shape frame) | `game/u8/skipdraw.cpp` | yes (frame generator needed) |
-| FLIPSKIP | `FlipSkipDraw` | C | `game/u8/flipskip.cpp` | yes (frame generator) |
-| SDXF | `SkipTransformDraw` | C (+ transform table) | `game/u8/sdxf.cpp` | yes (frame generator) |
-| SDFXF | `FlipSkipTransformDraw` | C | `game/u8/sdfxf.cpp` | yes (frame generator) |
-| SDDXF | `SkipDoubleTransformDraw` | C | `game/u8/sddxf.cpp` | yes (frame generator) |
-| SDFDXF | `FlipSkipDoubleTransformDraw` | C | `game/u8/sdfdxf.cpp` | yes (frame generator) |
-| SCALE | `_scale` | C (Vport, rectangle, frame; its own data, `data: 2B52h`) | `game/u8/scale.cpp` | yes: declare its DGROUP tables as globals |
+| VDBOX | `DrawBox` | C | `game/u8/vdbox.cpp` | **done** (`DrawBox`; finding D1 accepted by its model) |
+| VDRECT | `DrawRectangle` | C | `game/u8/vdrect.cpp` | **done** (`DrawRectangle`; D1) |
+| VDLINE | `DrawLine` | C | `game/u8/vdline.cpp` | **done** (`DrawLine`; D3) |
+| CLRVPT | `ClearViewport` | C | `game/u8/clrvpt.cpp` | **done** (`ClearViewport`; D1) |
+| CPYVPT | `CopyViewport` | C (two Vports) | `game/u8/cpyvpt.cpp` | **done** (`CopyViewport`, and `CopyViewportShared`: both on one segment; D1) |
+| TMSVRECT | `SaveRect` | C (Vport, buffer, Rect) | `game/u8/tmsvrect.cpp` | **done** (`SaveRect`; D1) |
+| TMRSRECT | `RestoreRect` | C (in CPYVD_TEXT) | `game/u8/tmrsrect.cpp` | **done** (`RestoreRect`; D1) |
+| CPYVD | `ClearScreenOnly`, `SlamScreen`, `SlamWordScreen`, `TransformScreen`, `ClearAnyScreenOnly` | C (a screen selector argument: `sel:`; the port takes `uint8_t *`) | `game/u8/cpyvd.cpp` | **done** (one target each; TransformScreen: D2) |
+| CPYVD | `SlamClearScreenOnly` | C (no-op on DOS; the port presents the screen) | `game/u8/cpyvd.cpp` | **done**: nothing to compare but the DOS-side checks; the glue stubs `plat_video_present` (counts calls) and defines `VgaScreen` |
+| SKIPDRAW | `SkipDraw` | C (Vport, shape frame) | `game/u8/skipdraw.cpp` | **done** (frame generator `gen_draw.skip_frame`) |
+| FLIPSKIP | `FlipSkipDraw` | C | `game/u8/flipskip.cpp` | **done** |
+| SDXF | `SkipTransformDraw` | C (+ transform table) | `game/u8/sdxf.cpp` | **done** |
+| SDFXF | `FlipSkipTransformDraw` | C | `game/u8/sdfxf.cpp` | **done** |
+| SDDXF | `SkipDoubleTransformDraw` | C | `game/u8/sddxf.cpp` | **done** |
+| SDFDXF | `FlipSkipDoubleTransformDraw` | C | `game/u8/sdfdxf.cpp` | **done** (D4) |
+| SCALE | `_scale` | C (Vport, rectangle, frame; lineBuffer at DGROUP:2B52h compared) | `game/u8/scale.cpp` (included by the glue for its static lineBuffer) | **done** (`scale`; D5) |
+
+What the draw targets found is in `FINDINGS-draw.md`: D1 (word accesses across offset FFFFh:
+DOS #GP, the port wraps), D2 (TransformScreen reads from the caller's SI), D3 (DrawLine's
+clipping idiv overflows for ends over 32 767 apart), D4 (SDFDXF.ASM's broken stack, the port's
+Fatal), D5 (scale's divide by zero, the port's Fatal). None is reachable from the game's data
+or proper calls; each is accepted only by a check modelling it exactly.
 
 ## World (worker 2): 5 modules, 40 public names (one of them data)
 
@@ -109,7 +115,7 @@ like the draw family; they are listed here to keep the families balanced.
 
 | Family | Modules | Public names | done | yes | partly | no |
 | --- | --- | --- | --- | --- | --- | --- |
-| Draw | 16 | 21 | 1 | 19 | 1 | 0 |
+| Draw | 16 | 21 | 21 | 0 | 0 | 0 |
 | World | 5 | 40 (1 data) | 39 (+ the data word) | 0 | 0 | 0 |
 | Mouse and misc | 29 | 77 (6 data) | 5 | 9 (MS* 8, VIEWFILE 1) | DAC (some of its 11 routines) | the rest: the file modules (11 names), SBDAC, INTERUPT, NEWHOOK, GETRGB/SETRGB, CALLDTOR, and the 18 F names |
 

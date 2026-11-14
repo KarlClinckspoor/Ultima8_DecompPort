@@ -10,7 +10,7 @@ so the parts are consistent with each other. `values['describe']` is printed in 
 import random
 import struct
 
-from .generators import GENERATORS
+GENERATORS = {}                 # merged into the harness by its family-module loader
 from . import convs
 
 SEG = 0x10000

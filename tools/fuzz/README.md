@@ -151,7 +151,7 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `entry` | public symbol, `SSSS:OOOO`, or `MODULE.SEGMENT+off` |
 | `port` | the glue's exported function |
 | `call`, `convention` | `far` (default) or `near` (refused if the code segment has bytes at FFF0h, where the return trampoline goes); `c` (default) or `pascal` |
-| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32`, `farptr:<buffer>`, or `sel:<buffer>` (the buffer's selector alone: with an offset argument before it, a far pointer whose offset varies per case); scalar args may have `range`, `edges`, `ge`, `between` like inputs |
+| `args` | `[{name, type}]` in C order; type `i8 u8 i16 u16 i32 u32`, `farptr:<buffer>`, or `sel:<buffer>` (the buffer's selector alone, a WORD; the buffer must be at offset 0; the port gets its address); scalar args may have `range`, `edges`, `ge`, `between` like inputs |
 | `ret` | `void`, `u8`/`i8` (AL), `i16`/`u16` (AX), `i32`/`u32` (DX:AX), `farptr:<buffer>` (DX:AX compared by where it points; the glue returns the offset from the buffer), `name:<conv>` (AX a name, compared by meaning) |
 | `inputs` | other values: `{name, type, range = [lo, hi], edges = [...], ge = "other", between = ["a", "b"]}`; ranges are in the type's signedness |
 | `globals` | `{name, at, size, port, init, compare = true, conv}`: DOS address, size, the port's FZ_GLOBAL name; init `"<input>"` (or a case value a generator made: an integer or bytes), `"image"`, `"farptr:<buffer>"` or `"sel:<buffer>"` (DOS side only: `port = ""`, `compare = false`; the glue is handed the buffer); `conv` when the port's layout differs |
@@ -162,15 +162,22 @@ the six current targets takes about 7 s plus 10 s of start-up (build check, map,
 | `es` | `null` (default) or `dgroup`: ES on entry |
 | `exclude` | `{reg = "why"}`: a preserved-register, `sp` or `df` check this routine is exempt from |
 | `faults` | why a DOS-side exception is acceptable (the case then passes if nothing else differs) |
-| `known`, `known_check` | a known difference and the check (`KNOWN_CHECKS` in `harness.py`) that accepts it only where both sides match written models; others in the target still fail; with no difference left, the entry is reported stale |
+| `known`, `known_check` | a known difference and the check (`KNOWN_CHECKS` in `harness.py`) that accepts it only where both sides match written models; others in the target still fail; with no difference left, the entry is reported stale. A check with the attribute `problems = True` is also called for cases with DOS-side problems, as `f(t, values, dos, port, problems, {'bufsel', 'host'})`, and may accept a fault it models exactly (the draw family's `word_wrap_fault`, `drawline_divide_overflow`, `scale_divide`, `sdfdxf_stack`) |
 | `known_if` | `"probe=value"`: `known` applies only while the probe gives that value (see above) |
 | `port_init` | `{global = "<transform>"}`: the port side's value derived from the DOS side's (see `randint_preimage`) |
 | `port_init_if` | `"probe=value"`: as `known_if`, for `port_init` |
 | `stats` | a `STATS` function in `harness.py` (or `gen_world.STATS`) whose counts are printed after the target (RandInt: steps of each kind; `stubs`: calls per callee; `returns`; `collide`) |
 | `stubs` | call stubs, as `[[target.stubs]]` tables: `symbol`, `port`, `args`, `returns`, `effects`, `rows` (see "Calls out of the routine") |
+| `shape` | a `SHAPERS` function `f(rng, values, target, edge_phase)` that adjusts a case's scalar inputs after they are drawn (relations `ge`/`between` cannot state: a clip inside the pitch, a frame placed across a clip edge) |
+| `seconds` | the DOS-side watchdog for this target (default 5 s) |
 
 4. Run `--only <name> --cases 100000`, then prove the target can fail: patch a byte of the
    routine with `--patch` and check the report (and add the case to `selftest.py`).
+
+**Family modules.** A family's generators, shapers, known checks, stats, transforms and probes
+go in `tools/fuzz/gen_<family>.py` as dicts named `GENERATORS`, `SHAPERS`, `KNOWN_CHECKS`,
+`STATS`, `TRANSFORMS`, `PROBES`; `harness.py` merges every such module at import (a name defined
+twice is an error), so a family adds targets without editing the shared files.
 
 Every exclusion needs its reason written in the targets file; the harness's own default
 exclusions (BX, CX, ES and flags other than DF are not results under the Borland C
@@ -262,7 +269,8 @@ and name arrays (DLASM), one item node; the MOTCHECK tracker is converted in its
 - `harness.py`: targets file, inputs, DOS side, port side, comparison, reports.
 - `machine.py`: the protected-mode Unicorn machine. `ne.py`: NE loader and relocations.
   `mapfile.py`: `U8.MAP`. `porthost.py`: builds and loads the host library.
-  `generators.py`: structured buffer contents.
+  `generators.py`: structured buffer contents. `gen_draw.py`: the draw family's shape-frame
+  generator, shapers and known checks; `FINDINGS-draw.md`: what the draw targets found.
 - `stubs.py`: call stubs (both sides). `convs.py`: conversions between layouts.
   `gen_world.py`: the world family's generators, conversions and statistics.
 - `targets.toml`: the targets. `TARGETS.md`: every routine in the `.ASM` modules, by family.
