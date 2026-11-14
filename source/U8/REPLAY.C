@@ -210,9 +210,11 @@ static rp_u32 checkpoints;
 static rp_u32 periodicChecks;
 static rp_u32 skipped;
 static rp_u32 nested;
-static int pumpCounted;           // pumps already counts the pump in progress (pumpRead)
+static int pumpCounted;           // pumpRead is handling a pump it has counted (record.c pump_in_progress)
 static rp_u32 dumpIndex;         // STATE.OUT's index: every checkpoint written
 static int finalDone;            // the final checkpoint is written; nothing follows it
+static int inGameExit;           // atExit is running: the program is already leaving
+static const char far *dumpFailure;   // why STATE.OUT could not be written (rp_dump_failed)
 
 // Keys and mouse (events.c).
 static rp_u16 keyBuffer[KEY_BUFFER_SIZE];
@@ -261,7 +263,8 @@ static void resetState(void)
 	nextCheckMs = CHECK_MS;
 	nextSnapshotMs = SNAPSHOT_MS;
 	pumps = eventsTaken = checkpoints = periodicChecks = skipped = nested = 0;
-	pumpCounted = finalDone = 0;
+	pumpCounted = finalDone = inGameExit = 0;
+	dumpFailure = 0;
 	dumpIndex = 0;
 	for (i = 0; i < 6; i++)
 		values[i] = 0;
@@ -654,8 +657,16 @@ static void atExit(void)
 	// The final checkpoint after a game exit (record.c record_game_exit): Exit() has run the
 	// game's exit systems, so the kernel is freed (PROC and UCOD have length 0); the static
 	// objects' destructors have not run yet (Borland's exit() calls the atexit functions first).
+	// The exit systems have restored text mode, so this final has no screen (contract 1.5).
+	inGameExit = 1;
+	rp_dump_game_exited();
 	checkpoint(3);
 	ending = 1;
+	if (dumpFailure != 0)
+	{
+		writeReport(dumpFailure);
+		return;
+	}
 	if (next.idle == 0 && next.op == OP_END)
 		sprintf(reason, "game exit where the recording ends (recorded exit code %ld)", (long) (rp_s32) next.a);
 	else
@@ -1072,6 +1083,25 @@ static void checkpoint(int kind)
 	dumpIndex++;
 }
 
+// RPDUMP.C could not write STATE.OUT (a write error, no memory, the rand pattern): the replay
+// ends here with the reason, exit code 1, rather than going on with a short or wrong file.
+// During the game's own exit (atExit) the program is already leaving: the reason goes into
+// RPCALLS.OUT there instead.
+RP_C void rp_dump_failed(const char far *why)
+{
+	if (dumpFailure != 0)
+		return;
+	dumpFailure = why;
+	if (inGameExit)
+		return;
+	if (ending)
+	{
+		writeReport(why);
+		return;
+	}
+	endReplay(END_SETUP, why);
+}
+
 // Contract 6c: as of just before the checkpoint. A checkpoint inside a pump that pumpRead has
 // already counted (the final one at the recording's end, or at a divergence found there) does not
 // count that pump.
@@ -1102,6 +1132,11 @@ static void checkpointIfDue(void)
 	if (gameMs < nextCheckMs)
 		return;
 	skipUnasked(0);
+	// record.c record_checkpoint: the periodic record is written and counted first, then the
+	// recording is checked, so a divergence found here still has this checkpoint in the dump
+	// (and the final after it).
+	checkpoint(periodicChecks % 10 == 0 ? 1 : 0);
+	periodicChecks++;
 	if (next.idle > 0 || next.op != OP_CHECK)
 	{
 		sprintf(reason, "diverged: a checkpoint is due where the recording has %s",
@@ -1118,9 +1153,7 @@ static void checkpointIfDue(void)
 		diverged(reason);
 		return;
 	}
-	checkpoint(periodicChecks % 10 == 0 ? 1 : 0);
 	checkpoints++;
-	periodicChecks++;
 	loadNext();
 	// next_check_us = game_us - game_us % 1000000 + 1000000, all over 1000.
 	nextCheckMs = gameMs - gameMs % CHECK_MS + CHECK_MS;
@@ -1142,7 +1175,6 @@ static rp_u32 pumpRead(rp_u16 *count)
 
 	*count = 0;
 	pumps++;
-	pumpCounted = 1;
 	if (next.idle > 0)
 	{
 		next.idle--;
@@ -1154,6 +1186,8 @@ static rp_u32 pumpRead(rp_u16 *count)
 		next.idle--;
 		return 0;
 	}
+	// record.c pump_in_progress: a final checkpoint written from here is as of before this pump.
+	pumpCounted = 1;
 	if (next.op == OP_END || next.op == OP_EOF)
 	{
 		finished();
@@ -1169,6 +1203,7 @@ static rp_u32 pumpRead(rp_u16 *count)
 		diverged(reason);
 		return 0;
 	}
+	pumpCounted = 0;
 	step = next.a;
 	if (next.op == OP_EVENTS)
 	{

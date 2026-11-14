@@ -15,5 +15,11 @@
 RPDUMP_C void rp_dump_checkpoint(int kind, unsigned long index, unsigned long game_ms);
 // Flushes and closes STATE.OUT (after the final checkpoint); a later checkpoint is not written.
 RPDUMP_C void rp_dump_close(void);
+// The game is leaving through its own exit (REPLAY.C atExit): the final written next has no
+// screen (SCR length 0; contract revision 1.5), the exit systems having restored text mode.
+RPDUMP_C void rp_dump_game_exited(void);
+// RP_VIDEO_MODE_SET (RPHOOK.H), right after VideoMode::activate's int 10h: after mode 13h the
+// DAC is set to all zeros, as the port's palette starts (video.c video_reset).
+RPDUMP_C void rp_video_mode_set(int mode);
 
 #endif

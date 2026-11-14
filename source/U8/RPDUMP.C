@@ -50,7 +50,7 @@
 //                                            packed: checked below), offset 10 (pad_0a) and
 //                                            12..26 (pad_0c) written as 0 = 12545 bytes
 // FLAG  0x400 bytes                          GlobalFlag::bits, length 0 if null
-// PROC  (Kernel::processList != 0, else length 0)
+// PROC  (kernelReadable(): processList != 0 and not inside Kernel::load; else length 0)
 //       u16 Kernel::maxProcesses, u16 Kernel::totalProcesses, u8 Kernel::currentPriority
 //       per slot i < maxProcesses with Kernel::isProcess(processList[i]) (non-null):
 //       u16 i, u16 pid, u16 ref, u16 processType (an enum: int, 16 bits), u8 priority (the whole
@@ -58,8 +58,9 @@
 //       u16 n + n x u16 dependList.data[], u16 m + m x u16 notifyList.data[]
 //       (n = count when data != 0, else 0). Not written: the vtable pointer, pad_09,
 //       allocations, the lists' linearType and data pointer
-// UCOD  (Kernel::processList != 0, else length 0; length 0 with no usecode process)
-//       per slot, in slot order, a process whose vtable pointer is UnkProcess's (isUnkProcess):
+// UCOD  (kernelReadable(), else length 0; length 0 with no usecode process)
+//       per slot, in slot order, a process whose vtable pointer is UnkProcess's and that is not
+//       a phantom (isUnkProcess; contract revision 1.5):
 //       u16 pid, u16 unit, u16 FP_OFF(routine.ip) (exactly what UnkProcess::save writes),
 //       u16 thisOffset, u8 thisSize, u8 finished, u8 running, u8 routine.suspended
 // CAM   (theCamera != 0, else length 0: clarification 3; the port writes it always)
@@ -71,8 +72,9 @@
 // SCR   kinds 1, 2, 3: 64000 bytes of VGA memory, A000:0000 through VgaScreenDescriptor (the
 //       selector the game itself draws and slams through; 0 before SetVgaScreenDescriptor, and
 //       then 64000 zero bytes are written), then 768 bytes: the DAC read back with the game's
-//       own GETCOLORBANKRGB(0, 256, ...) (GETRGB.ASM: ports 3C7h/3C9h, 6-bit values). Kind 0:
-//       length 0
+//       own GETCOLORBANKRGB(0, 256, ...) (GETRGB.ASM: ports 3C7h/3C9h, 6-bit values). Kind 0,
+//       and a final written after the game's own exit: length 0 (revision 1.5). The DAC is
+//       zeroed after the mode-13h set (rp_video_mode_set), as the port's palette starts
 // CALL  8 x u32 from REPLAY.C (rp_call_counts): pumps, events taken, values read by tag 1..5,
 //       periodic checkpoints; all as of just before this checkpoint (6c)
 
@@ -126,6 +128,18 @@ static int outDead;              // a write failed or the file is closed: nothin
 static unsigned char *outBuffer; // BUFFER_SIZE bytes
 static unsigned outLength;
 static unsigned char *palette;   // 2 + PALETTE_BYTES bytes (see screenSection)
+static int gameExited;           // rp_dump_game_exited: the next final has no screen
+
+// A write that failed, or anything else that would leave STATE.OUT short or wrong: the file is
+// closed, nothing more is written, and the replay ends with the reason (REPLAY.C, exit code 1).
+static void fail(const char far *why)
+{
+	if (outFile >= 0)
+		_dos_close(outFile);
+	outFile = -1;
+	outDead = 1;
+	rp_dump_failed(why);
+}
 
 static void flush(void)
 {
@@ -138,9 +152,9 @@ static void flush(void)
 	}
 	if (_dos_write(outFile, outBuffer, outLength, &wrote) != 0 || wrote != outLength)
 	{
-		_dos_close(outFile);
-		outFile = -1;
-		outDead = 1;
+		outLength = 0;
+		fail("dump: writing STATE.OUT failed (disk full?)");
+		return;
 	}
 	outLength = 0;
 }
@@ -161,9 +175,7 @@ static void put(const void far *bytes, unsigned long length)
 			n = length > 0xF000UL ? 0xF000U : (unsigned) length;
 			if (_dos_write(outFile, (void far *) p, n, &wrote) != 0 || wrote != n)
 			{
-				_dos_close(outFile);
-				outFile = -1;
-				outDead = 1;
+				fail("dump: writing STATE.OUT failed (disk full?)");
 				return;
 			}
 		}
@@ -231,13 +243,25 @@ static void section(const char *tag, unsigned long length)
 
 // ---------------------------------------------------------------- tests
 
+// The kernel's list can be read: it exists, and Kernel::load is not in the middle of replacing
+// it. Kernel::load reads the kernel's statics from the save in one record, from processList up
+// to and including magicNumberEnd (157 bytes: processList at 0094:8BD0, magicNumberEnd at
+// 0094:8C6C), so from then until its end processList may name the saving session's memory and
+// the processes read back have their lists' stale data pointers; magicNumberEnd is 0xED in
+// that window (Kernel::save wrote it so) and set back to 0xEC at the end of load. Kernel::save
+// holds 0xED too while it writes; a final written there loses PROC and UCOD as well.
+static int kernelReadable(void)
+{
+	return Kernel::processList != 0 && Kernel::magicNumberEnd != 0xED;
+}
+
 // A pointer the kernel holds now: one of processList's entries. Compares pointers only, so a
 // dangling one is never read.
 static int liveProcess(const void far *object)
 {
 	unsigned i;
 
-	if (object == 0 || Kernel::processList == 0)
+	if (object == 0 || !kernelReadable())
 		return 0;
 	for (i = 0; i < Kernel::maxProcesses; i++)
 		if ((const void far *) Kernel::processList[i] == object)
@@ -255,9 +279,13 @@ static unsigned unkProcessVtable(void)
 	return _AX;
 }
 
+// A UCOD row (contract revision 1.5): an UnkProcess that is not a phantom. A terminated
+// process stays in processList as a phantom until freePhantoms, and Borland's destructor leaves
+// the vtable pointer as it was, so the vtable test alone would list it; the port's dynamic_cast
+// does not.
 static int isUnkProcess(Process *p)
 {
-	return Kernel::isProcess(p) && *(unsigned far *) p == unkProcessVtable();
+	return Kernel::isProcess(p) && *(unsigned far *) p == unkProcessVtable() && !p->isPhantom();
 }
 
 // Borland's rand(): static long Seed in its module's _DATA (DGROUP). rand begins
@@ -284,7 +312,10 @@ static unsigned long randSeed(void)
 		}
 	}
 	if (randSeedFound < 0)
+	{
+		fail("dump: rand() does not begin as CL.LIB's does; the Borland rand state cannot be read");
 		return 0;
+	}
 	// DGROUP's selector: the segment of any static here.
 	return *(unsigned long far *) MK_FP(FP_SEG(&randSeedFound), randSeedOffset);
 }
@@ -409,7 +440,7 @@ static void processSection(void)
 	unsigned i;
 	Process *p;
 
-	if (Kernel::processList == 0)
+	if (!kernelReadable())
 	{
 		section("PROC", 0);
 		return;
@@ -450,7 +481,7 @@ static void usecodeSection(void)
 	unsigned i;
 	UnkProcess *u;
 
-	if (Kernel::processList != 0)
+	if (kernelReadable())
 		for (i = 0; i < Kernel::maxProcesses; i++)
 			if (isUnkProcess(Kernel::processList[i]))
 				length += 12;
@@ -514,7 +545,9 @@ static void mapSection(void)
 
 static void screenSection(int kind)
 {
-	if (kind == 0)
+	// No screen in a light checkpoint, nor in a final written after the game's own exit (the exit
+	// systems have restored text mode): contract revision 1.5.
+	if (kind == 0 || (kind == 3 && gameExited))
 	{
 		section("SCR ", 0);
 		return;
@@ -553,13 +586,22 @@ static int openDump(void)
 		return 0;
 	outBuffer = (unsigned char *) malloc(BUFFER_SIZE);
 	palette = (unsigned char *) malloc(PALETTE_BYTES + 2);
-	if (outBuffer == 0 || palette == 0 || _dos_creat("STATE.OUT", _A_NORMAL, &h) != 0)
+	if (outBuffer == 0 || palette == 0)
 	{
-		outDead = 1;
+		fail("dump: no memory for STATE.OUT's buffers");
+		return 0;
+	}
+	if (_dos_creat("STATE.OUT", _A_NORMAL, &h) != 0)
+	{
+		fail("dump: STATE.OUT cannot be created");
 		return 0;
 	}
 	outFile = h;
 	outLength = 0;
+	// The rand pattern is checked before anything is written.
+	randSeed();
+	if (outDead)
+		return 0;
 	put("U8ST", 4);
 	u16(DUMP_VERSION);
 	u16(0);
@@ -590,6 +632,25 @@ extern "C" void rp_dump_checkpoint(int kind, unsigned long index, unsigned long 
 	u32(0);
 	// Each checkpoint reaches the file whole, so a run killed later keeps it.
 	flush();
+}
+
+extern "C" void rp_dump_game_exited(void)
+{
+	gameExited = 1;
+}
+
+// After mode 13h is set the BIOS has loaded its default palette into the DAC (and cleared video
+// memory: the mode number's bit 7 is clear). The port's palette starts as all zeros
+// (video.c video_reset) and its screen buffer as zeros, so here the DAC is zeroed too.
+extern "C" void rp_video_mode_set(int mode)
+{
+	int i;
+
+	if (mode != 0x13)
+		return;
+	outportb(0x3C8, 0);
+	for (i = 0; i < 3 * 256; i++)
+		outportb(0x3C9, 0);
 }
 
 extern "C" void rp_dump_close(void)
