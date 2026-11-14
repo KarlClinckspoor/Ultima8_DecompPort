@@ -426,8 +426,10 @@ class DosSide:
 		where = None
 		for k in range(self.t.repeat):
 			try:
+				# (tracing calls a Python hook per instruction, rep-string iterations included:
+				# CN_shiftUpAsm copies up to 192K, which then runs far past 5 s)
 				self.m.call(self.code_sel, self.ip, far=self.t.call == 'far', ss=self.ss, sp=self.sp0, ds=self.ds,
-				            es=self.es, args=args, regs=v['regs'], trace=trace, seconds=self.t.seconds)
+				            es=self.es, args=args, regs=v['regs'], trace=trace, seconds=self.t.seconds * (20 if trace else 1))
 			except Fault as f:
 				problems.append(f'call {k + 1}: fault: {f.what} at {f.cs:04X}:{f.ip:04X}')
 				where = (f.cs, f.ip)
