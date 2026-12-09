@@ -2,13 +2,15 @@
 //
 //   u8edit [--data DIR] [--save FILE] [--map N]
 //   u8edit [--data DIR] [--save FILE] --export-web OUT [--maps 1,3,...]
+//   u8edit [--data DIR] --export-sprites OUT [--shapes 1,...]
 //
 // An editor for Ultima VIII's world and game data.
 //
 // With no --data it uses U8_DATA, then the folder it last used, then the port's (data= in
 // u8port.cfg), then asks. The switches after that are for testing and for pictures: they set up
 // a view, save it, and quit. --export-web writes the maps for the Ultima Cartographer
-// (ui/webexport.h) without a window, prints a size report, and quits.
+// (ui/webexport.h) without a window, prints a size report, and quits. --export-sprites writes
+// actor shapes' frames by action, direction and step (ui/spriteexport.h) the same way.
 
 #include <QAction>
 #include <QApplication>
@@ -34,6 +36,7 @@
 #include "ui/mainwindow.h"
 #include "ui/mapview.h"
 #include "ui/usecodeview.h"
+#include "ui/spriteexport.h"
 #include "ui/webexport.h"
 
 static void darkPalette(QApplication &app)
@@ -108,13 +111,50 @@ static int exportWeb(const QString &dir, const QString &save, const QString &out
 	return 0;
 }
 
+// --export-sprites: write the shapes' views, quit; 0 on success.
+static int exportSprites(const QString &dir, const QString &out, const QString &shapeList)
+{
+#ifdef _WIN32
+	if (!GetStdHandle(STD_OUTPUT_HANDLE) && AttachConsole(ATTACH_PARENT_PROCESS))
+	{
+		freopen("CONOUT$", "w", stdout);
+		freopen("CONOUT$", "w", stderr);
+	}
+#endif
+	QTextStream report(stdout);
+	QTextStream err(stderr);
+	if (dir.isEmpty())
+	{
+		err << "u8edit: no game folder (give --data)" << Qt::endl;
+		return 1;
+	}
+	SpriteExport::Options options;
+	for (const QString &s : shapeList.split(QLatin1Char(','), Qt::SkipEmptyParts))
+	{
+		bool ok = false;
+		options.shapes << s.trimmed().toInt(&ok, 0);
+		if (!ok)
+		{
+			err << "u8edit: --shapes wants numbers, as 1,0x2e" << Qt::endl;
+			return 1;
+		}
+	}
+	QString error;
+	if (!SpriteExport::write(dir, out, options, report, &error))
+	{
+		err << "u8edit: " << error << Qt::endl;
+		return 1;
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifndef _WIN32
 	// The export opens no window, so it can run where there is no display. (On Windows the
 	// usual platform plugin is enough, and the offscreen one is often not shipped.)
 	for (int i = 1; i < argc; i++)
-		if (!strncmp(argv[i], "--export-web", 12) && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
+		if ((!strncmp(argv[i], "--export-web", 12) || !strncmp(argv[i], "--export-sprites", 16)) && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
 			qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
 			qputenv("QT_QPA_PLATFORM", "offscreen");
 #endif
@@ -142,8 +182,10 @@ int main(int argc, char **argv)
 	QCommandLineOption noEggs("no-eggs", "Start with eggs hidden.");
 	QCommandLineOption exportWebDir("export-web", "Write the maps for the Ultima Cartographer to this folder, then quit.", "dir");
 	QCommandLineOption exportMaps("maps", "With --export-web: the maps to write (default: every map with items).", "1,3,...");
+	QCommandLineOption exportSpritesDir("export-sprites", "Write actor shapes' frames by action, direction and step to this folder, then quit.", "dir");
+	QCommandLineOption exportShapes("shapes", "With --export-sprites: the shapes to write (default: 1, the Avatar).", "1,...");
 	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs,
-		exportWebDir, exportMaps});
+		exportWebDir, exportMaps, exportSpritesDir, exportShapes});
 	cl.process(app);
 
 	QString dir = cl.value(data);
@@ -154,6 +196,8 @@ int main(int argc, char **argv)
 	if (dir.isEmpty())
 		dir = MainWindow::portDataDir();
 
+	if (cl.isSet(exportSpritesDir))
+		return exportSprites(dir, cl.value(exportSpritesDir), cl.value(exportShapes));
 	if (cl.isSet(exportWebDir))
 		return exportWeb(dir, cl.value(save), cl.value(exportWebDir), cl.value(exportMaps));
 

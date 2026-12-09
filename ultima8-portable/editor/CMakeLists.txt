@@ -20,6 +20,8 @@ option(U8EDIT_TESTS "Build u8edit-tests" OFF)
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
 
 add_library(u8edit_core STATIC
+	src/data/animdat.cpp
+	src/data/animdat.h
 	src/data/disasm.cpp
 	src/data/disasm.h
 	src/data/flex.cpp
@@ -77,6 +79,8 @@ add_library(u8edit_core STATIC
 	src/ui/searchpanel.cpp
 	src/ui/searchpanel.h
 	src/ui/minimap.h
+	src/ui/spriteexport.cpp
+	src/ui/spriteexport.h
 	src/ui/shapebrowser.cpp
 	src/ui/shapebrowser.h
 	src/ui/translatedialog.cpp
