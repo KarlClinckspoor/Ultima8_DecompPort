@@ -3,6 +3,7 @@
 
 #include <dos.h>
 #include "CVIDMODE.H"
+#include "RPHOOK.H"
 
 // CRTC index/value pairs for the tweaked 256-colour modes.
 unsigned params[17] =
@@ -53,6 +54,7 @@ void VideoMode::activate(void)
 			mov al, biosMode
 			int 10h
 		}
+		RP_VIDEO_MODE_SET(biosMode);
 		break;
 
 	case 0x60:
