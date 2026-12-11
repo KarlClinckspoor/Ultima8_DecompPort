@@ -137,7 +137,7 @@ void Kernel::init(void)
 	memset(&regs, 0, sizeof(regs));
 	regs.ax = 0x3400;
 	DosRealIntr(0x21, &regs, 0L, 0);
-	asm sti
+	INTS_ON;
 	es = regs.es;
 	bx = regs.bx;
 	linear = (es << 4) + bx;
@@ -207,15 +207,14 @@ void Kernel::doProcesses(void)
 			}
 		}
 		if (interruptPending && realTimeEnabled) {
-			asm pushf
-			asm cli
+			INTS_SAVE_OFF;
 			asm xor ax, ax
 			asm mov es, ax
 			processBlank = 1;
 			realTimeInterruptHandler(regs);
 			asm add sp, size
 			processBlank = 0;
-			asm popf
+			INTS_RESTORE;
 		}
 		freePhantoms();
 		if (abortDoProcesses) {
@@ -292,8 +291,7 @@ void Kernel::reconfigureShrink(unsigned short newMax)
 	oldList = processList;
 	oldSize = processSize;
 	oldIds = idStringList;
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	processList = newList;
 	processSize = newSize;
 	idStringList = newIds;
@@ -302,7 +300,7 @@ void Kernel::reconfigureShrink(unsigned short newMax)
 		reconfigureCounter = 150;
 	else
 		reconfigureCounter = 0xffff;
-	asm popf
+	INTS_RESTORE;
 	delete oldList;
 	delete oldSize;
 	delete oldIds;
@@ -342,14 +340,13 @@ unsigned char Kernel::reconfigureExpand(void)
 	oldList = processList;
 	oldSize = processSize;
 	oldIds = idStringList;
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	processList = newList;
 	processSize = newSize;
 	idStringList = newIds;
 	maxProcesses += 30;
 	reconfigureCounter = 150;
-	asm popf
+	INTS_RESTORE;
 	delete oldList;
 	delete oldSize;
 	delete oldIds;
@@ -1055,8 +1052,7 @@ void Kernel::save(char *name)
 
 void Kernel::setPitDivisor(unsigned short divisor)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	asm mov al, 0x36
 	asm out 0x43, al
 	asm mov ax, divisor
@@ -1064,13 +1060,12 @@ void Kernel::setPitDivisor(unsigned short divisor)
 	asm mov al, ah
 	asm nop
 	asm out 0x40, al
-	asm popf
+	INTS_RESTORE;
 }
 
 void Kernel::setPitPeriod(unsigned long microseconds)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	hertz = 1000000L / microseconds;
 	pitPeriod = microseconds;
 	if (microseconds <= 54920L)
@@ -1079,7 +1074,7 @@ void Kernel::setPitPeriod(unsigned long microseconds)
 		halt(__FILE__, 2293);	// __LINE__
 	pitDivisor = microseconds;
 	setPitDivisor(microseconds);
-	asm popf
+	INTS_RESTORE;
 }
 
 void Kernel::realTimeExecutor(void)
@@ -1160,12 +1155,11 @@ void Kernel::realTimeExecutor(void)
 						currentProcess = savedCurrent;
 					}
 				} else if (p->isSafeInterrupt()) {
-					asm pushf
-					asm cli
+					INTS_SAVE_OFF;
 					currentInterruptPid = pid;
 					p->realTimeCycle();
 					currentInterruptPid = 0;
-					asm popf
+					INTS_RESTORE;
 				} else if (runAll && (p->getPriority() == currentPriority || p->getPriority() == 31)) {
 					savedCurrent = currentProcess;
 					currentProcess = pid;
@@ -1279,11 +1273,10 @@ void Kernel::enableRealTimeInterrupts(void)
 		return;
 	}
 	if (realTimeList.isAllocated()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		realTimeEnabled = 1;
 		enableInterrupt(0);
-		asm popf
+		INTS_RESTORE;
 	}
 }
 
@@ -1294,11 +1287,10 @@ void Kernel::disableRealTimeInterrupts(void)
 		intStatusChanged = 1;
 		return;
 	}
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	disableInterrupt(0);
 	realTimeEnabled = 0;
-	asm popf
+	INTS_RESTORE;
 }
 
 // The PIT runs at the rate of the most frequent real-time process.
@@ -1311,8 +1303,7 @@ void Kernel::calculateTimerRate(void)
 	unsigned long period;
 	unsigned long shortest;
 
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	if (realTimeList.isAllocated()) {
 		last = realTimeList.count - 1;
 		for (i = 0, shortest = 1000000L; i < last; i++) {
@@ -1323,7 +1314,7 @@ void Kernel::calculateTimerRate(void)
 		}
 		setPitPeriod(shortest);
 	}
-	asm popf
+	INTS_RESTORE;
 }
 
 void Kernel::execute(unsigned long ticks, void (*idle)(void))
@@ -1405,10 +1396,10 @@ void Kernel::interruptHandlerStage2(void)
 	if (!safe)
 		disableInterrupt(0);
 	inInterrupt = 1;
-	asm sti
+	INTS_ON;
 	asm cld
 	realTimeExecutor();
-	asm cli
+	INTS_OFF;
 	inInterrupt = 0;
 	borlandInterruptRegsPtr = 0;
 	if (intStatusChanged) {

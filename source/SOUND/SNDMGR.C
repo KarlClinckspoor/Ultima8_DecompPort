@@ -194,12 +194,11 @@ long SndMgr::play(short sample, short priority, short volume, int pitch)
 		samples[sample].users = 0;
 		return 0;
 	}
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	int channel = get_channel(sample, priority);
 	if (channel == -1)
 	{
-		asm popf
+		INTS_RESTORE;
 		return 0;
 	}
 	activeChannels++;
@@ -234,7 +233,7 @@ long SndMgr::play(short sample, short priority, short volume, int pitch)
 		DGTL_play(channel, samples[sample].dad->data, samples[sample].dad->size,
 			channels[channel].rate, channels[channel].volume);
 	}
-	asm popf
+	INTS_RESTORE;
 	return channels[channel].handle;
 }
 
@@ -272,12 +271,11 @@ long SndMgr::play_ambient(short sample, short priority, short volume, int pitch)
 	{
 		return 0;
 	}
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	int channel = get_channel(sample, priority);
 	if (channel == -1)
 	{
-		asm popf
+		INTS_RESTORE;
 		return 0;
 	}
 	activeChannels++;
@@ -293,7 +291,7 @@ long SndMgr::play_ambient(short sample, short priority, short volume, int pitch)
 	DGTL_play_ambient(channel, samples[sample].dad->data, samples[sample].dad->size,
 		samples[sample].dad->f_08, samples[sample].dad->f_0c,
 		channels[channel].rate, channels[channel].volume);
-	asm popf
+	INTS_RESTORE;
 	return channels[channel].handle;
 }
 
@@ -379,8 +377,7 @@ void SndMgr::stop_all(void)
 {
 	int i;
 
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	for (i = 0; i < NUM_CHANNELS; i++)
 	{
 		if (channels[i].handle)
@@ -398,7 +395,7 @@ void SndMgr::stop_all(void)
 			suspended[i].handle = 0;
 		}
 	}
-	asm popf
+	INTS_RESTORE;
 }
 
 void SndMgr::flush(void)

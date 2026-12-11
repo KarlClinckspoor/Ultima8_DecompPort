@@ -401,7 +401,7 @@ void ctrlF1Key(void)
 
 void ctrlF2Key(void)
 {
-	asm int 3;
+	DEBUG_BREAK;
 }
 
 void ctrlF3Key(void)
@@ -596,7 +596,7 @@ void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 		else if (x == 638 && y == 0)
 		{
 			count = 0;
-			asm int 3;
+			DEBUG_BREAK;
 		}
 		else
 			count = 0;

@@ -1,5 +1,6 @@
 // flags: -P -2 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d -r-
 // name: BIOSTIME.C
+// port: dos-only (the BIOS timer interrupt). The native port never compiles this file; port/ replaces it.
 
 #include <phapi.h>
 #include "KERNEL.H"

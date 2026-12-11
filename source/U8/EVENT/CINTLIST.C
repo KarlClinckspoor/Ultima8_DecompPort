@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: EVENT\CINTLIST.C
+// port: dos-only (the interrupt vector chain). The native port never compiles this file; port/ replaces it.
 
 #include <dos.h>
 #include "CINTLIST.H"

@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d -r-
 // name: HARDWARE.C
+// port: dos-only (the disk, memory, CPU and mouse checks at start). The native port never compiles this file; port/ replaces it.
 
 #include "ERROR.H"
 #include "CPROTMEM.H"

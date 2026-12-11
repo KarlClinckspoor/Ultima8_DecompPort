@@ -58,4 +58,27 @@ template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v);
 #define HOST_ONLY(d) d
 #endif
 
+// The interrupt flag. INTS_SAVE_OFF is pushf then cli, INTS_RESTORE the popf that pairs with it,
+// INTS_OFF and INTS_ON a bare cli and sti; DEBUG_BREAK is int 3. On the host the runtime keeps
+// the flag (and its saved copies) for the timer and sound callbacks that the port runs where DOS
+// took an interrupt.
+#ifdef __TURBOC__
+#define INTS_SAVE_OFF asm pushf; asm cli
+#define INTS_RESTORE asm popf
+#define INTS_OFF asm cli
+#define INTS_ON asm sti
+#define DEBUG_BREAK asm int 3
+#else
+extern "C" void port_ints_save_off(void);
+extern "C" void port_ints_restore(void);
+extern "C" void port_ints_off(void);
+extern "C" void port_ints_on(void);
+extern "C" void port_debug_break(void);
+#define INTS_SAVE_OFF port_ints_save_off()
+#define INTS_RESTORE port_ints_restore()
+#define INTS_OFF port_ints_off()
+#define INTS_ON port_ints_on()
+#define DEBUG_BREAK port_debug_break()
+#endif
+
 #endif

@@ -32,6 +32,7 @@ KEYWORDS = ['far', 'near', 'huge', 'cdecl', 'pascal', 'interrupt', '_export', '_
             '_saveregs', '_seg', '_far', '_near', '_huge', '_cdecl', '_pascal', '_interrupt']
 # Borland's headers that the sources name with a backslash, which no host file name can hold: the
 # stand-in each stands for.
+DOS_ONLY = 'port: dos-only'
 ALIASES = {r'sys\stat.h': 'stat.h'}
 CATEGORIES = [
     ('registers and inline assembly', r"\b_(AX|BX|CX|DX|AL|AH|BL|BH|CL|CH|DL|DH|ES|DS|SI|DI|BP|SP|FLAGS)\b|\basm\b|__emit__|geninterrupt|expected 'volatile', 'inline'"),
@@ -118,7 +119,11 @@ def main():
     args = ap.parse_args()
     if not STAND_INS.is_dir():
         sys.exit('exhume/runtime/port/include is missing: git submodule update --init')
-    files = sorted(p for p in SRC.rglob('*') if p.suffix.upper() in ('.C', '.CPP') and 'EUSECODE' not in p.parts)
+    every = sorted(p for p in SRC.rglob('*') if p.suffix.upper() in ('.C', '.CPP') and 'EUSECODE' not in p.parts)
+    # A source whose header comment says `port: dos-only` is replaced by the port's own C, as
+    # Exhume's portcheck.py has it ([port] dos_only): it is listed, not compiled.
+    dos_only = [p for p in every if DOS_ONLY in p.read_bytes()[:4000].decode('latin-1')]
+    files = [p for p in every if p not in dos_only]
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         prelude = tmp / 'prelude.h'
@@ -148,6 +153,9 @@ def main():
             print(e)
         return
     clean = sum(1 for e in per_file.values() if not e)
+    if dos_only:
+        print(f'{len(dos_only)} sources are dos-only, replaced by the port: '
+              + ', '.join(str(p.relative_to(SRC)) for p in dos_only))
     print(f'{len(files)} sources: {clean} compile for the host as they are; {len(seen)} distinct errors')
     for c, n in cats.most_common():
         print(f'{n:6}  {c}')

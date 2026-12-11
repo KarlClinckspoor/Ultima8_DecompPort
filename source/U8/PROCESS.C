@@ -637,37 +637,34 @@ void ProcessRealTime::connectToRealTime(unsigned char level)
 
 void ProcessRealTime::disconnectFromRealTime(void)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	Kernel::removeFromRealTime(pid);
 	flags &= ~PROC_ONREALTIME;
-	asm popf
+	INTS_RESTORE;
 }
 
 void ProcessRealTime::setSafeInterrupt(void)
 {
 	if (!isSafeInterrupt()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		setFlags(flags | PROC_SAFE);
 		if (isOnRealTime()) {
 			Kernel::totalNonSafe--;
 			Kernel::totalSafe++;
 		}
-		asm popf
+		INTS_RESTORE;
 	}
 }
 
 void ProcessRealTime::clrSafeInterrupt(void)
 {
 	if (isSafeInterrupt()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		setFlags(flags & ~PROC_SAFE);
 		if (isOnRealTime()) {
 			Kernel::totalSafe--;
 			Kernel::totalNonSafe++;
 		}
-		asm popf
+		INTS_RESTORE;
 	}
 }

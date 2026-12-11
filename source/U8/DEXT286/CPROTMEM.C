@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Om -Ov -Z -G -k- -d
 // name: DEXT286\CPROTMEM.C
+// port: dos-only (the protected-mode heap over Phar Lap's memory calls). The native port never compiles this file; port/ replaces it.
 
 #include <stdio.h>
 #include <stdlib.h>

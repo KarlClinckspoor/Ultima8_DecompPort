@@ -626,7 +626,7 @@ void DebugGump::doMenuCommand(Event &event)
 		refresh();
 		return;
 	case CMD_BREAK:
-		asm int 3;
+		DEBUG_BREAK;
 		refresh();
 		return;
 	case CMD_INSPECT:
