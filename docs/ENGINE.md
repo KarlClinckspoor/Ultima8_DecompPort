@@ -54,7 +54,7 @@ extender in front of an NE (segmented "new executable") image ([../BUILD.md](../
 
 | Part | What it is | Evidence |
 | --- | --- | --- |
-| Extender | `lib/RUN286B.EXE`, Origin's bound extender, the first 225,136 bytes of U8.EXE | BUILD.md "Binding" |
+| Extender | Origin's bound extender, the first 225,136 bytes of U8.EXE (`build.py` takes it from the original) | BUILD.md "Binding" |
 | NE image | 147 code segments, DGROUP and a stack segment | BUILD.md "How it compares" |
 | Debug data | TDINFO, with module and line records, the one part that differs | BUILD.md |
 | Imports | `AILXMI`, the Miles XMIDI driver, a DLL the installer copied in | `lib/AILXMI.DEF`, LESSONS-DECOMPILATION section 3 |
@@ -70,7 +70,7 @@ happens". In short:
 | assemble | TASM 3.1 `/ml /m5` plus a `; flags:` line | 50 modules in `source/`, plus `lib/AIL16.ASM` and `lib/DCMP8.ASM` |
 | librarian | TLIB, 63 objects through a `/0` library | reproduces which modules the debug data lists |
 | link | TLINK `/c /C /v /s /P=2048`, then MARKPHAR | order from `lib/U8.LNK` (239 lines) |
-| bind | `build.py` puts RUN286B in front of the NE image | the SDK's BIND286 refuses this extender |
+| bind | `build.py` puts the original's extender in front of the NE image | the SDK's BIND286 refuses this extender |
 | compare | `build.py` | `out/compare.txt`, part by part |
 
 The DOS clock is pinned and source file times are restored from `lib/SRCTIME.TSV`, because
@@ -97,8 +97,9 @@ this file was built": each file carries its own copy of the header inlines it us
 emitted them ([LESSONS-DECOMPILATION.md](LESSONS-DECOMPILATION.md) section 2, PORTING.md
 "Inline functions per file").
 
-What stays binary: `lib/C0PL.OBJ`, `lib/CL.LIB`, `lib/TMPL.LIB` (Borland's start-up and run-time
-library), `lib/PHAPI.LIB` (Phar Lap's API) and the bound extender. The Miles timer services
+What stays binary, and outside the repository (BUILD.md "Prerequisites"): `C0PL.OBJ`, `CL.LIB`,
+`TMPL.LIB` (Borland's start-up and run-time library), `PHAPI.LIB` (Phar Lap's API) and the bound
+extender. The Miles timer services
 (`lib/AIL16.ASM`) and the speech decoder (`lib/DCMP8.ASM`) are disassemblies, assembled by the
 build; their headers say they were "linked into U8.EXE as a finished object".
 
