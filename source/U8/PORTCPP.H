@@ -42,4 +42,20 @@ template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v);
 #define FETCH(T, p) port_fetch<T>(p)
 #endif
 
+// CASE_SCOPE and CASE_SCOPE_END: the braces of a case of a switch, on the host only, around a case
+// that constructs an object the later cases jump past (INTER.C's YammList and Item locals).
+// Borland let a jump pass the construction; standard C++ does not, unless the object's scope ends
+// first. Real braces would change Borland's code (the frame's layout), so under Borland both are
+// empty. HOST_ONLY(d) is a declaration the host needs where the variable's scope has ended
+// (INTER.C's search next uses the finder that search start declared).
+#ifdef __TURBOC__
+#define CASE_SCOPE
+#define CASE_SCOPE_END
+#define HOST_ONLY(d)
+#else
+#define CASE_SCOPE {
+#define CASE_SCOPE_END }
+#define HOST_ONLY(d) d
+#endif
+
 #endif

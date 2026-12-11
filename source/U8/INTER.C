@@ -251,6 +251,7 @@ int Routine::interpret(long &result)
 			YammList(localWord(*ip++), 0, 0).kill();
 			break;
 		case 0x44:	// load list element
+			CASE_SCOPE
 			w1 = popWord();
 			w2 = popWord();
 			w3 = *ip++;
@@ -276,7 +277,9 @@ int Routine::interpret(long &result)
 			if (w4 & 2)
 				list.kill();
 			break;
+			CASE_SCOPE_END
 		case 0x17:	// concat list
+			CASE_SCOPE
 			w2 = popWord();
 			w1 = popWord();
 			YammList first(w1, 0, 0);
@@ -284,12 +287,16 @@ int Routine::interpret(long &result)
 			first += w2;
 			pushWord(first.list);
 			break;
+			CASE_SCOPE_END
 		case 0x66:	// free stack list
+			CASE_SCOPE
 			w1 = *ip++;
 			YammList stackList(*(int *)(sp + w1), 0, 0);
 			stackList.kill();
 			break;
+			CASE_SCOPE_END
 		case 0x38:	// list contains
+			CASE_SCOPE
 			w1 = *ip++;
 			w4 = *ip++;
 			w2 = popWord();
@@ -302,7 +309,9 @@ int Routine::interpret(long &result)
 			reserve(-w1);
 			pushWord(w3);
 			break;
+			CASE_SCOPE_END
 		case 0x09:	// store list element
+			CASE_SCOPE
 			w1 = popWord();
 			w2 = *ip++;
 			w3 = *ip++;
@@ -310,6 +319,7 @@ int Routine::interpret(long &result)
 			YammList stored(*(int *)((char *)this + bp + w2), w3, w4);
 			stored.setElement(w1, sp);
 			break;
+			CASE_SCOPE_END
 		case 0x43:	// load local string list
 			w1 = *ip++;
 			w2 = *(int *)((char *)this + bp + w1);
@@ -325,6 +335,7 @@ int Routine::interpret(long &result)
 		case 0x19:	// xor string list
 		case 0x1a:	// subtract string list
 		case 0x1b:	// subtract list
+			CASE_SCOPE
 			w1 = *ip++;
 			w3 = popWord();
 			w2 = popWord();
@@ -337,10 +348,13 @@ int Routine::interpret(long &result)
 			pushWord(left.list);
 			right.kill();
 			break;
+			CASE_SCOPE_END
 		case 0x67:	// free stack string list
+			CASE_SCOPE
 			YammList stringList(stackWord(*ip++), 0, 1);
 			stringList.kill();
 			break;
+			CASE_SCOPE_END
 		case 0x0d:	// push string
 			int length;
 			length = FETCH(int16, ip);
@@ -740,6 +754,7 @@ int Routine::interpret(long &result)
 			}
 			break;
 		case 0x70:	// search start
+			CASE_SCOPE
 			w1 = *ip++;
 			w2 = *ip++;
 			w5 = *ip++;
@@ -806,7 +821,10 @@ int Routine::interpret(long &result)
 			pushWord(w4);
 			delete finder;
 			break;
+			CASE_SCOPE_END
 		case 0x73:	// search next
+			CASE_SCOPE
+			HOST_ONLY(ItemFinder *finder;)
 			finder = (ItemFinder *)(sp + 2);
 			w1 = finder->referent;
 			w2 = *(int *)sp;
@@ -815,6 +833,7 @@ int Routine::interpret(long &result)
 			if (w1)
 				finder->findNext();
 			break;
+			CASE_SCOPE_END
 		case 0x75:	// iterate list
 		case 0x76:	// iterate string list
 			w2 = *ip++;
