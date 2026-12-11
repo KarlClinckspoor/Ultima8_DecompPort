@@ -19,8 +19,11 @@ The port takes from it, as the Ultima VI ports do:
 - `runtime/replay/replay.c`, compiled by the replay DOS build and by the port;
 - `tools/replay.py` and `tools/golden.py`: recording, replaying, comparing and goldens.
 
-`build.py` stays the gate: `build.py --release gog --original <GOG U8.EXE>` must print
-`GATE PASS`. Exhume has no profile for Borland C++ 3.1 under Phar Lap 286, so its own build and
+`build.py` stays the gate: `build.py --borland ... --pharlap ... --libs ... --original <U8.EXE>`
+compares the rebuilt U8.EXE with the shipped one part by part. On master it prints
+`identical: 289 of 291 parts`: the build stamp in data/seg_148 (9 bytes) and the debug data
+differ, and nothing else. A change to `source/` keeps that report as it is, the debug data's size
+aside (a renamed type changes only the mangled names there). Exhume has no profile for Borland C++ 3.1 under Phar Lap 286, so its own build and
 gate do not apply here.
 
 ## What is different from the other Exhume ports
@@ -66,7 +69,9 @@ Borland's library and the Phar Lap API.
 1. The submodule and this measurement. *Done.*
 2. Make `source/` compile for the host, each change the original tokens under Borland
    (`portable.h`'s way, through `source/`'s own `hookgame.h`), with `build.py`'s gate after each
-   module: types and widths first, then far pointers, registers and the C++ rules.
+   module: types and widths first, then far pointers, registers and the C++ rules. *Done for
+   compiling* (below); the widths and layout pass of Exhume's "Writing for both builds" is still
+   to do, with the link.
 3. The replay DOS build: hooks at every input in `source/` (keys, mouse, timer, file times, disk
    free, the music driver's read-backs), Exhume's `replay.c` linked in, and the first sessions
    recorded in DOSBox-X from a new game.
@@ -74,3 +79,43 @@ Borland's library and the Phar Lap API.
    modules in C (each compared with the original in Unicorn), and the platform layer. Run as far
    as Devon's opening talk.
 5. The port replays the DOS sessions with every dump identical to DOS; goldens for CI.
+
+## Step 2: every source compiles for the host (2026-12-11)
+
+`python3 tools/portmeasure.py` now reports all 171 sources that are not DOS-only compiling for
+the host with no error, and the gate shows the DOS build as it was on master after every change.
+What it took:
+
+- **The portability layer for C++.** `port/u8compat.h` is Exhume's `compat.h` with what C++
+  needs on top: the library calls that are also method names (`read`, `write`, `open`, `close`,
+  `unlink`, `rename`, `exit`) renamed with object-like macros; Borland's C++ `random`, `abs`, and
+  no `max` or `min`; the Borland names Exhume's stand-in headers lack (conio's screen calls,
+  `find_t`, `chsize`, `ctrlbrk` ...); and the void `main`, renamed `u8_void_main` and called by
+  `port/u8main.cpp`, the `PORT_GAME_MAIN` Exhume's runtime runs. `port/include` has stand-ins for
+  Phar Lap's `phapi.h` and for `process.h` and `direct.h`.
+- **`portable.h` in the DOS build.** `build.py` stages Exhume's `runtime/include/portable.h` as
+  `SRC\EXHUME\PORTABLE.H`; `source/U8/PORTCPP.H` includes it, and adds the macros C++ needed,
+  each the original tokens under Borland: `TEMP_REF` (a temporary bound to a reference),
+  `VA_FROM` (a `va_list` taken from a parameter's address), `FETCH` (a cast used as an lvalue to
+  step through usecode), `CASE_SCOPE` (a block around a `case` whose locals another case jumps
+  past), `INTS_SAVE_OFF` and the other interrupt-flag macros, and `FRAME_PUSH` and `FRAME_POP`
+  (the machine stack used as a stack of words).
+- **Source changes the gate proves free.** Reference parameters made `const` where temporaries
+  are passed; `operator new(size_t)`; enum casts; loop counters used after their loop declared
+  before it; a far pointer's offset kept in a 16-bit integer written `FP_OFF`.
+- **DOS-only files.** Eleven sources are the DOS machine itself: Phar Lap's descriptors and
+  selectors (`DOSFIX32`, `DEXT286`), the protected-mode heap, the BIOS timer, the PIT, the mouse
+  driver, the VGA mode switch, the interrupt chain and the hardware checks. Each says
+  `port: dos-only` in its header, as Exhume's `portcheck.py` reads it; the port replaces them in
+  `port/`, and `portmeasure.py` lists them instead of compiling them.
+- **Host versions of inline assembly.** The BIOS, DOS and port I/O the game's C++ does in inline
+  assembly has a host version beside it under `#ifdef __TURBOC__`, as Underworld Exhumed's
+  sources do: the same register loads through `compat.h`'s register file and `geninterrupt`, and
+  `outportb`, so the runtime sees the calls DOS saw. Where DOS read arguments off its own stack
+  frame (`List::constructList`, `NewGump::registerHotKeys`, `getRomFontPtr`), the host reads them
+  as parameters.
+
+Still open before the link: Exhume's C runtime declares its functions with C linkage and has no
+`extern "C"` for C++ callers, so the link needs that settled; the widths pass (`unsigned` and
+`int` are 16 bits in DOS); and the host warnings, which `portmeasure.py` does not count yet.
+
