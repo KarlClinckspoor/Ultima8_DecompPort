@@ -47,7 +47,7 @@ QTableWidgetItem *numberCell(int v, bool editable)
 
 }
 
-// What GAME-MECHANICS.md found the flags to be, offered until the user names them.
+// What docs/MECHANICS.md found the flags to be, offered until the user names them.
 QString FlagsView::defaultName(int bit, int width)
 {
 	static const QMap<QPair<int, int>, const char *> names = {
