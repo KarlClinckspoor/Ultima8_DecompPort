@@ -208,11 +208,17 @@ void Kernel::doProcesses(void)
 		}
 		if (interruptPending && realTimeEnabled) {
 			INTS_SAVE_OFF;
+#ifdef __TURBOC__
 			asm xor ax, ax
 			asm mov es, ax
+#else
+			_ES = 0;
+#endif
 			processBlank = 1;
 			realTimeInterruptHandler(regs);
-			asm add sp, size
+#ifdef __TURBOC__
+			asm add sp, size	// the caller of an interrupt function drops its frame
+#endif
 			processBlank = 0;
 			INTS_RESTORE;
 		}
@@ -1053,6 +1059,7 @@ void Kernel::save(char *name)
 void Kernel::setPitDivisor(unsigned short divisor)
 {
 	INTS_SAVE_OFF;
+#ifdef __TURBOC__
 	asm mov al, 0x36
 	asm out 0x43, al
 	asm mov ax, divisor
@@ -1060,6 +1067,11 @@ void Kernel::setPitDivisor(unsigned short divisor)
 	asm mov al, ah
 	asm nop
 	asm out 0x40, al
+#else
+	outportb(0x43, 0x36);
+	outportb(0x40, divisor & 0xFF);
+	outportb(0x40, divisor >> 8);
+#endif
 	INTS_RESTORE;
 }
 
@@ -1397,7 +1409,9 @@ void Kernel::interruptHandlerStage2(void)
 		disableInterrupt(0);
 	inInterrupt = 1;
 	INTS_ON;
+#ifdef __TURBOC__
 	asm cld
+#endif
 	realTimeExecutor();
 	INTS_OFF;
 	inInterrupt = 0;

@@ -73,6 +73,7 @@ void WindowGump::gotoxy(short x, short y)
 	cursorY = y;
 	unsigned char column = get_dx() + x;
 	unsigned char row = get_dy() + y;
+#ifdef __TURBOC__
 	asm {
 		mov ah, 2
 		xor bx, bx
@@ -80,6 +81,13 @@ void WindowGump::gotoxy(short x, short y)
 		mov dh, row
 		int 10h
 	}
+#else
+	_AH = 2;
+	_BX = 0;
+	_DL = column;
+	_DH = row;
+	geninterrupt(0x10);
+#endif
 }
 
 void WindowGump::print(char *format, ...)
@@ -151,6 +159,7 @@ void WindowGump::activate(void)
 
 void WindowGump::moveCursor(int x, int y)
 {
+#ifdef __TURBOC__
 	asm {
 		mov ah, 2
 		mov bh, 0
@@ -158,6 +167,13 @@ void WindowGump::moveCursor(int x, int y)
 		mov dh, byte ptr y
 		int 10h
 	}
+#else
+	_AH = 2;
+	_BH = 0;
+	_DL = (unsigned char)x;
+	_DH = (unsigned char)y;
+	geninterrupt(0x10);
+#endif
 }
 
 WindowFrame::WindowFrame(NewGumpId id, NewGump *parent, Rect r, char *chars, char color) :

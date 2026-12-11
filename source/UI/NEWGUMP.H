@@ -118,7 +118,11 @@ public:
 	int get_dy(void);
 	int getRelX(Event &);
 	int getRelY(Event &);
+#ifdef __TURBOC__
 	void registerHotKeys(...);
+#else
+	void registerHotKeys(int, ...);	// the port's: C++ reads no ... without a named parameter
+#endif
 	unsigned char searchHotKeys(Event &);
 	void restore(Rect);
 	void restore(void);

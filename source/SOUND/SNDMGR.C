@@ -83,6 +83,7 @@ unsigned char SndMgr::init_sound_blaster(short irq, short port, short dma)
 		printf("Boundary error in sound blaster initialization.\n");
 	}
 	// Mixer register 0x83
+#ifdef __TURBOC__
 	asm {
 		push ax
 		push dx
@@ -96,6 +97,10 @@ unsigned char SndMgr::init_sound_blaster(short irq, short port, short dma)
 		pop dx
 		pop ax
 	}
+#else
+	outportb(port + 4, 0x83);
+	outportb(port + 5, 0x0B);
+#endif
 	if (DGTL_init(port, irq, dma, dmaSelector, 0, dmaParagraph) == -1)
 	{
 		return 0;

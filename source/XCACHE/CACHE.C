@@ -70,11 +70,17 @@ void profileCache(void)
 
 void dump(void)
 {
+#ifdef __TURBOC__
 	asm {
 		mov al, 0x83
 		mov ah, 0
 		int 0x10
 	}
+#else
+	_AL = 0x83;
+	_AH = 0;
+	geninterrupt(0x10);
+#endif
 	textmode(C80);
 	textmode(C4350);
 	CacheNodePtr::dumpCache(0);
@@ -504,11 +510,17 @@ int CacheNodePtr::deallocateLru(CacheNodeType type)
 
 void CacheNodePtr::verifyFailed(unsigned short check, char *file, unsigned short line)
 {
+#ifdef __TURBOC__
 	asm {
 		mov al, 0x83
 		mov ah, 0
 		int 0x10
 	}
+#else
+	_AL = 0x83;
+	_AH = 0;
+	geninterrupt(0x10);
+#endif
 	textmode(C80);
 	textmode(C4350);
 	traceGet((TraceLevel)50, "verify failed at %d in %s, line %d\r\n", check, file, line);

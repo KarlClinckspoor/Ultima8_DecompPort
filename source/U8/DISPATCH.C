@@ -1,6 +1,7 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d -vi-
 // name: DISPATCH.C
 
+#include <dos.h>
 #include "..\UI\NEWGUMP.H"
 #include "ERROR.H"
 #include "CFILE.H"
@@ -161,11 +162,17 @@ void Dispatcher::uninit(void)
 // Nonzero when a key is waiting in the BIOS buffer.
 int keyWaiting(void)
 {
+#ifdef __TURBOC__
 	asm mov ah, 1
 	asm int 16h
 	asm jnz done
 	asm xor ax, ax
 done:
+#else
+	_AH = 1;
+	geninterrupt(0x16);
+	return (_FLAGS & 0x40) ? 0 : _AX;	// ZF: no key
+#endif
 }
 
 void Dispatcher::poll(void)
@@ -200,8 +207,13 @@ void Dispatcher::poll(void)
 		key = 0;
 		char scan = 0;
 		char ascii = 0;
+#ifdef __TURBOC__
 		asm xor ah, ah
 		asm int 16h
+#else
+		_AH = 0;
+		geninterrupt(0x16);
+#endif
 		scan = _AH;
 		ascii = _AL;
 		if (ascii)

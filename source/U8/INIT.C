@@ -94,6 +94,7 @@ FileHandleExtender::FileHandleExtender(void)
 		_openfd[i] = 0xFFFF;
 
 	// Allocate last fit while DOS grows the handle table, then first fit again.
+#ifdef __TURBOC__
 	asm {
 		mov ah, 58h
 		mov al, 1
@@ -109,6 +110,19 @@ FileHandleExtender::FileHandleExtender(void)
 		mov bx, 0
 		int 21h
 	}
+#else
+	_AH = 0x58;
+	_AL = 1;
+	_BX = 2;
+	geninterrupt(0x21);
+	_AH = 0x67;
+	_BX = NUM_FILES;
+	geninterrupt(0x21);
+	_AH = 0x58;
+	_AL = 1;
+	_BX = 0;
+	geninterrupt(0x21);
+#endif
 
 	closed = FALSE;
 }
