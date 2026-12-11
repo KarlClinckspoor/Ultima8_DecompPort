@@ -23,6 +23,17 @@ first (0, 1, 7FFFh, 8000h, FFFFh and each routine's own boundaries).
              (RANDINT.ASM / game/u8/randint.cpp): results and the seed after each call
   COLLIDE    Collision (COLLIDE.ASM / game/u8/collide.cpp): random shape frames, both
              encodings, points inside, outside and at 16-bit extremes
+  DRAW       PutPixel, DrawBox, DrawRectangle, DrawLine, ClearViewport (VDPUTPIX, VDBOX,
+             VDRECT, VDLINE, CLRVPT): random viewports and clip rectangles, the whole
+             64 KB of pixels compared
+  COPYVP     CopyViewport (CPYVPT): two viewports of different sizes and pitches
+  SCROLL     the eight MoveScreen routines (MSUP ... MSDR): every shift from 0 to the
+             viewport's size less one
+
+Where the original would have stopped with a CPU fault, the case is counted as skipped
+and not compared: a word at offset FFFFh of a 64 KB selector (a general protection fault),
+or a divide error from idiv when a line's ends are 16-bit extremes. The port keeps going
+in both, by design (segmem.h, vdline.cpp).
 
   python3 tests/asm_diff.py --exe /path/to/U8.EXE [--map ../out/U8.MAP] [--quick|--deep]
                             [--seed N] [test names...]
@@ -42,7 +53,7 @@ import subprocess
 import sys
 import tempfile
 
-from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16
+from unicorn import UC_ERR_EXCEPTION, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, Uc, UcError, UC_ARCH_X86, UC_MODE_16
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX,
                                UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP, UC_X86_REG_SP,
                                UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
@@ -104,6 +115,10 @@ def read_map(path):
     return out
 
 
+class OriginalFault(RuntimeError):
+    """The original stopped with a CPU fault: there is nothing for the port to match."""
+
+
 class Machine:
     """The segments a test needs, loaded at their own paragraphs, relocations applied."""
 
@@ -120,6 +135,12 @@ class Machine:
                 assert slot <= DATA_SEG
         self.images = {s: self.relocate(s) for s in segments}
         self.uc = None
+        self.hooks = []
+
+    def add_hook(self, kind, callback, begin, end):
+        """A hook kept across resets."""
+        self.hooks.append((kind, callback, begin, end))
+        self.uc.hook_add(kind, callback, begin=begin, end=end)
 
     def relocate(self, seg):
         body, relocs = self.exe.segs[seg]
@@ -160,9 +181,12 @@ class Machine:
         uc.mem_write(TRAP * 16, b'\xF4' * 0x10000)
         for s, body in self.images.items():
             uc.mem_write(self.para[s] * 16, bytes(body))
+
+        for hook in self.hooks:
+            uc.hook_add(*hook[:2], begin=hook[2], end=hook[3])
         return uc
 
-    def call(self, seg, off, words, ds=DGROUP_PARA, es=0):
+    def call(self, seg, off, words, ds=DGROUP_PARA, es=0, limit=STEP_LIMIT):
         """A far call, as Borland's C pushes it: the words last to first, then CS:IP."""
         uc = self.uc
         sp = STACK_TOP
@@ -181,8 +205,14 @@ class Machine:
             uc.reg_write(r, v)
         start = self.para[seg] * 16 + off   # Unicorn 2 wants CS * 16 + IP
         try:
-            uc.emu_start(start, STOP * 16, count=STEP_LIMIT)
+            uc.emu_start(start, STOP * 16, count=limit)
         except UcError as e:
+            if e.errno == UC_ERR_EXCEPTION:
+                # A CPU exception: in the code tested, a divide error from idiv. The original
+                # game stopped there. The emulator cannot go on after one, so the machine is
+                # built again; the caller writes its data afresh for every case.
+                self.reset()
+                raise OriginalFault('CPU exception')
             raise RuntimeError(f'emulation stopped: {e}')
         cs = uc.reg_read(UC_X86_REG_CS)
         if cs != STOP:
@@ -203,7 +233,12 @@ class Machine:
 
 # --- the port ---------------------------------------------------------------------------
 
-SHIM_SOURCES = ['tests/asm_shim.cpp', 'game/u8/randint.cpp', 'game/u8/collide.cpp']
+SHIM_SOURCES = ['tests/asm_shim.cpp', 'game/u8/randint.cpp', 'game/u8/collide.cpp',
+                'game/u8/vdputpix.cpp', 'game/u8/vdbox.cpp', 'game/u8/vdrect.cpp',
+                'game/u8/vdline.cpp', 'game/u8/clrvpt.cpp', 'game/u8/cpyvpt.cpp',
+                'game/u8/msup.cpp', 'game/u8/msdown.cpp', 'game/u8/msleft.cpp',
+                'game/u8/msright.cpp', 'game/u8/msul.cpp', 'game/u8/msur.cpp',
+                'game/u8/msdl.cpp', 'game/u8/msdr.cpp']
 
 
 def build_shim(outdir):
@@ -225,7 +260,17 @@ def build_shim(outdir):
             ('RandInt', i16, []), ('Ultima5Random', i16, [i16, i16]),
             ('SetRandomSeed', None, [i32]), ('GetRandomSeed', i32, []),
             ('PseudoRandom', i16, [i16]),
-            ('Collision', i16, [ctypes.c_char_p, i16, i16, i16, i16])]:
+            ('Collision', i16, [ctypes.c_char_p, i16, i16, i16, i16]),
+            ('SetVport', None, [ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p, i16, i16, i16, i16]),
+            ('PutPixel', i16, [i16, i16, ctypes.c_uint8]),
+            ('DrawBox', None, [i16, i16, i16, i16, ctypes.c_uint8]),
+            ('DrawRectangle', None, [i16, i16, i16, i16, ctypes.c_uint8]),
+            ('DrawLine', None, [i16, i16, i16, i16, ctypes.c_uint8]),
+            ('ClearViewport', None, [ctypes.c_uint8]), ('CopyViewport', None, []),
+            ('MoveScreenUp', None, [i16]), ('MoveScreenDown', None, [i16]),
+            ('MoveScreenLeft', None, [i16]), ('MoveScreenRight', None, [i16]),
+            ('MoveScreenUpLeft', None, [i16, i16]), ('MoveScreenUpRight', None, [i16, i16]),
+            ('MoveScreenDownLeft', None, [i16, i16]), ('MoveScreenDownRight', None, [i16, i16])]:
         f = getattr(c, 'shim_' + name)
         f.restype, f.argtypes = res, args
         setattr(port, name, f)
@@ -254,6 +299,7 @@ class Report:
     def __init__(self):
         self.fails = 0
         self.cases = 0
+        self.skipped = {}    # cases the original could not have run, by the fault it took
 
     def check(self, test, case, dos, port):
         self.cases += 1
@@ -387,7 +433,183 @@ def test_collide(exe, syms, port, rng, n, rep):
                       f'point ({s16(x)},{s16(y)})', dos, got)
 
 
-TESTS = {'RAND': test_rand, 'COLLIDE': test_collide}
+# --- viewports ---------------------------------------------------------------------------
+# DOS VPORT (VPORT.INC), 15 bytes: vpSeg dw, vpYTable dd, vpYTableFlag db, vpX1..vpY2 dw.
+# Viewport 0's pixels are segment A000h, viewport 1's C000h; both structs and row tables sit
+# in the test's data segment. The port gets the same 64 KB and the same row table for each:
+# its offsets are 16 bits, so they wrap in the same 64 KB.
+#
+# A word stored or moved at offset FFFFh was a general protection fault in the original (its
+# selectors were 64 KB long); the emulator, in real mode, would carry it into the next
+# paragraphs instead. The 64 KB after each pixel segment is left empty and watched: a case
+# that touches it is counted as one the original could not run, and not compared.
+
+PIX = [0xA000, 0xC000]
+VP_OFF = [0x0000, 0x0020]
+YT_OFF = [0x0100, 0x1100]
+YROWS = 0x800
+VP_LIMIT = 5_000_000
+
+
+class Viewports:
+    def __init__(self, m, port):
+        self.m, self.port = m, port
+        self.ytables = [None, None]
+        self.bufs = [None, None]
+        self.faulted = False
+
+        # The emulator reports a word at FFFFh as one access starting there.
+        def guard(uc, access, address, size, value, data):
+            if address + size > ((address + 3) & ~0xFFFF):
+                self.faulted = 'a 64 KB overrun'
+        for p in PIX:
+            end = (p + 0x1000) * 16
+            m.add_hook(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, guard, end - 3, end + 15)
+
+    def make(self, rng, i, small=False):
+        """A clip rectangle inside a buffer whose rows are pitch bytes apart from base."""
+        pitch = rng.choice([320, 256, 320, rng.randint(1, 400)])
+        w = rng.randint(1, min(pitch, 64 if small else 320))
+        h = rng.randint(1, 48 if small else 200)
+        x1 = rng.randint(0, pitch - w)
+        y1 = rng.randint(0, 40)
+        base = rng.choice([0, 0, rng.getrandbits(16)])
+        table = [(base + y * pitch) & 0xFFFF for y in range(YROWS)]
+        pixels = rng.randbytes(0x10000)
+        rect = (x1, y1, x1 + w - 1, y1 + h - 1)
+        uc = self.m.uc
+        uc.mem_write(PIX[i] * 16, pixels)
+        uc.mem_write(DATA_SEG * 16 + YT_OFF[i], struct.pack(f'<{YROWS}H', *table))
+        uc.mem_write(DATA_SEG * 16 + VP_OFF[i],
+                     struct.pack('<HHHBhhhh', PIX[i], YT_OFF[i], DATA_SEG, 0, *rect))
+        self.bufs[i] = ctypes.create_string_buffer(pixels, 0x10000)
+        self.ytables[i] = (ctypes.c_uint16 * YROWS)(*table)
+        self.port.SetVport(i, self.bufs[i], self.ytables[i], *rect)
+        return rect
+
+    def call(self, name, words, limit=VP_LIMIT):
+        seg, off = self.syms['_' + name]
+        self.faulted = False
+        try:
+            return self.m.call(seg, off, words, limit=limit)
+        except OriginalFault:
+            self.faulted = 'a divide error'
+            return None, None
+
+    def compare(self, rep, test, case, dos_ret=None, port_ret=None, which=(0,)):
+        if self.faulted:
+            rep.skipped[self.faulted] = rep.skipped.get(self.faulted, 0) + 1
+            return
+        dos, got = [dos_ret], [port_ret]
+        for i in which:
+            a = self.m.uc.mem_read(PIX[i] * 16, 0x10000)
+            b = self.bufs[i].raw[:0x10000]
+            if a == b:
+                dos.append('same'), got.append('same')
+            else:
+                diff = [k for k in range(0x10000) if a[k] != b[k]]
+                k = diff[0]
+                dos.append(f'{len(diff)} bytes differ in segment {i}, first at {k:04X}h: {a[k]:02X}')
+                got.append(f'{b[k]:02X}')
+        rep.check(test, case, dos, got)
+
+
+def vp_machine(exe, syms, port, names):
+    segs = sorted({syms['_' + n][0] for n in names} | {U8_DGROUP})
+    m = Machine(exe, segs)
+    m.reset()
+    v = Viewports(m, port)
+    v.syms = syms
+    return v
+
+
+def coord(rng, lo, hi):
+    """Near the clip rectangle mostly, sometimes anywhere in 16 bits."""
+    pick = rng.random()
+    if pick < 0.75:
+        return rng.randint(lo - 12, hi + 12)
+    if pick < 0.9:
+        return s16(rng.choice(EDGE))
+    return s16(rng.getrandbits(16))
+
+
+def test_draw(exe, syms, port, rng, n, rep):
+    names = ['PutPixel', 'DrawBox', 'DrawRectangle', 'DrawLine', 'ClearViewport']
+    v = vp_machine(exe, syms, port, names)
+    vp = [VP_OFF[0], DATA_SEG]
+    for case in range(n):
+        rect = v.make(rng, 0)
+        x1, y1, x2, y2 = rect
+        color = rng.getrandbits(8)
+        name = names[case % len(names)]
+        if name == 'ClearViewport':
+            args = (color,)
+        elif name == 'PutPixel':
+            args = (coord(rng, x1, x2), coord(rng, y1, y2), color)
+        else:
+            xa, xb = coord(rng, x1, x2), coord(rng, x1, x2)
+            ya, yb = coord(rng, y1, y2), coord(rng, y1, y2)
+            if name != 'DrawLine':
+                # A box whose corners are the wrong way round fills with 16-bit counts, most
+                # of the segment many times over, as the original would have; the game never
+                # draws one.
+                xa, xb, ya, yb = min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb)
+            args = (xa, ya, xb, yb, color)
+        try:
+            ax, _ = v.call(name, vp + [a & 0xFFFF for a in args])
+            dos_ret = s16(ax) if name == 'PutPixel' and ax is not None else None
+        except RuntimeError as e:
+            dos_ret = str(e)
+        port_ret = getattr(port, name)(*args)
+        v.compare(rep, 'DRAW', f'{name}{args} clip {rect}', dos_ret, port_ret)
+
+
+def test_copyvp(exe, syms, port, rng, n, rep):
+    v = vp_machine(exe, syms, port, ['CopyViewport'])
+    for case in range(max(20, n // 4)):
+        src = v.make(rng, 0)
+        dest = v.make(rng, 1)
+        try:
+            v.call('CopyViewport', [VP_OFF[1], DATA_SEG, VP_OFF[0], DATA_SEG])
+            dos_ret = None
+        except RuntimeError as e:
+            dos_ret = str(e)
+        port.CopyViewport()
+        v.compare(rep, 'COPYVP', f'src clip {src} dest clip {dest}', dos_ret, None, which=(0, 1))
+
+
+def test_scroll(exe, syms, port, rng, n, rep):
+    one = ['MoveScreenUp', 'MoveScreenDown', 'MoveScreenLeft', 'MoveScreenRight']
+    two = ['MoveScreenUpLeft', 'MoveScreenUpRight', 'MoveScreenDownLeft', 'MoveScreenDownRight']
+    v = vp_machine(exe, syms, port, one + two)
+    vp = [VP_OFF[0], DATA_SEG]
+
+    def shift(dim):
+        # The game scrolls by less than the viewport; 0 and dim - 1 are the ends.
+        return min(dim - 1, rng.choice([0, 1, dim - 1, rng.randint(0, dim - 1), rng.randint(0, 16)]))
+
+    names = one + two
+    for case in range(max(40, n // 2)):
+        rect = v.make(rng, 0)
+        w, h = rect[2] - rect[0] + 1, rect[3] - rect[1] + 1
+        name = names[case % len(names)]
+        if name in two:
+            args = (shift(w), shift(h))
+        elif name in ('MoveScreenLeft', 'MoveScreenRight'):
+            args = (shift(w),)
+        else:
+            args = (shift(h),)
+        try:
+            v.call(name, vp + list(args))
+            dos_ret = None
+        except RuntimeError as e:
+            dos_ret = str(e)
+        getattr(port, name)(*args)
+        v.compare(rep, 'SCROLL', f'{name}{args} clip {rect}', dos_ret, None)
+
+
+TESTS = {'RAND': test_rand, 'COLLIDE': test_collide, 'DRAW': test_draw, 'COPYVP': test_copyvp,
+         'SCROLL': test_scroll}
 
 
 def main():
@@ -412,9 +634,12 @@ def main():
         rep = Report()
         for name in a.tests or TESTS:
             before = rep.fails, rep.cases
+            rep.skipped = {}
             TESTS[name](exe, syms, port, random.Random(f'{seed}:{name}'), n, rep)
             fails, cases = rep.fails - before[0], rep.cases - before[1]
-            print(f'{name:8} {"ok  " if not fails else "FAIL"} {cases} cases, {fails} differ')
+            note = ''.join(f', {k} skipped ({why}, a fault in the original)'
+                           for why, k in sorted(rep.skipped.items()))
+            print(f'{name:8} {"ok  " if not fails else "FAIL"} {cases} cases, {fails} differ{note}')
     sys.exit(1 if rep.fails else 0)
 
 
