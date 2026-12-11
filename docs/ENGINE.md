@@ -2,11 +2,12 @@
 
 How U8.EXE works as a piece of software: the build, boot, the process kernel and its timers,
 memory, the world and how it is drawn, input, sound, files, usecode, movement and AI, the
-random numbers and the platform. The source is the decompiled C/C++ and assembly in
-`source/`, which rebuilds U8.EXE with Borland C++ 3.1 and the Phar Lap 286 SDK
-([../BUILD.md](../BUILD.md), [../README.md](../README.md)). `ultima8-portable/game/` is the same
-program made portable ([../ultima8-portable/PORTING.md](../ultima8-portable/PORTING.md)); where
-the port differs it is said in a line, and the port's own design is in its README and PORTING.md.
+random numbers, the platform, and what changed since Serpent Isle. The source is the
+decompiled C/C++ and assembly in `source/`, which rebuilds U8.EXE with Borland C++ 3.1 and
+the Phar Lap 286 SDK ([../BUILD.md](../BUILD.md), [../README.md](../README.md)).
+`ultima8-portable/game/` is the same program made portable
+([../ultima8-portable/PORTING.md](../ultima8-portable/PORTING.md)); where the port differs it is
+said in a line, and the port's own design is in its README and PORTING.md.
 
 The rules of the game (events, time, conversation, flags, statistics, combat, with the formulas)
 are in [MECHANICS.md](MECHANICS.md) and are linked, not repeated. What the work on this source
@@ -302,7 +303,7 @@ tenth of the cache is free, telling each node's handler through its `cacheOut`.
 `allocateCache` asks the memory manager how much is free and takes all of it but 4 KB, then
 zeroes it in chunks. `initCache(size)` caps the `-cache` size at 8 MB (`DEFAULT_CACHE`), but
 `allocateCache` overwrites `totalBytes` before use, so the switch has no effect
-**(inferred)**; see section 17.
+**(inferred)**; see section 18.
 
 ### Other pools
 
@@ -314,7 +315,7 @@ zeroes it in chunks. `initCache(size)` caps the `-cache` size at 8 MB (`DEFAULT_
 | usecode units | 30 slots, 0x19000 bytes (102,400) | `U8/UPROCESS.C` `RoutineIndex` | loaded usecode classes |
 | display list | 1,500 nodes, 4,000 edges, each pool in its own selector | `U8/DLIST.H` | drawing order (section 6) |
 | process table | 100 to 1023 slots | `U8/KERNEL.C` | section 3 |
-| C stack | `_stklen = 0x8000` | `U8/MAIN.C` | but `lib/U8.DEF` says `STACKSIZE 8192`; see section 17 |
+| C stack | `_stklen = 0x8000` | `U8/MAIN.C` | but `lib/U8.DEF` says `STACKSIZE 8192`; see section 18 |
 
 YAMM ("yet another memory manager", **(inferred)** from the name) is a doubly linked heap of
 blocks with an 8-byte header (next, previous, size with a free bit, owning pid). A *handle* is
@@ -855,7 +856,202 @@ What the repository shows:
 
 ---
 
-## 17. Open questions and contradictions
+## 17. Changes since Serpent Isle
+
+How U8.EXE differs as software from SI.EXE, the *Serpent Isle* engine (1993). "U7 engine 16.2"
+is section 16.2 of `docs/ENGINE.md` in the Ultima7_Decomp repository (what Serpent Isle changed);
+a bare "U7 engine 7.2" is a Black Gate section that Serpent Isle kept. `SI:...` paths are that
+repository's Serpent Isle source; paths on this side are relative to `source/` as above. The
+rules a player sees are compared in [MECHANICS.md](MECHANICS.md) section 7.
+
+In short: almost nothing of SI.EXE's code shows in U8.EXE. The random number generator is the
+same to the constant; the Flex archive, usecode, eggs, gumps and the Miles libraries are kept as
+ideas; everything else (the toolchain, the memory model, the loop, the world format, the
+renderer, the save format, the interpreter) was replaced.
+
+### Platform and toolchain
+
+- **Changed:** SI.EXE is a 16-bit real-mode program in Borland C++ 2.0's medium model, with
+  Turbo Assembler 2.51 and TLINK 4.0 overlays (U7 engine 1.1, 16.1, `SI:si/main/BUILD.md`).
+  U8.EXE is a 16-bit protected-mode program for the Phar Lap 286 extender, in Borland C++ 3.1's
+  large model with TASM 3.1, bound behind Origin's extender (section 1, `lib/U8.DEF`,
+  `build.py`).
+- **Changed:** start-up checks. SI.EXE needs XMS and refuses an EMS driver (U7 engine 5.2, 16.3,
+  `SI:si/main/xmm/xmminit.c:OpenExtendedMemory`); U8.EXE checks for a 386, 2 MB of memory, 3 MB
+  of disk, a mouse and `FILES=40` (section 2, `U8/HARDWARE.C`, `U8/INIT.C`).
+
+### Program structure and size
+
+- **Gone:** the launcher chain. Serpent Isle is a launcher, `SERPENT.COM`, that runs the menu,
+  the intro, SI.EXE and the endgame one after another by exit code (U7 engine 2, 17,
+  `SI:serpent/`, `SI:mainmenu/`). U8.EXE is one program: the main menu, the intro and endgame
+  flics and the credits run inside it as processes (section 2, `U8/PREAMBLE.C`,
+  `U8/FLICPLAY.C`, `U8/MAINMENU.C`).
+- **Changed:** size. SI.EXE is 754,240 bytes, 346 recorded rows, mostly segments (U7 engine
+  16.1); U8.EXE is a 225,136-byte extender in front of an NE image of 147 code segments, built
+  from 180 C files, 2 C++ files and 50 assembly modules (section 1).
+- **Changed:** the shape of the program. SI.EXE calls one step function, `RunGameStep`, in a
+  loop (U7 engine 4.1, `SI:si/main/main.c`); U8.EXE is a process kernel: everything that happens
+  over time is a process with a priority and dependencies, run by `Kernel::doProcesses`
+  (section 3, `U8/KERNEL.C`).
+
+### Timing
+
+- **Changed:** the game clock. SI.EXE's clock moves one tick per step, and `WaitForFrame` holds
+  the loop to 10 steps a second (U7 engine 4.2, 16.2, `SI:si/main/speed.c`). U8.EXE's clock is
+  the `Animation` real-time process at 30 Hz, run from the timer interrupt, so game time no
+  longer depends on how fast the loop draws (section 3, `U8/GAMETIME.C`).
+- **Kept:** a 60 Hz timer paces the program in both (`TICKS_PER_SECOND 60` in
+  `SI:si/zevent/systimer.c`, U7 engine 4.2; `SystemTimer` in `U8/SYSTIMER.C`, section 3).
+
+### Memory and overlays
+
+- **Gone:** overlays. SI.EXE overlays its code with the stock Borland manager and caches overlays
+  in XMS (U7 engine 16.1, 16.3, `_OvrInitExt` in `SI:si/main/init.c`); U8.EXE has none, because
+  the extender loads the whole image (section 13).
+- **Changed:** the heap. SI.EXE runs in flat real mode and hands out XMS from the "Voodoo" block,
+  a bump allocator that never frees (U7 engine 5.2, `SI:si/main/xmm/vooalloc.c`); U8.EXE gives
+  each allocation its own selector, allocates first-fit and can compact by moving selectors
+  (section 4, `U8/DEXT286/CPROTMEM.C`).
+- **Changed:** the caches. SI.EXE keeps shapes, faces, gumps, paperdolls and usecode in one
+  record cache in XMS (U7 engine 5.3, `SI:si/common/rescache.c`); U8.EXE has one cache for
+  shapes, frames and globs with handlers per type (`XCACHE/CACHE.C`), a 30-slot usecode unit
+  cache and a 20,000-byte heap, YAMM, for usecode strings and lists (section 4, `U8/YAMM.C`).
+
+### Data files and formats
+
+- **Kept:** most data is in Flex archives, indexed files of records (U7 engine 10.1,
+  `SI:si/common/flex.c`; section 9, `POLIB/INC/FLEX.H`); their layouts were not compared.
+- **Changed:** graphics. Serpent Isle reads `SHAPES.VGA`, `FACES.VGA`, `GUMPS.VGA` and
+  `PAPERDOL.VGA` (U7 engine 5.3, 16.5, `SI:si/main/u7manage.c`); Ultima VIII reads
+  `u8shapes.flx` (shipped compressed and unpacked at first start), `u8gumps.flx` and
+  `u8fonts.flx`, and has no face portraits (sections 2, 6 and 9).
+- **Changed:** the weapon, armour and monster tables. Serpent Isle reads them from `STATIC` .DAT
+  files (U7 engine 10.2, `SI:si/main/voolook.c:LoadItemDataFiles`); in Ultima VIII they are
+  arrays in U8.EXE's data segment, so changing them means patching the program (section 12,
+  `U8/WPNCACHE.C`, `U8/ARMORDAT.C`, `U8/MONDATA.C`).
+
+### World representation
+
+- **Changed:** items. Serpent Isle keeps every object in one buffer of 8-byte records, sized by
+  `AllocItemBuffer(6668, 256, 100)` (U7 engine 6.2, `SI:si/main/initwp.c`); Ultima VIII has
+  9,216 items in ten parallel arrays, addressed by a 16-bit referent (section 5,
+  `ITEM/ITEMDATA.H`).
+- **Changed:** the map. Serpent Isle has one 12 x 12 grid of regions with ground drawn from chunk
+  cells (`U7MAP`, `U7CHUNKS`), fixed objects in `U7IFIXnn` and movable ones in `U7IREGnn`, four
+  regions loaded (U7 engine 6.1, 6.2, `SI:si/main/initwp.c` `AddMap(12)`). Ultima VIII has
+  numbered maps of 64 x 64 regions of 512 units, one map loaded at a time from `fixed.dat` and
+  `nonfixed.dat`, with glob eggs expanded into scenery as regions come near (section 5,
+  `ITEM/ITEMCACH.C`, `ITEM/GLOB.C`). No ground layer of chunk cells was found **(inferred)**.
+- **Changed:** the active area. Serpent Isle keeps an 80 x 80 cell window around the camera,
+  moved in 16-cell steps (U7 engine 6.4, `CELL_WINDOW` in `SI:si/common/mapview.h`); Ultima VIII
+  keeps a diamond of regions, the fast area, and tells items when they enter and leave it
+  (section 5).
+
+### Rendering and video
+
+- **Kept:** VGA mode 13h, 320 x 200 in 256 colours (`BiosVideoModes` in
+  `SI:si/main/video/vidmode.c`, U7 engine 7.1; section 6, `U8/GRAPHICS/CVIDMODE.C`).
+- **Changed:** drawing. Serpent Isle repaints the world each frame into an XMS buffer, ground
+  first, then items through a render order of up to 1,024 items, a depth buffer and an occlusion
+  mask (U7 engine 7.1, 7.2, `SI:si/common/sortitem.c`, `depthbuf.asm`). Ultima VIII keeps a
+  persistent display list of nodes and "drawn over" edges and redraws only the areas that
+  changed (section 6, `U8/DLIST.C`, `U8/DLITEM.C`).
+- **Changed:** palettes. Serpent Isle swaps whole palettes for the time of day, light sources
+  and weather (U7 engine 7.3, `SI:si/main/palette/creeper.c`); Ultima VIII has one palette,
+  `u8pal.pal`, with fades, lightning flashes and the rain and firestorm palettes (section 6,
+  `U8/PAL.C`). **Kept:** translucency by colour tables (`SI:si/main/xmm/drawblnd.asm`, U7 engine
+  7.2; `xformpal.dat`, section 6).
+- **Changed:** movies. Serpent Isle's intro and endgame are separate programs (U7 engine 17);
+  Ultima VIII plays "skip flics" (`.skf`) inside the game (section 6, `U8/FLICPLAY.C`).
+
+### Input
+
+- **Changed:** Serpent Isle reads one key or mouse event per step inside `RunGameStep` (U7 engine
+  4.1, 8, `SI:si/zevent/u7event.c`); Ultima VIII's dispatcher is a daemon process with a 25-event
+  ring that routes events through a stack of gumps (section 7, `U8/DISPATCH.C`).
+- **New:** recording and replaying input (`-record`, `-playback`; section 7); Serpent Isle's
+  command line has no such switch (U7 engine 3.1) **(inferred)**.
+
+### Sound
+
+- **Kept:** the Miles libraries. Serpent Isle uses Miles AIL 2.14 with drivers listed in
+  `snddrvrs.dat` (U7 engine 16.5, `SI:si/main/sound/ail.asm`); Ultima VIII plays XMIDI through
+  the Miles XMIDI driver DLL and Miles timer services (section 8, `lib/AILXMI.DEF`,
+  `lib/AIL16.ASM`).
+- **New:** Ultima VIII mixes its own effects, four 8-bit channels at 11,025 Hz, with volume set by
+  the sound's distance from the camera (section 8, `U8/DAC.ASM`, `SOUND/DSFXMAN.C`).
+- **Changed:** speech. Serpent Isle's goes through `SI:si/sound/voice.c` and the AIL drivers
+  (U7 engine 9.2, 16.5); Ultima VIII keeps one speech file per shape, compressed with Sonarc and
+  decoded by its own `DCMP8` (section 8, `SOUND/SONARC.C`, `lib/DCMP8.ASM`).
+
+### Save format
+
+- **Kept:** the game in progress is a folder of files, packed into one file per slot (U7 engine
+  10.3, `SI:si/main/dirpack.c:SaveGameFile::save`; section 9, `U8/SAVEGAME.C`).
+- **Changed:** what is saved of running code. Serpent Isle saves its queue of pending scripted
+  actions (`ACTION.DAT`, `SI:si/main/actqueue.c`, U7 engine 10.3); Ultima VIII saves the whole
+  process table in `kernel.dat`, usecode routines with their stacks included, so a scene half
+  played survives a save (section 3, `Kernel::save`).
+
+### Scripting and conversation
+
+- **Changed:** the usecode machine. Serpent Isle runs one function per type (NPCs 0x400 plus
+  their number) for one of 7 events, with Black Gate's 52 opcodes and 198 engine calls, and
+  loads a function with its whole call tree (U7 engine 11.1 to 11.4, 16.6,
+  `SI:si/inter/inter.h`, `SI:si/inter/ucintrin.c`). Ultima VIII runs classes (an item's class
+  is its shape, an NPC's 1024 plus its number) with 32 event slots, about 110 opcodes and about
+  250 intrinsics called directly on the C stack, and each running routine is a kernel process
+  (section 10, `U8/INTER.C`, `U8/UPROCESS.C`; [MECHANICS.md](MECHANICS.md) section 1).
+- **Changed:** conversation. Serpent Isle's interpreter has `CONVERSE` and `CASE` opcodes over an
+  engine keyword list (U7 engine 11.2, `SI:si/inter/keywords.c`); in Ultima VIII a menu hands
+  back the chosen line as a string, which usecode compares by string equality (opcode 0x26;
+  [MECHANICS.md](MECHANICS.md) section 3, `U8/BARK.C`).
+
+### AI and schedules
+
+- **Changed:** activities. Serpent Isle has 53 activity handlers in C and reads schedules from
+  `SCHEDULE.DAT` (U7 engine 12.1, 12.2, `WorkTypeHandlers` in `SI:si/main/actitem.c`); in Ultima
+  VIII schedules are usecode, sent hourly as event 8, and the engine keeps only `CombatBrain` and
+  `Loiter` (section 11, `U8/COMBATBR.C`, `U8/LOITER.C`).
+- **Changed:** who acts. Serpent Isle loops over NPCs spending move points (U7 engine 12.3,
+  `SI:si/main/combat/attack.c`); in Ultima VIII each action is its own animation process
+  (section 11, `U8/ANIMPRIM.C`).
+- **Changed:** paths. Serpent Isle plans a route with wall following and straightening (U7
+  engine 12.4, `SI:si/main/npcpath.c`); Ultima VIII's `PathFinder` is a greedy walker, one
+  process per NPC, that follows obstacles within a step budget (section 11, `U8/PATHFIND.C`).
+
+### Random numbers
+
+- **Kept, exactly:** `seed = seed * 65539 + 1` (0x10003), the high word as the result, the
+  initial seed 0x0BAD0BAD and the low bit forced on by `SetRandomSeed`
+  (`SI:si/common/random.asm`, U7 engine 14; section 14, `U8/RANDINT.ASM`). This is the one piece
+  of code visibly carried over, and U8's copy still exports `Ultima5Random` (section 16).
+- **Changed:** the seed is saved in `avatar.dat` instead of `RANDSEED.DAT`
+  (`SI:si/common/randseed.c`; section 14, `ITEM/NPC.C`).
+
+### Copy protection and cheats
+
+- **Gone:** copy protection. Serpent Isle's is in usecode, a quiz with a penalty mode (U7 engine
+  15, Ultima7_Decomp `docs/MECHANICS.md` 16.11, `SI:si/usecode/FEDABIBL.use`); none was found in
+  U8.EXE (section 15) **(inferred)**.
+- **Changed:** cheats. Serpent Isle switches them on with a password argument (U7 engine 15,
+  16.4, `SI:si/main/preload.c`); Ultima VIII hashes the `-cheat` argument and compares it with a
+  code for the day of the week (section 2, `U8/MAIN.C`).
+
+### How much carried over
+
+- 21 of the roughly 235 module base names in `source/` also occur in Serpent Isle's source
+  (`colbuf`, `systimer`, `flex`, `savegame`, `inter` and others), but the one pair compared,
+  `SI:si/main/colbuf.c` and `U8/COLBUF.C`, does different jobs (game arguments and interrupt
+  stubs against a collision buffer) **(inferred:** the names were reused, not the code**)**.
+- Beyond the generator and the unused `"u7items."` string in `ITEM/ITEMCACH.C` (section 5), the
+  shared parts are designs, not code: Flex files, usecode driven by events, eggs, gumps and Miles
+  sound (this section and section 16).
+
+---
+
+## 18. Open questions and contradictions
 
 Contradictions between the docs, or between the docs and the code:
 
