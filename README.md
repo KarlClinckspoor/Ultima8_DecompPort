@@ -110,6 +110,8 @@ own copy of the game. [RELEASING.md](RELEASING.md) says how they are made, and
 events and usecode, time and schedules, conversation, quest flags, statistics and how they
 grow, and combat, with the formulas.
 
+[docs/ENGINE.md](docs/ENGINE.md): how U8.EXE works as a program: build, boot, the process kernel and timers, memory, the world and its drawing, input, sound, files, usecode and open questions.
+
 ## Lessons learned
 
 - [docs/LESSONS-DECOMPILATION.md](docs/LESSONS-DECOMPILATION.md): what working on top of the
