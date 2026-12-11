@@ -1,0 +1,19 @@
+# Settings for tools/repocheck.py (Exhume's repocheck with Ultima 8's additions). Exhume's own
+# tools/repocheck.py reads ban and allow from here too.
+[repocheck]
+# Ultima 8's game data, besides the executables, objects and libraries repocheck always bans:
+# the archives (FLX), the cinematics (SKF), palettes, the music (XMI) and the sound drivers
+# (ADV, DRV, the AIL drivers), saved games (U8SAVE.000 ...) and the installer's archives.
+ban = ["FLX", "SKF", "PAL", "XMI", "ADV", "DRV", "AD", "MT", "[0-9][0-9][0-9]", "CAB", "RAR", "7Z"]
+# Paths exempt from the binary checks.
+allow = []
+# Third-party code under its own licence and rules: not checked at all.
+skip = ["^ultima8-portable/third_party/"]
+# Copyright notices of software the repository must never hold (regular expressions, written
+# so that they do not match themselves): Borland C++ (its compiler,
+# headers and libraries print or carry the first) and the Phar Lap 286 SDK.
+notices = ['Borland[ ]International', 'Phar[ ]Lap[ ]Software']
+
+# Files that must never be committed under any name, by SHA-256.
+[repocheck.hashes]
+"the shipped U8.EXE (2.13)" = "1b1f470832e699a1eb4521f485acba8f1e62b641492a61de5c8d2561b01f3f6f"

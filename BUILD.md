@@ -18,10 +18,13 @@ like the original.
 | DOSBox-X (Homebrew `dosbox-x`) | on `PATH` | `--dosbox` |
 | Borland C++ 3.1 (`BIN`, `INCLUDE`) | `/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31` | `--borland` |
 | Phar Lap 286 SDK 3.0 (`disk1/BIN/GORUN286.EXE`, `disk1/INC`) | `references/pharlap-286-dos-extender-sdk/extracted` | `--pharlap` |
-| Original `U8.EXE`, for the comparison only | `references/ULTIMA8-game/U8.EXE` | `--original`, `--no-compare` |
+| `C0PL.OBJ`, `CL.LIB`, `TMPL.LIB`, `PHAPI.LIB`: the Borland and Phar Lap libraries U8.EXE was linked with, in one folder | `references/u8-link-libs` | `--libs` |
+| Original `U8.EXE` 2.13, for its extender and the comparison | `references/ULTIMA8-game/U8.EXE` | `--original` (`--no-compare` skips the comparison) |
 
 From Borland the build uses `BCC`, `TASM`, `TLINK`, `TLIB`, `IMPLIB`, the DPMI files `BCC` needs,
-and the headers. Everything else it links comes from `lib/`.
+and the headers. The four libraries and the original `U8.EXE` are proprietary, so the repository does
+not hold them; `build.py` checks their SHA-256 before it starts. Everything else it links comes from
+`lib/`.
 
 ## What happens
 
@@ -29,11 +32,11 @@ and the headers. Everything else it links comes from `lib/`.
 source/**.C, .CPP  --BCC 3.1 -ml + each file's "// flags:" line----->  out/dos/OBJ
 source/**.ASM, lib/*.ASM  --TASM 3.1 /ml /m5 + "; flags:"------------->  out/dos/OBJ
 objects (all but 10)  --through TLIB libraries and back (63 with /0)-->  out/dos/OBJ
-lib/CL.LIB + lib/TMPL.LIB  --TLIB /0, Phar Lap's MKLIB steps----------->  BCL286.LIB
+CL.LIB + TMPL.LIB (--libs)  --TLIB /0, Phar Lap's MKLIB steps---------->  BCL286.LIB
 lib/AILXMI.DEF  --IMPLIB---------------------------------------------->  AILXMI.LIB
 objects in lib/U8.LNK order + AILXMI, PHAPI, BCL286 + lib/U8.DEF
                 --TLINK /c /C /v /s /P=2048, MARKPHAR--------------------->  NE image (GORUN286 stub)
-lib/RUN286B.EXE + NE image  --bind------------------------------------->  out/U8.EXE
+extender of the original + NE image  --bind---------------------------->  out/U8.EXE
 out/U8.EXE vs original  --compare-------------------------------------->  out/compare.txt
 ```
 
@@ -58,15 +61,16 @@ out/U8.EXE vs original  --compare-------------------------------------->  out/co
   way the original is packed. `/C` keeps import names case-sensitive (`_DosRealIntr`,
   `_XMI_describe_driver`). Phar Lap's `MARKPHAR` then sets the NE header's target-system byte.
 - **Binding.** The SDK has no bindable run-time extender, and its `BIND286` refuses the one in
-  U8.EXE (OEM serial WA1 against the SDK's W1). `lib/RUN286B.EXE` is Origin's bound extender (the
-  first 225,136 bytes of U8.EXE). `build.py` puts it in front of the linked NE image, as BIND286
+  U8.EXE (OEM serial WA1 against the SDK's W1). So `build.py` takes Origin's bound extender from the
+  original (the first 225,136 bytes of U8.EXE), puts it in front of the linked NE image, as BIND286
   did, and moves the image's file offsets by the same whole number of 512-byte sectors.
 
 ## Output
 
 `out/` holds `U8.EXE`, `U8.MAP` (TLINK's detailed map), `compile.log`, `link.log` and
 `compare.txt`. `out/dos/` is the DOS working tree (sources, stubs, response files, objects);
-`out/tools/` is the toolchain drive.
+`out/tools/` is the toolchain drive. Git ignores all of it except `out/U8.MAP`, which the documents
+and tools refer to: the rest is, or contains, proprietary files.
 
 ## How it compares with the original
 
@@ -115,3 +119,14 @@ uv run python tools/<tool>.py ...
 ```
 
 Toolchain paths for this machine go in `tools/dos/paths.toml` (not tracked).
+
+## Checking the repository
+
+`python3 tools/repocheck.py` checks what is committed, without the toolchain or the game: Python
+and shell syntax, Markdown links, and that nothing is committed that this repository must not
+publish. That means no DOS executable, object or library, none of Ultima 8's game data, the
+shipped `U8.EXE` under no name, and nothing carrying the Borland or Phar Lap copyright notices
+(the toolchain this build uses stays where the Prerequisites table puts it, outside the
+repository). `--history` checks every commit as well. The settings are in `exhume.toml`; the
+check is Exhume's, as Underworld Exhumed runs it, and `.github/workflows/repocheck.yml` runs it
+on every push and pull request.

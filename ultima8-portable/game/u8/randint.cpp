@@ -1,28 +1,32 @@
 // RANDINT.ASM: the game's random numbers.
 //
-// A 32-bit generator of which each call gives the new high word. Its seed is saved with the
-// game (the avatar's randomSeed), so the sequence has to be this one exactly.
-//
-// It was meant as seed = seed * 10003h + 1, and is not quite that. The assembly ends
-//     add ax, bx / inc cx / adc ax, 0
-// and INC leaves the carry flag alone: the ADC adds the carry out of the high word's last add
-// (bit 32 of seed * 10003h, which a 32-bit product would drop), and the carry of the +1 out of
-// the low word is lost. So the low word is 3 * low + 1, and the high word is that of
-// seed * 10003h plus its own carry out. The plain formula differs on half of all seeds and
-// parts from DOS at the fifth call. Found by tools/u8fuzz.py against the original bytes and
-// checked on all 2^32 seeds.
+// A 32-bit generator of which each call gives the new high word: nearly seed * 10003h + 1,
+// but not quite (RandInt below). Its seed is saved with the game (the avatar's randomSeed),
+// so the sequence has to be this one exactly.
 #include "u8port.h"
 #include "randint.h"
 
 static uint32_t seed = 0x0BAD0BADUL;
 
+// The assembly works in 16-bit halves:
+//
+//	(ax:cx) = 3 * seed		add cx, cx / rcl ax, 1 / add cx, bx / adc ax, seed+2
+//	add ax, bx			ax += the old low word, for the * 10000h
+//	inc cx				cx += 1
+//	adc ax, 0
+//
+// inc leaves the carry flag alone, so adc adds the carry of add ax, bx (which the
+// multiplication by 10003h would have dropped), and the + 1 never carries into the high word.
+// So this is not seed * 10003h + 1 once either carry happens (tests/asm_diff.py, RAND).
 int16_t RandInt(void)
 {
-	uint32_t t = seed * 3;
-	uint32_t h = (t >> 16) + (uint16_t)seed;
+	uint32_t triple = seed * 3;
+	uint16_t lo = (uint16_t)(triple + 1);
+	uint32_t hi = (triple >> 16) + (seed & 0xFFFF);
 
-	seed = ((uint32_t)(uint16_t)(h + (h >> 16)) << 16) | (uint16_t)(t + 1);
-	return (int16_t)(seed >> 16);
+	hi += hi >> 16;
+	seed = (uint32_t)(uint16_t)hi << 16 | lo;
+	return (int16_t)(uint16_t)hi;
 }
 
 // A number from low to high, either way round (unsigned). Over the whole 16-bit range the

@@ -106,13 +106,15 @@ own copy of the game. [RELEASING.md](RELEASING.md) says how they are made, and
 
 ## How the game works
 
-[GAME-MECHANICS.md](GAME-MECHANICS.md): the game's rules as the code implements them:
+[docs/MECHANICS.md](docs/MECHANICS.md): the game's rules as the code implements them:
 events and usecode, time and schedules, conversation, quest flags, statistics and how they
 grow, and combat, with the formulas.
 
+[docs/ENGINE.md](docs/ENGINE.md): how U8.EXE works as a program: build, boot, the process kernel and timers, memory, the world and its drawing, input, sound, files, usecode and open questions.
+
 ## Lessons learned
 
-- [DECOMPILATION-LESSONS.md](DECOMPILATION-LESSONS.md): what working on top of the
+- [docs/LESSONS-DECOMPILATION.md](docs/LESSONS-DECOMPILATION.md): what working on top of the
   decompilation taught: what the source says and what only the rebuilt executable can, and
   how to check what you learn against the game's own data.
 - [ultima8-portable/PORT-LESSONS.md](ultima8-portable/PORT-LESSONS.md): how the portable
