@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The native port's first measurement: compile every C and C++ source of source/ for the host,
-compile only, with no source edited, and count what stops it (Exhume's docs/port.md, "Measure").
+compile only, and count what stops it (Exhume's docs/port.md, "Measure").
 
     python3 tools/portmeasure.py [--cxx CLANG++] [--list CATEGORY] [--file NAME]
 
 Exhume's own tools/portcheck.py compiles C only; Ultima 8's sources are C++ (every flags line has
 -P), so this does the same measurement for C++. Each source is compiled as C++98 with GNU
-extensions on the host, with the memory-model keywords defined away and Exhume's stand-ins for
-Borland's headers (exhume/runtime/port/include) ahead of the host's. Borland finds a header in
-any letter case and through a backslash path relative to the build folder (SRC\\U8); the host does
-neither, so the headers are laid out under a temporary folder in every case and under every
-backslash name the sources use. Nothing in the repository is written.
+extensions on the host, as the port will compile it: with Exhume's portability layer force-included
+(port/u8compat.h, which is compat.h with the names that are also methods renamed for C++), the
+port's stand-ins for Phar Lap's and Borland's other headers (port/include), Exhume's portable.h and
+its stand-ins for Borland's headers (exhume/runtime), all ahead of the host's. Borland finds a
+header in any letter case and through a backslash path relative to the build folder (SRC\\U8); the
+host does neither, so the game's headers are laid out under a temporary folder in every case and
+under every backslash name the sources use. Nothing in the repository is written.
 
 The summary is the number of sources that compile, and the distinct errors by category. Errors
 in a header are counted once, not once per source that includes it.
@@ -21,13 +23,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'source'
-STAND_INS = ROOT / 'exhume/runtime/port/include'
+RUNTIME = ROOT / 'exhume/runtime/port'
+STAND_INS = RUNTIME / 'include'
+COMPAT = ROOT / 'port/u8compat.h'   # compat.h, with the names that are also methods renamed for C++
+PORT = ROOT / 'port'            # the project's port C and bindings (portgame.h)
 BUILD_DIR = SRC / 'U8'          # Borland's current folder in the DOS build (build.py's SRC\U8)
 KEYWORDS = ['far', 'near', 'huge', 'cdecl', 'pascal', 'interrupt', '_export', '_loadds',
             '_saveregs', '_seg', '_far', '_near', '_huge', '_cdecl', '_pascal', '_interrupt']
-# Headers of Borland's or Phar Lap's that Exhume has no stand-in for: empty, so that what the
-# sources take from them shows as undeclared names.
-EMPTY = ['phapi.h', 'process.h', 'direct.h', 'sys\\stat.h']
+# Borland's headers that the sources name with a backslash, which no host file name can hold: the
+# stand-in each stands for.
+ALIASES = {r'sys\stat.h': 'stat.h'}
 CATEGORIES = [
     ('registers and inline assembly', r"\b_(AX|BX|CX|DX|AL|AH|BL|BH|CL|CH|DL|DH|ES|DS|SI|DI|BP|SP|FLAGS)\b|\basm\b|__emit__|geninterrupt|expected 'volatile', 'inline'"),
     ('far pointers and segments', r'MK_FP|FP_SEG|FP_OFF|\b_seg\b|segment|selector'),
@@ -54,8 +59,8 @@ def headers_tree(tmp):
                 if not t.exists():
                     t.symlink_to(p)
     b.mkdir(parents=True)
-    for name in EMPTY:
-        (b / name).write_text('')
+    for name, stand_in in ALIASES.items():
+        (b / name).symlink_to(STAND_INS / stand_in)
     for p in SRC.rglob('*'):
         if p.suffix.upper() not in ('.C', '.CPP', '.H'):
             continue
@@ -85,8 +90,10 @@ def resolve(base, parts):
 
 def compile_one(cxx, incs, prelude, f):
     cmd = [cxx, '-fsyntax-only', '-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-ferror-limit=0',
-           '-fno-color-diagnostics', '-fno-caret-diagnostics', '-include', str(prelude),
-           '-I', str(incs[0]), '-I', str(STAND_INS)] + [x for d in incs[1:] for x in ('-I', str(d))] + [str(f)]
+           '-fno-color-diagnostics', '-fno-caret-diagnostics', '-D_POSIX_C_SOURCE=200809L',
+           '-include', str(COMPAT), '-include', str(prelude),
+           '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
+           x for d in incs for x in ('-iquote', str(d))] + [str(f)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     errs = []
     for line in r.stderr.splitlines():

@@ -22,7 +22,7 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline unsigned char Rect::intersects(Rect &r)
+inline unsigned char Rect::intersects(const Rect &r)
 {
 	return f_00 <= r.f_04 && f_02 <= r.f_06 && f_04 >= r.f_00 && f_06 >= r.f_02;
 }

@@ -9,6 +9,7 @@
 #include "CGLOBVP.H"
 #include "SYSTEM.H"
 #include "FONT.H"
+#include "PORTCPP.H"
 
 Font *GlobalFont::main_font = 0;
 Font *GlobalFont::global_ptr = 0;
@@ -116,7 +117,7 @@ void Font::printf(int x, int y, char align, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -137,7 +138,7 @@ int Font::printf(int x, int y, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -151,7 +152,7 @@ void Font::printf(int x, int y, int maxWidth, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -165,7 +166,7 @@ void Font::printf(char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else

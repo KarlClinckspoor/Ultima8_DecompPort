@@ -13,7 +13,7 @@ AilTimer::AilTimer(void)
 {
 	setPeriod(54920L);
 	intFlags = 2;
-	setProcessType(0x100);
+	setProcessType((ProcessType)0x100);
 	nameProcess(pid, "AilTimer");
 	setSafeInterrupt();
 	flags |= 1;

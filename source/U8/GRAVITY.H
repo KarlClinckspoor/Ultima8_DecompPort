@@ -21,7 +21,7 @@ public:
 
 	ItemSupport(void) {}
 	ItemSupport(unsigned short, unsigned char);
-	void figureInfo(unsigned short, WorldPoint &, unsigned char, unsigned short);
+	void figureInfo(unsigned short, const WorldPoint &, unsigned char, unsigned short);
 	unsigned char isSupported(void) { return flags & SUPPORTED; }
 	Boolean onlyNorth(void) { return (flags & 9) && !(flags & 6); }
 	Boolean onlyEast(void) { return (flags & 3) && !(flags & 0xc); }

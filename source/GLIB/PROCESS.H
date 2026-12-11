@@ -1,6 +1,7 @@
 #ifndef PROCESS_H
 #define PROCESS_H
 
+#include <stddef.h>
 #include "KERNEL.H"
 #include "MLIST.H"
 #include "NOTLIST.H"
@@ -60,7 +61,7 @@ public:
 	virtual void load(BaseFile *);
 	virtual void save(BaseFile *);
 	virtual void postLoad(void);
-	static void *operator new(unsigned);
+	static void *operator new(size_t);
 	static void operator delete(void *);
 	void setRef(unsigned short);
 	void setProcessType(ProcessType);

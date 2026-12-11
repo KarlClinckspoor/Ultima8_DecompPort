@@ -71,7 +71,7 @@ void ScreenArea::intersect(ScreenArea &a)
 		bottom = a.bottom;
 }
 
-void ScreenArea::include(ScreenArea &a)
+void ScreenArea::include(const ScreenArea &a)
 {
 	if (left > a.left)
 		left = a.left;
@@ -83,7 +83,7 @@ void ScreenArea::include(ScreenArea &a)
 		bottom = a.bottom;
 }
 
-void *DisplayListNode::operator new(unsigned)
+void *DisplayListNode::operator new(size_t)
 {
 	DisplayListNode *node = 0;
 	if (freelist)
@@ -762,7 +762,7 @@ void DisplayListNode::unlink(void)
 		NODE(next)->prev = prev;
 }
 
-void *DisplayListEdge::operator new(unsigned)
+void *DisplayListEdge::operator new(size_t)
 {
 	DisplayListEdge *edge = 0;
 	if (freelist)

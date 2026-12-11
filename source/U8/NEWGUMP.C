@@ -173,7 +173,7 @@ NewGump::~NewGump(void)
 	}
 }
 
-void *NewGump::operator new(unsigned size)
+void *NewGump::operator new(size_t size)
 {
 	void *p = ::operator new(size);
 	if (!p)
@@ -481,17 +481,17 @@ void NewGump::clrExclusive(void)
 	dispatcher->clrExclusive();
 }
 
-void NewGump::send(Event &event)
+void NewGump::send(const Event &event)
 {
 	dispatcher->send(event);
 }
 
-void NewGump::sendInFuture(Event &event)
+void NewGump::sendInFuture(const Event &event)
 {
 	dispatcher->sendInFuture(event);
 }
 
-void NewGump::badEvent(NewGump *gump, Event &event)
+void NewGump::badEvent(NewGump *gump, const Event &event)
 {
 	dispatcher->badEvent(gump, event);
 }

@@ -463,7 +463,7 @@ MusicProcess::MusicProcess(short hertz)
 	setHertz(hertz);
 	intFlags = 2;
 	setSafeInterrupt();
-	setProcessType(0x22c);
+	setProcessType((ProcessType)0x22c);
 	setDaemon();
 	f_10 &= ~1;
 	nameProcess(pid, "Music");

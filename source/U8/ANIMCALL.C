@@ -113,7 +113,7 @@ void generalAnimCall(unsigned short victim)
 					spawn.pop(x, y, z);
 					spawn.setStatus(spawn.getStatus() | FAST_ONLY);
 					spawn.setTarget(npc.getTarget());
-					spawn.doAnim(4, 0, 0, 0);
+					spawn.doAnim((AnimSet)4, 0, 0, 0);
 				}
 			}
 		}

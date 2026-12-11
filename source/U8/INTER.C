@@ -125,12 +125,12 @@ int Routine::interpret(long &result)
 			break;
 		case 0x5b:	// debug line
 			int line;
-			line = *((int *)ip)++;
+			line = FETCH(int16, ip);
 			if (debugger)
 				debugger->lineChange(line);
 			break;
 		case 0x5c:	// debug unit
-			w1 = *((int *)ip)++;
+			w1 = FETCH(int16, ip);
 			if (debugger)
 				debugger->pushFile(ip, ip + w1, (char *)this + bp, 0);
 			if (unkDebug)
@@ -181,10 +181,10 @@ int Routine::interpret(long &result)
 			pushWord(*ip++);
 			break;
 		case 0x0b:	// push u16
-			pushWord(*((int *)ip)++);
+			pushWord(FETCH(int16, ip));
 			break;
 		case 0x0c:	// push u32
-			pushLong(*((long *)ip)++);
+			pushLong(FETCH(int32, ip));
 			break;
 		case 0x3e:	// load local byte
 			pushWord(localByte(*ip++));
@@ -213,12 +213,12 @@ int Routine::interpret(long &result)
 			memcpy(s2 - w1, s1, w1);
 			break;
 		case 0x4e:	// load global
-			w1 = *((int *)ip)++;
+			w1 = FETCH(int16, ip);
 			w2 = *ip++;
 			pushWord(GlobalFlag::get(w1, w2));
 			break;
 		case 0x4f:	// store global
-			w1 = *((int *)ip)++;
+			w1 = FETCH(int16, ip);
 			w2 = *ip++;
 			GlobalFlag::set(w1, w2, popWord());
 			break;
@@ -343,7 +343,7 @@ int Routine::interpret(long &result)
 			break;
 		case 0x0d:	// push string
 			int length;
-			length = *((int *)ip)++;
+			length = FETCH(int16, ip);
 			w1 = Yamm::flimFlam(length + 1);
 			if (!w1)
 				halt(__FILE__, 504);	// __LINE__
@@ -562,7 +562,7 @@ int Routine::interpret(long &result)
 			s1 = (char *)popLong();
 			l1 = *ip++;
 			w1 = *ip++;
-			l2 = *((long *)ip)++;
+			l2 = FETCH(int32, ip);
 			int pushed;
 			Info saved;
 			pushed = 0;
@@ -596,9 +596,9 @@ int Routine::interpret(long &result)
 				temp = child->pid;
 			break;
 		case 0x58:	// spawn inline
-			w1 = *((int *)ip)++;
-			w2 = *((int *)ip)++;
-			w3 = *((int *)ip)++;
+			w1 = FETCH(int16, ip);
+			w2 = FETCH(int16, ip);
+			w3 = FETCH(int16, ip);
 			w4 = *ip++;
 			w5 = *ip++;
 			child = new UnkProcess(0, *(void **)((char *)this + bp + 6), w4, w1, w2 + w3, 1, (char *)this + bp + 10, w5);
@@ -685,7 +685,7 @@ int Routine::interpret(long &result)
 			void *(*intrinsic)(void);
 			char *args;
 			argBytes = *ip++;
-			intrinsic = (void *(*)(void))resolve(*((unsigned short *)ip)++);
+			intrinsic = (void *(*)(void))resolve(FETCH(uint16, ip));
 			_SP -= argBytes;
 			args = (char *)MK_FP(_SS, _SP);
 			memcpy(args, sp, argBytes);
@@ -702,7 +702,7 @@ int Routine::interpret(long &result)
 		case 0x11:	// call far
 			if (debugger)
 				debugger->stepDepth++;
-			l1 = *((long *)ip)++;
+			l1 = FETCH(int32, ip);
 			pushPtr(ip);
 			if (opcode == 0x11)
 				jumpFar(l1);
@@ -819,7 +819,7 @@ int Routine::interpret(long &result)
 		case 0x76:	// iterate string list
 			w2 = *ip++;
 			w3 = *ip++;
-			w4 = *((int *)ip)++;
+			w4 = FETCH(int16, ip);
 			w1 = *(int *)sp;
 			if (w1 == -1)
 				w1 = ((int *)sp)[1];
@@ -845,12 +845,12 @@ int Routine::interpret(long &result)
 			break;
 		case 0x51:	// branch false
 			l1 = popWord();
-			w1 = *((int *)ip)++;
+			w1 = FETCH(int16, ip);
 			if (l1 == 0)
 				jump(w1);
 			break;
 		case 0x52:	// branch
-			jump(*((int *)ip)++);
+			jump(FETCH(int16, ip));
 			break;
 		case 0x60:	// word to dword
 			pushLong(popWord());

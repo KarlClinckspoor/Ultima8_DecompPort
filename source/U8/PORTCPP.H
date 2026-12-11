@@ -1,0 +1,45 @@
+// PORTCPP.H: what lets Ultima 8's C++ compile both with Borland C++ 3.1 and with a modern
+// compiler for the native port (docs/PORT-EXHUME.md). Under Borland every macro here is the
+// original tokens, so the DOS build's bytes are the same and build.py's gate proves it; on the
+// host it is the standard C++ that does what Borland did. KERNEL.H includes it, so every source
+// sees it.
+#ifndef PORTCPP_H
+#define PORTCPP_H
+
+// Exhume's portable.h, the macros and types both builds share (int16, int32 and the rest), with C
+// linkage for the record and replay calls it declares, which replay.c defines in C.
+extern "C" {
+#include "portable.h"
+}
+
+// TEMP_REF(T, e): the temporary e, of class T, where the original binds it to a reference that
+// is not const or casts it to one (FLICPLAY.C passes a MemHandle(...) to Palette::init, which
+// frees it; EGG.C casts an Item(...) to Egg &). Borland 3.1 allowed both with a warning, standard
+// C++ allows neither; the host gets the same temporary through a const reference, which lives
+// to the end of the full expression as Borland's did.
+#ifdef __TURBOC__
+#define TEMP_REF(T, e) (e)
+#else
+#define TEMP_REF(T, e) const_cast<T &>(static_cast<const T &>(e))
+#endif
+
+// VA_FROM(ap, last): ap set to the arguments after last, a function's last named parameter.
+// FONT.C finds them by hand, args = (va_list)(&format + 1), because Borland's C++ va_start gives
+// every later function in the file a stack frame; on the host only va_start finds them.
+#ifdef __TURBOC__
+#define VA_FROM(ap, last) (ap = (va_list)(&last + 1))
+#else
+#define VA_FROM(ap, last) va_start(ap, last)
+#endif
+
+// FETCH(T, p): the T at the char pointer p, with p moved past it, which the usecode interpreter
+// (INTER.C) writes *((int *)ip)++, a cast used as an lvalue, as Borland allowed. T is the width
+// as DOS read it (int16, uint16, int32), the original type under Borland.
+#ifdef __TURBOC__
+#define FETCH(T, p) (*((T *)p)++)
+#else
+template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v); p += sizeof v; return v; }
+#define FETCH(T, p) port_fetch<T>(p)
+#endif
+
+#endif

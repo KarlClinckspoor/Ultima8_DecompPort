@@ -20,7 +20,7 @@ inline Point::Point(short x, short y) { f_00 = x; f_02 = y; }
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline void Item::pop(WorldPoint &p) { pop(p.x, p.y, p.z); }
+inline void Item::pop(const WorldPoint &p) { pop(p.x, p.y, p.z); }
 
 EditorItem theEditorItem;
 
@@ -293,7 +293,7 @@ void EditorItem::stopDrag(void)
 						}
 						else
 							dragged.pop(target.getLoc());
-						((Combinable &)Item(dragged.referent)).combine(target.referent);
+						((Combinable &)TEMP_REF(Item, Item(dragged.referent))).combine(target.referent);
 					}
 					else
 						dragged.pop();

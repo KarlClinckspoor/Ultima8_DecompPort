@@ -229,7 +229,7 @@ void Dispatcher::poll(void)
 	}
 }
 
-void Dispatcher::write(Event &e)
+void Dispatcher::write(const Event &e)
 {
 	eventBuffer[writer] = e;
 	// Overflow is tested but not handled.
@@ -349,14 +349,14 @@ unsigned char Dispatcher::readingMyFuture(Event &e)
 	return 1;
 }
 
-void Dispatcher::send(Event &e)
+void Dispatcher::send(const Event &e)
 {
 	if (!e.from || !e.to)
 		badEvent(e.from, e);
 	write(e);
 }
 
-void Dispatcher::sendInFuture(Event &e)
+void Dispatcher::sendInFuture(const Event &e)
 {
 	if (!e.from || !e.to)
 		badEvent(e.from, e);
@@ -369,7 +369,7 @@ void Dispatcher::sendInFuture(Event &e)
 		futureWriter = 0;
 }
 
-void Dispatcher::badEvent(NewGump *, Event &)
+void Dispatcher::badEvent(NewGump *, const Event &)
 {
 	halt(__FILE__, 722);	// __LINE__
 }

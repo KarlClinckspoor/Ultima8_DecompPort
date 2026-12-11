@@ -2,6 +2,7 @@
 #define KERNEL_H
 
 #include <phapi.h>
+#include "PORTCPP.H"
 
 class IntList;
 class PriorityClass;

@@ -39,14 +39,14 @@ public:
 	~Dispatcher(void);
 	void uninit(void);
 	void poll(void);
-	void write(Event &);
+	void write(const Event &);
 	void translateMouse(VGAMouseSelectEvent &, Event *);
 	void process(void);
 	unsigned char read(void);
 	unsigned char readingMyFuture(Event &);
-	void send(Event &);
-	void sendInFuture(Event &);
-	void badEvent(NewGump *, Event &);
+	void send(const Event &);
+	void sendInFuture(const Event &);
+	void badEvent(NewGump *, const Event &);
 	void refresh(Rect);
 	void restore(Rect);
 	void setExclusive(NewGump *);

@@ -1,6 +1,7 @@
 #ifndef DLIST_H
 #define DLIST_H
 
+#include <stddef.h>
 #include <dos.h>
 #include "CVPORT.H"
 
@@ -48,7 +49,7 @@ public:
 	ScreenArea(int x, int y) { left = x; top = y; right = x; bottom = y; }
 	ScreenArea(int l, int t, int r, int b) { left = l; top = t; right = r; bottom = b; }
 	ScreenArea(Rect &r) { left = r.f_00; top = r.f_02; right = r.f_04; bottom = r.f_06; }
-	unsigned char intersects(ScreenArea &a)
+	unsigned char intersects(const ScreenArea &a)
 	{
 		return left <= a.right && top <= a.bottom && right >= a.left && bottom >= a.top;
 	}
@@ -57,7 +58,7 @@ public:
 		return left <= a.left && top <= a.top && right >= a.right && bottom >= a.bottom;
 	}
 	void intersect(ScreenArea &);
-	void include(ScreenArea &);
+	void include(const ScreenArea &);
 };
 
 class DisplayListNode
@@ -80,7 +81,7 @@ public:
 	virtual void cleanup(void) {}
 	virtual unsigned char isTranslucent(void) { return 0; }
 	unsigned char waiting(void) { return flags & DLN_WAITING; }
-	static void *operator new(unsigned);
+	static void *operator new(size_t);
 	static void operator delete(void *);
 	static void init(void);
 	static void uninit(void);
@@ -154,7 +155,7 @@ public:
 	unsigned short prevBelow;
 
 	DisplayListEdge(unsigned short, unsigned short);
-	static void *operator new(unsigned);
+	static void *operator new(size_t);
 	static void operator delete(void *);
 	static void init(void);
 	static void uninit(void);

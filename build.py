@@ -20,6 +20,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SOURCE = HERE / 'source'
 LIB = HERE / 'lib'
+# Exhume's portable.h (the submodule's runtime/include): the macros the shared sources use to build
+# for DOS and for the native port alike, each the original tokens under Borland. It is staged in
+# D:\SRC\EXHUME beside the game's headers, as Exhume's own build stages it, so the gate proves that
+# it costs no byte (docs/PORT-EXHUME.md).
+PORTABLE = HERE / 'exhume/runtime/include/portable.h'
 BORLAND = Path('/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31')
 PHARLAP = ROOT / 'references/pharlap-286-dos-extender-sdk/extracted'
 LIBS = ROOT / 'references/u8-link-libs'
@@ -209,6 +214,10 @@ def prepare(args, mods, work):
 			folder = '\\'.join(parts[1:]) if parts[:1] == ('U8',) else '..\\' + '\\'.join(parts)
 			if p.suffix.upper() == '.H' and folder and folder not in headers:
 				headers.append(folder)
+	if not PORTABLE.is_file():
+		raise SystemExit(f'{PORTABLE} not found: git submodule update --init')
+	place(PORTABLE, work / 'SRC/EXHUME/PORTABLE.H', FIXED_TIME)
+	headers.append('..\\EXHUME')
 	for p in LIB.iterdir():
 		if p.suffix.upper() in ('.LBC', '.DEF', '.LNK', '.ASM'):
 			place(p, work / 'LIB' / p.name.upper())

@@ -12,7 +12,7 @@
 BarkFidget::BarkFidget(unsigned short npc, unsigned char x)
 {
 	setRef(npc);
-	setProcessType(0x227);
+	setProcessType((ProcessType)0x227);
 	Kernel::setIdString(pid, "BarkFidget");
 	f_2e = x;
 	intFlags |= 1;

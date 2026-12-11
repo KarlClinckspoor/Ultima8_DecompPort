@@ -641,7 +641,7 @@ void Item::move(Referent container)
 }
 
 // Bit 0 of flags: leave the item where it is when the move fails.
-Boolean Item::legal_move(WorldPoint &loc, unsigned short flags, unsigned short speed)
+Boolean Item::legal_move(const WorldPoint &loc, unsigned short flags, unsigned short speed)
 {
 	MotionTracker tracker;
 	if (speed == 0)
@@ -701,7 +701,7 @@ Boolean Item::superlegal_move(WorldPoint &loc, unsigned short flags, unsigned sh
 	return FALSE;
 }
 
-void Item::move(WorldPoint &loc)
+void Item::move(const WorldPoint &loc)
 {
 	ItemCache::push(referent);
 	ItemCache::pop(loc.x, loc.y, loc.z);

@@ -1141,7 +1141,7 @@ void ItemCache::pop(unsigned short x, unsigned short y, unsigned char z)
 }
 
 // Passes the low byte of x as z.
-inline void ItemCache::pop(WorldPoint &p)
+inline void ItemCache::pop(const WorldPoint &p)
 {
 	pop(p.x, p.y, p.x);
 }

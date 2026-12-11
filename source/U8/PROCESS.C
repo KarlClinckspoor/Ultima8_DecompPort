@@ -36,7 +36,7 @@ Process::Process(void)
 	Kernel::checkSynchronization(this);
 }
 
-void *Process::operator new(unsigned size)
+void *Process::operator new(size_t size)
 {
 	void *p;
 

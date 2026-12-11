@@ -103,7 +103,7 @@ public:
 	void pop(unsigned short, unsigned short, unsigned char);
 	void pop(unsigned short);
 	void pop(void);
-	void pop(WorldPoint &);
+	void pop(const WorldPoint &);
 	void popToEnd(unsigned short);
 	void push(void);
 	void destroy(void);
@@ -111,10 +111,10 @@ public:
 	void removeContents(void);
 	void move(unsigned short, unsigned short, unsigned char);
 	void move(unsigned short);
-	Boolean legal_move(WorldPoint &, unsigned short, unsigned short);
+	Boolean legal_move(const WorldPoint &, unsigned short, unsigned short);
 	Boolean legal_move(Referent &, unsigned short);
 	Boolean superlegal_move(WorldPoint &, unsigned short, unsigned short, unsigned short, Boolean *, Referent *);
-	void move(WorldPoint &);
+	void move(const WorldPoint &);
 	void move(char);
 	char getDirToCoords(unsigned short, unsigned short);
 	int getDirFromCoords(unsigned short, unsigned short);
