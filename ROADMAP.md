@@ -165,7 +165,7 @@ roughly by value for us:
 | **Test vectors** (`uwN/vectors/`): input/output tables made from the original code | Cheap unit tests that stay valid when the engine changes | Pair with fuzzing |
 | **Byte-matching rebuild** of the EXE with the original compiler | The strongest statement ("this source *is* the program") | Probably out of scope: depends on having the Borland toolchain and a source that matches; check how far `source/` is from it |
 | **Crosswalk** (every function by its IDA name and address, with matched source) | Traceability from port code to original bytes | Cheap if we have a symbol list; a table generated from `source/` |
-| **Behaviour docs** with exact numbers, **FINDINGS.md** (likely bugs in the original), **FORMATS.md** | Documents what "faithful" means, and the bugs we deliberately keep | Start `GAME-MECHANICS.md` into this shape |
+| **Behaviour docs** with exact numbers, **FINDINGS.md** (likely bugs in the original), **FORMATS.md** | Documents what "faithful" means, and the bugs we deliberately keep | Start `docs/MECHANICS.md` into this shape |
 | **Enhancement discipline**: every change is named, typed (timing / presentation / gameplay, plus "fixes"), off by default, logged as "not as DOS", and written into the recording | Exactly the contract W5 needs | Adopt wholesale (see W5a) |
 | **Presentation proofs**: for a replaced renderer, a proof that it covers exactly the same pixels | Safe to modernise drawing | Only if we ever replace the renderer |
 | **CI on three OSes, including from the release zip** | Determinism across compilers and platforms | Our README says it holds for Debug/Release/GCC/clang on Linux; extend to Windows/macOS and to the packaged build |

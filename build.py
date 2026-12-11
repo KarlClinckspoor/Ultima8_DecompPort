@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Build U8.EXE from source and compare it with the original, part by part.
 
-    python3 build.py [--borland DIR] [--pharlap DIR] [--original U8.EXE] [--no-compare]
+    python3 build.py [--borland DIR] [--pharlap DIR] [--libs DIR] [--original U8.EXE] [--no-compare]
 
 Everything DOS runs inside a headless DOSBox-X:
 
     source/  --BCC 3.1 / TASM 3.1-->  out/dos/OBJ/*.OBJ
     lib/U8.LNK + lib/U8.DEF  --TLINK 5.1-->  out/dos/U8.EXE (NE image, GORUN286 stub)
-    lib/RUN286B.EXE + NE image  --bind-->  out/U8.EXE
+    the original's extender + NE image  --bind-->  out/U8.EXE
 
 C: is the toolchain (out/tools, copied from the Borland and Phar Lap installs); D: is out/dos
 (the source tree, include stubs, response files and objects). The DOS clock and file times are
 pinned, so a build is repeatable.
 """
-import argparse, csv, os, re, shutil, struct, subprocess, sys, time
+import argparse, csv, hashlib, os, re, shutil, struct, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,7 +22,18 @@ SOURCE = HERE / 'source'
 LIB = HERE / 'lib'
 BORLAND = Path('/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31')
 PHARLAP = ROOT / 'references/pharlap-286-dos-extender-sdk/extracted'
+LIBS = ROOT / 'references/u8-link-libs'
 ORIGINAL = ROOT / 'references/ULTIMA8-game/U8.EXE'
+
+# Proprietary link inputs, which the repository does not hold: Borland's and Phar Lap's libraries,
+# from --libs, and Origin's bound extender, the first bytes of the original U8.EXE.
+LIB_FILES = {
+	'C0PL.OBJ': 'd3ab04b64578bae9e3a17446ca291ee3fa51e20a7c0e2db3134b36a83ae581a7',
+	'CL.LIB': '57a3103f5df4d6965c0cb809f0b7cf209a1b8f63a13db87d2f4aadcacddd8124',
+	'TMPL.LIB': '9b6e961c54ce7a3330ba7a29fec38f5a91500e034f201b91a7bda5adfd15e07c',
+	'PHAPI.LIB': '9a3858381611d55bbdcafa8e3fdb797a759badfca3e0e367dc41cfa618c0ff1c'}
+EXTENDER_SIZE = 225136
+EXTENDER_SHA256 = 'e96791f581a4a172fd97821613ee5e3f18710fc4788e110a83ac2163d174f907'
 
 BORLAND_BIN = ('BCC.EXE', 'DPMI16BI.OVL', 'DPMILOAD.EXE', 'DPMIMEM.DLL', 'TLINK.EXE', 'TLIB.EXE', 'TASM.EXE',
                'IMPLIB.EXE')
@@ -179,6 +190,23 @@ def make_tools(args, tools):
 	shutil.copytree(Path(args.pharlap) / 'disk1/INC', tools / 'PL/INC', dirs_exist_ok=True)
 
 
+def check_inputs(args):
+	"""Check the proprietary link inputs before the build starts; return the extender's bytes."""
+	for name, want in LIB_FILES.items():
+		p = Path(args.libs) / name
+		if not p.is_file():
+			raise SystemExit(f'{p} not found; pass --libs (BUILD.md, "Prerequisites")')
+		if hashlib.sha256(p.read_bytes()).hexdigest() != want:
+			raise SystemExit(f'{p} is not the version U8.EXE was linked with (SHA-256 {want})')
+	original = Path(args.original)
+	if not original.is_file():
+		raise SystemExit(f'{original} not found; pass --original (its extender is bound to the build)')
+	extender = original.read_bytes()[:EXTENDER_SIZE]
+	if hashlib.sha256(extender).hexdigest() != EXTENDER_SHA256:
+		raise SystemExit(f'{original} does not start with the extender of the shipped U8.EXE')
+	return extender
+
+
 # ------------------------------------------------------------------ build steps
 
 def prepare(args, mods, work):
@@ -197,8 +225,10 @@ def prepare(args, mods, work):
 			if p.suffix.upper() == '.H' and folder and folder not in headers:
 				headers.append(folder)
 	for p in LIB.iterdir():
-		if p.suffix.upper() in ('.OBJ', '.LIB', '.LBC', '.DEF', '.LNK', '.ASM') and p.name != 'RUN286B.EXE':
+		if p.suffix.upper() in ('.LBC', '.DEF', '.LNK', '.ASM'):
 			place(p, work / 'LIB' / p.name.upper())
+	for name in LIB_FILES:
+		place(Path(args.libs) / name, work / 'LIB' / name)
 	place(Path(args.pharlap) / 'disk1/BIN/GORUN286.EXE', work / 'LIB/GORUN286.EXE')
 	(work / 'OBJ').mkdir()
 	version = RELEASES[args.release]['version']
@@ -372,9 +402,10 @@ def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument('--borland', default=str(BORLAND), help='Borland C++ 3.1 install (BIN, INCLUDE)')
 	ap.add_argument('--pharlap', default=str(PHARLAP), help='Phar Lap 286 SDK 3.0 (disk1/BIN, disk1/INC)')
+	ap.add_argument('--libs', default=str(LIBS), help=f'folder with {", ".join(LIB_FILES)}')
 	ap.add_argument('--dosbox', help='dosbox-x executable')
 	ap.add_argument('--out', default=str(HERE / 'out'))
-	ap.add_argument('--original', default=str(ORIGINAL), help='U8.EXE to compare with')
+	ap.add_argument('--original', default=str(ORIGINAL), help='shipped U8.EXE: its extender is bound to the build, and the result compared with it')
 	ap.add_argument('--no-compare', action='store_true')
 	ap.add_argument('--release', choices=sorted(RELEASES), default='retail',
 	                help="which shipped U8.EXE --original is: the boxed 2.12 (default) or GOG's 2.13")
@@ -388,6 +419,7 @@ def main():
 	args = ap.parse_args()
 	BUILD_CLOCK.clear()
 	BUILD_CLOCK.update(RELEASES[args.release]['clock'])
+	extender = check_inputs(args)
 	out = Path(args.out).resolve()
 	tools, work = out / 'tools', out / 'dos'
 	make_tools(args, tools)
@@ -446,7 +478,7 @@ def main():
 		raise SystemExit(f'link failed; see {out / "link.log"}')
 	shutil.copyfile(work / 'U8.MAP', out / 'U8.MAP')
 
-	exe = bind((work / 'U8.EXE').read_bytes(), (LIB / 'RUN286B.EXE').read_bytes())
+	exe = bind((work / 'U8.EXE').read_bytes(), extender)
 	target = out / ('U8RP.EXE' if args.replay else 'U8.EXE')
 	target.write_bytes(exe)
 	print(f'wrote {target} ({len(exe)} bytes)')

@@ -3,7 +3,7 @@
 How the port was made, what went wrong on the way, and what to do differently next time.
 [PORTING.md](PORTING.md) is the reference for the code: what each Borland construct became and
 the traps that remain. This writeup is the story behind it. The lessons about the decompiled
-source itself are in [../DECOMPILATION-LESSONS.md](../DECOMPILATION-LESSONS.md).
+source itself are in [../docs/LESSONS-DECOMPILATION.md](../docs/LESSONS-DECOMPILATION.md).
 
 ## How it went
 

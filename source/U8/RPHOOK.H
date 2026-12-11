@@ -139,6 +139,16 @@ void far      rp_mouse_hook(unsigned events, unsigned buttons, int x, int y);
 // ---- 3.4 The save checkpoint.
 #define RP_CHECKPOINT_SAVE()	rp_checkpoint_save()
 
+// ---- The palette after the mode set (W5; defined in RPDUMP.C). GRAPHICS\CVIDMODE.C
+// VideoMode::activate, right after its int 10h: after mode 13h the DAC is zeroed, as the port's
+// palette starts (video.c video_reset), where DOS has the BIOS default palette.
+#ifdef __cplusplus
+extern "C" void rp_video_mode_set(int mode);
+#else
+void rp_video_mode_set(int mode);
+#endif
+#define RP_VIDEO_MODE_SET(mode)	rp_video_mode_set(mode)
+
 // ---- 3.2 Library hooks.
 #define kbhit()	rp_kbhit()
 #define getch()	rp_getch()
@@ -159,6 +169,7 @@ void far      rp_mouse_hook(unsigned events, unsigned buttons, int x, int y);
 #define RP_MUSIC_READ(expr)	expr
 #define RP_MUSIC_HANDLE(expr)	expr
 #define RP_CHECKPOINT_SAVE()
+#define RP_VIDEO_MODE_SET(mode)
 
 #endif
 

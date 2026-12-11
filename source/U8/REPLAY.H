@@ -77,4 +77,11 @@ RP_C unsigned long rp_pcm_pending(void);              /* plat_pcm_pending */
 RP_C unsigned long rp_milliseconds(void);
 RP_C unsigned long rp_ticks(void);
 
+// For RPDUMP.C's CALL section (W5): pumps, events taken, values read by tag 1 to 5, periodic
+// checkpoints, as of just before the checkpoint being written (the pump in progress and the
+// checkpoint itself not counted; contract 6c).
+RP_C void          rp_call_counts(unsigned long *counts);   /* 8 of them */
+// RPDUMP.C could not write STATE.OUT: the replay ends with this reason (exit code 1).
+RP_C void          rp_dump_failed(const char far *why);
+
 #endif

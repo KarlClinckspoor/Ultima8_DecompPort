@@ -35,8 +35,9 @@
 // DOS-only parts (file I/O, the directory listings, Exit) are under __BORLANDC__; on the host
 // the test supplies rp_host_read, rp_host_report and rp_host_exit.
 //
+// STATE.OUT (W5): checkpoint() hands each checkpoint to RPDUMP.C (DOS only).
+//
 // Left for later packages, marked where they sit:
-//   W5  checkpoint(kind): the STATE.OUT dump at each checkpoint (now it only counts).
 // W3's: the PIT handler is RPKERNEL.C's rp_pit_tick (the port's Kernel::pitTick), given by
 // KERNEL.C's RP_PIT_SET sites; the mouse handler is RPASM.ASM's rp_mouse_hook, which enters
 // NEWHOOK.ASM's hook with the driver's registers; RPASM.ASM's DAC_* call rp_pcm_*.
@@ -55,6 +56,9 @@
 #include <string.h>
 #endif
 #include "REPLAY.H"
+#ifdef __BORLANDC__
+#include "RPDUMP.H"
+#endif
 
 // RPHOOK.H (W1's) turns these library names into the rp_ ones for the whole program; here
 // they must stay the library's.
@@ -207,6 +211,11 @@ static rp_u32 checkpoints;
 static rp_u32 periodicChecks;
 static rp_u32 skipped;
 static rp_u32 nested;
+static int pumpCounted;           // pumpRead is handling a pump it has counted (record.c pump_in_progress)
+static rp_u32 dumpIndex;         // STATE.OUT's index: every checkpoint written
+static int finalDone;            // the final checkpoint is written; nothing follows it
+static int inGameExit;           // atExit is running: the program is already leaving
+static const char far *dumpFailure;   // why STATE.OUT could not be written (rp_dump_failed)
 
 // Keys and mouse (events.c).
 static rp_u16 keyBuffer[KEY_BUFFER_SIZE];
@@ -255,6 +264,9 @@ static void resetState(void)
 	nextCheckMs = CHECK_MS;
 	nextSnapshotMs = SNAPSHOT_MS;
 	pumps = eventsTaken = checkpoints = periodicChecks = skipped = nested = 0;
+	pumpCounted = finalDone = inGameExit = 0;
+	dumpFailure = 0;
+	dumpIndex = 0;
 	for (i = 0; i < 6; i++)
 		values[i] = 0;
 	keyHead = keyCount = 0;
@@ -610,6 +622,9 @@ static void endReplay(int code, const char far *why)
 {
 	if (ending)
 		return;
+	// The final checkpoint, whatever stopped the replay (record.c stop_replay); the kernel is
+	// still there.
+	checkpoint(3);
 	ending = 1;
 	writeReport(why);
 	ioExit(code);
@@ -640,7 +655,19 @@ static void atExit(void)
 {
 	if (ending)
 		return;
+	// The final checkpoint after a game exit (record.c record_game_exit): Exit() has run the
+	// game's exit systems, so the kernel is freed (PROC and UCOD have length 0); the static
+	// objects' destructors have not run yet (Borland's exit() calls the atexit functions first).
+	// The exit systems have restored text mode, so this final has no screen (contract 1.5).
+	inGameExit = 1;
+	rp_dump_game_exited();
+	checkpoint(3);
 	ending = 1;
+	if (dumpFailure != 0)
+	{
+		writeReport(dumpFailure);
+		return;
+	}
 	if (next.idle == 0 && next.op == OP_END)
 		sprintf(reason, "game exit where the recording ends (recorded exit code %ld)", (long) (rp_s32) next.a);
 	else
@@ -1040,12 +1067,54 @@ RP_C int rp_pcm_hungry(void)
 
 // ------------------------------------------------------------------ checkpoints (section 5)
 
-// W5: the STATE.OUT dump goes here. kind: 0 light, 1 full, 2 save, 3 final. The checkpoint's
-// index is `checkpoints` (those before it); its CHECK operation is still pending (it is taken
-// after the dump, as record.c computes the digest before load_next).
+// The STATE.OUT dump (RPDUMP.C). kind: 0 light, 1 full, 2 save, 3 final. A periodic checkpoint's
+// CHECK operation is still pending (it is taken after the dump, as record.c computes the digest
+// before load_next). The final one is written once, and nothing after it.
 static void checkpoint(int kind)
 {
-	(void) kind;
+	if (finalDone)
+		return;
+	if (kind == 3)
+		finalDone = 1;
+#ifdef __BORLANDC__
+	rp_dump_checkpoint(kind, dumpIndex, gameMs);
+	if (kind == 3)
+		rp_dump_close();
+#endif
+	dumpIndex++;
+}
+
+// RPDUMP.C could not write STATE.OUT (a write error, no memory, the rand pattern): the replay
+// ends here with the reason, exit code 1, rather than going on with a short or wrong file.
+// During the game's own exit (atExit) the program is already leaving: the reason goes into
+// RPCALLS.OUT there instead.
+RP_C void rp_dump_failed(const char far *why)
+{
+	if (dumpFailure != 0)
+		return;
+	dumpFailure = why;
+	if (inGameExit)
+		return;
+	if (ending)
+	{
+		writeReport(why);
+		return;
+	}
+	endReplay(END_SETUP, why);
+}
+
+// Contract 6c: as of just before the checkpoint. A checkpoint inside a pump that pumpRead has
+// already counted (the final one at the recording's end, or at a divergence found there) does not
+// count that pump.
+RP_C void rp_call_counts(unsigned long *counts)
+{
+	int i;
+
+	counts[0] = pumps - (pumping && pumpCounted ? 1 : 0);
+	counts[1] = eventsTaken;
+	for (i = 1; i <= 5; i++)
+		counts[1 + i] = values[i];
+	counts[7] = periodicChecks;
 }
 
 // RPLENIENT: VALUE (and at a pump CHECK) operations the game did not ask for are dropped.
@@ -1064,6 +1133,11 @@ static void checkpointIfDue(void)
 	if (gameMs < nextCheckMs)
 		return;
 	skipUnasked(0);
+	// record.c record_checkpoint: the periodic record is written and counted first, then the
+	// recording is checked, so a divergence found here still has this checkpoint in the dump
+	// (and the final after it).
+	checkpoint(periodicChecks % 10 == 0 ? 1 : 0);
+	periodicChecks++;
 	if (next.idle > 0 || next.op != OP_CHECK)
 	{
 		sprintf(reason, "diverged: a checkpoint is due where the recording has %s",
@@ -1080,9 +1154,7 @@ static void checkpointIfDue(void)
 		diverged(reason);
 		return;
 	}
-	checkpoint(periodicChecks % 10 == 0 ? 1 : 0);
 	checkpoints++;
-	periodicChecks++;
 	loadNext();
 	// next_check_us = game_us - game_us % 1000000 + 1000000, all over 1000.
 	nextCheckMs = gameMs - gameMs % CHECK_MS + CHECK_MS;
@@ -1115,6 +1187,8 @@ static rp_u32 pumpRead(rp_u16 *count)
 		next.idle--;
 		return 0;
 	}
+	// record.c pump_in_progress: a final checkpoint written from here is as of before this pump.
+	pumpCounted = 1;
 	if (next.op == OP_END || next.op == OP_EOF)
 	{
 		finished();
@@ -1130,6 +1204,7 @@ static rp_u32 pumpRead(rp_u16 *count)
 		diverged(reason);
 		return 0;
 	}
+	pumpCounted = 0;
 	step = next.a;
 	if (next.op == OP_EVENTS)
 	{
@@ -1202,6 +1277,7 @@ RP_PUMP_LINKAGE void rp_pump(void)
 	if (ending)
 		return;
 	pumping = 1;
+	pumpCounted = 0;
 	// The state as the game left it, before this pump changes anything.
 	checkpointIfDue();
 	step = pumpRead(&count);
