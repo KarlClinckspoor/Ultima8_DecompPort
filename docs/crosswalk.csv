@@ -1086,7 +1086,7 @@ address,routine,module,source,port,asm_diff
 0026:0B61,"TonysBalls(short,short,unsigned short,unsigned short,unsigned short)",BALLS,source/U8/BALLS.C,ultima8-portable/game/u8/balls.cpp,
 0026:0BB0,Ball::~Ball(),BALLS,source/U8/BALLS.C,ultima8-portable/game/u8/balls.cpp,
 0026:0BFB,Explode::~Explode(),BALLS,source/U8/BALLS.C,ultima8-portable/game/u8/balls.cpp,
-0027:0000,_scale,SCALE,source/U8/SCALE.ASM,ultima8-portable/game/u8/scale.cpp,
+0027:0000,_scale,SCALE,source/U8/SCALE.ASM,ultima8-portable/game/u8/scale.cpp,yes
 0028:0000,Music::skip_blanks(BaseFile far*),MUSICFLS,source/U8/MUSICFLS.CPP,ultima8-portable/game/u8/musicfls.cpp,
 0028:004D,Music::skip_to_eol(BaseFile far*),MUSICFLS,source/U8/MUSICFLS.CPP,ultima8-portable/game/u8/musicfls.cpp,
 0028:0091,"Music::read_to_white(BaseFile far*,char far*)",MUSICFLS,source/U8/MUSICFLS.CPP,ultima8-portable/game/u8/musicfls.cpp,
@@ -1549,12 +1549,12 @@ address,routine,module,source,port,asm_diff
 0041:0182,"Prism::set(short,short,unsigned char,short,short,unsigned char)",PRISM,source/U8/PRISM.C,ultima8-portable/game/u8/prism.cpp,
 0041:01B3,Prism::intersects(Prism far*),PRISM,source/U8/PRISM.C,ultima8-portable/game/u8/prism.cpp,
 0041:0310,"Prism::moveRel(short,short,short)",PRISM,source/U8/PRISM.C,ultima8-portable/game/u8/prism.cpp,
-0042:0000,_SkipDoubleTransformDraw,SDDXF,source/U8/SDDXF.ASM,ultima8-portable/game/u8/sddxf.cpp,
-0043:0000,_SkipTransformDraw,SDXF,source/U8/SDXF.ASM,ultima8-portable/game/u8/sdxf.cpp,
-0043:0420,_SkipDraw,SKIPDRAW,source/U8/SKIPDRAW.ASM,ultima8-portable/game/u8/skipdraw.cpp,
-0044:0000,_FlipSkipDraw,FLIPSKIP,source/U8/FLIPSKIP.ASM,ultima8-portable/game/u8/flipskip.cpp,
-0045:0000,_FlipSkipDoubleTransformDraw,SDFDXF,source/U8/SDFDXF.ASM,ultima8-portable/game/u8/sdfdxf.cpp,
-0046:0000,_FlipSkipTransformDraw,SDFXF,source/U8/SDFXF.ASM,ultima8-portable/game/u8/sdfxf.cpp,
+0042:0000,_SkipDoubleTransformDraw,SDDXF,source/U8/SDDXF.ASM,ultima8-portable/game/u8/sddxf.cpp,yes
+0043:0000,_SkipTransformDraw,SDXF,source/U8/SDXF.ASM,ultima8-portable/game/u8/sdxf.cpp,yes
+0043:0420,_SkipDraw,SKIPDRAW,source/U8/SKIPDRAW.ASM,ultima8-portable/game/u8/skipdraw.cpp,yes
+0044:0000,_FlipSkipDraw,FLIPSKIP,source/U8/FLIPSKIP.ASM,ultima8-portable/game/u8/flipskip.cpp,yes
+0045:0000,_FlipSkipDoubleTransformDraw,SDFDXF,source/U8/SDFDXF.ASM,ultima8-portable/game/u8/sdfdxf.cpp,yes
+0046:0000,_FlipSkipTransformDraw,SDFXF,source/U8/SDFXF.ASM,ultima8-portable/game/u8/sdfxf.cpp,yes
 0046:0451,"FastSkipMaker::skip_to(short,short)",FWRITSKP,source/U8/SKIPDRAW/FWRITSKP.C,ultima8-portable/game/u8/skipdraw/fwritskp.cpp,
 0046:0535,"EstimateFastWriteSkip(Vport far&,short,short,short,short,short)",FWRITSKP,source/U8/SKIPDRAW/FWRITSKP.C,ultima8-portable/game/u8/skipdraw/fwritskp.cpp,
 0046:0614,"FastWriteSkip(Vport far&,short,short,short,short,short,short,unsigned char far*,short)",FWRITSKP,source/U8/SKIPDRAW/FWRITSKP.C,ultima8-portable/game/u8/skipdraw/fwritskp.cpp,
