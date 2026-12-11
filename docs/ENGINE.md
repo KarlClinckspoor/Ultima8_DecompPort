@@ -796,12 +796,19 @@ through the caches and per-map item loading of sections 4 and 5. The checkers `h
 `U8/RANDINT.ASM`, a hand-written 32-bit linear congruential generator:
 
 ```
-seed = seed * 0x10003 + 1          (mod 2^32), initial 0BAD0BADh
+seed = seed * 0x10003 + 1          (mod 2^32, nearly: see below), initial 0BAD0BADh
 RandInt()          = high word of the new seed
 PseudoRandom(n)    = RandInt() mod n   (the whole word when n is 0)
 Ultima5Random(a,b) = a..b inclusive, either order
 SetRandomSeed(s)   = seed = s with the low bit set
 ```
+
+"Nearly": the assembly computes the step in 16-bit halves and ends with `inc cx` then
+`adc ax, 0`. `inc` leaves the carry flag alone, so the `adc` adds the carry of the earlier
+`add ax, bx` (the low word added into the high word for the `* 10000h`), and the `+ 1` never
+carries into the high word. Starting from a seed of 1, the two formulas part at the tenth call.
+`ultima8-portable/game/u8/randint.cpp` follows the assembly, and `tests/asm_diff.py` (RAND)
+checks it against U8.EXE's own bytes.
 
 `U8/URANDOM.C` wraps it for the game (`urandom(n)`, `rndRange`, `OneIn(n)`). `urandomize`, which
 would seed it with 0x12345678, is never called. The seed is saved in `avatar.dat`
@@ -1023,7 +1030,8 @@ renderer, the save format, the interpreter) was replaced.
 
 ### Random numbers
 
-- **Kept, exactly:** `seed = seed * 65539 + 1` (0x10003), the high word as the result, the
+- **Kept, exactly:** the generator's code, nearly `seed = seed * 65539 + 1` (0x10003; section
+  14 has the carry quirk that makes it differ), the high word as the result, the
   initial seed 0x0BAD0BAD and the low bit forced on by `SetRandomSeed`
   (`SI:si/common/random.asm`, U7 engine 14; section 14, `U8/RANDINT.ASM`). This is the one piece
   of code visibly carried over, and U8's copy still exports `Ultima5Random` (section 16).
