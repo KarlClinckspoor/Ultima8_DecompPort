@@ -483,6 +483,193 @@ waits `(25 - dexterity) x 3` ticks; if not, it walks to the target (or wanders i
 is invisible, unless it is a ghost). Without a target it picks the nearest enemy within 600,
 or loiters. Changelings and ghosts have their own rules.
 
+## 7. Changes since Serpent Isle
+
+What a player of *Ultima VII Part Two: Serpent Isle* (1993) would notice here. "U7 16.4" is
+section 16.4 of `docs/MECHANICS.md` in the Ultima7_Decomp repository (the Serpent Isle changes);
+a bare "U7 4.4" is a Black Gate rule that Serpent Isle kept. `SI:si/...` paths are that
+repository's Serpent Isle source; Ultima VIII paths are as in the rest of this document.
+*(inferred)* marks a conclusion, mostly an absence found by searching `source/`.
+
+The rules engine is new, not Serpent Isle's reworked. What a player meets first:
+
+- **No party.** The Avatar travels alone (see "Party" below).
+- **Combat is played by hand**: swing, kick and block with the mouse, instead of combat mode
+  handing the fight to the party's AI.
+- **No experience or levels**: statistics rise by use.
+- **A real-time clock with no day and night**: a game hour is 15 real minutes.
+- **Death ends the game**, where Serpent Isle carries the Avatar to Monk Isle.
+- **Jumping, climbing and falling** are new.
+
+### World and travel
+
+- **Gone:** serpent gates, which need the jawbone and the right tooth (U7 16.7,
+  `SI:si/usecode/&SERPGAT.use`). Gates are now teleport eggs that pair a frame-0 egg with the
+  frame-1 egg of the same id, and need no item (section 4, `TeleporterProcess` in `item/egg.cpp`).
+- **Changed:** Serpent Isle's one saved Mark/Recall coordinate (U7 16.7) becomes the recall item,
+  which offers each of seven places once the Avatar has been there (section 4, RECALL 833).
+- **Gone:** ships, the ice raft and barges (U7 16.7, `SI:si/common/barge.c`); no vehicle code was
+  found in `source/` *(inferred)*.
+- **New:** jumping, with both mouse buttons (`u8/world.cpp`, `jumpAvatar` in `u8/anim.cpp`),
+  which needs strength at least the distance in 32-unit squares; and climbing, which trains
+  strength and dexterity (section 5). In Serpent Isle a step only rises or falls one height level
+  (U7 13.4, `SI:si/main/legalmov.c:CheckMove`).
+- **New:** falling damage: a fall of 13 height steps kills, 10 to 12 hurt (section 6,
+  `GravityTracker`). Serpent Isle's only fall is a knocked-out flyer taking 1 to 5 (U7 4.5,
+  `SI:si/main/death.c:KnockOut`) *(inferred)*.
+- **Changed:** weather is no longer eggs setting snow, rain, fog or sparkle for a time (U7 1.8;
+  `weather.c` unchanged in SI, U7 16): the Avatar's hourly event picks a normal, rainstorm or
+  firestorm palette from the map and plot flags (section 2).
+- **Gone:** day, night and light. Serpent Isle swaps palettes by the hour and by carried lights,
+  and adds infravision (U7 1.7, 16.1, `SI:si/main/palette/worldpal.c`); in Ultima VIII nothing but
+  the scheduler reads the hour (section 2).
+- **Gone:** cold and warmth from clothing (U7 16.11, `SI:si/main/warmth.c`); the 49-byte NPC
+  record has no temperature (section 5, `item/npc.h`) *(inferred)*.
+
+### Character creation and statistics
+
+- **Changed:** Serpent Isle asks for a name, sex and skin colour (U7 2.1, 16.2,
+  `SI:si/main/u7npc.c:FindAvatarNpc`); Ultima VIII asks only for the name, at the main menu
+  ([ENGINE.md](ENGINE.md) section 2), and `Avatar::init` sets the sex to 1, which nothing else
+  writes (`source/ITEM/NPC.C`) *(inferred: fixed)*.
+- **Changed:** the statistics. Serpent Isle has Str, Dex, Int, Combat, Magic, experience,
+  training points and food (U7 2.2); Ultima VIII has strength, dexterity, intelligence, hit points
+  and mana, and no combat skill (section 5, `NpcData`).
+- **Changed:** maximum hit points were strength, read as 5 bits so at most 31 (U7 2.2, 16.2,
+  `SI:si/common/npcref.c`); now they are 2 x strength, and maximum mana 2 x intelligence
+  (section 5).
+- **Changed:** the Avatar starts with 15 in each statistic, 30 hit points and 30 mana (section 5),
+  where Serpent Isle's starts with Str 18, Dex 18, Int 25, Combat 14, 16 hit points and 29 Magic
+  (U7 16.2).
+- **Gone:** experience, levels, training points and trainers (U7 3.1, 16.3,
+  `SI:si/main/death.c:AwardExperience`). **New:** each action fills a hidden counter, and a
+  statistic rises by one with growing odds, never above 25 by use (section 5,
+  `Avatar::accumulateStrength` in `item/npc.cpp`).
+- **Changed:** carrying is weight against `strength x 40` (section 5, `item/contain.cpp`), where
+  Serpent Isle checks weight against `Str x 20` and a bulk limit per container (U7 6.1, 16.6,
+  `SI:si/main/bogus.c:CanCarryWeight`).
+
+### Party
+
+- **Gone:** companions. Serpent Isle lets up to 5 travel together, fighting by their own AI, and
+  turns them into Banes mid-game (U7 16.10, `SI:si/usecode/IOLO.use`). In Ultima VIII
+  regeneration, statistic growth and resting serve the Avatar only (section 5, `StatRestorer`;
+  section 2), and no party list exists in the engine or the usecode *(inferred* from searching
+  `source/`*)*.
+
+### Combat
+
+- **Changed:** C still enters combat, but the Avatar fights by hand: double-click to swing, right
+  double-click to kick (which stuns), hold to block (section 6, `Avatar::setInCombat`,
+  `u8/world.cpp`). In Serpent Isle combat mode sets the party's schedules to Combat and a
+  double-click attacks the target (U7 4.1, `SI:si/main/combat/combat.c:BeginCombat`).
+- **Gone:** move points (Dexterity a tick, capped at 56) that set speed and attack rate (U7 4.2,
+  `SI:si/main/combat/attack.c`); now at most two attacks queue, and below dexterity 25 the Avatar
+  pauses `25 - dexterity` ticks after two swings (sections 5 and 6).
+- **Changed:** to-hit was `RollToWin` on Combat + 6 against Combat, 73 % at equal skill (U7 4.3,
+  16.4, `SI:si/main/combat/damage.c:RollToWin`); now `random(attack) + 3 > random(defence)` on
+  dexterity, about 65 % at equal dexterity (section 6, `Item::receiveHit`).
+- **Changed:** damage was `RandomBetween(1, Str/3) + RandomBetween(1, weapon + ammunition)`
+  (U7 4.4, `SI:si/main/combat/damage.c:DealDamage`); now `strength / 5 + base + random(modifier)`
+  (section 6, `Npc::getDamageAmount`).
+- **Changed:** armour subtracted a random 1 to protection (U7 4.4); now it scales damage by
+  `(100 - 3 x armour class)` per cent (section 6, step 5).
+- **Changed:** damage types were six numbers (normal, fire, magic, lightning, ether, sonic;
+  U7 4.4); now they are bits for normal, blade, blunt, fire, undead, magic, slayer, pierce and
+  falling (section 6, `item/item.cpp`).
+- **Gone:** knock-outs. Serpent Isle's NPCs fall unconscious at 0 and die below `-Str/3` (U7 4.5,
+  16.4); in Ultima VIII 0 hit points is death (section 6, "Death").
+- **Gone:** bows, crossbows and ammunition (U7 4.7): Ultima VIII's weapon table holds only melee
+  weapons (section 6, `u8/wpncache.cpp`), and range comes from throwing and spells *(inferred)*.
+
+### Magic
+
+- **Changed:** Serpent Isle has one spellbook of 72 spells in nine circles, mana cost = circle,
+  a level gate and eleven reagents (U7 16.5, `SI:si/main/cast.c`). Ultima VIII's magic is four
+  schools learned through the story, necromancy, theurgy, sorcery and thaumaturgy (section 4),
+  with each school's spells in usecode classes (ERTHSPEL, AIRSPEL 1430, FIRESPEL, ETHRSPEL in
+  `source/EUSECODE/`).
+- **New:** sorcery is cast at a pentagram with lit candles, reagents and a focus in the centre
+  (`source/EUSECODE/PENT.unk`: "I forgot to place a focus in the center of the pentagram.").
+- **Kept:** words of power spoken as barks (U7 5.1; "Vas Hur Por" and "In Mani" in
+  `source/EUSECODE/AIRSPEL.unk`).
+
+### Items and economy
+
+- **Changed:** 8 equipment slots (section 5, `NpcData` offset 29) instead of 18, with no back,
+  earring or hidden usecode slots (U7 16.6, `SI:si/main/equip.c` `NUM_EQUIP_SLOTS`).
+- **Changed:** one currency, obsidian coins (`source/EUSECODE/COINS.unk`, `ABACUS.unk`), instead
+  of gold, guilders, monetari and filari with money changers and haggling (U7 16.6,
+  `SI:si/usecode/&UTILSI.use`).
+- **Changed:** the keyring is a usecode item that flips a door's lock bit 0x400 when used on it
+  (`source/EUSECODE/KEYRING.unk`; section 4), not the engine's 256-key set saved in PHILBERT.DAT
+  (U7 16.13, `SI:si/main/keyring.c`).
+
+### NPCs and conversation
+
+- **Changed:** lines are barks over the speaker's head and the Avatar's answers a menu above the
+  Avatar that waits 30 seconds (section 3, `Item::ask` in `u8/bark.cpp`); Serpent Isle talks in a
+  gump with the speaker's face and a list of keywords (U7 9.1, `SI:si/inter/keywords.c:AnswerList`,
+  faces from `FACES.VGA` in `SI:si/main/u7manage.c`).
+- **Changed:** voices belong to shapes (the Titans and the Guardian) and replace the text
+  (section 3); Serpent Isle plays speech only while the Serpent Earrings are worn (U7 16.6).
+- **Changed:** schedules are usecode run each game hour, in six four-hour periods (section 2),
+  not SCHEDULE.DAT entries in eight three-hour periods applied every 15 game minutes (U7 9.3,
+  16.9, `SI:si/main/appts.c:UpdateNpcSchedules`).
+
+### Dungeons and puzzles
+
+- **Changed:** eggs. Serpent Isle's eggs roll their probability once when their chunk loads and
+  need the Avatar within 4 height levels (U7 13.6, 16.8, `SI:si/common/egg.c:Egg_rollChance`);
+  Ultima VIII's usecode eggs hatch each time the Avatar enters their box after leaving it
+  (section 4, `EggHatcher`), and glob eggs place reusable sets of scenery
+  ([ENGINE.md](ENGINE.md) section 5).
+- **New:** jumping and sinking-platform puzzles (APPEAR, FLOATIN, LAVASINK and others, section 5).
+
+### Time, food and healing
+
+- **Changed:** Serpent Isle counts time in main-loop steps, at most 10 a second, 25 ticks a game
+  minute, so a day takes about an hour (U7 1.3, 16.1, `SI:si/main/speed.c:WaitForFrame`); Ultima
+  VIII's clock is a 30 Hz real-time process, and a day takes 6 real hours (section 2,
+  `u8/gametime.cpp`).
+- **Changed:** the calendar has a 6-day week and six 45-day months, 270 days (section 2), not a
+  7-day week and thirteen 28-day months, 364 days (U7 1.3; `gtimer.c` unchanged in SI, U7 16).
+- **Changed:** hunger has no effect: a counter rises but nothing reads it (section 5,
+  `getEffectiveStr` never called). Serpent Isle loses 1 food an hour, starves for damage and adds
+  F to feed the party (U7 11.2, 16.6, `SI:si/main/itable.c:UpdateNPCStatus`).
+- **Changed:** regeneration is 1 hit point and 1 mana every 35 real seconds (section 5,
+  `u8/statrest.cpp`), where Serpent Isle gives `max(1, Str/16)` hit points an hour to the fed,
+  and mana to the Avatar only (U7 11.2, 16.11).
+- **Changed:** resting on a bed or bedroll asks for 1 to 5 four-hour periods and restores all hit
+  points and mana (section 2, BEDROLL 534); Serpent Isle's beds give 2 hit points and 2 mana an
+  hour to members with food 10 or more (U7 11.4, `SI:si/usecode/&BED.use`).
+- **Gone:** status effects that wear off by chance each step: sleep, paralysis, charm, curse and
+  poison (U7 11.3, 16.11). Ultima VIII's poison flag is never set (section 5); what is left is
+  the kick's stun and the protection, sleep and invisibility potions (sections 5 and 6).
+
+### Quest and ending
+
+- **Changed:** death. Serpent Isle carries the Avatar to Monk Isle with full health and its
+  inventory (U7 16.11, `SI:si/usecode/AVATAR.use`); Ultima VIII stops, shows the gravestone after
+  12 seconds and returns to the main menu (section 6, `AvatarDeathWatch` in `item/item.cpp`).
+- **Changed:** the win. Serpent Isle's is the serpent regalia set in the shrine and the Living
+  Serpent struck (U7 16.13, `SI:si/usecode/&SUNRISE.use`, with `playEndgame` in `&BROKEAN.use`);
+  Ultima VIII's is the four Titans' artifacts brought to the Blackrock obelisk (section 4,
+  BROCK 442).
+- **Kept:** the story lives in global flags (U7 13.1; section 4, 8,192 bits in `FLAG.DAT`).
+- **Gone:** the copy-protection quiz and its "Slurp" penalty mode (U7 16.5, 16.11,
+  `SI:si/usecode/FEDABIBL.use`); none was found in Ultima VIII ([ENGINE.md](ENGINE.md)
+  section 15) *(inferred)*.
+
+### Interface and commands
+
+- **Changed:** almost everything is the mouse: click to look, double-click to use or talk, C for
+  combat (sections 1, 3, 6; `u8/world.cpp`). Serpent Isle adds many keys: L, B, J, T, M, K, F, P
+  and Alt-8 (U7 16.14, `SI:si/main/mainctrl.c`).
+- **Changed:** cheats. Serpent Isle takes a password on the command line and opens F-key menus
+  (U7 14, 16.14); Ultima VIII takes `-cheat` with a code that changes by weekday plus a
+  Ctrl-Alt-Shift double-click on the paperdoll, then a menu on the Avatar (section 4, "Cheats").
+
 ## Odd things worth knowing
 
 - The undead bonus does nothing (combat step 4).
