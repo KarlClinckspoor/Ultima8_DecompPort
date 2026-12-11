@@ -1,6 +1,10 @@
 #ifndef MLIST_H
 #define MLIST_H
 
+#ifndef __TURBOC__
+#include <stdarg.h>
+#endif
+
 class BaseFile;
 class PidEntry;
 
@@ -34,6 +38,9 @@ public:
 	virtual void load(BaseFile *);
 	virtual void save(BaseFile *);
 	int constructList(unsigned short, ...);
+#ifndef __TURBOC__
+	int constructListV(unsigned short, va_list);	// the port's: the words from a va_list
+#endif
 	void clear(void);
 	int addToList(unsigned short);
 	int appendToList(unsigned short);

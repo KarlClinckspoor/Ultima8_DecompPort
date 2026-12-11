@@ -81,4 +81,17 @@ extern "C" void port_debug_break(void);
 #define DEBUG_BREAK port_debug_break()
 #endif
 
+// A function that uses the machine stack as a stack of words (Process::checkDependencies
+// evaluates its dependency list there): FRAME_STACK(n) declares, on the host, the array that
+// FRAME_PUSH and FRAME_POP use in its place, n words deep.
+#ifdef __TURBOC__
+#define FRAME_STACK(n)
+#define FRAME_PUSH(v) asm push v
+#define FRAME_POP(x) asm pop x
+#else
+#define FRAME_STACK(n) unsigned port_frame_stack_[n]; int port_frame_top_ = 0
+#define FRAME_PUSH(v) (port_frame_stack_[port_frame_top_++] = (v))
+#define FRAME_POP(x) ((x) = port_frame_stack_[--port_frame_top_])
+#endif
+
 #endif

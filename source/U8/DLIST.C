@@ -191,7 +191,7 @@ unsigned char DisplayList::connect_nodes(unsigned short upper, unsigned short lo
 {
 	if (upper != lower)
 	{
-		unsigned short e = (unsigned short)new DisplayListEdge(upper, lower);
+		unsigned short e = FP_OFF(new DisplayListEdge(upper, lower));
 		if (e)
 		{
 			DisplayListNode *up = NODE(upper);
@@ -401,7 +401,7 @@ void DisplayList::init(void)
 	{
 		for (y = 0; y < SQUARE_ROWS; y++)
 		{
-			unsigned short square = (unsigned short)new DL_ShadowSquareNode;
+			unsigned short square = FP_OFF(new DL_ShadowSquareNode);
 			if (square)
 			{
 				NODE(square)->flags |= DLN_SHADOW;

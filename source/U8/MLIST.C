@@ -9,6 +9,7 @@
 
 // Builds the list from DEP_END-terminated words. With an owner, the list is
 // what it waits on: each pid gets linked both ways.
+#ifdef __TURBOC__
 int List::constructList(unsigned short owner, ...)
 {
 	unsigned i;
@@ -38,6 +39,37 @@ int List::constructList(unsigned short owner, ...)
 found:
 	asm sub dx, cx
 	asm mov n, dx
+#else
+// The port reads the words through va_arg where DOS scanned its own stack frame for DEP_END:
+// n counts the words with the DEP_END, as the scan's count does.
+int List::constructList(unsigned short owner, ...)
+{
+	va_list ap;
+	va_start(ap, owner);
+	int r = constructListV(owner, ap);
+	va_end(ap);
+	return r;
+}
+
+int List::constructListV(unsigned short owner, va_list ap)
+{
+	unsigned i;
+	unsigned n;
+	PidEntry entry;
+	unsigned *args;
+	Process *member;
+	Process *ownerProcess;
+	unsigned words[0x400];
+
+	for (n = 0; n < 0x400; ) {
+		words[n] = (unsigned short)va_arg(ap, int);
+		if (words[n++] == DEP_END)
+			break;
+	}
+	if (words[n - 1] != DEP_END)
+		halt(__FILE__, 89);	// __LINE__
+	args = words;
+#endif
 	if (owner)
 		ownerProcess = Kernel::getProcess(owner);
 	if (data)

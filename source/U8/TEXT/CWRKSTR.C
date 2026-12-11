@@ -2,6 +2,7 @@
 // name: TEXT\CWRKSTR.C
 
 #include <alloc.h>
+#include <dos.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -152,5 +153,5 @@ char *SimpleVirtualString::assemble(const char *format, ...)
 int SimpleVirtualString::operator--(void)
 {
 	string[--size - 1] = 0;
-	return (int)string;
+	return FP_OFF(string);
 }

@@ -69,4 +69,12 @@ void _dos_getdrive(unsigned *drive);
    interrupt (*)(...), which C++ keeps apart from Exhume's void (*)(). */
 void setvect(int intno, void (*isr)(...));
 
+/* Ultima 8's main is void (MAIN.C), and UPROCESS.C declares it so. compat.h declares the game's
+   main as int PORT_GAME_MAIN(int, char **), which C++ cannot overload on the return type, so the
+   game's main is renamed once more here, to a void function, and the port's u8main.cpp gives
+   PORT_GAME_MAIN, which calls it. */
+#undef main
+#define main u8_void_main
+void u8_void_main(int argc, char **argv);
+
 #endif

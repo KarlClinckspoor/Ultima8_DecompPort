@@ -440,7 +440,7 @@ void UnkProcess::save(BaseFile *file)
 	file->write((char *)&thisSize, 1);
 	if (killed)
 		file->write(killed, 1);
-	offset = (unsigned)routine.ip;
+	offset = FP_OFF(routine.ip);
 	file->write((char *)&offset, 2);
 }
 

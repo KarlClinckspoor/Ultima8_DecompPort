@@ -349,7 +349,7 @@ void DL_ItemNode::delayed_pop(void)
 	int left = ShadowSquareLC;
 	int top = ShadowSquareTC;
 	grid = ScreenArea(left, top, left + SQUARE_COLS * SQUARE_SIZE - 1, top + SQUARE_ROWS * SQUARE_SIZE - 1);
-	unsigned short n = (unsigned short)new DL_ItemNode;
+	unsigned short n = FP_OFF(new DL_ItemNode);
 	if (n)
 	{
 		node = (DL_ItemNode *)NODE(n);
