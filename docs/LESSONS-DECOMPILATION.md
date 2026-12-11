@@ -1,11 +1,11 @@
 # Lessons from the decompilation
 
 The decompilation in `source/` is Jamie Blanks's work. It rebuilds U8.EXE byte for byte with
-Borland C++ 3.1 (see [BUILD.md](BUILD.md)). These notes come from working on top of it: porting
+Borland C++ 3.1 (see [BUILD.md](../BUILD.md)). These notes come from working on top of it: porting
 it to modern systems (`ultima8-portable/`), then writing an editor (`ultima8-portable/editor/`)
 and a language tool (`ultima8-portable/editor/tools/lang/`) that read and write the game's
 files. They cover what the decompiled source tells you, what it does not, and how to check
-what you learn from it. [ultima8-portable/PORT-LESSONS.md](ultima8-portable/PORT-LESSONS.md)
+what you learn from it. [ultima8-portable/PORT-LESSONS.md](../ultima8-portable/PORT-LESSONS.md)
 covers the port itself.
 
 ## 1. The rebuilt executable is the documentation
@@ -137,7 +137,7 @@ under a different assumption, not a bug in the original: a sound table indexed w
 relied on 16-bit wrap-around; restored processes built with a class's own `operator new`
 where the original used the global one. So, when the port goes wrong, ask first what the
 original took for granted at that line. Section 2 is the list to check against, and
-[ultima8-portable/PORTING.md](ultima8-portable/PORTING.md) has the full list of traps.
+[ultima8-portable/PORTING.md](../ultima8-portable/PORTING.md) has the full list of traps.
 
 ## In short
 
