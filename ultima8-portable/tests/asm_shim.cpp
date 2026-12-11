@@ -9,6 +9,9 @@
 #include "skipdraw.h"
 #include "cvport.h"
 #include "mvscrn.h"
+#include "ferror.h"
+
+#include <csetjmp>
 
 int16_t Collision(const SKIPFRAME *frame, Point origin, Point at);
 int16_t PutPixel(Vport *, int16_t, int16_t, uint8_t);
@@ -16,7 +19,25 @@ int16_t PutPixel(Vport *, int16_t, int16_t, uint8_t);
 // Inline in the shared headers, as in the game's own files.
 U8_INLINE Point::Point(void) {}
 
+// Where the original stopped the game (a divide error, a broken stack) the port calls Fatal.
+// Here Fatal goes back to the shim entry that was running, which reports it.
+static jmp_buf fatalJump;
+static int fatalCalled;
+
+void Fatal(const char *, ...)
+{
+	fatalCalled = 1;
+	longjmp(fatalJump, 1);
+}
+
+#define CATCH_FATAL(ret) \
+	fatalCalled = 0; \
+	if (setjmp(fatalJump)) \
+		return ret;
+
 extern "C" {
+
+int shim_FatalCalled(void) { return fatalCalled; }
 
 // RANDINT.ASM
 int16_t shim_RandInt(void) { return RandInt(); }
@@ -78,5 +99,15 @@ void shim_MoveScreenUpLeft(int16_t dx, int16_t dy) { MoveScreenUpLeft(vp(0), dx,
 void shim_MoveScreenUpRight(int16_t dx, int16_t dy) { MoveScreenUpRight(vp(0), dx, dy); }
 void shim_MoveScreenDownLeft(int16_t dx, int16_t dy) { MoveScreenDownLeft(vp(0), dx, dy); }
 void shim_MoveScreenDownRight(int16_t dx, int16_t dy) { MoveScreenDownRight(vp(0), dx, dy); }
+
+// The skip drawers (SKIPDRAW.ASM, SDXF.ASM, SDDXF.ASM, FLIPSKIP.ASM, SDFXF.ASM, SDFDXF.ASM)
+// and SCALE.ASM: viewport 0. table is the remap (256 bytes) or mix (64 KB) table.
+int16_t shim_SkipDraw(int16_t x, int16_t y, const uint8_t *f) { CATCH_FATAL(0) return SkipDraw(vp(0), x, y, (const SKIPFRAME *)f); }
+int16_t shim_FlipSkipDraw(int16_t x, int16_t y, const uint8_t *f) { CATCH_FATAL(0) return FlipSkipDraw(vp(0), x, y, (const SKIPFRAME *)f); }
+int16_t shim_SkipTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return SkipTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
+int16_t shim_FlipSkipTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return FlipSkipTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
+int16_t shim_SkipDoubleTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return SkipDoubleTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
+int16_t shim_FlipSkipDoubleTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return FlipSkipDoubleTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
+void shim_scale(int16_t x1, int16_t y1, int16_t x2, int16_t y2, const uint8_t *f) { CATCH_FATAL() scale(vp(0), x1, y1, x2, y2, (const SKIPFRAME *)f); }
 
 }

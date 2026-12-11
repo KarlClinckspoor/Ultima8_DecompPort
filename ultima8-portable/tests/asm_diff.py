@@ -29,11 +29,17 @@ first (0, 1, 7FFFh, 8000h, FFFFh and each routine's own boundaries).
   COPYVP     CopyViewport (CPYVPT): two viewports of different sizes and pitches
   SCROLL     the eight MoveScreen routines (MSUP ... MSDR): every shift from 0 to the
              viewport's size less one
+  SKIP       the six skip drawers, SkipDraw, SkipTransformDraw, SkipDoubleTransformDraw
+             and their mirrored forms (SKIPDRAW, SDXF, SDDXF, FLIPSKIP, SDFXF, SDFDXF):
+             random frames placed across the clip edges, random remap and mix tables
+  SCALE      scale (SCALE.ASM): frames shrunk into boxes across the clip edges
 
 Where the original would have stopped with a CPU fault, the case is counted as skipped
 and not compared: a word at offset FFFFh of a 64 KB selector (a general protection fault),
 or a divide error from idiv when a line's ends are 16-bit extremes. The port keeps going
-in both, by design (segmem.h, vdline.cpp).
+in both, by design (segmem.h, vdline.cpp). FlipSkipDoubleTransformDraw on an uncompressed
+row it cannot keep its stack balanced for ran on through lost registers and crashed the
+game; the port stops there with Fatal (sdfdxf.cpp), and such a case is skipped too.
 
   python3 tests/asm_diff.py --exe /path/to/U8.EXE [--map ../out/U8.MAP] [--quick|--deep]
                             [--seed N] [test names...]
@@ -238,7 +244,9 @@ SHIM_SOURCES = ['tests/asm_shim.cpp', 'game/u8/randint.cpp', 'game/u8/collide.cp
                 'game/u8/vdline.cpp', 'game/u8/clrvpt.cpp', 'game/u8/cpyvpt.cpp',
                 'game/u8/msup.cpp', 'game/u8/msdown.cpp', 'game/u8/msleft.cpp',
                 'game/u8/msright.cpp', 'game/u8/msul.cpp', 'game/u8/msur.cpp',
-                'game/u8/msdl.cpp', 'game/u8/msdr.cpp']
+                'game/u8/msdl.cpp', 'game/u8/msdr.cpp', 'game/u8/skipdraw.cpp',
+                'game/u8/sdxf.cpp', 'game/u8/sddxf.cpp', 'game/u8/flipskip.cpp',
+                'game/u8/sdfxf.cpp', 'game/u8/sdfdxf.cpp', 'game/u8/scale.cpp']
 
 
 def build_shim(outdir):
@@ -270,7 +278,15 @@ def build_shim(outdir):
             ('MoveScreenUp', None, [i16]), ('MoveScreenDown', None, [i16]),
             ('MoveScreenLeft', None, [i16]), ('MoveScreenRight', None, [i16]),
             ('MoveScreenUpLeft', None, [i16, i16]), ('MoveScreenUpRight', None, [i16, i16]),
-            ('MoveScreenDownLeft', None, [i16, i16]), ('MoveScreenDownRight', None, [i16, i16])]:
+            ('MoveScreenDownLeft', None, [i16, i16]), ('MoveScreenDownRight', None, [i16, i16]),
+            ('SkipDraw', i16, [i16, i16, ctypes.c_char_p]),
+            ('FlipSkipDraw', i16, [i16, i16, ctypes.c_char_p]),
+            ('SkipTransformDraw', i16, [i16, i16, ctypes.c_char_p, ctypes.c_char_p]),
+            ('FlipSkipTransformDraw', i16, [i16, i16, ctypes.c_char_p, ctypes.c_char_p]),
+            ('SkipDoubleTransformDraw', i16, [i16, i16, ctypes.c_char_p, ctypes.c_char_p]),
+            ('FlipSkipDoubleTransformDraw', i16, [i16, i16, ctypes.c_char_p, ctypes.c_char_p]),
+            ('scale', None, [i16, i16, i16, i16, ctypes.c_char_p]),
+            ('FatalCalled', ctypes.c_int, [])]:
         f = getattr(c, 'shim_' + name)
         f.restype, f.argtypes = res, args
         setattr(port, name, f)
@@ -355,8 +371,13 @@ def test_rand(exe, syms, port, rng, n, rep):
     rep.check('RAND', 'seed at the end', hex(d), hex(p))
 
 
-def make_frame(rng):
-    """A shape frame as U8SHAPES.FLX stores one: header, a row table, each row's runs."""
+def make_frame(rng, exact=False):
+    """A shape frame as U8SHAPES.FLX stores one: header, a row table, each row's runs.
+
+    With exact, every row's skips and runs add up to the frame's width, as in the game's
+    shapes: the drawers walk a row until the count comes out at exactly the width, so a row
+    that overshoots sends them through whatever follows. Collision stops at the width, so its
+    test also gets rows that overshoot."""
     compressed = rng.random() < 0.6
     width = rng.choice([1, 2, rng.randint(1, 64), rng.randint(1, 300)])
     height = rng.choice([1, rng.randint(1, 64), rng.randint(1, 200)])
@@ -368,11 +389,15 @@ def make_frame(rng):
         x = 0
         while x < width:
             skip = min(rng.choice([0, 0, 1, rng.randint(0, 20)]), 255)
+            if exact:
+                skip = min(skip, width - x)
             x += skip
             row.append(skip)
             if x >= width:
                 break
             count = min(rng.randint(1, max(1, min(width - x + 3, 120))), 127)
+            if exact:
+                count = min(count, width - x)
             if compressed and rng.random() < 0.4:
                 row += bytes([count << 1 | 1, rng.getrandbits(8)])
             else:
@@ -608,8 +633,114 @@ def test_scroll(exe, syms, port, rng, n, rep):
         v.compare(rep, 'SCROLL', f'{name}{args} clip {rect}', dos_ret, None)
 
 
+# --- shape frames into a viewport ----------------------------------------------------------
+# The frame sits at offset 0 of segment E000h, the rest of that segment FFh; the remap or mix
+# table fills segment F000h. The port gets the same bytes. A remap table is the first 256
+# bytes of it; a mix table is all 64 KB, the first 256 bytes each a row number or FFh (draw
+# the shape pixel as is).
+
+FRAME_SEG = 0xE000
+TABLE_SEG = 0xF000
+SKIP_PLAIN = ['SkipDraw', 'FlipSkipDraw']
+SKIP_TABLE = ['SkipTransformDraw', 'FlipSkipTransformDraw', 'SkipDoubleTransformDraw',
+              'FlipSkipDoubleTransformDraw']
+
+
+def load_frame(v, frame):
+    seg_bytes = frame + b'\xFF' * (0x10000 - len(frame))
+    v.m.uc.mem_write(FRAME_SEG * 16, seg_bytes)
+    return ctypes.create_string_buffer(seg_bytes * 2, 0x20000)
+
+
+def load_table(v, rng):
+    table = bytearray(rng.randbytes(0x10000))
+    for k in range(256):
+        if rng.random() < 0.3:
+            table[k] = 0xFF
+    table = bytes(table)
+    v.m.uc.mem_write(TABLE_SEG * 16, table)
+    return ctypes.create_string_buffer(table, 0x10000)
+
+
+def place(rng, lo, hi, size, off):
+    """Where a frame's hot spot goes: so that the frame overlaps the clip edge mostly."""
+    if rng.random() < 0.8:
+        return s16(rng.randint(lo - size - 2, hi + 2) + off)
+    return coord(rng, lo, hi)
+
+
+def test_skip(exe, syms, port, rng, n, rep):
+    names = SKIP_PLAIN + SKIP_TABLE
+    v = vp_machine(exe, syms, port, names)
+    vp = [VP_OFF[0], DATA_SEG]
+    for case in range(n):
+        frame, xoff, yoff, width, height = make_frame(rng, exact=True)
+        if len(frame) > 0xFFF0:
+            continue
+        rect = v.make(rng, 0)
+        buf = load_frame(v, frame)
+        name = names[case % len(names)]
+        # A mirrored frame's hot spot is sfXOff in from its right edge.
+        x = place(rng, rect[0], rect[2], width, width - 1 - xoff if 'Flip' in name else xoff)
+        y = place(rng, rect[1], rect[3], height, yoff)
+        words = vp + [x & 0xFFFF, y & 0xFFFF, 0, FRAME_SEG]
+        args = [x, y, buf]
+        if name in SKIP_TABLE:
+            table = load_table(v, rng)
+            words += [0, TABLE_SEG]
+            args.append(table)
+        try:
+            ax, _ = v.call(name, words)
+            dos_ret = s16(ax) if ax is not None else None
+        except RuntimeError as e:
+            dos_ret = str(e)
+        port_ret = getattr(port, name)(*args)
+        if port.FatalCalled():
+            if isinstance(dos_ret, str):
+                # FlipSkipDoubleTransformDraw on a row it cannot balance its stack for
+                # (sdfdxf.cpp): the original ran on through lost registers, the port stops.
+                rep.skipped['a broken stack'] = rep.skipped.get('a broken stack', 0) + 1
+                continue
+            port_ret = 'Fatal'
+        v.compare(rep, 'SKIP', f'{name} at ({x},{y}) frame {width}x{height} offsets '
+                  f'{xoff},{yoff} {"compressed" if frame[0] & 1 else "plain"} clip {rect}',
+                  dos_ret, port_ret)
+
+
+def test_scale(exe, syms, port, rng, n, rep):
+    v = vp_machine(exe, syms, port, ['scale'])
+    vp = [VP_OFF[0], DATA_SEG]
+    for case in range(max(40, n // 2)):
+        frame, xoff, yoff, width, height = make_frame(rng, exact=True)
+        if len(frame) > 0xFFF0:
+            continue
+        rect = v.make(rng, 0)
+        buf = load_frame(v, frame)
+
+        def span(lo, hi, size):
+            # The game shrinks a frame into a box no bigger than the frame; sometimes bigger.
+            a = rng.randint(lo - 20, hi + 4)
+            d = rng.choice([1, size, max(1, size // 2), rng.randint(1, size + 8)])
+            return a, a + d - 1
+        x1, x2 = span(rect[0], rect[2], width)
+        y1, y2 = span(rect[1], rect[3], height)
+        try:
+            v.call('scale', vp + [x1 & 0xFFFF, y1 & 0xFFFF, x2 & 0xFFFF, y2 & 0xFFFF, 0, FRAME_SEG])
+            dos_ret = None
+        except RuntimeError as e:
+            dos_ret = str(e)
+        port.scale(x1, y1, x2, y2, buf)
+        if port.FatalCalled():
+            dos_ret = dos_ret or 'returned'
+            port_ret = 'Fatal'
+        else:
+            port_ret = None
+        v.compare(rep, 'SCALE', f'scale ({x1},{y1})-({x2},{y2}) frame {width}x{height} '
+                  f'{"compressed" if frame[0] & 1 else "plain"} clip {rect}', dos_ret, port_ret)
+
+
 TESTS = {'RAND': test_rand, 'COLLIDE': test_collide, 'DRAW': test_draw, 'COPYVP': test_copyvp,
-         'SCROLL': test_scroll}
+         'SCROLL': test_scroll, 'SKIP': test_skip, 'SCALE': test_scale}
 
 
 def main():
