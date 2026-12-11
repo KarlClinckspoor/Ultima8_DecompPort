@@ -81,3 +81,14 @@ stack segment. The one that differs:
 
 For a closer look at one segment, `U8.MAP` lists every module's place, and the split tool's
 `segment_map.tsv` and `source_map.tsv` give the original's.
+
+## Checking the repository
+
+`python3 tools/repocheck.py` checks what is committed, without the toolchain or the game: Python
+and shell syntax, Markdown links, and that nothing is committed that this repository must not
+publish. That means no DOS executable, object or library, none of Ultima 8's game data, the
+shipped `U8.EXE` under no name, and nothing carrying the Borland or Phar Lap copyright notices
+(the toolchain this build uses stays where the Prerequisites table puts it, outside the
+repository). `--history` checks every commit as well. The settings are in `exhume.toml`; the
+check is Exhume's, as Underworld Exhumed runs it, and `.github/workflows/repocheck.yml` runs it
+on every push and pull request.
