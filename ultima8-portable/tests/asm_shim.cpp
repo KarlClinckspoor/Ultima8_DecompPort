@@ -10,6 +10,12 @@
 #include "cvport.h"
 #include "mvscrn.h"
 #include "ferror.h"
+#include "plat.h"
+#include "item.h"
+#include "itemdata.h"
+#include "itemfind.h"
+#include "cache.h"
+#include "handler.h"
 
 #include <csetjmp>
 
@@ -29,6 +35,38 @@ void Fatal(const char *, ...)
 	fatalCalled = 1;
 	longjmp(fatalJump, 1);
 }
+
+// CPYVD's whole-screen routines show VgaScreen when done; nothing is shown here.
+uint8_t *VgaScreen;
+extern "C" void plat_video_present(const uint8_t *) {}
+
+// AREAFIND.ASM's findNext calls two routines of other modules. Both sides get the same
+// small stand-ins (asm_diff.py writes the original's in x86): gotoNextList moves on to the
+// list whose head is curX, then curY, then none; an item meets the criteria when its
+// referent's low byte and criteria[0] have a bit in common. callInArea is the virtual call,
+// for an AreaItemFinder.
+uint16_t *ItemData::xArray;
+uint16_t *ItemData::yArray;
+uint16_t *ItemData::nextArray;
+
+void AreaItemFinder::gotoNextList(void)
+{
+	referent = curX;
+	curX = curY;
+	curY = 0;
+}
+
+uint8_t ItemFinder::meetsSearchCriteria(void) { return (uint8_t)referent & criteria[0]; }
+Boolean AreaItemFinder::callInArea(void) { return inArea(); }
+
+// CACHENOD.ASM's routines read and write these (cache.cpp and handler.cpp own them in the
+// game).
+CacheNodePtr CacheNodePtr::cache(0);
+CacheNodePtr CacheNodePtr::blockRoot(0);
+CacheNodePtr CacheNodePtr::freeRoot(0);
+CacheNodePtr CacheNodePtr::largestFreeNode(0);
+int32_t CacheNodePtr::freeBytes = 0;
+uint32_t *CacheHandler::handles;
 
 #define CATCH_FATAL(ret) \
 	fatalCalled = 0; \
@@ -109,5 +147,83 @@ int16_t shim_FlipSkipTransformDraw(int16_t x, int16_t y, const uint8_t *f, const
 int16_t shim_SkipDoubleTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return SkipDoubleTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
 int16_t shim_FlipSkipDoubleTransformDraw(int16_t x, int16_t y, const uint8_t *f, const uint8_t *t) { CATCH_FATAL(0) return FlipSkipDoubleTransformDraw(vp(0), x, y, (const SKIPFRAME *)f, t); }
 void shim_scale(int16_t x1, int16_t y1, int16_t x2, int16_t y2, const uint8_t *f) { CATCH_FATAL() scale(vp(0), x1, y1, x2, y2, (const SKIPFRAME *)f); }
+
+// CPYVD.ASM: screen is viewport 0's pixels, image viewport 1's (at an offset), table any.
+void shim_ClearScreenOnly(int16_t c) { ClearScreenOnly(vp(0)->mem, c); }
+void shim_ClearAnyScreenOnly(uint8_t c) { ClearAnyScreenOnly(vp(0)->mem, c); }
+void shim_SlamScreen(uint16_t off) { SlamScreen(vp(0)->mem, vp(1)->mem + off); }
+void shim_SlamWordScreen(uint16_t off) { SlamWordScreen(vp(0)->mem, vp(1)->mem + off); }
+void shim_SlamClearScreenOnly(void) { SlamClearScreenOnly(); }
+void shim_TransformScreen(uint8_t *table) { TransformScreen(vp(0)->mem, table); }
+
+// AREAFIND.ASM: a finder laid out as in DOS, and the item arrays.
+void shim_SetItemArrays(uint16_t *x, uint16_t *y, uint16_t *next)
+{
+	ItemData::xArray = x;
+	ItemData::yArray = y;
+	ItemData::nextArray = next;
+}
+uint8_t shim_AreaInArea(uint8_t *finder) { return ((AreaItemFinder *)finder)->inArea(); }
+void shim_AreaFindNext(uint8_t *finder) { ((AreaItemFinder *)finder)->findNext(); }
+
+// CACHENOD.ASM: the cache block and the roots, then one routine by its number in
+// asm_diff.py's CACHE_ROUTINES, on the node at offset node with arg (a node or a number).
+void shim_CacheSet(uint8_t *mem, uint32_t cache, uint32_t block, uint32_t freeRoot,
+	uint32_t largest, int32_t freeBytes)
+{
+	CacheNodePtr::memBase = mem;
+	CacheNodePtr::cache.offset = cache;
+	CacheNodePtr::blockRoot.offset = block;
+	CacheNodePtr::freeRoot.offset = freeRoot;
+	CacheNodePtr::largestFreeNode.offset = largest;
+	CacheNodePtr::freeBytes = freeBytes;
+}
+
+void shim_CacheRoots(uint32_t *out)
+{
+	out[0] = CacheNodePtr::cache.offset;
+	out[1] = CacheNodePtr::blockRoot.offset;
+	out[2] = CacheNodePtr::freeRoot.offset;
+	out[3] = CacheNodePtr::largestFreeNode.offset;
+	out[4] = (uint32_t)CacheNodePtr::freeBytes;
+}
+
+int32_t shim_CacheCall(int which, uint32_t node, uint32_t arg)
+{
+	CacheNodePtr n(node), a(arg);
+
+	switch (which)
+	{
+	case 0: n.freeSpaceToBlockMru(); return 0;
+	case 1: n.makeMru(); return 0;
+	case 2: return (uint16_t)n.unlinkFromMruThread();
+	case 3: n.unlinkFromBlockThread(); return 0;
+	case 4: n.blockThreadInsertAfter(a); return 0;
+	case 5: n.mruThreadReplace(a); return 0;
+	case 6: n.addToFreeChain(); return 0;
+	case 7: n.setMergeLink(a); return 0;
+	case 8: n.reset(a); return 0;
+	case 9: n.shiftUpSet(a); return 0;
+	case 10: CacheNodePtr::setDummyNodes(); return 0;
+	case 11: return n.getSum();
+	case 12: return n.getSize();
+	case 13: return n.getLess();
+	case 14: return n.getMore();
+	case 15: return n.getNext();
+	case 16: return n.getPrev();
+	case 17: return (uint16_t)n.getHandle();
+	case 18: return n.getSizeDiff();
+	case 19: return (uint16_t)n.getType();
+	case 20: n.setSize((int32_t)arg); return 0;
+	case 21: n.setSum((int32_t)arg); return 0;
+	case 22: n.setNext(a); return 0;
+	case 23: n.setPrev(a); return 0;
+	case 24: n.setType((CacheNodeType)(uint16_t)arg); return 0;
+	case 25: n.setSizeDiff((uint8_t)arg); return 0;
+	case 26: n.setHandle((uint16_t)arg); return 0;
+	case 27: n.shiftFreeBlock((int32_t)arg); return 0;
+	}
+	return -1;
+}
 
 }
