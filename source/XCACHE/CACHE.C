@@ -123,7 +123,8 @@ void CacheNodePtr::allocateCache(void)
 	base = desc->getBase();
 	cache.offset = 0;
 	int chunks = totalBytes / CLEAR_CHUNK;
-	for (long i = 0; i < chunks; i++)
+	long i;
+	for (i = 0; i < chunks; i++)
 	{
 		block = (char *)getPtr(i * CLEAR_CHUNK);
 		memset(block, 0, CLEAR_CHUNK);

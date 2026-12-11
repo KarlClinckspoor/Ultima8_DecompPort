@@ -40,4 +40,33 @@ inline int random(int num) { return (int)(((int32_t)bc_rand() * num) / (0x7FFF +
 inline int abs(unsigned x) { return abs((int)x); }
 inline int abs(unsigned long x) { return abs((int)x); }
 
+/* Borland names that the game uses and Exhume's stand-in headers do not declare. The native
+   runtime gives them bodies (step 4 of docs/PORT-EXHUME.md); here they are declared, with the
+   values Borland's headers give the constants, so that the sources compile for the host. */
+#define _ss
+#define O_DEVICE 0x2000                    /* <fcntl.h>: the handle is a device */
+#define _HEAPOK 2                          /* <alloc.h>: heapcheck's all-is-well */
+enum text_modes { LASTMODE = -1, BW40 = 0, C40, BW80, C80, MONO = 7, C4350 = 64 };  /* <conio.h> */
+void gotoxy(int x, int y);
+void textmode(int mode);
+void window(int left, int top, int right, int bottom);
+int chsize(int handle, long size);
+void ctrlbrk(int (*handler)(void));
+size_t _fstrlen(const char *s);
+void *_fmemcpy(void *dest, const void *src, size_t n);
+struct find_t {                            /* <dos.h> */
+	char reserved[21];
+	char attrib;
+	unsigned short wr_time;
+	unsigned short wr_date;
+	int32_t size;
+	char name[13];
+};
+unsigned _dos_findfirst(const char *path, unsigned attrib, struct find_t *found);
+unsigned _dos_findnext(struct find_t *found);
+void _dos_getdrive(unsigned *drive);
+/* Borland's setvect and getvect take and give an interrupt function of any arguments, void
+   interrupt (*)(...), which C++ keeps apart from Exhume's void (*)(). */
+void setvect(int intno, void (*isr)(...));
+
 #endif

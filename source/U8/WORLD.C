@@ -547,7 +547,8 @@ void CheatWindow::displayItemStats(void)
 		print("Type Flags:");
 		color = 0x1e;
 		int value, n, j;
-		for (int i = 0; i < 5; i++)
+		int i;
+		for (i = 0; i < 5; i++)
 		{
 			for (j = 0; j < 3; j++)
 			{

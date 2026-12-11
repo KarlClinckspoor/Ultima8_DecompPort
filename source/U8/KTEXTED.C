@@ -150,7 +150,8 @@ void KillerTextEditGump::deleteChar(short l, short c)
 {
 	if (c < 25)
 	{
-		for (int i = col; i < 25; i++)
+		int i;
+		for (i = col; i < 25; i++)
 			text[l * 26 + i] = text[l * 26 + i + 1];
 		text[l * 26 + i] = 0;
 		printLine(l);
