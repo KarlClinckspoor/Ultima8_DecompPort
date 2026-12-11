@@ -16,6 +16,8 @@
 #include "itemfind.h"
 #include "cache.h"
 #include "handler.h"
+#include "type.h"
+#include "motrak.h"
 
 #include <csetjmp>
 
@@ -48,6 +50,37 @@ extern "C" void plat_video_present(const uint8_t *) {}
 uint16_t *ItemData::xArray;
 uint16_t *ItemData::yArray;
 uint16_t *ItemData::nextArray;
+uint8_t *ItemData::zArray;
+uint16_t *ItemData::typeArray;
+uint16_t *ItemData::statusArray;
+TypeObject GlobalTypes;
+TypeObject::TypeObject(void) {}
+
+// colbuf.cpp is linked for volumeFlags and surfaceFlags, which check calls; its area scans,
+// which need a whole item finder, are never called here.
+void AreaItemFinder::init(uint16_t, uint16_t, uint16_t, uint16_t, char *, uint16_t)
+{
+	Fatal("AreaItemFinder::init is not in the test");
+}
+
+// MOTCHECK: MotionTracker::collision is another module's; here it only writes down each call,
+// as the original's stub does, so that the two can be compared.
+static uint16_t collisionLog[5 * 16];
+static int collisionCount;
+
+void MotionTracker::collision(uint16_t item, int16_t dx, int16_t dy, int16_t dz, uint8_t hit)
+{
+	if (collisionCount < 16)
+	{
+		uint16_t *e = collisionLog + 5 * collisionCount;
+		e[0] = item;
+		e[1] = dx;
+		e[2] = dy;
+		e[3] = dz;
+		e[4] = hit;
+	}
+	collisionCount++;
+}
 
 void AreaItemFinder::gotoNextList(void)
 {
@@ -224,6 +257,30 @@ int32_t shim_CacheCall(int which, uint32_t node, uint32_t arg)
 	case 27: n.shiftFreeBlock((int32_t)arg); return 0;
 	}
 	return -1;
+}
+
+
+// MOTCHECK. tracker: the first bytes of a MotionTracker, up to blocked, as the original lays it out (the port's
+// ends in a pointer, which check never touches); mflags: a MotionTrackerInternalFlags.
+// Returns how many times collision was called, its arguments in log (5 words a call).
+int shim_MotCheck(uint8_t *tracker, uint8_t *mflags, uint16_t item, uint16_t *x, uint16_t *y,
+                  uint8_t *z, uint16_t *type, uint16_t *status, uint8_t *typeFlags, uint16_t *log)
+{
+	ItemData::xArray = x;
+	ItemData::yArray = y;
+	ItemData::zArray = z;
+	ItemData::typeArray = type;
+	ItemData::statusArray = status;
+	GlobalTypes.typeFlags = (TypeFlag *)typeFlags;
+	CATCH_FATAL(-1)
+	alignas(MotionTracker) uint8_t raw[sizeof(MotionTracker)] = {};
+	MotionTracker &t = *(MotionTracker *)raw;
+	memcpy(&t, tracker, offsetof(MotionTracker, blocked) + 2);
+	collisionCount = 0;
+	t.check(item, *(MotionTrackerInternalFlags *)mflags);
+	memcpy(tracker, &t, offsetof(MotionTracker, blocked) + 2);
+	memcpy(log, collisionLog, sizeof collisionLog);
+	return collisionCount;
 }
 
 }

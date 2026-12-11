@@ -41,6 +41,11 @@ first (0, 1, 7FFFh, 8000h, FFFFh and each routine's own boundaries).
   CACHENOD   the CacheNodePtr list routines (CACHENOD.ASM / game/xcache/cachenod.cpp):
              random linked nodes in one 64 KB block, the block and the list roots
              compared after each call (shiftUpAsm, which nothing calls, is left out)
+  MOTCHECK   MotionTracker::check (MOTCHECK.ASM / game/u8/motcheck.cpp): one item and a move
+             mostly ending inside it, so that it goes in through each face, or landing on
+             top; the tracker, the move's flags and every call to collision (a stub on
+             both sides that writes its arguments down) compared; volumeFlags and
+             surfaceFlags are the real ones (segment 8 / game/u8/colbuf.cpp)
 
 Where the original would have stopped with a CPU fault, the case is counted as skipped
 and not compared: a word at offset FFFFh of a 64 KB selector (a general protection fault),
@@ -263,7 +268,8 @@ SHIM_SOURCES = ['tests/asm_shim.cpp', 'game/u8/randint.cpp', 'game/u8/collide.cp
                 'game/u8/msdl.cpp', 'game/u8/msdr.cpp', 'game/u8/skipdraw.cpp',
                 'game/u8/sdxf.cpp', 'game/u8/sddxf.cpp', 'game/u8/flipskip.cpp',
                 'game/u8/sdfxf.cpp', 'game/u8/sdfdxf.cpp', 'game/u8/scale.cpp',
-                'game/u8/cpyvd.cpp', 'game/item/areafind.cpp', 'game/xcache/cachenod.cpp']
+                'game/u8/cpyvd.cpp', 'game/item/areafind.cpp', 'game/xcache/cachenod.cpp', 'game/u8/motcheck.cpp',
+                'game/u8/colbuf.cpp']
 
 
 def build_shim(outdir):
@@ -312,7 +318,9 @@ def build_shim(outdir):
             ('AreaFindNext', None, [ctypes.c_char_p]),
             ('CacheSet', None, [ctypes.c_char_p] + [ctypes.c_uint32] * 4 + [i32]),
             ('CacheRoots', None, [ctypes.c_void_p]),
-            ('CacheCall', i32, [ctypes.c_int, ctypes.c_uint32, ctypes.c_uint32])]:
+            ('CacheCall', i32, [ctypes.c_int, ctypes.c_uint32, ctypes.c_uint32]),
+            ('MotCheck', ctypes.c_int, [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint16]
+             + [ctypes.c_void_p] * 7)]:
         f = getattr(c, 'shim_' + name)
         f.restype, f.argtypes = res, args
         setattr(port, name, f)
@@ -977,10 +985,149 @@ def test_cachenod(exe, syms, port, rng, n, rep):
         rep.check('CACHENOD', f'{name} node {node:04X}h arg {arg:X}', dos, got)
 
 
+
+# --- a moving item against one other ------------------------------------------------------
+# MotionTracker::check (MOTCHECK.ASM / game/u8/motcheck.cpp) reads the item's position, type
+# and status from ItemData's arrays (here in TABLE_SEG), its typeflag from GlobalTypes (here
+# FRAME_SEG), and calls CollisionBuffer::volumeFlags and surfaceFlags, which are loaded with
+# it (segment 8 / game/u8/colbuf.cpp), and MotionTracker::collision, another module's. That
+# one is a stub on both sides that writes its arguments down (COLLISION_STUB, and in C++
+# asm_shim.cpp), so the calls are compared in order. The tracker and the move's flags are in
+# the test's data segment.
+
+M_ITEMS = 256
+M_X, M_Y, M_Z, M_TYPE, M_STATUS = 0x000, 0x200, 0x400, 0x600, 0x800
+TRACKER_OFF, MFLAGS_OFF, LOG_OFF = 0x1000, 0x1100, 0x2000
+TRACKER_BYTES = 0x25        # up to and with blocked; the rest check never touches
+MFLAGS_BYTES = 0x15
+
+
+def collision_stub():
+    """MotionTracker::collision(item, dx, dy, dz, hit), a far call with `this' first: its
+    five words go to DATA_SEG:LOG_OFF+2+10*n, the count of bytes written at LOG_OFF."""
+    code = bytes([0x55, 0x8B, 0xEC, 0x1E, 0x57,              # push bp; mov bp,sp; push ds; push di
+                  0xB8]) + struct.pack('<H', DATA_SEG) + bytes([0x8E, 0xD8])   # mov ds,DATA_SEG
+    code += bytes([0x8B, 0x3E]) + struct.pack('<H', LOG_OFF)                    # mov di,[LOG_OFF]
+    for k in range(5):
+        code += bytes([0x8B, 0x46, 0x0A + 2 * k])                               # mov ax,[bp+..]
+        code += bytes([0x89, 0x85]) + struct.pack('<H', LOG_OFF + 2 + 2 * k)    # mov [di+..],ax
+    code += bytes([0x83, 0x06]) + struct.pack('<H', LOG_OFF) + bytes([0x0A])    # add [LOG_OFF],10
+    return code + bytes([0x5F, 0x1F, 0x5D, 0xCB])                               # pop di,ds,bp; retf
+
+
+def test_motcheck(exe, syms, port, rng, n, rep):
+    check = syms['MotionTracker::check(unsigned short,MotionTrackerInternalFlags far&)']
+    coll = syms['MotionTracker::collision(unsigned short,short,short,short,unsigned char)']
+    flags = syms['CollisionBuffer::volumeFlags(TypeFlag far&)']
+    m = Machine(exe, [check[0], flags[0], U8_DGROUP], stubs={coll[0]: {coll[1]: collision_stub()}})
+    m.reset()
+    uc = m.uc
+
+    def pointers():
+        for name, off in (('x', M_X), ('y', M_Y), ('z', M_Z), ('type', M_TYPE), ('status', M_STATUS)):
+            dg = syms[f'ItemData::{name}Array']
+            uc.mem_write(DGROUP_PARA * 16 + dg[1], struct.pack('<HH', off, TABLE_SEG))
+        uc.mem_write(DGROUP_PARA * 16 + syms['_GlobalTypes'][1] + 4, struct.pack('<HH', 0, FRAME_SEG))
+    pointers()
+
+    def w16():
+        return rng.choice([0, 1, 0x7FFF, 0x8000, 0xFFFF, rng.getrandbits(16)])
+
+    for case in range(max(100, n * 2)):
+        wild = rng.random() < 0.15     # anything at all, edges included
+        item = rng.randrange(1, M_ITEMS)
+        typ = rng.randrange(2048)
+        tf = bytearray(rng.randbytes(8))
+        if not wild and rng.random() < 0.7:
+            tf[0] |= 0x02              # solid, so it blocks more often
+        ix, iy, iz = rng.randint(2000, 3000), rng.randint(2000, 3000), rng.randint(0, 200)
+        status = rng.choice([0, 0x20, rng.getrandbits(16)])
+
+        tr = bytearray(rng.randbytes(TRACKER_BYTES))
+        struct.pack_into('<5H', tr, 0, rng.getrandbits(16) if wild else rng.choice([0x0E, 0x02, 0xFFFF, rng.getrandbits(8)]),
+                         rng.getrandbits(16), *(w16() if wild else rng.choice([32, 64, 96, 128, rng.randint(1, 256)]) for _ in range(2)),
+                         w16() if wild else rng.choice([8, 16, 40, rng.randint(1, 120)]))
+        struct.pack_into('<h', tr, 0x1C, rng.randint(-20, 60))
+
+        mf = bytearray(MFLAGS_BYTES)
+        if wild:
+            mf[:] = rng.randbytes(MFLAGS_BYTES)
+        else:
+            d = [rng.randint(-200, 200) for _ in range(3)]
+            if rng.random() < 0.3:
+                d[rng.randrange(3)] = 0
+            # Mostly a move that ends where the mover overlaps the item, so it goes in
+            # through a face: the mover's far corner within (item - foot, item + mover's size).
+            xf, yf, zf = (tf[2] >> 4) * 32, (tf[3] & 15) * 32, (tf[3] >> 4) * 8 or (0 if tf[0] & 1 else 1)
+            if status & 0x20:
+                xf, yf = yf, xf
+            xd, yd, zd = struct.unpack_from('<3h', tr, 4)
+            if rng.random() < 0.8:
+                tx = rng.randint(ix - xf - 8, ix + xd + 8)
+                ty = rng.randint(iy - yf - 8, iy + yd + 8)
+                tz = rng.randint(iz - zd - 4, iz + zf + 4)
+            else:
+                tx, ty, tz = ix + rng.randint(-350, 350), iy + rng.randint(-350, 350), rng.randint(0, 255)
+            landing = rng.random() < 0.25
+            if landing:                # on top of it, the gap at floorGap's edges
+                tz = iz + zf + rng.randint(0, 12)
+                gap = tz - (iz + zf)
+                struct.pack_into('<h', tr, 0x1C, rng.choice([gap, gap - 1, gap + 1, rng.randint(-5, 30)]))
+            fx, fy, fz = tx - d[0], ty - d[1], tz - d[2]
+            fx, fy, tx, ty = fx & 0xFFFF, fy & 0xFFFF, tx & 0xFFFF, ty & 0xFFFF
+            fz, tz = max(0, min(255, fz)), max(0, min(255, tz))
+            struct.pack_into('<3h HHB HHB', mf, 0, *d, fx, fy, fz, tx, ty, tz)
+            for k in range(0x10, MFLAGS_BYTES):
+                mf[k] = rng.choice([0, 1, 0, 1, rng.getrandbits(8)])
+            if landing and rng.random() < 0.8:
+                mf[0x10] = 1
+
+        uc.mem_write(TABLE_SEG * 16 + M_X + 2 * item, struct.pack('<H', ix))
+        uc.mem_write(TABLE_SEG * 16 + M_Y + 2 * item, struct.pack('<H', iy))
+        uc.mem_write(TABLE_SEG * 16 + M_Z + item, bytes([iz]))
+        uc.mem_write(TABLE_SEG * 16 + M_TYPE + 2 * item, struct.pack('<H', typ))
+        uc.mem_write(TABLE_SEG * 16 + M_STATUS + 2 * item, struct.pack('<H', status))
+        uc.mem_write(FRAME_SEG * 16 + 8 * typ, bytes(tf))
+        uc.mem_write(DATA_SEG * 16 + TRACKER_OFF, bytes(tr))
+        uc.mem_write(DATA_SEG * 16 + MFLAGS_OFF, bytes(mf))
+        uc.mem_write(DATA_SEG * 16 + LOG_OFF, b'\0\0')
+        try:
+            m.call(check[0], check[1], [TRACKER_OFF, DATA_SEG, item, MFLAGS_OFF, DATA_SEG],
+                   limit=VP_LIMIT)
+            used = struct.unpack('<H', bytes(uc.mem_read(DATA_SEG * 16 + LOG_OFF, 2)))[0]
+            log = list(struct.unpack(f'<{used // 2}H', bytes(uc.mem_read(DATA_SEG * 16 + LOG_OFF + 2, used))))
+            for k in range(4, len(log), 5):
+                log[k] &= 0xFF         # hit is a byte, pushed as a word
+            dos = [bytes(uc.mem_read(DATA_SEG * 16 + TRACKER_OFF, TRACKER_BYTES)).hex(),
+                   bytes(uc.mem_read(DATA_SEG * 16 + MFLAGS_OFF, MFLAGS_BYTES)).hex(), log]
+        except OriginalFault:
+            rep.skipped['a divide error'] = rep.skipped.get('a divide error', 0) + 1
+            pointers()
+            continue
+        except RuntimeError as e:
+            dos = [str(e)]
+
+        def arr(t, off, size, count):
+            a = (t * count)()
+            ctypes.memmove(a, bytes(uc.mem_read(TABLE_SEG * 16 + off, size * count)), size * count)
+            return a
+        xs, ys, ts, ss = (arr(ctypes.c_uint16, o, 2, M_ITEMS) for o in (M_X, M_Y, M_TYPE, M_STATUS))
+        zs = arr(ctypes.c_uint8, M_Z, 1, M_ITEMS)
+        types = ctypes.create_string_buffer(bytes(uc.mem_read(FRAME_SEG * 16, 2048 * 8)), 2048 * 8)
+        tbuf = ctypes.create_string_buffer(bytes(tr), TRACKER_BYTES)
+        mbuf = ctypes.create_string_buffer(bytes(mf), MFLAGS_BYTES)
+        plog = (ctypes.c_uint16 * 80)()
+        calls = port.MotCheck(tbuf, mbuf, item, xs, ys, zs, ts, ss, types, plog)
+        got = [tbuf.raw[:TRACKER_BYTES].hex(), mbuf.raw[:MFLAGS_BYTES].hex(), list(plog[:5 * min(calls, 16)])]
+        if port.FatalCalled():
+            got = ['Fatal']
+        rep.check('MOTCHECK', f'item {item} type {typ} flags {tf.hex()} at ({ix},{iy},{iz}) '
+                  f'tracker {tr.hex()} move {mf.hex()}', dos, got)
+
 TESTS = {'RAND': test_rand, 'COLLIDE': test_collide, 'DRAW': test_draw, 'COPYVP': test_copyvp,
          'SCROLL': test_scroll, 'SKIP': test_skip, 'SCALE': test_scale,
          'CPYVD': test_cpyvd, 'AREAFIND': test_areafind,
-         'CACHENOD': test_cachenod}
+         'CACHENOD': test_cachenod, 'MOTCHECK': test_motcheck}
 
 
 def main():
