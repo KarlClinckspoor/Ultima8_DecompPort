@@ -10,6 +10,8 @@ the same state dumps every time:
 | `speech` | quick saves at different moments, after one of which the Guardian speaks, and a quick load |
 | `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
 | `sound` | the options: music and sound off and on; a quick save, both off, seven quick loads (which put them back on) |
+| `torwin` | from a made save ("Torwin's quest"): Hear Truth from its focus, Cyrrus gives Torwin away, Torwin at Windy Point up to his jump |
+| `torwin-base` | a new game and a teleport beside Cyrrus, then a quick save: what that save is made from |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -57,6 +59,22 @@ where that run last saved (after the introduction). A replay of such a recording
 A saved game belongs to the build that wrote it: `KERNEL.DAT` holds the processes as they are in memory.
 The shipped `U8.EXE` crashes on one made by `U8RP.EXE`, and another build of `U8RP.EXE` may too, so keep
 the `U8RP.EXE` and `UNKCOFF.DAT` of a long game with its saves.
+
+### Torwin's quest: a save made from a recording
+
+`torwin` starts from a saved game that no short session reaches: the healers' tests passed, and the two flags
+set that make Cyrrus's question about Torwin appear. Saved games hold the game's data, so this one is not
+kept; `tools/replay/torwin_save.py` makes it from a replay of `torwin-base`, the same bytes every time:
+
+```sh
+tools/replay/u8rp.sh replay tests/replay/torwin-base.rec BASE
+python3 tools/replay/torwin_save.py BASE SAVE
+SAVES=SAVE LIMIT=2000 tools/replay/u8rp.sh replay tests/replay/torwin.rec OUT
+```
+
+It sets the flags, puts the nine air foci in the backpack and clears the cheater marks. It also leaves out
+`KERNEL.DAT` and `GUMPS.DAT`: without them the game starts with no scripts running, and any build loads the
+save, the shipped `U8.EXE` included. The story before Argentrock is still a new game's (Mordea is alive).
 
 ### Videos
 

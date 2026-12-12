@@ -1,0 +1,29 @@
+# Torwin's quest, from the saved game torwin_save.py makes (SAVES=; tests/replay/README.md): Hear Truth
+# cast from its focus, Cyrrus gives Torwin away, then Torwin at Windy Point up to his jump.
+m:20,20/1500 m:20,20/500                # the introduction plays
+f8/1500
+i/600                                   # the backpack; Hear Truth is the chain, second row
+m:115,71/100 m:115,71,1/20 m:115,71/3 m:115,71,1/3 m:115,71/3
+m:20,20/500
+m:160,57/100 m:160,57,1/20 m:160,57/3 m:160,57,1/3 m:160,57/3      # Cyrrus
+click:80,69/500 m:300,190/900           # "Have you seen Torwin?"
+click:95,87/100 m:300,190/900           # "Where is he?": sets torwinGottaJump
+click:80,87/100 m:20,20/500             # "bye"
+cheats/1000
+teleport:13713,19078,112,37/300         # Windy Point; Torwin speaks by himself
+m:300,190/900
+click:130,61/1300                       # "Someone's Focus is missing."
+click:130,61/1300                       # "I believe you do."
+click:130,61/1300                       # "But you knew it was Brother Xavier."
+click:90,61/1300                        # "Only borrowed it?"
+click:90,61/1300                        # "your father?"
+click:90,61/1300                        # "the magic in it?"
+click:90,61/1300                        # "Why did Mordea kill him?"
+click:90,61/1300                        # "Toran was your father?"
+click:90,61/1300                        # "I saw his execution."
+click:90,61/2500                        # "You could do nothing about it?"
+click:90,61/2500                        # "How will you make things right?"
+click:90,61/2500                        # "revenge"
+click:90,61/2500                        # "Your father is with the Lurker."
+m:300,190/6000                          # he jumps
+stop/300

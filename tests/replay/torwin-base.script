@@ -1,0 +1,12 @@
+# The base of torwin's saved game: a new game, a teleport beside Cyrrus on Argentrock, a quick save
+# (tools/replay/torwin_save.py makes the saved game from it; tests/replay/README.md).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:20514,18502,56,37/300
+m:300,190/3000
+f7/1500
+m:300,190/1500
+stop/300

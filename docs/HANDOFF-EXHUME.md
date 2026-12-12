@@ -10,7 +10,7 @@ run, and what comes next.
 ## Combat and spells (branch `replay/combat-spells`, 2026-12-12): paused
 
 Karl asked for a scripted fight with a ghoul, then for every spell, and then to pause. The scripts and
-recordings are in `tests/replay/`. No file in `source/` or `tools/` changed.
+recordings are in `tests/replay/`. No file in `source/` changed; `tools/replay/torwin_save.py` is new.
 
 | Session | What it shows | Two replays (60000 and 45000 cycles) |
 | --- | --- | --- |
@@ -36,12 +36,14 @@ are met in sequence, after the drop to their map, with the key from Vividos (whi
 the session skips all that. Do not use "Jump ahead" / "ginaf" before it: that sets `metNec1` to `metNec6`,
 and they then only say that they will not help further.
 
-**Hear Truth.** Its purpose is the Torwin quest on Argentrock: Cyrrus answers "Have you seen Torwin?"
-differently with it on, and that sets `torwinGottaJump`. The question needs `spokeAboutTorwinS` and
-`spokeAboutTorwinX`, set in the talks with Stellos and Xavier late in the healers' tests: a full game run.
-Orlok the innkeeper (map 39) also answers to it in his tales. A session with him was being tried when work
-stopped, and none is finished: he wanders, so each recording differs. The spell lasts two to three game
-minutes (7200 to 10800 ticks), and the attempts so far reached his tales too late.
+**Hear Truth.** Done in `torwin`: the spell is cast from its focus, not the test menu. Cyrrus answers "Have you
+seen Torwin?" with "(yes I have)", and "Where is he?" sets `torwinGottaJump`; then Torwin at Windy Point, up to his
+jump (`torwinJumped`, `solvedMystery`, `hasXavierFoci`). The question needs `spokeAboutTorwinS` (flag 115) and
+`spokeAboutTorwinX` (116), which `tools/replay/torwin_save.py` sets in a saved game made from `torwin-base`
+(`tests/replay/README.md`, "Torwin's quest"). Flag numbers: a flag's place in `FLAGS.unk`, adding the widths, plus 14
+from `hearTruthActive` on; checked against the usecode for the flags Cyrrus and Torwin use. Two replays of `torwin`:
+the same `STATE.OUT` (60000 and 45000 cycles). Not covered: giving the Focus back to Xavier, the ring, and Rhian.
+Orlok the innkeeper (map 39) also answers to the spell in his tales; no session with him is finished.
 
 **Open:**
 
