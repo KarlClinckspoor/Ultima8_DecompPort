@@ -18,6 +18,12 @@
 //         <the original lines, untouched>
 //     #endif
 //
+// The sound needs no more than that: the game mixes its digital sounds itself and steps the music
+// driver itself, both from the timer's work. SND_READ holds what they read back: driver 0 is the
+// card, the half of the DMA buffer it is playing (SBDAC.ASM's DAC_update through SNDMGR.C's
+// u8RpCardHalf), and driver 1 the XMIDI driver, a sequence's status, measure and branches
+// (AMUSIC.CPP).
+//
 // HOOKED is the replay DOS build (-DREPLAY) and the port; the original build never defines it,
 // so the original tokens are what it compiles.
 #ifndef HOOKGAME_H

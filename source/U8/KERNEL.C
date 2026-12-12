@@ -68,7 +68,11 @@ unsigned Kernel::totalSafe = 0;
 unsigned Kernel::totalNonSafe = 0;
 unsigned Kernel::interruptStackSegment = 0;
 unsigned Kernel::interruptStackOffset = 0;
+#if defined(__TURBOC__) && defined(REPLAY)
+unsigned Kernel::interruptStackSize = 0x1800;	// the sound hooks write the recording from here too
+#else
 unsigned Kernel::interruptStackSize = 0x960;
+#endif
 unsigned Kernel::exceptionStackSegment = 0;
 unsigned Kernel::exceptionStackOffset = 0;
 unsigned Kernel::exceptionStackSize = 0x960;

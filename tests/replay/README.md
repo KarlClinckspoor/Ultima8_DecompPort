@@ -6,7 +6,8 @@ the same state dumps every time:
 | Session | What it plays |
 | --- | --- |
 | `devon` | new game, three questions to Devon and goodbye, a run right and one back, a look at a tree, the backpack |
-| `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
+| `saves` | a quick save, a save into the diary, both loaded again, with walks between |
+| `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run. **Its `.rec` is from before the sound hooks and has to be recorded again from its script** |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -37,6 +38,16 @@ Write a script, record it with full dumps, look at the screens, and correct the 
 CK=80 FULL=400,ffff tools/replay/u8rp.sh record tests/replay/NAME.script OUT
 python3 tools/replay/screens.py OUT/G/STATE.OUT sheet.png 0::4    # every fourth screen, with its clock
 ```
+
+### Sound
+
+Every run has a sound card and an MPU-401 (`dosbox-x.conf`); headless, nobody hears them. `u8rp.sh play`
+and `u8rp.sh watch REC OUT` (a replay in a window, at the game's speed) turn them up.
+
+### Saving
+
+Do not save while somebody is talking or a script is running. The shipped game saves the running scripts
+but not the heap their strings are in, so a load can end in a protection fault (`docs/HANDOFF-EXHUME.md`).
 
 ### Walking
 

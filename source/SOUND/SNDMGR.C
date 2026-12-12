@@ -492,6 +492,16 @@ void SndMgr::change_pitch(long &handle, int delta)
 	}
 }
 
+#if defined(__TURBOC__) && defined(REPLAY)
+// The one thing the mixer takes from the card: which half of the DMA buffer it is playing, 0 or 80h
+// (SBDAC.ASM's DAC_update, with the position read). Everything else, the end of a sound with it,
+// follows from the mixer, which the timer's work runs at the pumps (HOOKGAME.H).
+extern "C" unsigned far u8RpCardHalf(unsigned position)
+{
+	return SND_READ(0, position & 0x80);
+}
+#endif
+
 void SndMgr::update(void)
 {
 	DAC_update();

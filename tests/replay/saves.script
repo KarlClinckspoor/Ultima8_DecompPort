@@ -1,0 +1,18 @@
+# Saves: F7 (quick save) once Devon has finished, a walk, a save into entry 2 of the diary, F8 (quick
+# load), a walk, entry 2 loaded, a walk (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+m:20,20/4000 f7/200
+walk:e,200/600
+esc/300 3/300
+click:100,90/300
+H/300 E/300 R/300 E/300 enter/300
+m:20,20/600
+esc/300 m:20,20/100
+f8/600
+walk:w,100/600
+esc/300 2/300 click:100,90/300
+walk:n,100/900
+stop/300

@@ -1,10 +1,56 @@
 # Handoff: the U8 port on Exhume (2026-12-12)
 
-Merged into `master` on 2026-12-12 (PR #10); go on from there, on a new branch.
+PR #10 was merged into `master` on 2026-12-12. Work goes on in the branch `replay/sound-saves`,
+**paused part-way** at Karl's request: the next section is its state.
 
 Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
 run, and what comes next.
+
+## Sound, saving and loading (branch `replay/sound-saves`, paused 2026-12-12)
+
+**Works.** Sessions record and replay with the sound card and the music on, and with saves and loads:
+
+| Session | Checked |
+| --- | --- |
+| `devon`, recorded again with sound | two replays, at 60000 and 45000 cycles: the same `STATE.OUT` |
+| `saves` (new): F7, a save into the diary, F8, a load from the diary | the same, and the replays' `SAVEGAME` and `GAMEDAT` files are the same too |
+
+- **Digital sound** needed one hook. The game mixes its sounds itself, from the timer's work, which
+  already runs at the pumps; all it takes from the card is which half of the DMA buffer is playing
+  (`SBDAC.ASM`'s `DAC_update`, through `SNDMGR.C`'s `u8RpCardHalf`, `SND_READ` driver 0). In a replay of
+  `devon` the card's own answer differed at 11,372 of 31,809 reads and the dumps were still the same.
+- **Music**: the XMIDI driver is stepped from the timer's work too. What the game reads back (status,
+  measure, branch) is `SND_READ` driver 1 (`AMUSIC.CPP`).
+- The kernel's interrupt stack is 1800h bytes in the replay build (960h in the game), as the recording
+  is now written from there too.
+- **Saving and loading** needed no change.
+- The gate: 289 of 291 parts, `compare.txt` the same as before.
+
+**A bug of the shipped game, kept.** Saving while a conversation's script runs and loading that save
+ends in a general protection fault in `YammList::operator=`. The kernel saves the running scripts, but
+nothing saves the heap their strings are in (`Yamm::save` and `Yamm::load` have no callers). The shipped
+`U8.EXE` faults at the same place (CS:IP 056F:0712) from the same keys. So save at quiet moments.
+
+**Left to do, in this order:**
+
+1. Record `teleport` again from its script: `teleport.rec` has no sound stream and is expected not to
+   replay on this build.
+2. Try what is written but not run: `u8rp.sh`'s `SAVES=OUT` (start from an earlier run's saved games)
+   and `play` with sound. `watch` was run without a visible window. Its effects were captured and are
+   there; the music reached FluidSynth, but nobody has judged how either sounds.
+3. The recording's own `KERNEL.DAT` (and `U8SAVE.001`, which holds it) differs from its replays'. The
+   dumps do not. Not looked into; the key feeder, resident only while recording, is the first suspect.
+4. Not covered yet: speech, turning sound or music off in the options, loading a save in a new run.
+5. Merge into `master`.
+
+**Worth knowing.**
+- Sounds are mixed between processes, not in the interrupt, so a slow frame can repeat a little of the
+  buffer. In `devon`, 1 to 2% of the time is in waits of 3 clock ticks or more.
+- Recordings grow about 5 MB an hour from the sound reads, by `devon`'s rate.
+- Compare runs made with the same `CK`: another environment size moves DOS's vectors in `NULL`.
+- FluidSynth opens the desktop's audio itself, whatever `SDL_AUDIODRIVER` says; `SOUNDFONT=/none` stops it.
+- All recordings from before this branch lack the sound stream and have to be made again.
 
 ## The first kept session (2026-12-12): done
 
@@ -32,7 +78,7 @@ and so does one at 40000 cycles against the recording's own dump, but for the in
   typed into the cheat menu are a RECORDED value (`RV_TYPED_INT`), read only when recording. Its
   flag names and the F-key debug screens (`scanf`, `waitForKey`) are still not recorded.
 
-**Next:** more scripted sessions (combat, items moved by dragging, a save and a load, a map change),
+**Next:** more scripted sessions (combat, items moved by dragging, a map change),
 the upstream PR for Exhume's two bindings (Karl opens it), and step 4 below, the native Phar Lap
 layer, which has not been started anywhere.
 
@@ -41,8 +87,7 @@ layer, which has not been started anywhere.
 
 ## Where things are
 
-- **Branch** `exhume-port` of this repository, draft PR #10, started from `master`. `master`,
-  the old `equiv/*` branches and PRs #8 and #9 were left as they were.
+- **Branch** `replay/sound-saves`, from `master` after PR #10 (`exhume-port`) was merged. The old `equiv/*` branches and PRs #8 and #9 were left as they were.
 - **Exhume** is the submodule `exhume/`: Karl's fork `KarlClinckspoor/Exhume`, branch
   `u8-pharlap`, which is upstream master (7d859c1) plus one commit (46c0047):
   - `runtime/replay/replay.c`: two optional bindings, `RP_IVT_PTR()` and `RP_VGA_SEG`, for
@@ -135,8 +180,7 @@ To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT`
 
 1. **Run `U8RP.EXE` in DOSBox-X.** *Done*, with the sound card off; see "First runs" below. Still
    to watch for: a busy-wait on a real-time value that has no pump would hang (the four known ones
-   are pumped), and the `DOS_ONLY` sound IRQ (DSFXMAN) still runs asynchronously, so record first
-   sessions without it (DOSBox-X `sbtype=none`, or `U8.INI` without digital sound).
+   are pumped). The sound is hooked since `replay/sound-saves` (above).
 2. **The first kept session.** *Done*: `devon`, see above.
 3. **Replay each session twice in DOS** and compare the `STATE.OUT`s (`tools/replay.py compare
    --same-build`). Mask what differs by design, find what differs by accident.
@@ -150,8 +194,7 @@ To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT`
 ## Known loose ends
 
 - Not hooked yet, and not needed for the first sessions: file dates (`FileSpec::getDate`,
-  `BaseFile::getTime`, used for save ordering), `findfirst` in `FILESPEC.C`/`FEXIST`, disk free,
-  the music driver's XMI reads (`AMUSIC.CPP`), and the debug/cheat key reads (`ANIM.C`'s
+  `BaseFile::getTime`; nothing calls them), `findfirst` in `FILESPEC.C`/`FEXIST`, disk free, and the debug/cheat key reads (`ANIM.C`'s
   `waitForKey`, `WORLD.C`'s test screen, `DEBUGUMP.C`, `UPROCESS.C`, `YAMM.C`), which normal
   play never reaches.
 - `replay.c`'s trace (`UWRPTRACE`) reads its caller's CS:IP through `(unsigned *)_BP`, which in

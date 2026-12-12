@@ -314,17 +314,17 @@ int Music::xwait_for_eom(current_type *seq)
 
 	if (seq->active != 1 || seq->handle < 0)
 		return 1234;
-	measure = XMI_measure_count(seq->handle);
+	measure = SND_READ(1, XMI_measure_count(seq->handle));
 	if (measure < 1)
 		measure = 1;
-	if (ref_meas == measure && XMI_sequence_status(seq->handle) == 1)
+	if (ref_meas == measure && SND_READ(1, XMI_sequence_status(seq->handle)) == 1)
 		return -1;
 	return ref_meas != measure ? 1 : 2;
 }
 
 int Music::end_measure(current_type seq)
 {
-	new_measure = XMI_measure_count(seq.handle);
+	new_measure = SND_READ(1, XMI_measure_count(seq.handle));
 	if (old_measure == new_measure)
 		return 0;
 	old_measure = new_measure;
@@ -351,14 +351,14 @@ int Music::do_normal(int key)
 			if (current_other.handle == -1)
 				return -5;
 			music_status = 8;
-			ref_meas = XMI_measure_count(current_ms.handle);
+			ref_meas = SND_READ(1, XMI_measure_count(current_ms.handle));
 		}
 		else
 		{
 			current_other.handle = XMI_register_sequence(trans_file_ptr, next - 1, current_other.st_ptr, 0);
 			if (current_other.handle == -1)
 				return -6;
-			ref_meas = XMI_measure_count(current_ms.handle);
+			ref_meas = SND_READ(1, XMI_measure_count(current_ms.handle));
 			music_status = 4;
 		}
 	}
@@ -388,7 +388,7 @@ int Music::do_normal(int key)
 			current_tune = desired_tune;
 			music_status = 3;
 			if (current_ms.active == 1 && current_ms.handle >= 0)
-				ref_meas = XMI_measure_count(current_ms.handle);
+				ref_meas = SND_READ(1, XMI_measure_count(current_ms.handle));
 			return 0;
 		}
 		if (next > 5000)
@@ -406,7 +406,7 @@ int Music::do_normal(int key)
 			if (a_seq.handle == -1)
 				return -12;
 			current_ms.active = 1;
-			ref_meas = XMI_measure_count(current_ms.handle);
+			ref_meas = SND_READ(1, XMI_measure_count(current_ms.handle));
 			music_status = 6;
 		}
 		else
@@ -414,7 +414,7 @@ int Music::do_normal(int key)
 			current_other.handle = XMI_register_sequence(trans_file_ptr, next - 1, current_other.st_ptr, 0);
 			if (current_other.handle == -1)
 				return -13;
-			ref_meas = XMI_measure_count(current_ms.handle);
+			ref_meas = SND_READ(1, XMI_measure_count(current_ms.handle));
 			music_status = 1;
 		}
 	}
@@ -511,7 +511,7 @@ void Music::slow_stop(void)
 	if (current_tune < 0)
 		return;
 	if (current_ms.active == 1 && current_ms.handle >= 0 && music_play_state && music_stop_state
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& SND_READ(1, XMI_sequence_status(current_ms.handle)) == 2)
 	{
 		stop();
 		current_tune = -1;
@@ -562,13 +562,13 @@ void Music::Music_Timer2(void)
 		return;
 	busy = 1;
 	if (current_ms.active && !music_status && current_ms.restart > 0 && current_ms.handle >= 0
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& SND_READ(1, XMI_sequence_status(current_ms.handle)) == 2)
 	{
 		if (current_tune < 0)
 			current_tune = 0;
 		SpeedHack(&current_ms);
 		volume(music_volume, 0);
-		if (XMI_branch_index(current_ms.handle, 0x7e))
+		if (SND_READ(1, XMI_branch_index(current_ms.handle, 0x7e)))
 			music_branch[current_tune] = 0;
 	}
 	if (!music_status)
@@ -597,7 +597,7 @@ void Music::Music_Timer2(void)
 		form = Activate_Music_File(ms_files[key_array[desired_tune].file].tune);
 		if (form)
 			current_ms.handle = XMI_register_sequence(form, 0, current_ms.st_ptr, 0);
-		ref_meas = XMI_measure_count(current_other.handle);
+		ref_meas = SND_READ(1, XMI_measure_count(current_other.handle));
 		music_status = 2;
 		volume(music_volume, 0);
 		if (current_ms.handle == -1)
@@ -610,10 +610,10 @@ void Music::Music_Timer2(void)
 		SpeedHack(&current_ms);
 		if (music_branch[current_tune] >= 0)
 		{
-			if (!XMI_branch_index(current_ms.handle, music_branch[current_tune]))
+			if (!SND_READ(1, XMI_branch_index(current_ms.handle, music_branch[current_tune])))
 			{
 				music_branch[current_tune] = 0;
-				if (!XMI_branch_index(current_ms.handle, 0))
+				if (!SND_READ(1, XMI_branch_index(current_ms.handle, 0)))
 					music_branch[current_tune] = -1;
 			}
 		}
@@ -637,10 +637,10 @@ void Music::Music_Timer2(void)
 		SpeedHack(&a_seq);
 		if (music_branch[current_tune] >= 0)
 		{
-			if (!XMI_branch_index(a_seq.handle, music_branch[current_tune]))
+			if (!SND_READ(1, XMI_branch_index(a_seq.handle, music_branch[current_tune])))
 			{
 				music_branch[current_tune] = 0;
-				if (!XMI_branch_index(a_seq.handle, 0))
+				if (!SND_READ(1, XMI_branch_index(a_seq.handle, 0)))
 					music_branch[current_tune] = -1;
 			}
 		}
@@ -664,7 +664,7 @@ void Music::Music_Timer2(void)
 		XMI_stop_sequence(current_ms.handle);
 		SpeedHack(&current_other);
 		current_other.active = 1;
-		ref_meas = XMI_measure_count(current_other.handle);
+		ref_meas = SND_READ(1, XMI_measure_count(current_other.handle));
 		music_status = 5;
 		volume(music_volume, 0);
 		break;
@@ -683,7 +683,7 @@ void Music::Music_Timer2(void)
 			break;
 		SpeedHack(&current_other);
 		current_other.active = 1;
-		ref_meas = XMI_measure_count(current_other.handle);
+		ref_meas = SND_READ(1, XMI_measure_count(current_other.handle));
 		music_status = 7;
 		volume(music_volume, 0);
 		break;
@@ -697,10 +697,10 @@ void Music::Music_Timer2(void)
 		SpeedHack(&a_seq);
 		if (music_branch[current_tune] >= 0)
 		{
-			if (!XMI_branch_index(a_seq.handle, music_branch[current_tune]))
+			if (!SND_READ(1, XMI_branch_index(a_seq.handle, music_branch[current_tune])))
 			{
 				music_branch[current_tune] = 0;
-				if (!XMI_branch_index(a_seq.handle, 0))
+				if (!SND_READ(1, XMI_branch_index(a_seq.handle, 0)))
 					music_branch[current_tune] = -1;
 			}
 		}
@@ -755,7 +755,7 @@ int Music::update_music(void)
 
 	if (!initialized)
 		return 0;
-	if (current_ms.active == 1 && current_ms.handle >= 0 && XMI_sequence_status(current_ms.handle) == 1)
+	if (current_ms.active == 1 && current_ms.handle >= 0 && SND_READ(1, XMI_sequence_status(current_ms.handle)) == 1)
 	{
 		if ((measureEnded = end_measure(current_ms)) == 0 && current_tune == desired_tune)
 			return -1;
@@ -769,7 +769,7 @@ int Music::update_music(void)
 	}
 	else
 	{
-		if (current_ms.active == 1 && current_ms.handle >= 0 && XMI_sequence_status(current_ms.handle) == 2)
+		if (current_ms.active == 1 && current_ms.handle >= 0 && SND_READ(1, XMI_sequence_status(current_ms.handle)) == 2)
 			stop();
 		if (desired_tune < 0)
 			return -1;
@@ -780,7 +780,7 @@ int Music::update_music(void)
 		}
 		if (key_array[desired_tune].used == 0)
 			return -2;
-		if (current_ms.handle < 0 || !current_ms.active || XMI_sequence_status(current_ms.handle) != 1)
+		if (current_ms.handle < 0 || !current_ms.active || SND_READ(1, XMI_sequence_status(current_ms.handle)) != 1)
 		{
 			if (key_array[desired_tune].is_tune)
 			{
@@ -906,7 +906,7 @@ int Music::status(void)
 		return -1;
 	if (current_ms.active == 1 && music_play_state && music_stop_state
 		&& (!slow_stop_state || slow_stop_state > 5) && current_ms.active && current_ms.handle >= 0
-		&& XMI_sequence_status(current_ms.handle) == 2)
+		&& SND_READ(1, XMI_sequence_status(current_ms.handle)) == 2)
 		current_tune = -1;
 	if (music_status)
 		return desired_tune;
