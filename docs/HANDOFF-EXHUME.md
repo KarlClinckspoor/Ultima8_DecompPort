@@ -1,10 +1,71 @@
 # Handoff: the U8 port on Exhume (2026-12-12)
 
-PR #10 was merged into `master` on 2026-12-12, and `replay/sound-saves` after it: the next section.
+PR #10 was merged into `master` on 2026-12-12, and `replay/sound-saves` after it ("Sound, saving and loading").
+Work since then is paused on `replay/combat-spells`: the next section.
 
 Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
 run, and what comes next.
+
+## Combat and spells (branch `replay/combat-spells`, 2026-12-12): paused
+
+Karl asked for a scripted fight with a ghoul, then for every spell, and then to pause. The scripts and
+recordings are in `tests/replay/`. No file in `source/` or `tools/` changed.
+
+| Session | What it shows | Two replays (60000 and 45000 cycles) |
+| --- | --- | --- |
+| `ghoul` | a sword from map 50, then a ghoul on map 4 killed with swings and kicks, starting stats | same dumps |
+| `spells-earth` | Rock Flesh, Summon Undead, Open Ground, Withstand Death, Grant Peace, Call Quake, Mask of Death, Death Speak (on no necromancer), Meteor Shower | same |
+| `spells-golem` | Create Golem; "Follow" is clicked, but that the golem follows is not confirmed | same |
+| `spells-air1` | Divination, Healing Touch, Reveal, Fade From Sight, then two more casts: see "Open" | same |
+| `spells-air2` | Aerial Servant, then Intervention; Restoration: see "Open" | same |
+| `spells-ether` | Summon Creature twice, Confusion, Call Destruction, Death Blast, Etherial Travel | same |
+| `spells-devastation` | Devastation, and the tombstone | same |
+| `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames | same |
+| `spells-fire2` | Flame Bolt, Create Fire, Explosion, Summon Daemon, Banish Daemon, Conflagration | same |
+| `spells-death-speak` | Death Speak on the first necromancer (map 62, 24063,29503,64): sits up, gives the whole speech, lies down | **not replayed yet** |
+
+All spells are cast from the game's own test menu (cheats on, then a left click on the Avatar, "Spell
+Book"). That skips keys, foci, reagents, scrolls and the pentagram, so **casting the normal way is not covered**.
+
+**Death Speak.** It failed at first because of the script, not the story: the click on the body was sent
+as the recording ended. With the timing right it works. `deathSpeak()` (`ERTHSPEL.unk`) checks only for 1
+mana and a target of type 623; `NEC1::use` picks the speech by the body's quality (1 to 6) and that body's own
+`metNec` flag. Neither checks Vividos, the key or the order. In the real game (from Karl) the necromancers
+are met in sequence, after the drop to their map, with the key from Vividos (which key was not looked up);
+the session skips all that. Do not use "Jump ahead" / "ginaf" before it: that sets `metNec1` to `metNec6`,
+and they then only say that they will not help further.
+
+**Hear Truth.** Its purpose is the Torwin quest on Argentrock: Cyrrus answers "Have you seen Torwin?"
+differently with it on, and that sets `torwinGottaJump`. The question needs `spokeAboutTorwinS` and
+`spokeAboutTorwinX`, set in the talks with Stellos and Xavier late in the healers' tests: a full game run.
+Orlok the innkeeper (map 39) also answers to it in his tales. A session with him was being tried when work
+stopped, and none is finished: he wanders, so each recording differs. The spell lasts two to three game
+minutes (7200 to 10800 ticks), and the attempts so far reached his tales too late.
+
+**Open:**
+
+1. `spells-air1`: mana falls by 15 at tick 13273 and the Avatar turns immortal, so that cast looks like
+   Intervention and not Air Walk; the last drop is 5, and Hear Truth costs 3. Look at the screens.
+2. `spells-air2`: only a 5 and a 15 mana drop were seen, so Restoration seems not to be cast.
+3. `spells-death-speak`: the two replays. Its script has no comment lines yet.
+4. The golem following.
+5. `tests/replay/README.md`: rows for the new sessions, the test menu, and the notes below.
+6. The branch is pushed but not merged into `master`.
+
+**Learned about scripts:**
+
+- GAP is the wait **before** its entry. To let something play out, put the wait on the next entry.
+- After a teleport to a new map the "get up" scene ignores keys (`c`, `P`) and the camera is still moving, so
+  menus open at other heights: wait about 400 to 600 polls.
+- Menus also move when somebody's speech is on the screen.
+- A double click is `m:X,Y,1/20 m:X,Y/3 m:X,Y,1/3 m:X,Y/3`; `dbl:` did not work on Orlok.
+- `CK=4` or `CK=10` on long runs writes gigabytes; use `CK=80`. Nine replays at once need `LIMIT` over 900.
+
+**Outside the repository:** the generator and the viewers are in `U8/tools/u8rp/spell-scripts/` (`gen.py`
+writes the spell scripts; `see.py`, `npc.py`, `pos.py`, `near.py`, `tm.py` read dumps and maps; their paths
+still name the old scratch folder, and `near.py` needs files extracted there). The runs are in
+`U8/tools/u8rp/runs/` (2.5 GB), all from this work: `nec`, `orlok`, `o*`, `v_*`. They can be deleted. Karl's UltimaCartographer repository has maps of U8, for finding places.
 
 ## Sound, saving and loading (branch `replay/sound-saves`, 2026-12-12)
 

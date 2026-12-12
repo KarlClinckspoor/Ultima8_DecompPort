@@ -1,0 +1,19 @@
+# Fire spells, one (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:14527,5887,8,3/300                  # always the same spot
+m:300,190/300
+m:160,100/100 click:160,95/200 click:215,51/200 click:197,39/200 click:157,59/200 click:74,61/100   # strength, mana 42
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:180,53/200
+click:102,57/200 m:136,94/60 click:136,94/100 m:300,190/300   # extinguish
+click:193,47/200 m:136,97/60 click:136,97/100 m:300,190/300   # ignite
+click:157,57/200 m:230,130/60 click:230,130/100 m:300,190/400   # flash
+click:102,37/200 m:300,190/700   # endure
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:180,53/200
+click:184,37/200 m:300,190/900   # shield
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:180,53/200
+click:112,47/200 m:300,190/800   # armour
+stop/100

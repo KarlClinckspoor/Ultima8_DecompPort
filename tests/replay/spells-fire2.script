@@ -1,0 +1,18 @@
+# Fire spells, two (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:14527,5887,8,3/300                  # always the same spot
+m:300,190/300
+P/100                                   # immortal: the daemon and the conflagration burn him too
+m:160,100/100 click:160,95/200 click:215,51/200 click:197,39/200 click:157,59/200 click:74,61/100   # strength, mana 42
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:98,53/200
+click:105,29/200 m:75,90/60 click:75,90/100 m:300,190/300   # bolt
+click:178,29/200 m:230,140/60 click:230,140/100 m:300,190/400   # create
+click:100,39/200 m:230,130/60 click:230,130/100 m:300,190/500   # explosion
+click:180,39/200 m:120,150/60 click:120,150/100 m:300,190/500   # daemon
+click:115,49/200 m:157,55/60 click:157,55/100 m:300,190/900   # banish
+click:202,49/200 m:300,190/1000   # conflagration
+stop/100

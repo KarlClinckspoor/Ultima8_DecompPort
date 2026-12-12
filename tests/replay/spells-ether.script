@@ -1,0 +1,18 @@
+# Ether spells (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:14527,5887,8,3/300                  # always the same spot
+m:300,190/300
+P/100                                   # immortal: the creatures attack him
+m:160,100/100 click:160,95/200 click:215,51/200 click:197,39/200 click:157,59/200 click:74,61/100   # strength, mana 42
+m:160,100/100 click:160,95/200 click:130,21/200 click:186,61/200
+click:125,31/200 m:230,130/60 click:230,130/100 m:60,180/60 click:60,180/100 m:300,190/500   # creature
+click:119,21/200 m:300,190/400   # confusion
+click:125,31/200 m:230,130/60 click:230,130/100 m:60,180/60 click:60,180/100 m:300,190/400   # creature
+click:121,41/200 m:300,190/600   # destruction
+click:218,31/200 m:110,95/60 click:110,95/100 m:300,190/500   # deathblast
+click:119,51/200 m:300,190/500   # travel
+stop/100
