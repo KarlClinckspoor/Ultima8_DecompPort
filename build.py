@@ -29,7 +29,12 @@ PORTABLE = HERE / 'exhume/runtime/include/portable.h'
 # Exhume's replay.c, which the replay build (--replay) compiles as one more module, as C, staged as
 # D:\SRC\EXHUME\REPLAY.C; it includes source/U8/RPGAME.H, the game's bindings.
 REPLAY_C = HERE / 'exhume/runtime/replay/replay.c'
-REPLAY_FLAGS = ('-3', '-O', '-Z', '-G', '-k-', '-d')
+# -zCKERNEL_TEXT: the replay-only modules share the kernel's code segment (RPDUMP.C's flags line
+# says the same), because the image may hold no more segments than the original (check_segments).
+REPLAY_FLAGS = ('-zCKERNEL_TEXT', '-3', '-O', '-Z', '-G', '-k-', '-d')
+# The functions usecode calls by number (tools/gen_intrinsics.py's table): number, then the shipped
+# U8.EXE's segment and offset, then the name as the link map has it.
+INTRINSICS = HERE / 'ultima8-portable/tools/data/intrinsics.txt'
 BORLAND = Path('/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31')
 PHARLAP = ROOT / 'references/pharlap-286-dos-extender-sdk/extracted'
 LIBS = ROOT / 'references/u8-link-libs'
@@ -325,6 +330,41 @@ def bind(app, extender):
 	return bytes(ext + image)
 
 
+def segment_count(exe):
+	"""The number of segments in the NE image of exe."""
+	return struct.unpack_from('<H', exe, struct.unpack_from('<I', exe, 0x3C)[0] + 0x1C)[0]
+
+
+def check_segments(exe, original):
+	"""The bound extender refuses an image with more segments than the original's 149: it stops at
+	once with "Fatal error 286.2250: Load program failed -- Bad .EXE file"."""
+	have, limit = segment_count(exe), segment_count(original)
+	if have > limit:
+		raise SystemExit(f'{have} segments, but the extender loads no more than the original\'s {limit}: '
+		                 'put the added code in an existing segment (-zC in its flags)')
+
+
+def intrinsic_table(link_map):
+	"""USECODE\\UNKCOFF.DAT for the program link_map describes: the far address of each function
+	usecode calls by number, main last (UPROCESS.C's initCFunctions). The shipped file holds the
+	shipped U8.EXE's addresses; in a build whose code has moved, usecode would call into the middle
+	of other functions. Names are matched without const, which the sources have gained in places."""
+	at = {}
+	for seg, off, name in re.findall(r'^ ([0-9A-F]{4}):([0-9A-F]{4})\s+(?:idle)?\s*(\S.*?)\s*$',
+	                                 link_map.split('Publics by Value')[1], re.M):
+		at.setdefault(name.replace('const ', ''), set()).add((int(seg, 16), int(off, 16)))
+	table = b''
+	for line in INTRINSICS.read_text().splitlines():
+		if line.startswith('#') or not line.strip():
+			continue
+		number, _, _, name = line.split(' ', 3)
+		if int(number) * 4 != len(table) or len(at.get(name, ())) != 1:
+			raise SystemExit(f'{INTRINSICS}: no single address in the link map for number {number}, {name}')
+		(seg, off), = at[name]
+		table += struct.pack('<HH', off, seg)
+	return table
+
+
 # ------------------------------------------------------------------ compare
 
 def ne_parts(d):
@@ -453,9 +493,14 @@ def main():
 	shutil.copyfile(work / 'U8.MAP', out / 'U8.MAP')
 
 	exe = bind((work / 'U8.EXE').read_bytes(), extender)
+	check_segments(exe, Path(args.original).read_bytes())
 	target = out / ('U8RP.EXE' if args.replay else 'U8.EXE')
 	target.write_bytes(exe)
 	print(f'wrote {target} ({len(exe)} bytes)')
+	if args.replay:
+		coff = out / 'UNKCOFF.DAT'
+		coff.write_bytes(intrinsic_table((out / 'U8.MAP').read_text(errors='replace')))
+		print(f'wrote {coff}: put it in the USECODE folder of the game copy that U8RP.EXE runs in')
 	if not args.no_compare and not args.replay:
 		head, lines = compare(exe, Path(args.original).read_bytes(), out / 'compare.txt')
 		print('\n'.join(head + lines[:40]))

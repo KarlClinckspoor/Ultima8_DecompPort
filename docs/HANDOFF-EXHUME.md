@@ -36,7 +36,8 @@ run, and what comes next.
 1. Submodule, measurement, plan (`docs/PORT-EXHUME.md`).
 2. Every game source compiles for the host with the DOS build unchanged (`docs/PORT-EXHUME.md`,
    "Step 2").
-3. (part) **The replay build's hooks and build step** (this commit; it builds, it has not run):
+3. (part) **The replay build's hooks and build step** (it runs, records and replays: "First runs"
+   below):
    - `source/U8/HOOKGAME.H` explains the design. Ultima 8 gets its inputs from interrupts (the
      PIT runs the real-time processes, `KERNEL.C`'s `realTimeInterruptHandler`; the mouse
      driver calls `NEWHOOK.ASM`'s `mouseHook`), so a replay can only hit the same program points
@@ -67,17 +68,40 @@ run, and what comes next.
      as C) appended to a copy of `lib/U8.LNK`; writes `U8RP.EXE`, no comparison. It compiles and
      links with no error (236 modules, 1,139,808 bytes); `replay.c` gives three harmless warnings (two always-false conditions, one unused variable).
 
+## First runs (2026-12-11)
+
+Headless DOSBox-X 2026.01.02: `machine=svga_s3`, `memsize=16`, `core=normal`, `cputype=386`, fixed
+cycles, `sbtype=none`, keys from Ultima VI's `keyfeed.py` (mode `bios`, with Shift-F9, 5C00h, added
+to its key names).
+
+To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT` that
+`build.py --replay` writes beside it into the copy's `USECODE`.
+
+- **No more than 149 segments.** The extender refuses an image with more segments than the shipped
+  one ("Fatal error 286.2250: Load program failed -- Bad .EXE file"). The replay-only modules
+  therefore go into `KERNEL_TEXT` (`-zC`), and `build.py` stops if a build has more.
+- **`USECODE\UNKCOFF.DAT` belongs to one build of the program.** It holds the addresses of the 256
+  functions usecode calls by number. The shipped file holds the shipped `U8.EXE`'s; with it, the
+  replay build's usecode called `Kernel::resetRef` at its old address, inside `getProcess`, and a
+  new game ended in a general protection fault. `build.py --replay` writes the table for its own
+  link map from the names in `ultima8-portable/tools/data/intrinsics.txt`; from the retail build's
+  map the same code gives the shipped file, byte for byte.
+- **Result.** A session (skip the intro, new game, type a name, about 18 checkpoints) records, and
+  two replays of it, at 60000 and 40000 cycles, give byte-identical `STATE.OUT`s.
+- **The recording's own `STATE.OUT` differs from its replays' in two places**, neither from the
+  replay. `NULL`: the interrupt vectors, as the key feeder is resident only while recording.
+  `ITEM`: `mapNumArray` of 340 items, because `GlobExpander::expand` (`GLOB.C`) never sets `mapNum`
+  in the records it makes, so a glob's items get whatever the heap held. To be masked, or set to 0
+  under `HOOKED`, before DOS is compared with the port.
+- A session that faults loses the end of `RECORD.OUT` (it is written in chunks), so it cannot be
+  replayed up to the fault.
+
 ## Not done yet: next steps, in order
 
-1. **Run `U8RP.EXE` in DOSBox-X.** Not run yet. Expect to fix things at the first start:
-   - `replay.c`'s file I/O is Borland's library under Phar Lap; it should work but is unchecked,
-     as is whether DGROUP has room without `RP_FAR_STORAGE`.
-   - `rpTickHandler` is a Borland `interrupt` function installed through
-     `Spanky::dosSetPassToProtVec` like the original handler; check that the clock counts.
-   - A busy-wait on a real-time value that has no pump would hang: find them by running (the
-     four known ones are pumped).
-   - The `DOS_ONLY` sound IRQ (DSFXMAN) still runs asynchronously: record first sessions with
-     the sound card off (DOSBox-X `sbtype=none`, or `U8.INI` without digital sound).
+1. **Run `U8RP.EXE` in DOSBox-X.** *Done*, with the sound card off; see "First runs" below. Still
+   to watch for: a busy-wait on a real-time value that has no pump would hang (the four known ones
+   are pumped), and the `DOS_ONLY` sound IRQ (DSFXMAN) still runs asynchronously, so record first
+   sessions without it (DOSBox-X `sbtype=none`, or `U8.INI` without digital sound).
 2. **Record first sessions.** Recording happens when there is no `REPLAY.IN` in the game's
    folder: `RECORD.OUT` and `STATE.OUT` are written; Shift-F9 ends it. Replaying: copy a
    `RECORD.OUT` to `REPLAY.IN`. Real-time typing (DOSBox-X `AUTOTYPE`) lands at different polls

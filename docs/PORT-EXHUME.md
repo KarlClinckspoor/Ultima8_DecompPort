@@ -130,6 +130,7 @@ Still open before the link: Exhume's C runtime declares its functions with C lin
 
 ## Step 3: the replay build (in progress, 2026-12-11)
 
-The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in; the DOS build is unchanged and
-`U8RP.EXE` builds, but it has not run yet and there are no recordings. `docs/HANDOFF-EXHUME.md`
-has the details and the next steps.
+The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in, and the DOS build is unchanged.
+`U8RP.EXE` runs in DOSBox-X: a short session into a new game records, and its replays are
+byte-identical. There are no kept recordings yet. `docs/HANDOFF-EXHUME.md` has the details and the
+next steps.
