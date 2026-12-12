@@ -4,67 +4,29 @@ Where the restart of the port on Exhume stands, for whoever picks it up. The pla
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
 run, and what comes next.
 
-## Next session: the first kept session
+## The first kept session (2026-12-12): done
 
-**Goal.** One recording, from a new game through Devon's opening talk, kept in the repository, which
-replays twice in DOS with equal dumps through Exhume's own `tools/replay.py`.
+`tests/replay/devon.rec`: a new game, three questions to Devon and goodbye, a run, a look and the
+backpack. Two replays through Exhume's `tools/replay.py` give the same `STATE.OUT`, byte for byte,
+and so does one at 40000 cycles against the recording's own dump, but for the interrupt vectors
+(`NULL`: the key feeder is resident only while recording). `tests/replay/README.md` has the commands.
 
-**Start here.**
+- **Nobody has to play.** `tools/replay/keyfeed.py` now feeds the mouse as well as the keys: the
+  replay build reads int 33h function 3 once a poll of the dispatcher, so a script's moves, clicks
+  and held buttons land on fixed polls. (Underworld Exhumed's DOS steps move and click the emulated
+  mouse in real time and cannot drag.) Write short sessions as scripts; only whole-game runs need a
+  person (`tools/replay/u8rp.sh play`, whose window has not been tried).
+- **`mapNum`** is set to 0 under `HOOKED` in `GLOB.C` (see "First runs").
+- **`UNKCOFF.DAT`**: `build.py --replay` also writes it under `stage/USECODE`, for `--stage`.
+- **`build.py --replay --cached`** does nothing when the sources have not changed, as `replay.py`
+  calls the build before every replay.
 
-```sh
-cd /home/karl/Documents/Claude/U8/Ultima8_Decomp
-git fetch && git worktree add ../exhume-port exhume-port
-cd ../exhume-port && git submodule update --init
-```
-
-The build inputs are in `U8/zips/u8-build-kit.zip` (unzip it outside any clone; its README has the
-command). `python3 build.py --replay ...` takes two minutes and writes `U8RP.EXE` and the
-`UNKCOFF.DAT` that goes with it.
-
-**Tools on Karl's machine, not in the repository:** `U8/tools/u8rp/` (the build in `bin/` is that of
-commit 481c6de):
-
-| File | What it does |
-| --- | --- |
-| `u8rp.sh play NAME` | a DOSBox-X window to play in by hand; Shift-F9 ends the recording. **Not tried yet** |
-| `u8rp.sh record NAME "KEYS"` | headless, the keys typed by `keyfeed.py`, counted in the game's polls |
-| `u8rp.sh replay NAME REC` | headless replay; `FULL=lo,hi` (hex clock range) adds screens to the periodic dumps |
-| `keyfeed.py` | Ultima VI's, with the key name `stop` (Shift-F9) added |
-| `dumpdiff.py A B [x]` | two `STATE.OUT`s by checkpoint and section; `x` lists the items that differ |
-| `screens.py STATE PNG` | the last six screens of a dump |
-| `nedis.py`, `trap.py` | disassemble a code segment with the map's names; the trap that found the crash |
-| `devon-start.rec` | the 2026-12-11 session: it ends at Devon's first question, unanswered |
-
-`devon-start.rec` was made with the keys `esc/200 esc/2000 esc/3000 esc/3000 K/3000 a/300 r/300
-l/300 enter/300 stop/3000` and replays in about a minute. The game's clock ends at 3419.
-
-**What to do.**
-
-1. **Record it by hand** (`u8rp.sh play devon`): skip the intro, new game, a name, answer Devon to
-   the end of the talk, walk a few steps, Shift-F9. By hand because the answers are mouse only
-   (`InputElementGump::commandMouseLeft`, `BARK.C`) and `keyfeed.py` types only keys. It is the
-   first test of the mouse hook with real input, so look at the pointer, clicks, and holding a
-   button to walk. If sessions have to be remade by script later, `keyfeed.py` needs a second hook,
-   int 33h AX=3, which the replay build calls once a poll.
-2. **Replay it twice** at different `CYC`, and compare with `dumpdiff.py`: nothing may differ.
-   The recording's own dump differs only as "First runs" below says.
-3. **Put it in the repository**: `tests/replay/devon.rec`, and a `[replay]` section in `exhume.toml`
-   after Ultima VI's (`u6-decompiled/exhume.toml`): `magic = "U8RP"`, `exe_name = "U8RP.EXE"`,
-   `data`, `data_skip`, `dosbox_conf` (the settings in `u8rp.sh`), `keystate_len = 1`, and `build`
-   naming `build.py --replay`. Run `tools/repocheck.py` before the commit.
-4. **Two gaps to close for `exhume/tools/replay.py`.** It stages the game's folder and the program,
-   and knows nothing of `UNKCOFF.DAT` (`--stage DIR`, with `DIR/USECODE/UNKCOFF.DAT`, may be
-   enough). And `build` must leave `<work>/U8RP.EXE`, so give `build.py` that folder as `--out`.
-   Neither has been tried.
-5. **Decide on `mapNum`** (see "First runs"): set it to 0 under `HOOKED` in `GLOB.C`, or mask it.
-   Setting it is simpler, as the port would have to agree byte for byte with whatever is masked.
-
-**Then:** the upstream PR for Exhume's two bindings, now that they are proven in use (Karl opens
-it), and step 4 below, the native Phar Lap layer, which has not been started anywhere.
+**Next:** more scripted sessions (combat, items moved by dragging, a save and a load, a map change),
+the upstream PR for Exhume's two bindings (Karl opens it), and step 4 below, the native Phar Lap
+layer, which has not been started anywhere.
 
 **Open:** PR #10's description still says `U8RP.EXE` has not been run. `portmeasure.py` needs
-`clang++`, which Karl's machine does not have, so the host compile was not rechecked after 481c6de
-(which changed only a flags comment in `source/`).
+`clang++`, which Karl's machine does not have, so the host compile was not rechecked after 481c6de.
 
 ## Where things are
 
@@ -153,8 +115,8 @@ To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT`
 - **The recording's own `STATE.OUT` differs from its replays' in two places**, neither from the
   replay. `NULL`: the interrupt vectors, as the key feeder is resident only while recording.
   `ITEM`: `mapNumArray` of 340 items, because `GlobExpander::expand` (`GLOB.C`) never sets `mapNum`
-  in the records it makes, so a glob's items get whatever the heap held. To be masked, or set to 0
-  under `HOOKED`, before DOS is compared with the port.
+  in the records it makes, so a glob's items get whatever the heap held. It is now
+  set to 0 under `HOOKED`, and the difference is gone.
 - A session that faults loses the end of `RECORD.OUT` (it is written in chunks), so it cannot be
   replayed up to the fault.
 
@@ -164,7 +126,7 @@ To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT`
    to watch for: a busy-wait on a real-time value that has no pump would hang (the four known ones
    are pumped), and the `DOS_ONLY` sound IRQ (DSFXMAN) still runs asynchronously, so record first
    sessions without it (DOSBox-X `sbtype=none`, or `U8.INI` without digital sound).
-2. **The first kept session.** This is the next thing to do; see "Next session" below.
+2. **The first kept session.** *Done*: `devon`, see above.
 3. **Replay each session twice in DOS** and compare the `STATE.OUT`s (`tools/replay.py compare
    --same-build`). Mask what differs by design, find what differs by accident.
 4. **Step 4, the native link** (`docs/PORT-EXHUME.md`): the port's `rpport.h` (the same

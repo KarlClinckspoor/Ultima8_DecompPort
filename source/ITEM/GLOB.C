@@ -207,6 +207,10 @@ int GlobExpander::expand(unsigned short globNum, unsigned short x, unsigned shor
 		p->flags = 0x82;
 		p->quality = 0;
 		p->npcNum = 0;
+#ifdef HOOKED
+		// The original leaves mapNum as the heap had it, which differs from run to run.
+		p->mapNum = 0;
+#endif
 		p++;
 		rec++;
 	}

@@ -416,6 +416,17 @@ def compare(built, original, report):
 	return head, lines
 
 
+def replay_key():
+	"""The hash of everything in the repository that the replay build is made from."""
+	h = hashlib.sha256()
+	files = [Path(__file__), INTRINSICS]
+	for d in (SOURCE, LIB, PORTABLE.parent, REPLAY_C.parent):
+		files += sorted(p for p in d.rglob('*') if p.is_file())
+	for p in files:
+		h.update(f'{p.name}\0{p.stat().st_size}\0'.encode() + p.read_bytes())
+	return h.hexdigest()
+
+
 # ------------------------------------------------------------------ main
 
 def main():
@@ -431,8 +442,15 @@ def main():
 	ap.add_argument('--replay', action='store_true',
 	                help='the replay build: every module with -DREPLAY, the replay-only modules and '
 	                     "Exhume's replay.c linked in, no comparison; writes out/U8RP.EXE")
+	ap.add_argument('--cached', action='store_true',
+	                help='with --replay: do nothing if the program in --out was built from these sources')
 	args = ap.parse_args()
+	stamp, key = Path(args.out) / 'replay.sha256', replay_key() if args.replay else None
+	if args.cached and args.replay and stamp.exists() and stamp.read_text() == key and (Path(args.out) / 'U8RP.EXE').exists():
+		print(f'{Path(args.out) / "U8RP.EXE"}: up to date')
+		return 0
 	if args.replay:
+		stamp.unlink(missing_ok=True)
 		# __DATE__ and __TIME__ matter only for the comparison, which the replay build skips.
 		BUILD_CLOCK.clear()
 	extender = check_inputs(args)
@@ -501,6 +519,11 @@ def main():
 		coff = out / 'UNKCOFF.DAT'
 		coff.write_bytes(intrinsic_table((out / 'U8.MAP').read_text(errors='replace')))
 		print(f'wrote {coff}: put it in the USECODE folder of the game copy that U8RP.EXE runs in')
+		# The same as a folder to copy over a game's, for Exhume's tools/replay.py --stage.
+		staged = out / 'stage/USECODE/UNKCOFF.DAT'
+		staged.parent.mkdir(parents=True, exist_ok=True)
+		shutil.copyfile(coff, staged)
+		stamp.write_text(key)
 	if not args.no_compare and not args.replay:
 		head, lines = compare(exe, Path(args.original).read_bytes(), out / 'compare.txt')
 		print('\n'.join(head + lines[:40]))

@@ -17,3 +17,17 @@ notices = ['Borland[ ]International', 'Phar[ ]Lap[ ]Software']
 # Files that must never be committed under any name, by SHA-256.
 [repocheck.hashes]
 "the shipped U8.EXE (2.13)" = "1b1f470832e699a1eb4521f485acba8f1e62b641492a61de5c8d2561b01f3f6f"
+
+# Exhume's tools/replay.py: the replay DOS build and the kept sessions (tests/replay/README.md).
+[replay]
+magic = "U8RP"                       # RPGAME.H's RP_MAGIC
+exe_name = "U8RP.EXE"
+sessions = "tests/replay"
+# The user's own copy of the English game and the folder with the build's inputs (BUILD.md), neither
+# in the repository.
+data = "${U8_GAMEDATA:-gamedata}"
+build = "{python} build.py --replay --cached --out {work} --borland ${U8_KIT:-kit}/borland --pharlap ${U8_KIT:-kit}/pharlap --libs ${U8_KIT:-kit}/libs --original ${U8_KIT:-kit}/U8.EXE"
+dosbox_conf = "tests/replay/dosbox-x.conf"
+keystate_len = 1                     # RPGAME.H's RP_KEYSTATE_LEN
+env = ["UWRPCK", "UWRPTRACE", "UWRPFULL", "UWRPHOOK"]
+out_files = ["RECORD.OUT", "STATE.OUT", "TRACE.OUT"]
