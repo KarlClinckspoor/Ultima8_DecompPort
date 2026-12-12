@@ -9,9 +9,17 @@ source to take from, not the starting point.
 
 ## Exhume
 
-[Exhume](https://github.com/abedegno/Exhume) is a submodule at `exhume/`, at the upstream master.
-Its commit is the pin. That master has the replay changes made for Ultima VI (`RP_FAR_STORAGE`,
-`RP_START`, `[replay] build`, `dos_env`, `rp_exec` and the rest) and the `borland-tc20` profile.
+[Exhume](https://github.com/abedegno/Exhume) is a submodule at `exhume/`, from Karl's fork
+(KarlClinckspoor/Exhume), branch `u8-pharlap`. Its commit is the pin. The branch is the
+upstream master (7d859c1: the replay changes made for Ultima VI, `RP_FAR_STORAGE`, `RP_START`,
+`[replay] build`, `dos_env`, `rp_exec` and the rest, and the `borland-tc20` profile) with what
+Ultima VIII needs on top, each a default that keeps the code before it, for the upstream PR:
+
+- `RP_IVT_PTR()` and `RP_VGA_SEG` in replay.c: the vector table and the VGA window, which under
+  Phar Lap 286 are selectors the game maps, not real mode's segments 0 and A000h;
+- C linkage for the hooks in portable.h when the game is C++ (Borland's `-P`), since replay.c
+  is C.
+
 The port takes from it, as the Ultima VI ports do:
 
 - `runtime/include/portable.h`, staged beside `source/`'s headers in the DOS build, its hooks
