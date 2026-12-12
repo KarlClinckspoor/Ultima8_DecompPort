@@ -83,12 +83,30 @@ def key_ax(tok):
     sys.exit('keyfeed: unknown key %r' % tok)
 
 
+# Ultima 8 walks while the right button is held: the pointer's direction from the middle of the
+# screen gives the way and its distance the gait (U8POINT.C: calcErection, getFrame). Where to put
+# it, from the middle, for each gait and way; `point` gives the place on the screen.
+MIDDLE = (160, 114)                     # U8DISPAT.C's
+WAYS = {'n': (0, -1), 'ne': (1, -1), 'e': (1, 0), 'se': (1, 1), 's': (0, 1), 'sw': (-1, 1), 'w': (-1, 0), 'nw': (-1, -1)}
+GAITS = {'walk': (60, 48), 'run': (155, 112), 'step': (14, 12)}
+
+
+def point(gait, way):
+    dx, dy = WAYS[way]
+    gx, gy = GAITS[gait]
+    if gait == 'run' and dx and dy:
+        gx = 98          # 45 degrees: the way is diagonal between slopes 3/8 and 12/8
+    return MIDDLE[0] + dx * gx, min(MIDDLE[1] + dy * gy, 198)
+
+
 def expand(text):
     """Ultima 8's cheats, as words of a script, written out in the entries below:
     cheats/GAP                 switches cheating on: Ctrl, Alt and Shift held, both buttons 16 times in
                                the top left corner (ANIM.C's handleTracker). The Avatar hops a little
     teleport:X,Y,Z,MAP/GAP     the cheat menu's Teleport, To Location (WORLD.C's CheatWindow). Its
                                loop polls far faster than the game's, hence the long gaps
+    walk:WAY,POLLS/GAP         the right button held POLLS polls with the pointer that WAY (n, ne, e,
+                               se, s, sw, w, nw on the screen); run: and step: the same, other gaits
     (hackmover is the key H once cheats are on: then drag anything, the Avatar too, with m:)"""
     out = []
     for tok in text.split():
@@ -106,6 +124,13 @@ def expand(text):
             out.append('m:66,28/4000')
             for v in place:
                 out += ['t:%d' % v, 'enter']
+        elif word.split(':')[0] in GAITS:
+            gait, _, rest = word.partition(':')
+            way, _, polls = rest.partition(',')
+            if way not in WAYS or not polls.isdigit():
+                sys.exit('keyfeed: bad entry %r' % tok)
+            at = 'm:%d,%d' % point(gait, way)
+            out += [at + '/' + (gap or '30'), at + ',2/20', at + '/' + polls]
         else:
             out.append(tok)
     return ' '.join(out)
@@ -366,10 +391,14 @@ def code(keys, date=(1990, 1, 1, 1), clock=(12, 0, 0), mode='dos'):
     op(b'\xcd\x21', 'int 21h')
     at('end')
 
-    # two passes: every instruction's size is fixed, so the first lays out the labels
+    return assemble(items)
+
+
+def assemble(items):
+    """[(label or None, bytes or f(labels, offset), text)] to its listing and image. Two passes:
+    every instruction's size is fixed, so the first lays out the labels"""
     names = [n for n, _, _ in items if n]
-    L = {}
-    o = ORG
+    L, o = {}, ORG
     for name, b, _ in items:
         if name:
             L[name] = o
@@ -380,19 +409,151 @@ def code(keys, date=(1990, 1, 1, 1), clock=(12, 0, 0), mode='dos'):
         listing.append((o, bb, text))
         img += bb
         o += len(bb)
-    assert o == L['end']
+    assert all(L[n] == at for (n, _, _), (at, _, _) in zip(items, listing) if n)
     return listing, img
+
+
+def arrows():
+    """ARROWS.COM, for playing by hand: the arrow keys walk. Nothing is added to the game: while
+    arrows are held (int 15h function 4Fh, the BIOS's keyboard intercept, which also keeps them from
+    the game), int 33h function 3 gives the right button and the pointer where `walk` puts it, two
+    arrows for a diagonal; Shift runs, Ctrl steps; the mouse's left button still counts (a jump).
+    With none held the mouse is as it was. A recording holds ordinary mouse input"""
+    items = []
+
+    def w(x):
+        return struct.pack('<H', x & 0xffff)
+
+    def at(name):
+        items.append((name, b'', name + ':'))
+
+    def op(hexes, text):
+        items.append((None, bytes.fromhex(hexes), text))
+
+    def ref(hexes, name, text, add=0, tail=''):
+        items.append((None, lambda L, o: bytes.fromhex(hexes) + w(L[name] + add) + bytes.fromhex(tail), text))
+
+    def jump(opc, name, text):
+        def f(L, o):
+            d = L[name] - (o + 2)
+            return bytes([opc, d & 0xff])
+        items.append((None, f, text))
+
+    items.append((None, lambda L, o: b'\xe9' + w(L['init'] - (o + 3)), 'jmp init'))
+    at('old15'); op('00000000', 'dd 0')
+    at('old33'); op('00000000', 'dd 0')
+    at('held'); op('00', 'db 0                    ; 1 up, 2 down, 4 left, 8 right')
+    at('table')                      # walk, run, step: for each set of arrows the pointer's x, y
+    for gait in ('walk', 'run', 'step'):
+        for held in range(16):
+            dx = (held >> 3 & 1) - (held >> 2 & 1)
+            dy = (held >> 1 & 1) - (held & 1)
+            way = [k for k, v in WAYS.items() if v == (dx, dy)]
+            x, y = point(gait, way[0]) if way else (0x7fff, 0)
+            items.append((None, w(x * 2) + w(y), 'dw %d, %d' % (x * 2 & 0xffff, y)))
+
+    at('int15')
+    op('80fc4f', 'cmp ah,4Fh')
+    jump(0x75, 'chain15', 'jne chain15')
+    op('53', 'push bx')
+    op('50', 'push ax')
+    op('247f', 'and al,7Fh')
+    for bit, scan in ((1, 0x48), (2, 0x50), (4, 0x4b), (8, 0x4d)):
+        op('b3%02x' % bit, 'mov bl,%d' % bit)
+        op('3c%02x' % scan, 'cmp al,%02Xh' % scan)
+        jump(0x74, 'arrow', 'je arrow')
+    op('58', 'pop ax')
+    op('5b', 'pop bx')
+    at('chain15')
+    ref('2eff2e', 'old15', 'jmp far cs:[old15]')
+    at('arrow')
+    op('58', 'pop ax')
+    op('a880', 'test al,80h')
+    jump(0x75, 'up', 'jnz up')
+    ref('2e081e', 'held', 'or cs:[held],bl')
+    jump(0xeb, 'taken', 'jmp short taken')
+    at('up')
+    op('f6d3', 'not bl')
+    ref('2e201e', 'held', 'and cs:[held],bl')
+    at('taken')
+    op('1e', 'push ds')
+    op('33db', 'xor bx,bx')
+    op('8edb', 'mov ds,bx')
+    op('80269604fd', 'and byte ptr [0496h],0FDh ; the BIOS: no E0 prefix pending')
+    op('1f', 'pop ds')
+    op('5b', 'pop bx')
+    op('55', 'push bp')
+    op('8bec', 'mov bp,sp')
+    op('836606fe', 'and word ptr [bp+6],0FFFEh ; CF clear: the BIOS drops the key')
+    op('5d', 'pop bp')
+    op('cf', 'iret')
+
+    at('int33')
+    op('3d0300', 'cmp ax,3')
+    jump(0x75, 'chain33', 'jne chain33')
+    op('9c', 'pushf')
+    ref('2eff1e', 'old33', 'call far cs:[old33]     ; the mouse as it is')
+    op('56', 'push si')
+    op('1e', 'push ds')
+    ref('2ea0', 'held', 'mov al,cs:[held]')
+    op('32e4', 'xor ah,ah')
+    op('0bc0', 'or ax,ax')
+    jump(0x74, 'mouse', 'jz mouse')
+    op('8bf0', 'mov si,ax')
+    op('d1e6', 'shl si,1')
+    op('d1e6', 'shl si,1')
+    op('33c0', 'xor ax,ax')
+    op('8ed8', 'mov ds,ax')
+    op('a01704', 'mov al,[0417h]          ; the shift flags')
+    op('a803', 'test al,3')
+    jump(0x74, 'norun', 'jz norun')
+    op('83c640', 'add si,64               ; Shift: run')
+    jump(0xeb, 'go', 'jmp short go')
+    at('norun')
+    op('a804', 'test al,4')
+    jump(0x74, 'go', 'jz go')
+    op('81c68000', 'add si,128              ; Ctrl: step')
+    at('go')
+    ref('2e8b84', 'table', 'mov ax,cs:[si+table]')
+    op('3dfeff', 'cmp ax,0FFFEh           ; opposite arrows')
+    jump(0x74, 'mouse', 'je mouse')
+    op('8bc8', 'mov cx,ax')
+    ref('2e8b94', 'table', 'mov dx,cs:[si+table+2]', add=2)
+    op('83cb02', 'or bx,2                 ; the right button')
+    at('mouse')
+    op('b80300', 'mov ax,3')
+    op('1f', 'pop ds')
+    op('5e', 'pop si')
+    op('cf', 'iret')
+    at('chain33')
+    ref('2eff2e', 'old33', 'jmp far cs:[old33]')
+
+    at('init')
+    for vec in ('15', '33'):
+        op('b8%s35' % vec, 'mov ax,35%sh' % vec)
+        op('cd21', 'int 21h')
+        ref('891e', 'old' + vec, 'mov [old%s],bx' % vec)
+        ref('8c06', 'old' + vec, 'mov [old%s+2],es' % vec, add=2)
+        ref('ba', 'int' + vec, 'mov dx,offset int%s' % vec)
+        op('b8%s25' % vec, 'mov ax,25%sh' % vec)
+        op('cd21', 'int 21h')
+    items.append((None, lambda L, o: b'\xba' + w((L['end'] + 15) // 16), 'mov dx,(end+15)/16'))
+    op('b80031', 'mov ax,3100h            ; terminate and stay resident')
+    op('cd21', 'int 21h')
+    at('end')
+    return assemble(items)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out', nargs='?')
-    ap.add_argument('--keys', required=True)
+    ap.add_argument('--keys', default='')
     ap.add_argument('--gap', type=int, default=30)
-    ap.add_argument('--mode', choices=('dos', 'bios'), default='dos')
+    ap.add_argument('--mode', choices=('dos', 'bios', 'arrows'), default='dos',
+                    help='arrows: ARROWS.COM, no script')
     ap.add_argument('--list', action='store_true')
     a = ap.parse_args()
-    listing, img = code(parse_keys(expand(a.keys), a.gap, a.mode), mode=a.mode)
+    listing, img = arrows() if a.mode == 'arrows' else code(parse_keys(expand(a.keys), a.gap, a.mode), mode=a.mode)
     if a.list:
         for o, b, t in listing:
             print('%04X  %-20s %s' % (o, b.hex(' ').upper(), t))

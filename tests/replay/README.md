@@ -38,6 +38,17 @@ CK=80 FULL=400,ffff tools/replay/u8rp.sh record tests/replay/NAME.script OUT
 python3 tools/replay/screens.py OUT/G/STATE.OUT sheet.png 0::4    # every fourth screen, with its clock
 ```
 
+### Walking
+
+In a script, `walk:WAY,POLLS` (and `run:`, `step:`) holds the right button with the pointer that way:
+`n`, `ne`, `e` ... on the screen. Playing by hand (`u8rp.sh play`), the arrow keys do the same, two for
+a diagonal, with Shift to run and Ctrl to step; the left button with an arrow held jumps. Neither is in the game: a small
+resident program (`keyfeed.py --mode arrows`) answers the game's mouse read as if the button were held,
+so a recording holds ordinary mouse input and replays without it. While it is loaded the game does not
+see the arrow keys (they move the cursor in text boxes).
+
+Do not test with DOSBox-X's `AUTOTYPE`: it presses keys from another thread, and runs with it froze at random.
+
 ### Getting about: the cheats
 
 Walking needs a path found by eye, step by step. The game's own cheats need none, and

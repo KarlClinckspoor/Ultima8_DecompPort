@@ -1,4 +1,6 @@
-# Handoff: the U8 port on Exhume (2026-12-11)
+# Handoff: the U8 port on Exhume (2026-12-12)
+
+Merged into `master` on 2026-12-12 (PR #10); go on from there, on a new branch.
 
 Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
@@ -15,7 +17,8 @@ and so does one at 40000 cycles against the recording's own dump, but for the in
   replay build reads int 33h function 3 once a poll of the dispatcher, so a script's moves, clicks
   and held buttons land on fixed polls. (Underworld Exhumed's DOS steps move and click the emulated
   mouse in real time and cannot drag.) Write short sessions as scripts; only whole-game runs need a
-  person (`tools/replay/u8rp.sh play`, whose window has not been tried).
+  person (`tools/replay/u8rp.sh play`, where the arrow
+  keys walk; its window has not been tried).
 - **`mapNum`** is set to 0 under `HOOKED` in `GLOB.C` (see "First runs").
 - **`UNKCOFF.DAT`**: `build.py --replay` also writes it under `stage/USECODE`, for `--stage`.
 - **`build.py --replay --cached`** does nothing when the sources have not changed, as `replay.py`
@@ -33,7 +36,7 @@ and so does one at 40000 cycles against the recording's own dump, but for the in
 the upstream PR for Exhume's two bindings (Karl opens it), and step 4 below, the native Phar Lap
 layer, which has not been started anywhere.
 
-**Open:** PR #10's description still says `U8RP.EXE` has not been run. `portmeasure.py` needs
+**Open:** `portmeasure.py` needs
 `clang++`, which Karl's machine does not have, so the host compile was not rechecked after 481c6de.
 
 ## Where things are
