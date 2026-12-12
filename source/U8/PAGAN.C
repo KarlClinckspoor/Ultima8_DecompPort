@@ -73,8 +73,12 @@ void RefreshWorld::process(void)
 		TMMousePointer::show();
 		f_2a = 1;
 	} else {
+#ifdef HOOKED
+		KEY();
+#else
 		if (kbhit() && getch() == 0)
 			getch();
+#endif
 		theU8Dispatcher->flags &= ~PROC_SUSPENDED;
 		theU8Dispatcher->setDaemon();
 		pop(0);
@@ -84,13 +88,21 @@ void RefreshWorld::process(void)
 CoolKeyboard::CoolKeyboard(void)
 {
 	Kernel::setIdString(pid, "CoolKeyboard");
+#ifdef HOOKED
+	KEY();	// a key waiting, read whole (getch twice for an extended key), or none
+#else
 	if (kbhit() && getch() == 0)
 		getch();
+#endif
 }
 
 void CoolKeyboard::process(void)
 {
+#ifdef HOOKED
+	if ((KEY() & 0xFF) == 27)	// Esc's ASCII, the low byte of the BIOS key
+#else
 	if (kbhit() && getch() == 27)
+#endif
 		killAtPriority((ProcessType)6);
 }
 

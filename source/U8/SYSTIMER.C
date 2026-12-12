@@ -49,7 +49,11 @@ void SystemTimer::wait(unsigned long count)
 	unsigned long start = ticks;
 
 	while (start + count > ticks)
+#ifdef HOOKED
+		Kernel::rpPump();
+#else
 		;
+#endif
 }
 
 void SystemTimer::process(void)

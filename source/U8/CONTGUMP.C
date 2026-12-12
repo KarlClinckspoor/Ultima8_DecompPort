@@ -520,7 +520,9 @@ void ContainerGump::commandMouseLeft(Event &event)
 		{
 			if (event.isAlt() && event.isShift() && event.isCtrl())
 			{
-#ifdef __TURBOC__
+#ifdef HOOKED
+				day = (unsigned char)RECORDED(RV_DAY_OF_WEEK, u8RpDayOfWeek());
+#else
 				asm {
 					push ax
 					push cx
@@ -532,10 +534,6 @@ void ContainerGump::commandMouseLeft(Event &event)
 					pop cx
 					pop ax
 				}
-#else
-				_AX = 0x2A00;
-				geninterrupt(0x21);
-				day = _AL;
 #endif
 				if (cheats1[day] == cheatcheck1 && cheats2[day] == cheatcheck2 && cheats3[day] == cheatcheck3)
 					cheat = 1;

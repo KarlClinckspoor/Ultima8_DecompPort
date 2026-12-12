@@ -127,3 +127,9 @@ Still open before the link: Exhume's C runtime declares its functions with C lin
 `extern "C"` for C++ callers, so the link needs that settled; the widths pass (`unsigned` and
 `int` are 16 bits in DOS); and the host warnings, which `portmeasure.py` does not count yet.
 
+
+## Step 3: the replay build (in progress, 2026-12-11)
+
+The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in; the DOS build is unchanged and
+`U8RP.EXE` builds, but it has not run yet and there are no recordings. `docs/HANDOFF-EXHUME.md`
+has the details and the next steps.

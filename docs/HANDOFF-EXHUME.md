@@ -1,0 +1,115 @@
+# Handoff: the U8 port on Exhume (2026-12-11)
+
+Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
+measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
+run, and what comes next.
+
+## Where things are
+
+- **Branch** `exhume-port` of this repository, draft PR #10, started from `master`. `master`,
+  the old `equiv/*` branches and PRs #8 and #9 were left as they were.
+- **Exhume** is the submodule `exhume/`: Karl's fork `KarlClinckspoor/Exhume`, branch
+  `u8-pharlap`, which is upstream master (7d859c1) plus one commit (46c0047):
+  - `runtime/replay/replay.c`: two optional bindings, `RP_IVT_PTR()` and `RP_VGA_SEG`, for
+    Phar Lap 286's protected mode, where selector 0 faults and A000h needs a selector of its own.
+    Each defaults to the code before it (`MK_FP(0, 0)`, `0xA000`); `gcc -E` of `replay.c` is the
+    same as upstream's for DOS, DOS with `RP_FAR_STORAGE`, and the host.
+  - `runtime/include/portable.h`: `RP_C_BEGIN`/`RP_C_END` around the `rp_*` prototypes and the
+    sound hooks, so a C++ game links them with C linkage; empty for C.
+  - Upstream PR for these two: not opened (Karl opens it when he likes).
+- **Game files** are never in the repository (`python3 tools/repocheck.py` before every commit
+  and push; `CLAUDE.md` has the rule). The build needs Borland C++ 3.1, the Phar Lap 286 SDK,
+  the link libraries and the shipped `U8.EXE` (Karl's u8-build-kit and game data on Drive).
+
+## Checks to run after any change in `source/`
+
+1. The gate: `python3 build.py --borland ... --pharlap ... --libs ... --original <U8.EXE>`. Its
+   `compare.txt` must match `master`'s (289 of 291 parts identical; the two that differ are the
+   build date and the debug data, as on `master`). Every hook below passes it: the retail build's
+   bytes are unchanged.
+2. `python3 tools/portmeasure.py`: 172 sources compile for the host, 0 errors (11 DOS-only files
+   listed, not compiled).
+3. `python3 tools/repocheck.py`: all checks pass.
+
+## Done
+
+1. Submodule, measurement, plan (`docs/PORT-EXHUME.md`).
+2. Every game source compiles for the host with the DOS build unchanged (`docs/PORT-EXHUME.md`,
+   "Step 2").
+3. (part) **The replay build's hooks and build step** (this commit; it builds, it has not run):
+   - `source/U8/HOOKGAME.H` explains the design. Ultima 8 gets its inputs from interrupts (the
+     PIT runs the real-time processes, `KERNEL.C`'s `realTimeInterruptHandler`; the mouse
+     driver calls `NEWHOOK.ASM`'s `mouseHook`), so a replay can only hit the same program points
+     if those run at fixed points. In the replay build and the port (`HOOKED`):
+     - **Timer**: the PIT handler only counts (`u8RpClock`, `KERNEL.C`'s `rpTickHandler`), which
+       is `GAME_TIME()`'s clock. `Kernel::rpPump` runs the timer's work once for every tick
+       counted since the last pump, the way the interrupt did (`processBlank` 0, so
+       `doProcesses`' deferral of non-safe processes still happens). Pumps: between two
+       processes in `doProcesses`, and in every loop that waits on the clock (`Kernel::execute`,
+       `SYSTIMER.C`'s wait, `WORLD.C`'s five-second wait, `DISPATCH.C`'s playback wait).
+     - **Keys**: `KEY()` in `Dispatcher::poll` (`DISPATCH.C`) and in `PAGAN.C`'s intro/credits
+       skip (`kbhit`/`getch`). `u8RpKeyRead` is a non-blocking BIOS read (0 for none).
+     - **Mouse**: no driver callback (`CMOUSE.C` skips `install_mouse_hook` under `REPLAY`).
+       `Dispatcher::poll` calls `rpMouse`, which reads `MOUSE()` and `MBUTTONS()` once a poll and
+       hands each change to the handlers as `mouseHook` did (event mask 1 moved, 2/4 left
+       down/up, 8/10h right down/up; last handler first; `mouseLastX/Y` set).
+     - **RECORDED values**: the BIOS shift flags (`CMSELECT.C`'s mouse events, `ANIM.C`'s cheat
+       tracker), the day of the week (`CONTGUMP.C`), the mouse driver's answer and button count
+       at init (`CMOUSE.C`).
+   - `source/U8/RPGAME.H`: the bindings for Exhume's `replay.c`. Magic `U8RP`; stop key
+     Shift-F9 (scan 5Ch, unused by the game); RAND is `RANDINT.ASM`'s seed; `RP_SHUTDOWN` runs
+     the game's exit systems; dump = TIME, ITEM, NPC, FLAG (from `RPDUMP.C`), then RAND, NULL,
+     CNTS, and in a full dump PAL and SCRN (the 320x200 mode-13h frame).
+   - `source/U8/RPDUMP.C` (`// replay: only`): the game sections, as pieces of memory, and the
+     selectors for the vector table and the VGA.
+   - `build.py --replay [--out DIR]`: every module with `-DREPLAY` (TASM `/dREPLAY`), the
+     `replay: only` modules and Exhume's `replay.c` (staged as `SRC\EXHUME\REPLAY.C`, compiled
+     as C) appended to a copy of `lib/U8.LNK`; writes `U8RP.EXE`, no comparison. It compiles and
+     links with no error (236 modules, 1,139,808 bytes); `replay.c` gives three harmless warnings (two always-false conditions, one unused variable).
+
+## Not done yet: next steps, in order
+
+1. **Run `U8RP.EXE` in DOSBox-X.** Not run yet. Expect to fix things at the first start:
+   - `replay.c`'s file I/O is Borland's library under Phar Lap; it should work but is unchecked,
+     as is whether DGROUP has room without `RP_FAR_STORAGE`.
+   - `rpTickHandler` is a Borland `interrupt` function installed through
+     `Spanky::dosSetPassToProtVec` like the original handler; check that the clock counts.
+   - A busy-wait on a real-time value that has no pump would hang: find them by running (the
+     four known ones are pumped).
+   - The `DOS_ONLY` sound IRQ (DSFXMAN) still runs asynchronously: record first sessions with
+     the sound card off (DOSBox-X `sbtype=none`, or `U8.INI` without digital sound).
+2. **Record first sessions.** Recording happens when there is no `REPLAY.IN` in the game's
+   folder: `RECORD.OUT` and `STATE.OUT` are written; Shift-F9 ends it. Replaying: copy a
+   `RECORD.OUT` to `REPLAY.IN`. Real-time typing (DOSBox-X `AUTOTYPE`) lands at different polls
+   from run to run and cannot type Shift-F9 or Alt-X; Ultima VI solved this with
+   `tools/keyfeed.py` in Karl's u6-decompiled portable branch, a real-mode TSR on int 16h that
+   offers each key after N of the program's own polls (mode `bios`) and fixes the date and time
+   (int 21h 2Ah/2Ch). Phar Lap reflects int 16h to real mode, so it should work for U8 too: copy
+   it into `tools/` and script a session (Esc through the intro, a few keys, Shift-F9).
+   Exhume's `tools/replay.py` (`build`, `record`, `dos`, `compare`) can drive this once
+   `exhume.toml` has a `[replay]` section (`build` naming `build.py --replay`).
+3. **Replay each session twice in DOS** and compare the `STATE.OUT`s (`tools/replay.py compare
+   --same-build`). Mask what differs by design, find what differs by accident.
+4. **Step 4, the native link** (`docs/PORT-EXHUME.md`): the port's `rpport.h` (the same
+   bindings for the host), the Phar Lap layer and selector table, Borland's library, the 11
+   DOS-only files in `port/`, the assembly modules in C checked in Unicorn (PR #4's harness on
+   `master`). The NPC section must be written in Borland's 49-byte layout field by field on the
+   host (`RPDUMP.C` checks the size only under Borland).
+5. **Step 5**: the port replays the DOS sessions with every dump identical; goldens for CI.
+
+## Known loose ends
+
+- Not hooked yet, and not needed for the first sessions: file dates (`FileSpec::getDate`,
+  `BaseFile::getTime`, used for save ordering), `findfirst` in `FILESPEC.C`/`FEXIST`, disk free,
+  the music driver's XMI reads (`AMUSIC.CPP`), and the debug/cheat key reads (`ANIM.C`'s
+  `waitForKey`, `WORLD.C`'s test screen, `DEBUGUMP.C`, `UPROCESS.C`, `YAMM.C`), which normal
+  play never reaches.
+- `replay.c`'s trace (`UWRPTRACE`) reads its caller's CS:IP through `(unsigned *)_BP`, which in
+  the large model goes through DS, not SS; if U8's stack segment differs from DS the trace's
+  caller addresses will be wrong. Only matters when tracing; not checked.
+- `KERNEL.C`'s `rpPump` sends an EOI as the interrupt did (`processBlank` 0); with no interrupt
+  in service the PIC ignores a non-specific EOI, so this is harmless, but it is a place to look
+  if IRQs misbehave.
+- The old DOS equivalence work (`equiv/*`, PR #9, `ultima8-portable/`) used its own recorder and
+  DOSBox-X runner; worth reading for the DOSBox-X settings that ran U8 (S3 SVGA, 16 MB, EMS/XMS,
+  normal core, 386).

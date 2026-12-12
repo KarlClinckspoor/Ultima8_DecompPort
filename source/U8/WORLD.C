@@ -653,7 +653,11 @@ void TestScreen::commandPrivate(Event &event)
 			Timer *timer = new Timer;
 			timer->start();
 			while (timer->seconds < 5)
+#ifdef HOOKED
+				Kernel::rpPump();
+#else
 				;
+#endif
 			musicSlowStop();
 			timer->f_10 |= 4;
 			timer->pop(0);

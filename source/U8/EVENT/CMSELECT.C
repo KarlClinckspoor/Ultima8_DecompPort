@@ -60,9 +60,13 @@ void MouseSelectChronicler::handle(int mask, int buttons, int x, int y)
 		event._action = MOUSE_DOWN;
 	else
 		event._action = MOUSE_MOVED;
+#ifdef HOOKED
+	event.extraStatus = (unsigned char)RECORDED(RV_SHIFT_MOUSE, u8RpShiftRead());
+#else
 	_AH = 2;
 	geninterrupt(0x16);
 	event.extraStatus = _AL;
+#endif
 	write_event(&event);
 }
 

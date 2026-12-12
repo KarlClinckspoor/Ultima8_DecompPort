@@ -98,6 +98,19 @@ unsigned char *Kernel::quickProcessTypeArray = 0;
 unsigned long *Kernel::accumulatorTable = 0;
 unsigned char Kernel::magicNumberEnd = 0xec;
 unsigned char Kernel::magicNumberTerminator = 0xee;
+#ifdef HOOKED
+unsigned long Kernel::rpRan = 0;	// the clock's ticks rpPump has run
+#endif
+#if defined(__TURBOC__) && defined(REPLAY)
+// The replay build's PIT handler (HOOKGAME.H): it counts the interrupt, the clock GAME_TIME reads,
+// and leaves the timer's work to rpPump.
+volatile unsigned long u8RpClock = 0;
+static void interrupt rpTickHandler(REGS_BINT)
+{
+	u8RpClock++;
+	sendEoi(0);
+}
+#endif
 
 void initKernel(void)
 {
@@ -206,6 +219,9 @@ void Kernel::doProcesses(void)
 				}
 			}
 		}
+#ifdef HOOKED
+		rpPump();
+#endif
 		if (interruptPending && realTimeEnabled) {
 			INTS_SAVE_OFF;
 #ifdef __TURBOC__
@@ -1262,7 +1278,11 @@ void Kernel::seizeRealTimeVector(void)
 		halt(__FILE__, 2671);	// __LINE__
 		return;
 	}
+#if defined(__TURBOC__) && defined(REPLAY)
+	Spanky::dosSetPassToProtVec(8, rpTickHandler, &origProt, &origReal);
+#else
 	Spanky::dosSetPassToProtVec(8, realTimeInterruptHandler, &origProt, &origReal);
+#endif
 	timerVectorChanged = 1;
 }
 
@@ -1337,9 +1357,52 @@ void Kernel::execute(unsigned long ticks, void (*idle)(void))
 		if (idle)
 			idle();
 		while (theCurrentTick + ticks > systemTimer->ticks)
+#ifdef HOOKED
+			rpPump();
+#else
 			;
+#endif
 	}
 }
+
+#ifdef HOOKED
+// The timer's work at a fixed point (HOOKGAME.H): each PIT interrupt counted since the last pump
+// runs here as the interrupt would have run it, on the interrupt stack and through the same
+// executor, which defers the unsafe processes when it comes inside doProcesses. Not from inside
+// the handler itself, which a pump in a process it runs could reach: those ticks wait for the
+// next pump.
+void Kernel::rpPump(void)
+{
+	unsigned long now;
+	int size;
+	REGS_BINT regs;
+
+	now = GAME_TIME();
+	if (reentrancyFlag)
+		return;
+	while (rpRan != now) {
+		rpRan++;
+		if (!realTimeEnabled)
+			continue;
+		memset(&regs, 0, sizeof(regs));
+		size = sizeof(regs);
+		INTS_SAVE_OFF;
+#ifdef __TURBOC__
+		asm xor ax, ax	// as doProcesses' call: ES no selector that the work could free
+		asm mov es, ax
+#else
+		_ES = 0;
+#endif
+		realTimeInterruptHandler(regs);
+#ifdef __TURBOC__
+		asm add sp, size	// the caller of an interrupt function drops its frame
+#else
+		(void)size;
+#endif
+		INTS_RESTORE;
+	}
+}
+#endif
 
 void Kernel::realTimeOn(void)
 {
