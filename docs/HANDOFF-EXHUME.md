@@ -21,6 +21,14 @@ and so does one at 40000 cycles against the recording's own dump, but for the in
 - **`build.py --replay --cached`** does nothing when the sources have not changed, as `replay.py`
   calls the build before every replay.
 
+- **Modal windows stopped the clock** (fixed): `TightDispatcher::run` had no pump, so while a menu, a
+  question or a slider was open the replay build's timer stood still, where the original's interrupt
+  runs on, and a single click there was never delivered. Recordings made before this fix do not
+  replay on later builds; `devon.rec` was made again.
+- **The cheats work from a script** (`tests/replay/teleport.rec`): hackmover and teleport. Numbers
+  typed into the cheat menu are a RECORDED value (`RV_TYPED_INT`), read only when recording. Its
+  flag names and the F-key debug screens (`scanf`, `waitForKey`) are still not recorded.
+
 **Next:** more scripted sessions (combat, items moved by dragging, a save and a load, a map change),
 the upstream PR for Exhume's two bindings (Karl opens it), and step 4 below, the native Phar Lap
 layer, which has not been started anywhere.

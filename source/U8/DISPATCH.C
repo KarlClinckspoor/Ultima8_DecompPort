@@ -694,6 +694,9 @@ void TightDispatcher::run(void)
 	while (going)
 	{
 		dispatcher->process();
+#ifdef HOOKED
+		Kernel::rpPump();	// the timer runs on while a modal gump is open
+#endif
 		BaseCamera::alternateFrame = 1;
 		theBaseCamera->slam();
 		NewGump *kid = 0;

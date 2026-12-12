@@ -1,0 +1,13 @@
+# The cheats: goodbye to Devon, hackmover, the Avatar dragged over the bushes, then a teleport to
+# map 4 (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000      # past the introduction to the name
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000                       # "Goodbye."
+m:20,20/50
+cheats/3500
+H/100                                   # hackmover on
+m:160,90/200 m:160,90,1/30 m:170,85,1/30 m:200,75,1/30 m:230,70,1/30 m:250,65,1/30 m:250,65/60
+teleport:11871,17791,48,4/300
+m:300,190/4000
+m:300,100/600 m:300,100,2/20 m:300,100/300    # a few steps right
+stop/500

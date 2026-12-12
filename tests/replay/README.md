@@ -6,6 +6,7 @@ the same state dumps every time:
 | Session | What it plays |
 | --- | --- |
 | `devon` | new game, three questions to Devon and goodbye, a run right and one back, a look at a tree, the backpack |
+| `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -36,6 +37,23 @@ Write a script, record it with full dumps, look at the screens, and correct the 
 CK=80 FULL=400,ffff tools/replay/u8rp.sh record tests/replay/NAME.script OUT
 python3 tools/replay/screens.py OUT/G/STATE.OUT sheet.png 0::4    # every fourth screen, with its clock
 ```
+
+### Getting about: the cheats
+
+Walking needs a path found by eye, step by step. The game's own cheats need none, and
+`keyfeed.py` has words for them:
+
+- `cheats`: switches cheating on (Ctrl, Alt and Shift with both buttons, 16 times in the corner).
+- `teleport:X,Y,Z,MAP`: the cheat menu's "To Location", to any place on any map. The places of items and
+  NPCs are in a dump's `ITEM` section.
+- `H`: hackmover. Anything can then be dragged with `m:`, out of reach, through walls, the Avatar
+  too (always at about 160,90 on the screen), half a screen at a time.
+- Once cheats are on, `P` toggles the immortal Avatar.
+
+The cheats skip code: walking, falling, reach checks and egg triggers on the way, and they set
+`avatar.cheater`. Use them to get to the place, then play what the session is for by the game's
+rules (`H` again turns hackmover off), and keep some sessions with none. The cheat menu's window polls far faster
+than the game, so waits inside it are in the thousands.
 
 Then copy `OUT/G/RECORD.OUT` to `tests/replay/NAME.rec`. A long stretch of real play can be recorded
 by hand instead with `u8rp.sh play OUT` (Shift-F9 ends it); it then has no script.

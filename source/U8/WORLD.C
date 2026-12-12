@@ -156,8 +156,42 @@ CheatWindow::CheatWindow(long data) :
 	}
 }
 
+#ifdef HOOKED
+#ifdef REPLAY
+#include <io.h>
+#endif
+// getInt's read of the keyboard through DOS, which no other stream holds: the number typed with bit
+// 16 set, or 0 for an empty line. RECORDED evaluates this in a replay too, where nobody types, so
+// there (replay.c replays when REPLAY.IN exists) it reads nothing.
+static unsigned long typedInt(void)
+{
+	char buffer[256];
+	int value = 0;
+	int skip;
+
+#ifdef REPLAY
+	if (access("REPLAY.IN", 0) == 0)
+		return 0;
+#endif
+	if (strlen(gets(buffer)) == 1)
+		return 0;
+	buffer[strlen(buffer) - 1] = 0;
+	skip = buffer[1] == 'x' || buffer[1] == 'X' ? 2 : 0;
+	sscanf(buffer + skip, skip ? "%x" : "%d", &value);
+	return 0x10000L | (unsigned)value;
+}
+#endif
+
 unsigned char InputWindowGump::getInt(int &value)
 {
+#ifdef HOOKED
+	unsigned long typed = RECORDED(RV_TYPED_INT, typedInt());
+
+	if (!typed)
+		return 0;
+	value = (int)typed;
+	return 1;
+#else
 	char *format;
 	char buffer[256];
 	if (strlen(gets(buffer)) == 1)
@@ -173,6 +207,7 @@ unsigned char InputWindowGump::getInt(int &value)
 		format = "%d";
 	sscanf(buffer + skip, format, &value);
 	return 1;
+#endif
 }
 
 unsigned char InputWindowGump::getString(char *string)

@@ -35,6 +35,7 @@
 #define RV_DAY_OF_WEEK   3	// CONTGUMP.C, the cheat's code: int 21h AH=2Ah, AL
 #define RV_MOUSE_DRIVER  4	// EVENT/CMOUSE.C MouseDevice::init (replay build): the driver's answer
 #define RV_MOUSE_BUTTONS 5	// the same: its number of buttons
+#define RV_TYPED_INT     6	// WORLD.C InputWindowGump::getInt: a number typed through DOS (the cheat menu)
 
 #ifdef HOOKED
 // The reads behind the hooks (rpgame.h hands them to replay.c as RP_KEY_READ, RP_MOUSE_READ and

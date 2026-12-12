@@ -83,12 +83,40 @@ def key_ax(tok):
     sys.exit('keyfeed: unknown key %r' % tok)
 
 
+def expand(text):
+    """Ultima 8's cheats, as words of a script, written out in the entries below:
+    cheats/GAP                 switches cheating on: Ctrl, Alt and Shift held, both buttons 16 times in
+                               the top left corner (ANIM.C's handleTracker). The Avatar hops a little
+    teleport:X,Y,Z,MAP/GAP     the cheat menu's Teleport, To Location (WORLD.C's CheatWindow). Its
+                               loop polls far faster than the game's, hence the long gaps
+    (hackmover is the key H once cheats are on: then drag anything, the Avatar too, with m:)"""
+    out = []
+    for tok in text.split():
+        word, _, gap = tok.partition('/')
+        if word == 'cheats':
+            out += ['m:0,0,0,14/' + (gap or '30'), 'm:0,0,1,14/10'] + ['m:0,0,3,14/4', 'm:0,0,1,14/4'] * 16
+            out += ['m:0,0,0,14/10', 'm:160,100/20']
+        elif word.startswith('teleport:'):
+            place = [int(v) for v in word[9:].split(',')]
+            if len(place) != 4:
+                sys.exit('keyfeed: teleport needs X,Y,Z,MAP: %r' % tok)
+            out += ['f9/' + (gap or '100'), 'm:60,2/4000', 'm:60,2,1/4000', 'm:64,2,1/8000']
+            for y in (12, 20, 28):
+                out += ['m:60,%d,1/800' % y, 'm:66,%d,1/800' % y]
+            out.append('m:66,28/4000')
+            for v in place:
+                out += ['t:%d' % v, 'enter']
+        else:
+            out.append(tok)
+    return ' '.join(out)
+
+
 def parse_keys(text, gap=30, mode='dos'):
     """'KEY[/GAP] ...' to [(gap, value)]. KEY is a name of NAMED (esc, enter, space, left, f1,
     ...), one character as typed (a, A, 1, ...), ctrl+X or alt+X for a letter, or t:TEXT (each
     character of TEXT, GAP polls apart). In mode bios also the mouse, X 0..319 and Y 0..199 as on
-    the screen: m:X,Y[,B] (pointer there, buttons B: 0 none, 1 left, 2 right, held until the next
-    mouse entry) and click:X,Y[,B] / dbl:X,Y[,B] (move, press and release, 8 polls each). GAP is the number of polls that say "no key" before this
+    the screen: m:X,Y[,B[,S]] (pointer there, buttons B: 0 none, 1 left, 2 right, 3 both, and the
+    BIOS's shift flags S: 4 Ctrl, 8 Alt, 2 Shift, held until the next mouse entry) and click:X,Y[,B] / dbl:X,Y[,B] (move, press and release, 8 polls each). GAP is the number of polls that say "no key" before this
     key is offered (default: the script's gap). value is the BIOS's AX in mode bios; in mode dos
     the byte getch gives, and a key without ASCII is two entries, 0 then its scan code."""
     toks = []
@@ -102,9 +130,9 @@ def parse_keys(text, gap=30, mode='dos'):
                 sys.exit('keyfeed: the mouse needs mode bios')
             op, args = tok.split(':')
             v = [int(q) for q in args.split(',')]
-            if len(v) not in (2, 3) or not (0 <= v[0] < 320 and 0 <= v[1] < 200):
+            if len(v) not in (2, 3) + ((4,) if op == 'm' else ()) or not (0 <= v[0] < 320 and 0 <= v[1] < 200):
                 sys.exit('keyfeed: bad mouse entry %r' % tok)
-            b = v[2] if len(v) == 3 else 1 if op != 'm' else 0
+            b = v[2] | (v[3] if len(v) == 4 else 0) << 8 if len(v) > 2 else 1 if op != 'm' else 0
             states = {'m': [b], 'click': [0, b, 0], 'dbl': [0, b, 0, b, 0]}[op]
             toks += [(g if i == 0 else 8, (v[0] * 2, v[1], st)) for i, st in enumerate(states)]
         elif tok.startswith('t:'):
@@ -187,10 +215,15 @@ def code(keys, date=(1990, 1, 1, 1), clock=(12, 0, 0), mode='dos'):
         for fn, lab in ((0x0b, 'poll'), (0x07, 'read'), (0x08, 'read'), (0x2a, 'gdate'), (0x2c, 'gtime')):
             cmp_ah(fn, lab)
     else:
-        for fn, lab in ((0x01, 'poll'), (0x11, 'poll'), (0x00, 'read'), (0x10, 'read')):
+        for fn, lab in ((0x01, 'poll'), (0x11, 'poll'), (0x00, 'read'), (0x10, 'read'), (0x02, 'shift')):
             cmp_ah(fn, lab)
     at('chain')
     ref([0x2e, 0xff, 0x2e], 'old', [], 'jmp far cs:[old]')
+
+    if mode == 'bios':
+        at('shift')
+        ref([0x2e, 0xa0], 'mstate', [], 'mov al,cs:[mstate+1]    ; the shift flags', add=1)
+        op(b'\xcf', 'iret')
 
     at('poll')
     if mode == 'dos':
@@ -275,6 +308,7 @@ def code(keys, date=(1990, 1, 1, 1), clock=(12, 0, 0), mode='dos'):
         ref([0x2e, 0xc7, 0x06], 'cnt', [0, 0], 'mov word ptr cs:[cnt],0')
         at('mgive')
         ref([0x2e, 0x8b, 0x1e], 'mstate', [], 'mov bx,cs:[mstate]')
+        op(b'\x32\xff', 'xor bh,bh               ; the shift flags are there')
         ref([0x2e, 0x8b, 0x0e], 'mstate', [], 'mov cx,cs:[mstate+2]', add=2)
         ref([0x2e, 0x8b, 0x16], 'mstate', [], 'mov dx,cs:[mstate+4]', add=4)
         op(b'\x5e', 'pop si')
@@ -358,7 +392,7 @@ def main():
     ap.add_argument('--mode', choices=('dos', 'bios'), default='dos')
     ap.add_argument('--list', action='store_true')
     a = ap.parse_args()
-    listing, img = code(parse_keys(a.keys, a.gap, a.mode), mode=a.mode)
+    listing, img = code(parse_keys(expand(a.keys), a.gap, a.mode), mode=a.mode)
     if a.list:
         for o, b, t in listing:
             print('%04X  %-20s %s' % (o, b.hex(' ').upper(), t))
