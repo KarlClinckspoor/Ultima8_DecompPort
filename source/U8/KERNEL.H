@@ -2,6 +2,7 @@
 #define KERNEL_H
 
 #include <phapi.h>
+#include "PORTCPP.H"
 
 class IntList;
 class PriorityClass;
@@ -90,6 +91,10 @@ public:
 	static void realTimeOff(void);
 	static void interrupt realTimeInterruptHandler(REGS_BINT);
 	static void interruptHandlerStage2(void);
+#ifdef HOOKED
+	static void rpPump(void);
+	static unsigned long rpRan;
+#endif
 	static void checkIntegrity(void);
 	static void setProcessRefActive(unsigned short);
 	static void clrProcessRefActive(unsigned short);

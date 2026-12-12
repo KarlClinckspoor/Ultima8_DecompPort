@@ -26,8 +26,8 @@ public:
 	unsigned char moverel(short, short);
 	int contains(Point);
 	unsigned char contains(short, short);
-	void clip(Rect &);
-	unsigned char intersects(Rect &);
+	void clip(const Rect &);
+	unsigned char intersects(const Rect &);
 	int width(void);
 	void set(short, short, short, short);
 	int height(void);

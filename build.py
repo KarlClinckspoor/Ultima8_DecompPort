@@ -2,6 +2,7 @@
 """Build U8.EXE from source and compare it with the original, part by part.
 
     python3 build.py [--borland DIR] [--pharlap DIR] [--libs DIR] [--original U8.EXE] [--no-compare]
+    python3 build.py --replay [...]     the replay build, out/U8RP.EXE (docs/PORT-EXHUME.md)
 
 Everything DOS runs inside a headless DOSBox-X:
 
@@ -20,6 +21,20 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SOURCE = HERE / 'source'
 LIB = HERE / 'lib'
+# Exhume's portable.h (the submodule's runtime/include): the macros the shared sources use to build
+# for DOS and for the native port alike, each the original tokens under Borland. It is staged in
+# D:\SRC\EXHUME beside the game's headers, as Exhume's own build stages it, so the gate proves that
+# it costs no byte (docs/PORT-EXHUME.md).
+PORTABLE = HERE / 'exhume/runtime/include/portable.h'
+# Exhume's replay.c, which the replay build (--replay) compiles as one more module, as C, staged as
+# D:\SRC\EXHUME\REPLAY.C; it includes source/U8/RPGAME.H, the game's bindings.
+REPLAY_C = HERE / 'exhume/runtime/replay/replay.c'
+# -zCKERNEL_TEXT: the replay-only modules share the kernel's code segment (RPDUMP.C's flags line
+# says the same), because the image may hold no more segments than the original (check_segments).
+REPLAY_FLAGS = ('-zCKERNEL_TEXT', '-3', '-O', '-Z', '-G', '-k-', '-d')
+# The functions usecode calls by number (tools/gen_intrinsics.py's table): number, then the shipped
+# U8.EXE's segment and offset, then the name as the link map has it.
+INTRINSICS = HERE / 'ultima8-portable/tools/data/intrinsics.txt'
 BORLAND = Path('/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31')
 PHARLAP = ROOT / 'references/pharlap-286-dos-extender-sdk/extracted'
 LIBS = ROOT / 'references/u8-link-libs'
@@ -72,9 +87,12 @@ class Module:
 		self.path, self.name, self.flags = path, name, flags
 		self.stem = name.split('\\')[-1].split('.')[0].upper()
 		self.asm = path.suffix.upper() == '.ASM'
+		self.replay_only = False
 
 
-def read_modules():
+def read_modules(replay=False):
+	"""Every module of the build. A source with a `// replay: only` line belongs to the replay build
+	alone (--replay), with Exhume's replay.c; the retail build leaves them out."""
 	mods = []
 	for p in sorted(SOURCE.rglob('*')) + sorted(LIB.glob('*.ASM')):
 		if p.suffix.upper() not in ('.C', '.CPP', '.ASM') or not p.is_file():
@@ -84,8 +102,17 @@ def read_modules():
 		flags = re.search(r'^\s*(?://|;)\s*flags:(.*)$', text, re.M)
 		if not name:
 			raise SystemExit(f'{p}: no name line')
+		only = re.search(r'^\s*(?://|;)\s*replay:\s*only\b', text, re.M)
+		if only and not replay:
+			continue
 		asm = p.suffix.upper() == '.ASM'
 		mods.append(Module(p, name[1], tuple(flags[1].split()) if flags else ASM_FLAGS if asm else ()))
+		mods[-1].replay_only = bool(only)
+	if replay:
+		if not REPLAY_C.is_file():
+			raise SystemExit(f'{REPLAY_C} not found: git submodule update --init')
+		mods.append(Module(REPLAY_C, '..\\EXHUME\\REPLAY.C', REPLAY_FLAGS))
+		mods[-1].replay_only = True
 	return mods
 
 
@@ -209,6 +236,12 @@ def prepare(args, mods, work):
 			folder = '\\'.join(parts[1:]) if parts[:1] == ('U8',) else '..\\' + '\\'.join(parts)
 			if p.suffix.upper() == '.H' and folder and folder not in headers:
 				headers.append(folder)
+	if not PORTABLE.is_file():
+		raise SystemExit(f'{PORTABLE} not found: git submodule update --init')
+	place(PORTABLE, work / 'SRC/EXHUME/PORTABLE.H', FIXED_TIME)
+	headers.append('..\\EXHUME')
+	if args.replay:
+		place(REPLAY_C, work / 'SRC/EXHUME/REPLAY.C', FIXED_TIME)
 	for p in LIB.iterdir():
 		if p.suffix.upper() in ('.LBC', '.DEF', '.LNK', '.ASM'):
 			place(p, work / 'LIB' / p.name.upper())
@@ -228,7 +261,7 @@ def prepare(args, mods, work):
 		if m.asm:
 			# TASM is run from the module's folder so its .INC files are found.
 			folder = 'D:\\LIB' if m.path.parent == LIB else 'D:\\SRC\\' + str(dos_path(m.path.parent.relative_to(SOURCE))).replace('/', '\\')
-			opts = ' '.join(m.flags)
+			opts = ' '.join(m.flags + (('/dREPLAY',) if args.replay else ()))
 			batch += [f'cd {folder}', f'tasm {opts} {m.path.name.upper()}, D:\\OBJ\\{m.stem}.OBJ >> D:\\RUN.LOG']
 			continue
 		# BCC lower-cases a file name given on its command line, and __FILE__ with it. A stub that
@@ -236,7 +269,7 @@ def prepare(args, mods, work):
 		# name sets the code segment name (ITEM_TEXT).
 		ext = Path(m.name).suffix.upper()
 		write(work / 'STUB' / f'{m.stem}{ext}', f'#include "{m.name}"\n')
-		rsp = ' '.join(CC_FLAGS + m.flags + ('-nD:\\OBJ', include))
+		rsp = ' '.join(CC_FLAGS + (('-DREPLAY',) if args.replay else ()) + m.flags + ('-nD:\\OBJ', include))
 		write(work / 'RSP' / f'{m.stem}.RSP', rsp + '\n')
 		batch += compile_line(m)
 	return batch + ['cd \\'] + library_pass(mods, work)
@@ -297,6 +330,41 @@ def bind(app, extender):
 	return bytes(ext + image)
 
 
+def segment_count(exe):
+	"""The number of segments in the NE image of exe."""
+	return struct.unpack_from('<H', exe, struct.unpack_from('<I', exe, 0x3C)[0] + 0x1C)[0]
+
+
+def check_segments(exe, original):
+	"""The bound extender refuses an image with more segments than the original's 149: it stops at
+	once with "Fatal error 286.2250: Load program failed -- Bad .EXE file"."""
+	have, limit = segment_count(exe), segment_count(original)
+	if have > limit:
+		raise SystemExit(f'{have} segments, but the extender loads no more than the original\'s {limit}: '
+		                 'put the added code in an existing segment (-zC in its flags)')
+
+
+def intrinsic_table(link_map):
+	"""USECODE\\UNKCOFF.DAT for the program link_map describes: the far address of each function
+	usecode calls by number, main last (UPROCESS.C's initCFunctions). The shipped file holds the
+	shipped U8.EXE's addresses; in a build whose code has moved, usecode would call into the middle
+	of other functions. Names are matched without const, which the sources have gained in places."""
+	at = {}
+	for seg, off, name in re.findall(r'^ ([0-9A-F]{4}):([0-9A-F]{4})\s+(?:idle)?\s*(\S.*?)\s*$',
+	                                 link_map.split('Publics by Value')[1], re.M):
+		at.setdefault(name.replace('const ', ''), set()).add((int(seg, 16), int(off, 16)))
+	table = b''
+	for line in INTRINSICS.read_text().splitlines():
+		if line.startswith('#') or not line.strip():
+			continue
+		number, _, _, name = line.split(' ', 3)
+		if int(number) * 4 != len(table) or len(at.get(name, ())) != 1:
+			raise SystemExit(f'{INTRINSICS}: no single address in the link map for number {number}, {name}')
+		(seg, off), = at[name]
+		table += struct.pack('<HH', off, seg)
+	return table
+
+
 # ------------------------------------------------------------------ compare
 
 def ne_parts(d):
@@ -348,6 +416,17 @@ def compare(built, original, report):
 	return head, lines
 
 
+def replay_key():
+	"""The hash of everything in the repository that the replay build is made from."""
+	h = hashlib.sha256()
+	files = [Path(__file__), INTRINSICS]
+	for d in (SOURCE, LIB, PORTABLE.parent, REPLAY_C.parent):
+		files += sorted(p for p in d.rglob('*') if p.is_file())
+	for p in files:
+		h.update(f'{p.name}\0{p.stat().st_size}\0'.encode() + p.read_bytes())
+	return h.hexdigest()
+
+
 # ------------------------------------------------------------------ main
 
 def main():
@@ -360,15 +439,29 @@ def main():
 	ap.add_argument('--original', default=str(ORIGINAL), help='shipped U8.EXE: its extender is bound to the build, and the result compared with it')
 	ap.add_argument('--no-compare', action='store_true')
 	ap.add_argument('--link-only', action='store_true', help='reuse the objects in out/dos/OBJ')
+	ap.add_argument('--replay', action='store_true',
+	                help='the replay build: every module with -DREPLAY, the replay-only modules and '
+	                     "Exhume's replay.c linked in, no comparison; writes out/U8RP.EXE")
+	ap.add_argument('--cached', action='store_true',
+	                help='with --replay: do nothing if the program in --out was built from these sources')
 	args = ap.parse_args()
+	stamp, key = Path(args.out) / 'replay.sha256', replay_key() if args.replay else None
+	if args.cached and args.replay and stamp.exists() and stamp.read_text() == key and (Path(args.out) / 'U8RP.EXE').exists():
+		print(f'{Path(args.out) / "U8RP.EXE"}: up to date')
+		return 0
+	if args.replay:
+		stamp.unlink(missing_ok=True)
+		# __DATE__ and __TIME__ matter only for the comparison, which the replay build skips.
+		BUILD_CLOCK.clear()
 	extender = check_inputs(args)
 	out = Path(args.out).resolve()
 	tools, work = out / 'tools', out / 'dos'
 	make_tools(args, tools)
 
-	mods = read_modules()
+	mods = read_modules(args.replay)
 	stems = {m.stem: m for m in mods}
-	order = link_objects()
+	extra = [m.stem for m in mods if m.replay_only]
+	order = link_objects() + extra
 	if len(stems) != len(mods) or set(order) != set(stems):
 		raise SystemExit(f'lib/U8.LNK and the sources disagree: {sorted(set(order) ^ set(stems))}')
 
@@ -399,6 +492,14 @@ def main():
 	(work / 'U8.EXE').unlink(missing_ok=True)
 	for p in LIB.glob('U8.*'):
 		place(p, work / 'LIB' / p.name)
+	if extra:
+		# The replay-only objects go at the end of the object list, in the copy of the link script.
+		lnk = work / 'LIB/U8.LNK'
+		lines = lnk.read_text().splitlines()
+		last = max(i for i, x in enumerate(lines) if x.startswith('OBJ\\'))
+		lines[last] += ' +'
+		lines[last + 1:last + 1] = [f'OBJ\\{s}.OBJ' + (' +' if s != extra[-1] else '') for s in extra]
+		write(lnk, '\n'.join(lines) + '\n')
 	place(Path(args.pharlap) / 'disk3/BIN/MARKPHAR.EXE', work / 'LIB/MARKPHAR.EXE')
 	log = run_dos(args, tools, work, [f'tlink {TLINK_FLAGS} @LIB\\U8.LNK >> D:\\RUN.LOG',
 	                                         # Phar Lap's marker: flags the NE header as a 286|DOS-Extender program.
@@ -410,9 +511,20 @@ def main():
 	shutil.copyfile(work / 'U8.MAP', out / 'U8.MAP')
 
 	exe = bind((work / 'U8.EXE').read_bytes(), extender)
-	(out / 'U8.EXE').write_bytes(exe)
-	print(f'wrote {out / "U8.EXE"} ({len(exe)} bytes)')
-	if not args.no_compare:
+	check_segments(exe, Path(args.original).read_bytes())
+	target = out / ('U8RP.EXE' if args.replay else 'U8.EXE')
+	target.write_bytes(exe)
+	print(f'wrote {target} ({len(exe)} bytes)')
+	if args.replay:
+		coff = out / 'UNKCOFF.DAT'
+		coff.write_bytes(intrinsic_table((out / 'U8.MAP').read_text(errors='replace')))
+		print(f'wrote {coff}: put it in the USECODE folder of the game copy that U8RP.EXE runs in')
+		# The same as a folder to copy over a game's, for Exhume's tools/replay.py --stage.
+		staged = out / 'stage/USECODE/UNKCOFF.DAT'
+		staged.parent.mkdir(parents=True, exist_ok=True)
+		shutil.copyfile(coff, staged)
+		stamp.write_text(key)
+	if not args.no_compare and not args.replay:
 		head, lines = compare(exe, Path(args.original).read_bytes(), out / 'compare.txt')
 		print('\n'.join(head + lines[:40]))
 		if len(lines) > 40:

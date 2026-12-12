@@ -43,6 +43,7 @@ void BaseCamera::textVideoMode(void)
 	{
 		inTextMode = 1;
 		theMouse->suspend();
+#ifdef __TURBOC__
 		asm {
 			mov al, 83h
 			mov ah, 0
@@ -59,6 +60,22 @@ void BaseCamera::textVideoMode(void)
 			int 33h
 			mov ax, 1Eh
 		}
+#else
+		_AL = 0x83;
+		_AH = 0;
+		geninterrupt(0x10);
+		_AX = 0x1112;
+		_BL = 0;
+		geninterrupt(0x10);
+		_AL = 0x0A;
+		_BX = 0;
+		_CX = 0xFFFF;
+		_DX = 0x5749;
+		geninterrupt(0x33);
+		_AX = 1;
+		geninterrupt(0x33);
+		_AX = 0x1E;
+#endif
 		screen = text;
 	}
 }
@@ -72,11 +89,17 @@ void BaseCamera::graphicVideoMode(void)
 	if (inTextMode)
 	{
 		inTextMode = 0;
+#ifdef __TURBOC__
 		asm {
 			mov al, 93h
 			mov ah, 0
 			int 10h
 		}
+#else
+		_AL = 0x93;
+		_AH = 0;
+		geninterrupt(0x10);
+#endif
 		theMouse->resume();
 		window(1, 1, 80, 25);
 		gotoxy(1, 1);

@@ -9,6 +9,7 @@
 #include "CGLOBVP.H"
 #include "SYSTEM.H"
 #include "FONT.H"
+#include "PORTCPP.H"
 
 Font *GlobalFont::main_font = 0;
 Font *GlobalFont::global_ptr = 0;
@@ -116,7 +117,7 @@ void Font::printf(int x, int y, char align, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -137,7 +138,7 @@ int Font::printf(int x, int y, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -151,7 +152,7 @@ void Font::printf(int x, int y, int maxWidth, char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -165,7 +166,7 @@ void Font::printf(char *format, ...)
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
 	{
-		args = (va_list)(&format + 1);
+		VA_FROM(args, format);
 		vsprintf(WorkString, format, args);
 	}
 	else
@@ -216,6 +217,7 @@ void Font::setYSpacing(int spacing)
 
 // Returns the address of a VGA BIOS ROM font. The caller passes the font
 // number, which is read straight off the stack.
+#ifdef __TURBOC__
 void *getRomFontPtr(void)
 {
 	asm enter 0, 0
@@ -231,3 +233,15 @@ void *getRomFontPtr(void)
 	asm pop es
 	asm leave
 }
+#else
+// The port takes the font number as the parameter it is (chargen.c declares it so) and returns
+// ES:BP from the BIOS call as the pointer, where DOS left it in DX:AX.
+void *getRomFontPtr(int font)
+{
+	_AH = 0x11;
+	_AL = 0x30;
+	_BH = font;
+	geninterrupt(0x10);
+	return MK_FP(_ES, _BP);
+}
+#endif

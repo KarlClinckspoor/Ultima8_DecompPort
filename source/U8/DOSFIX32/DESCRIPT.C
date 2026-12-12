@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: DOSFIX32\DESCRIPT.C
+// port: dos-only (Phar Lap's descriptor tables). The native port never compiles this file; port/ replaces it.
 
 #include <string.h>
 #include <dos.h>

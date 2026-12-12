@@ -1,6 +1,7 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d -vi-
 // name: DISPATCH.C
 
+#include <dos.h>
 #include "..\UI\NEWGUMP.H"
 #include "ERROR.H"
 #include "CFILE.H"
@@ -161,17 +162,111 @@ void Dispatcher::uninit(void)
 // Nonzero when a key is waiting in the BIOS buffer.
 int keyWaiting(void)
 {
+#ifdef __TURBOC__
 	asm mov ah, 1
 	asm int 16h
 	asm jnz done
 	asm xor ax, ax
 done:
+#else
+	_AH = 1;
+	geninterrupt(0x16);
+	return (_FLAGS & 0x40) ? 0 : _AX;	// ZF: no key
+#endif
 }
+
+#ifdef HOOKED
+// The mouse at a fixed point (HOOKGAME.H): read once a poll (MOUSE, MBUTTONS) and each change
+// handed to the handlers as the driver's event hook, NEWHOOK.ASM's mouseHook, did from its
+// interrupt: the events as int 33h's mask has them (1 moved, 2 and 4 left down and up, 8 and 10h
+// right down and up), the last handler first, each that wants one of them.
+int u8RpMouseX = 0, u8RpMouseY = 0, u8RpButtons = 0;
+static int rpLastX = -1, rpLastY = -1, rpLastButtons = 0;
+
+static void rpMouse(void)
+{
+	int buttons;
+	int events = 0;
+	int i;
+	MouseHandler *h;
+
+	MOUSE();
+	buttons = MBUTTONS();
+	if (u8RpMouseX != rpLastX || u8RpMouseY != rpLastY)
+		events |= 1;
+	if ((buttons & ~rpLastButtons) & 1)
+		events |= 2;
+	if ((rpLastButtons & ~buttons) & 1)
+		events |= 4;
+	if ((buttons & ~rpLastButtons) & 2)
+		events |= 8;
+	if ((rpLastButtons & ~buttons) & 2)
+		events |= 0x10;
+	rpLastX = u8RpMouseX;
+	rpLastY = u8RpMouseY;
+	rpLastButtons = buttons;
+	if (!events)
+		return;
+	MouseDevice::mouseLastX = u8RpMouseX;
+	MouseDevice::mouseLastY = u8RpMouseY;
+	for (i = 3; i >= 0; i--) {
+		h = MouseHandler::handlers[i];
+		if (h && (h->mask & events))
+			h->handle(events, buttons, u8RpMouseX, u8RpMouseY);
+	}
+}
+#endif
+
+#if defined(__TURBOC__) && defined(REPLAY)
+// The replay build's reads behind KEY and MOUSE (rpgame.h): the BIOS key, as Dispatcher::poll
+// reads it, or 0 when none waits; the shift flags; the day of the week; the mouse driver's
+// position and buttons. And two stand-ins RPGAME.H names: the key state (Ultima 8 keeps none) and
+// the joystick (it has none).
+extern "C" unsigned char u8RpKeyState[1] = {0};
+extern "C" int u8RpJoy[4] = {0, 0, 0, 0};
+
+extern "C" unsigned u8RpKeyRead(void)
+{
+	if (!keyWaiting())
+		return 0;
+	asm xor ah, ah
+	asm int 16h
+	return _AX;
+}
+
+extern "C" unsigned u8RpShiftRead(void)
+{
+	_AH = 2;
+	geninterrupt(0x16);
+	return _AL;
+}
+
+extern "C" unsigned u8RpDayOfWeek(void)
+{
+	_AX = 0x2A00;
+	geninterrupt(0x21);
+	return _AL;
+}
+
+extern "C" void u8RpMouseRead(void)
+{
+	_AX = 3;
+	geninterrupt(0x33);
+	u8RpButtons = _BX;
+	u8RpMouseX = _CX;
+	u8RpMouseY = _DX;
+}
+#endif
 
 void Dispatcher::poll(void)
 {
 	unsigned char sent = 0;
 	long key;
+#ifdef HOOKED
+	unsigned read;
+
+	rpMouse();
+#endif
 
 	if (mode == PLAYING_BACK)
 	{
@@ -195,15 +290,24 @@ void Dispatcher::poll(void)
 		write(e);
 		sent = 1;
 	}
+#ifdef HOOKED
+	if ((read = KEY()) != 0)
+#else
 	if (keyWaiting())
+#endif
 	{
 		key = 0;
 		char scan = 0;
 		char ascii = 0;
+#ifdef HOOKED
+		scan = read >> 8;
+		ascii = read;
+#else
 		asm xor ah, ah
 		asm int 16h
 		scan = _AH;
 		ascii = _AL;
+#endif
 		if (ascii)
 			key = ascii;
 		else
@@ -229,7 +333,7 @@ void Dispatcher::poll(void)
 	}
 }
 
-void Dispatcher::write(Event &e)
+void Dispatcher::write(const Event &e)
 {
 	eventBuffer[writer] = e;
 	// Overflow is tested but not handled.
@@ -349,14 +453,14 @@ unsigned char Dispatcher::readingMyFuture(Event &e)
 	return 1;
 }
 
-void Dispatcher::send(Event &e)
+void Dispatcher::send(const Event &e)
 {
 	if (!e.from || !e.to)
 		badEvent(e.from, e);
 	write(e);
 }
 
-void Dispatcher::sendInFuture(Event &e)
+void Dispatcher::sendInFuture(const Event &e)
 {
 	if (!e.from || !e.to)
 		badEvent(e.from, e);
@@ -369,7 +473,7 @@ void Dispatcher::sendInFuture(Event &e)
 		futureWriter = 0;
 }
 
-void Dispatcher::badEvent(NewGump *, Event &)
+void Dispatcher::badEvent(NewGump *, const Event &)
 {
 	halt(__FILE__, 722);	// __LINE__
 }
@@ -506,7 +610,11 @@ unsigned char Dispatcher::getNextRecordedEvent(Event &e)
 		e.f_0e = dispatcherMemory[eventCounter].buttons;
 		ticks = dispatcherMemory[eventCounter].ticks;
 		while (atimer->getTicks() < ticks)
+#ifdef HOOKED
+			Kernel::rpPump();
+#else
 			;
+#endif
 		eventCounter++;
 		return 1;
 	}
@@ -586,6 +694,9 @@ void TightDispatcher::run(void)
 	while (going)
 	{
 		dispatcher->process();
+#ifdef HOOKED
+		Kernel::rpPump();	// the timer runs on while a modal gump is open
+#endif
 		BaseCamera::alternateFrame = 1;
 		theBaseCamera->slam();
 		NewGump *kid = 0;

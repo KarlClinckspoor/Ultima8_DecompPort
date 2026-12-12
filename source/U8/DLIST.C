@@ -71,7 +71,7 @@ void ScreenArea::intersect(ScreenArea &a)
 		bottom = a.bottom;
 }
 
-void ScreenArea::include(ScreenArea &a)
+void ScreenArea::include(const ScreenArea &a)
 {
 	if (left > a.left)
 		left = a.left;
@@ -83,7 +83,7 @@ void ScreenArea::include(ScreenArea &a)
 		bottom = a.bottom;
 }
 
-void *DisplayListNode::operator new(unsigned)
+void *DisplayListNode::operator new(size_t)
 {
 	DisplayListNode *node = 0;
 	if (freelist)
@@ -191,7 +191,7 @@ unsigned char DisplayList::connect_nodes(unsigned short upper, unsigned short lo
 {
 	if (upper != lower)
 	{
-		unsigned short e = (unsigned short)new DisplayListEdge(upper, lower);
+		unsigned short e = FP_OFF(new DisplayListEdge(upper, lower));
 		if (e)
 		{
 			DisplayListNode *up = NODE(upper);
@@ -401,7 +401,7 @@ void DisplayList::init(void)
 	{
 		for (y = 0; y < SQUARE_ROWS; y++)
 		{
-			unsigned short square = (unsigned short)new DL_ShadowSquareNode;
+			unsigned short square = FP_OFF(new DL_ShadowSquareNode);
 			if (square)
 			{
 				NODE(square)->flags |= DLN_SHADOW;
@@ -762,7 +762,7 @@ void DisplayListNode::unlink(void)
 		NODE(next)->prev = prev;
 }
 
-void *DisplayListEdge::operator new(unsigned)
+void *DisplayListEdge::operator new(size_t)
 {
 	DisplayListEdge *edge = 0;
 	if (freelist)

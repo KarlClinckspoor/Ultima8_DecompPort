@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: DOSFIX32\SPANKER.C
+// port: dos-only (32-bit copies through protected-mode selectors). The native port never compiles this file; port/ replaces it.
 
 #pragma inline
 

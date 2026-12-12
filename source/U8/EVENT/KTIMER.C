@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: EVENT\KTIMER.C
+// port: dos-only (the sound library's timer and the PIT). The native port never compiles this file; port/ replaces it.
 
 #include "KTIMER.H"
 
@@ -13,7 +14,7 @@ AilTimer::AilTimer(void)
 {
 	setPeriod(54920L);
 	intFlags = 2;
-	setProcessType(0x100);
+	setProcessType((ProcessType)0x100);
 	nameProcess(pid, "AilTimer");
 	setSafeInterrupt();
 	flags |= 1;

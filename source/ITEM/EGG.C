@@ -43,7 +43,7 @@ void SuspendAvatar::process(void)
 TeleporterProcess::TeleporterProcess(unsigned short egg)
 {
 	Kernel::setIdString(pid, "Teleporter");
-	Egg &e = (Egg &)Item(egg);
+	Egg &e = (Egg &)TEMP_REF(Item, Item(egg));
 	destMap = e.getEggId();
 	destEgg = e.getQLo();
 	unsigned char fire = e.getQHi();

@@ -87,7 +87,8 @@ MainMenu::MainMenu(NewGump *parent, unsigned char showOptions) :
 	f_1d |= 0xe;
 	registerHotKeys('1', '2', '3', '4', '5', '6', '7', '8', 0x141, 0x142, 27, 0);
 	setOptions();
-	for (int i = 0; i < 12; i++)
+	int i;
+	for (i = 0; i < 12; i++)
 		for (int j = 0; j < 104; j++)
 			saveNames[i][j] = 0;
 	name = fileSpec(0, SavedgamesDir, HeaderFileName, "dat");
@@ -471,7 +472,8 @@ void MainMenu::draw(short x, short y)
 			start = 0;
 			page = 6;
 		}
-		for (int i = start; i < 6; i++)
+		int i;
+		for (i = start; i < 6; i++)
 		{
 			font.printf(slots[i].f_00 + x, slots[i].f_02 + 24, saveNames[i + page]);
 			font.printf(slots[i].f_00 + x, slots[i].f_02 + 30, saveNames[i + page] + 26);

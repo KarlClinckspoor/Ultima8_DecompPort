@@ -326,7 +326,7 @@ void MotionTracker::makeItSo(void)
 			if ((family == QUAN_FAMILY || family == REAGENT_FAMILY) &&
 				CollisionItem(hitItem).getType() == CollisionItem(item).getType())
 			{
-				((Combinable &)Item(item)).combine(hitItem);
+				((Combinable &)TEMP_REF(Item, Item(item))).combine(hitItem);
 			}
 			else
 			{

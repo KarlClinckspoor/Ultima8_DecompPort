@@ -36,7 +36,7 @@ Process::Process(void)
 	Kernel::checkSynchronization(this);
 }
 
-void *Process::operator new(unsigned size)
+void *Process::operator new(size_t size)
 {
 	void *p;
 
@@ -163,6 +163,7 @@ void Process::checkDependencies(unsigned short deadPid)
 	unsigned a, b;
 	PidEntry entry;
 	unsigned myPid = pid;
+	FRAME_STACK(0x400);
 
 	if (deadPid) {
 		p = Kernel::getProcess(deadPid);
@@ -177,26 +178,26 @@ void Process::checkDependencies(unsigned short deadPid)
 		member = dependList.getMember(i);
 		switch (member) {
 		case DEP_TRUE:
-			asm push 1
+			FRAME_PUSH(1);
 			break;
 		case DEP_AND:
-			asm pop a
-			asm pop b
+			FRAME_POP(a);
+			FRAME_POP(b);
 			if (a && b)
-				asm push 1
+				FRAME_PUSH(1);
 			else
-				asm push 0
+				FRAME_PUSH(0);
 			break;
 		case DEP_OR:
-			asm pop a
-			asm pop b
+			FRAME_POP(a);
+			FRAME_POP(b);
 			if (a || b)
-				asm push 1
+				FRAME_PUSH(1);
 			else
-				asm push 0
+				FRAME_PUSH(0);
 			break;
 		case DEP_END:
-			asm pop member
+			FRAME_POP(member);
 			if (member) {
 				for (i = 0; (entry = dependList.getMember(i)).value != DEP_END; i++) {
 					if (entry.isPid()) {
@@ -217,7 +218,7 @@ void Process::checkDependencies(unsigned short deadPid)
 			}
 			return;
 		default:
-			asm push 0
+			FRAME_PUSH(0);
 			break;
 		}
 	}
@@ -225,6 +226,7 @@ void Process::checkDependencies(unsigned short deadPid)
 
 // Copies the DEP_END-terminated arguments onto the stack again and passes
 // them on to constructList.
+#ifdef __TURBOC__
 void Process::makeDependencyList(...)
 {
 	int size;
@@ -262,6 +264,14 @@ again:
 	dependList.constructList(pid);
 	asm add sp, size
 }
+#else
+// Nothing in the game calls it (no C++ caller, no assembly one), and C++ gives a function of no
+// named parameter no way to its arguments: the port stops if it is ever reached.
+void Process::makeDependencyList(...)
+{
+	halt(__FILE__, 542);	// __LINE__
+}
+#endif
 
 void Process::clrPassiveInt(unsigned short p)
 {
@@ -543,7 +553,7 @@ int Process::allocate(unsigned long size)
 	p = ProtMemoryManager::allocate(size, pid, 1);
 	if (p) {
 		allocations++;
-		return (int)p;
+		return FP_OFF(p);
 	}
 	halt(__FILE__, 1101);	// __LINE__
 }
@@ -637,37 +647,34 @@ void ProcessRealTime::connectToRealTime(unsigned char level)
 
 void ProcessRealTime::disconnectFromRealTime(void)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	Kernel::removeFromRealTime(pid);
 	flags &= ~PROC_ONREALTIME;
-	asm popf
+	INTS_RESTORE;
 }
 
 void ProcessRealTime::setSafeInterrupt(void)
 {
 	if (!isSafeInterrupt()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		setFlags(flags | PROC_SAFE);
 		if (isOnRealTime()) {
 			Kernel::totalNonSafe--;
 			Kernel::totalSafe++;
 		}
-		asm popf
+		INTS_RESTORE;
 	}
 }
 
 void ProcessRealTime::clrSafeInterrupt(void)
 {
 	if (isSafeInterrupt()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		setFlags(flags & ~PROC_SAFE);
 		if (isOnRealTime()) {
 			Kernel::totalSafe--;
 			Kernel::totalNonSafe++;
 		}
-		asm popf
+		INTS_RESTORE;
 	}
 }

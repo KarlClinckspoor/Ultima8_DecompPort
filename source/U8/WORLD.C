@@ -91,7 +91,7 @@ public:
 inline int mouseDir(void) { return (U8MousePointer::getDir() - 1) & 7; }
 inline int mouseErection(void) { return U8MousePointer::erection; }
 inline Item itemOf(Referent r) { return Item(r); }
-inline void Item::pop(WorldPoint &p) { pop(p.x, p.y, p.z); }
+inline void Item::pop(const WorldPoint &p) { pop(p.x, p.y, p.z); }
 
 char *mouseBark[6] = {"Right handed mouse", "Souris droiti\212re", "Maus f\201r Rechtsh\204nder", "Left handed mouse", "Souris gauch\212re", "Maus f\201r Linksh\204nder"};
 char *quit[3] = {"Quit      ", "Quitter   ", "Abbrechen "};
@@ -156,8 +156,42 @@ CheatWindow::CheatWindow(long data) :
 	}
 }
 
+#ifdef HOOKED
+#ifdef REPLAY
+#include <io.h>
+#endif
+// getInt's read of the keyboard through DOS, which no other stream holds: the number typed with bit
+// 16 set, or 0 for an empty line. RECORDED evaluates this in a replay too, where nobody types, so
+// there (replay.c replays when REPLAY.IN exists) it reads nothing.
+static unsigned long typedInt(void)
+{
+	char buffer[256];
+	int value = 0;
+	int skip;
+
+#ifdef REPLAY
+	if (access("REPLAY.IN", 0) == 0)
+		return 0;
+#endif
+	if (strlen(gets(buffer)) == 1)
+		return 0;
+	buffer[strlen(buffer) - 1] = 0;
+	skip = buffer[1] == 'x' || buffer[1] == 'X' ? 2 : 0;
+	sscanf(buffer + skip, skip ? "%x" : "%d", &value);
+	return 0x10000L | (unsigned)value;
+}
+#endif
+
 unsigned char InputWindowGump::getInt(int &value)
 {
+#ifdef HOOKED
+	unsigned long typed = RECORDED(RV_TYPED_INT, typedInt());
+
+	if (!typed)
+		return 0;
+	value = (int)typed;
+	return 1;
+#else
 	char *format;
 	char buffer[256];
 	if (strlen(gets(buffer)) == 1)
@@ -173,6 +207,7 @@ unsigned char InputWindowGump::getInt(int &value)
 		format = "%d";
 	sscanf(buffer + skip, format, &value);
 	return 1;
+#endif
 }
 
 unsigned char InputWindowGump::getString(char *string)
@@ -547,7 +582,8 @@ void CheatWindow::displayItemStats(void)
 		print("Type Flags:");
 		color = 0x1e;
 		int value, n, j;
-		for (int i = 0; i < 5; i++)
+		int i;
+		for (i = 0; i < 5; i++)
 		{
 			for (j = 0; j < 3; j++)
 			{
@@ -652,7 +688,11 @@ void TestScreen::commandPrivate(Event &event)
 			Timer *timer = new Timer;
 			timer->start();
 			while (timer->seconds < 5)
+#ifdef HOOKED
+				Kernel::rpPump();
+#else
 				;
+#endif
 			musicSlowStop();
 			timer->f_10 |= 4;
 			timer->pop(0);
@@ -721,7 +761,7 @@ void TestScreen::commandPrivate(Event &event)
 			break;
 		}
 		char autoexec = event.x == 5;
-		strcpy(path, fileSpec(drive, 0, autoexec ? "AUTOEXEC.BAT" : "CONFIG.SYS", 0));
+		strcpy(path, fileSpec(drive, 0, (char *)(autoexec ? "AUTOEXEC.BAT" : "CONFIG.SYS"), 0));
 		if (!FileExists(path))
 		{
 			print("  %s %s!", path, doesNotExist);
@@ -1075,9 +1115,9 @@ void World::commandMouseMovement(Event &event)
 		flags &= ~8;
 		if (!(event.f_0e & 2))
 			f_1d &= ~9L;
-		avatar.doAnim(59, 8, 10000, 0);
-		avatar.doAnim(60, 8, 10000, 0);
-		avatar.doAnim(avatar.isInCombat() ? 15 : 2, 8, 10000, 0);
+		avatar.doAnim((AnimSet)59, 8, 10000, 0);
+		avatar.doAnim((AnimSet)60, 8, 10000, 0);
+		avatar.doAnim((AnimSet)(avatar.isInCombat() ? 15 : 2), 8, 10000, 0);
 		return;
 	}
 	if (flags & 1)
@@ -1126,16 +1166,16 @@ void World::commandMouseLeft(Event &event)
 			flags &= ~8;
 			if (!(event.f_0e & 2))
 				f_1d &= ~9L;
-			avatar.doAnim(59, 8, 10000, 0);
-			avatar.doAnim(60, 8, 10000, 0);
-			avatar.doAnim(avatar.isInCombat() ? 15 : 2, 8, 10000, 0);
+			avatar.doAnim((AnimSet)59, 8, 10000, 0);
+			avatar.doAnim((AnimSet)60, 8, 10000, 0);
+			avatar.doAnim((AnimSet)(avatar.isInCombat() ? 15 : 2), 8, 10000, 0);
 			return;
 		}
 		if (flags & 0x100)
 		{
 			flags &= ~0x100;
-			avatar.doAnim(60, 8, 10000, 0);
-			avatar.doAnim(avatar.isInCombat() ? 15 : 2, 8, 10000, 0);
+			avatar.doAnim((AnimSet)60, 8, 10000, 0);
+			avatar.doAnim((AnimSet)(avatar.isInCombat() ? 15 : 2), 8, 10000, 0);
 			f_1d |= 4;
 		}
 		return;
@@ -1172,7 +1212,7 @@ void World::commandMouseLeft(Event &event)
 					if (!turnToFace(avatar.referent, avatar.getDir(), dir, 0))
 					{
 						if (avatar.getDir() != dir)
-							avatar.doAnim(15, dir, 10000, 0);
+							avatar.doAnim((AnimSet)15, dir, 10000, 0);
 						avatarSwing(1);
 					}
 				}
@@ -1193,7 +1233,7 @@ void World::commandMouseLeft(Event &event)
 			if (avatar.getLastAnimSet() == 0x2d)
 			{
 				Kernel::resetRef(avatar.referent, (ProcessType)0xf0);
-				avatar.doAnim(0x2e, 8, 0, 0);
+				avatar.doAnim((AnimSet)0x2e, 8, 0, 0);
 				return;
 			}
 			if (avatar.getLastAnimSet() == 2)
@@ -1204,7 +1244,7 @@ void World::commandMouseLeft(Event &event)
 			}
 			int last = avatar.getLastAnimSet();
 			if (last == 1 || last == 10)
-				avatar.doAnim(10, 8, 1, 0);
+				avatar.doAnim((AnimSet)10, 8, 1, 0);
 			return;
 		}
 		clicked.findTarget(event.x, event.y);
@@ -1277,22 +1317,22 @@ void World::commandMouseRight(Event &event)
 		{
 			if (avatar.isCombatPending())
 			{
-				avatar.doAnim(0, 8, 10000, 0);
+				avatar.doAnim((AnimSet)0, 8, 10000, 0);
 				avatar.setInCombat();
 				Npc::npcData[avatar.referent].combatPending = 0;
 			}
-			avatar.doAnim(15, 8, 10000, 0);
+			avatar.doAnim((AnimSet)15, 8, 10000, 0);
 			return;
 		}
 		if (avatar.getLastAnimSet() == 0x2d)
 		{
-			avatar.doAnim(2, 8, 10000, 1);
+			avatar.doAnim((AnimSet)2, 8, 10000, 1);
 			avatar.hurl(0, 0, 0, 2);
 			return;
 		}
 		if (avatar.getLastAnimSet() == 1)
-			avatar.doAnim(0, 8, 10000, 0);
-		avatar.doAnim(2, 8, 10000, 0);
+			avatar.doAnim((AnimSet)0, 8, 10000, 0);
+		avatar.doAnim((AnimSet)2, 8, 10000, 0);
 		return;
 	}
 	if (both && !avatar.isInCombat())
@@ -1303,7 +1343,7 @@ void World::commandMouseRight(Event &event)
 			return;
 		}
 		if (avatar.getLastAnimSet() == 1)
-			avatar.doAnim(10, 8, 1, 0);
+			avatar.doAnim((AnimSet)10, 8, 1, 0);
 		return;
 	}
 	if (event.isSingle())
@@ -1322,7 +1362,7 @@ void World::commandMouseRight(Event &event)
 			if (erection == 1)
 				carefulStepAvatar(dir, erection);
 			else
-				avatar.doAnim(0, dir, 0, 0);
+				avatar.doAnim((AnimSet)0, dir, 0, 0);
 			return;
 		}
 		if (!avatar.isBusy())
@@ -1380,11 +1420,11 @@ void World::commandNoEvents(Event &event)
 				if (avatar.getDir() == back)
 				{
 					if (!turnToFace(avatar.referent, avatar.getDir(), back, 0))
-						avatar.doAnim(9, back, 0, 0);
+						avatar.doAnim((AnimSet)9, back, 0, 0);
 					return;
 				}
 				if (!turnToFace(avatar.referent, avatar.getDir(), dir, 0))
-					avatar.doAnim(8, dir, 0, 0);
+					avatar.doAnim((AnimSet)8, dir, 0, 0);
 				return;
 			}
 			unsigned char turning = turnToFace(avatar.referent, avatar.getDir(), dir, 0);
@@ -1393,14 +1433,14 @@ void World::commandNoEvents(Event &event)
 				if (erection == 1)
 					carefulStepAvatar(dir, erection);
 				else if (erection == 2)
-					avatar.doAnim(0, dir, 0, 0);
+					avatar.doAnim((AnimSet)0, dir, 0, 0);
 				else if (erection == 3)
 				{
 					int last = avatar.getLastAnimSet();
 					if (last == 1 || last == 10 || last == 0)
-						avatar.doAnim(1, dir, 0, 0);
+						avatar.doAnim((AnimSet)1, dir, 0, 0);
 					else
-						avatar.doAnim(0, dir, 0, 0);
+						avatar.doAnim((AnimSet)0, dir, 0, 0);
 				}
 			}
 		}
@@ -1414,7 +1454,7 @@ void World::commandNoEvents(Event &event)
 	{
 		flags &= ~8;
 		f_1d &= ~9L;
-		if (avatar.doAnim(59, 8, 0, 0))
+		if (avatar.doAnim((AnimSet)59, 8, 0, 0))
 		{
 			flags |= 0x100;
 			f_1d &= ~4L;
@@ -1627,7 +1667,7 @@ void World::postDragItem(Event &)
 					dragLast.y -= urandom(spread);
 				}
 				avatar.accumulateDexterity(1);
-				avatar.doAnim(2, dir, 0, 0);
+				avatar.doAnim((AnimSet)2, dir, 0, 0);
 				if (!avatar.f_2b)
 				{
 					item.move(dragStart);
@@ -1703,7 +1743,7 @@ void World::postDragItem(Event &)
 				else
 					item.move(origLoc);
 				if (combineWith)
-					((Combinable &)Item(item.referent)).combine(combineWith);
+					((Combinable &)TEMP_REF(Item, Item(item.referent))).combine(combineWith);
 			}
 			if (!(item.getStatus() & OWNED))
 			{

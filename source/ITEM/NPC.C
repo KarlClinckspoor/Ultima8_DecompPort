@@ -815,7 +815,8 @@ int Npc::findEquip(Referent item)
 {
 	Referent *equip = npcData[referent].equip;
 
-	for (int i = 0; i < 8; i++)
+	int i;
+	for (i = 0; i < 8; i++)
 		if (equip[i] == item)
 			break;
 	return i;

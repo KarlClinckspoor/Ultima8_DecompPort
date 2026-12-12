@@ -1,9 +1,15 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: EVENT\CMOUSE.C
+// port: dos-only (the mouse driver (int 33h)). The native port never compiles this file; port/ replaces it.
 
 #include <dos.h>
 #include "..\MISC\CEXIT.H"
 #include "CMOUSE.H"
+#ifdef REPLAY
+// The replay build (HOOKGAME.H): no event hook, since the dispatcher hands the mouse's changes to
+// the handlers at its poll; the driver's answers at init recorded.
+#include "..\PORTCPP.H"
+#endif
 
 unsigned MouseDevice::original_handler_mask = 0;
 unsigned MouseDevice::original_handler[2] = {0, 0};
@@ -25,6 +31,19 @@ MouseDevice::~MouseDevice(void)
 
 void MouseDevice::init(void)
 {
+#ifdef REPLAY
+	unsigned answer, buttons;
+
+	_AX = 0;
+	geninterrupt(0x33);
+	answer = _AX;
+	buttons = _BX;
+	if (RECORDED(RV_MOUSE_DRIVER, answer) == 0xFFFF)
+		installed_flag = 1;
+	else
+		installed_flag = 0;
+	number_of_buttons = (unsigned)RECORDED(RV_MOUSE_BUTTONS, buttons);
+#else
 	_AX = 0;
 	geninterrupt(0x33);
 	if (_AX == 0xFFFF)
@@ -32,6 +51,7 @@ void MouseDevice::init(void)
 	else
 		installed_flag = 0;
 	number_of_buttons = _BX;
+#endif
 	move_to(0, 0);
 	mouseLastX = mouseLastY = 0;
 	// Mickeys per 8 pixels.
@@ -52,6 +72,9 @@ int MouseDevice::reset(void)
 // Swaps mouseHook in for every driver event, keeping the old handler.
 void MouseDevice::install_mouse_hook(void)
 {
+#ifdef REPLAY
+	return;
+#endif
 	_ES = FP_SEG(mouseHook);
 	_DX = FP_OFF(mouseHook);
 	_AX = 0x14;
@@ -64,6 +87,9 @@ void MouseDevice::install_mouse_hook(void)
 
 void MouseDevice::remove_mouse_hook(void)
 {
+#ifdef REPLAY
+	return;
+#endif
 	_DX = original_handler[0];
 	_ES = original_handler[1];
 	_AX = 0x14;
@@ -123,11 +149,17 @@ void MouseDevice::freeze(void)
 {
 	int x, y;
 
+#ifdef REPLAY
+	x = u8RpMouseX;	// where the last poll left the pointer, as recorded
+	y = u8RpMouseY;
+	asm {
+#else
 	asm {
 		mov ax, 3
 		int 33h
 		mov x, cx
 		mov y, dx
+#endif
 		mov ax, 7
 		mov cx, x
 		mov dx, x

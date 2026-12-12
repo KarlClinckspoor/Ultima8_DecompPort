@@ -173,7 +173,7 @@ NewGump::~NewGump(void)
 	}
 }
 
-void *NewGump::operator new(unsigned size)
+void *NewGump::operator new(size_t size)
 {
 	void *p = ::operator new(size);
 	if (!p)
@@ -402,6 +402,7 @@ void NewGump::command(Event &event)
 }
 
 // Adds a zero-terminated list of keys to the ones this gump answers.
+#ifdef __TURBOC__
 void NewGump::registerHotKeys(...)
 {
 	int total;
@@ -409,6 +410,24 @@ void NewGump::registerHotKeys(...)
 	int newCount = 0;
 	// The keys follow this on the stack: saved BP, return address, this.
 	va_list args = (va_list)MK_FP(_SS, _BP + 10);
+#else
+// The port reads the keys through va_arg, up to the 0 that ends them, where DOS read its own
+// stack frame.
+void NewGump::registerHotKeys(int first, ...)
+{
+	int total;
+	int oldCount = 0;
+	int newCount = 0;
+	int words[256];
+	va_list ap;
+	va_start(ap, first);
+	words[0] = first;
+	for (int k = 0; words[k] && k < 255; )
+		words[++k] = va_arg(ap, int);
+	words[255] = 0;
+	va_end(ap);
+	int *args = words;
+#endif
 	while (((int *)args)[newCount])
 		newCount++;
 	if (newCount == 0)
@@ -481,17 +500,17 @@ void NewGump::clrExclusive(void)
 	dispatcher->clrExclusive();
 }
 
-void NewGump::send(Event &event)
+void NewGump::send(const Event &event)
 {
 	dispatcher->send(event);
 }
 
-void NewGump::sendInFuture(Event &event)
+void NewGump::sendInFuture(const Event &event)
 {
 	dispatcher->sendInFuture(event);
 }
 
-void NewGump::badEvent(NewGump *gump, Event &event)
+void NewGump::badEvent(NewGump *gump, const Event &event)
 {
 	dispatcher->badEvent(gump, event);
 }

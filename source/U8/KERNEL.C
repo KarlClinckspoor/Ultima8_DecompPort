@@ -98,6 +98,19 @@ unsigned char *Kernel::quickProcessTypeArray = 0;
 unsigned long *Kernel::accumulatorTable = 0;
 unsigned char Kernel::magicNumberEnd = 0xec;
 unsigned char Kernel::magicNumberTerminator = 0xee;
+#ifdef HOOKED
+unsigned long Kernel::rpRan = 0;	// the clock's ticks rpPump has run
+#endif
+#if defined(__TURBOC__) && defined(REPLAY)
+// The replay build's PIT handler (HOOKGAME.H): it counts the interrupt, the clock GAME_TIME reads,
+// and leaves the timer's work to rpPump.
+volatile unsigned long u8RpClock = 0;
+static void interrupt rpTickHandler(REGS_BINT)
+{
+	u8RpClock++;
+	sendEoi(0);
+}
+#endif
 
 void initKernel(void)
 {
@@ -137,7 +150,7 @@ void Kernel::init(void)
 	memset(&regs, 0, sizeof(regs));
 	regs.ax = 0x3400;
 	DosRealIntr(0x21, &regs, 0L, 0);
-	asm sti
+	INTS_ON;
 	es = regs.es;
 	bx = regs.bx;
 	linear = (es << 4) + bx;
@@ -206,16 +219,24 @@ void Kernel::doProcesses(void)
 				}
 			}
 		}
+#ifdef HOOKED
+		rpPump();
+#endif
 		if (interruptPending && realTimeEnabled) {
-			asm pushf
-			asm cli
+			INTS_SAVE_OFF;
+#ifdef __TURBOC__
 			asm xor ax, ax
 			asm mov es, ax
+#else
+			_ES = 0;
+#endif
 			processBlank = 1;
 			realTimeInterruptHandler(regs);
-			asm add sp, size
+#ifdef __TURBOC__
+			asm add sp, size	// the caller of an interrupt function drops its frame
+#endif
 			processBlank = 0;
-			asm popf
+			INTS_RESTORE;
 		}
 		freePhantoms();
 		if (abortDoProcesses) {
@@ -292,8 +313,7 @@ void Kernel::reconfigureShrink(unsigned short newMax)
 	oldList = processList;
 	oldSize = processSize;
 	oldIds = idStringList;
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	processList = newList;
 	processSize = newSize;
 	idStringList = newIds;
@@ -302,7 +322,7 @@ void Kernel::reconfigureShrink(unsigned short newMax)
 		reconfigureCounter = 150;
 	else
 		reconfigureCounter = 0xffff;
-	asm popf
+	INTS_RESTORE;
 	delete oldList;
 	delete oldSize;
 	delete oldIds;
@@ -342,14 +362,13 @@ unsigned char Kernel::reconfigureExpand(void)
 	oldList = processList;
 	oldSize = processSize;
 	oldIds = idStringList;
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	processList = newList;
 	processSize = newSize;
 	idStringList = newIds;
 	maxProcesses += 30;
 	reconfigureCounter = 150;
-	asm popf
+	INTS_RESTORE;
 	delete oldList;
 	delete oldSize;
 	delete oldIds;
@@ -1055,8 +1074,8 @@ void Kernel::save(char *name)
 
 void Kernel::setPitDivisor(unsigned short divisor)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
+#ifdef __TURBOC__
 	asm mov al, 0x36
 	asm out 0x43, al
 	asm mov ax, divisor
@@ -1064,13 +1083,17 @@ void Kernel::setPitDivisor(unsigned short divisor)
 	asm mov al, ah
 	asm nop
 	asm out 0x40, al
-	asm popf
+#else
+	outportb(0x43, 0x36);
+	outportb(0x40, divisor & 0xFF);
+	outportb(0x40, divisor >> 8);
+#endif
+	INTS_RESTORE;
 }
 
 void Kernel::setPitPeriod(unsigned long microseconds)
 {
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	hertz = 1000000L / microseconds;
 	pitPeriod = microseconds;
 	if (microseconds <= 54920L)
@@ -1079,7 +1102,7 @@ void Kernel::setPitPeriod(unsigned long microseconds)
 		halt(__FILE__, 2293);	// __LINE__
 	pitDivisor = microseconds;
 	setPitDivisor(microseconds);
-	asm popf
+	INTS_RESTORE;
 }
 
 void Kernel::realTimeExecutor(void)
@@ -1160,12 +1183,11 @@ void Kernel::realTimeExecutor(void)
 						currentProcess = savedCurrent;
 					}
 				} else if (p->isSafeInterrupt()) {
-					asm pushf
-					asm cli
+					INTS_SAVE_OFF;
 					currentInterruptPid = pid;
 					p->realTimeCycle();
 					currentInterruptPid = 0;
-					asm popf
+					INTS_RESTORE;
 				} else if (runAll && (p->getPriority() == currentPriority || p->getPriority() == 31)) {
 					savedCurrent = currentProcess;
 					currentProcess = pid;
@@ -1256,7 +1278,11 @@ void Kernel::seizeRealTimeVector(void)
 		halt(__FILE__, 2671);	// __LINE__
 		return;
 	}
+#if defined(__TURBOC__) && defined(REPLAY)
+	Spanky::dosSetPassToProtVec(8, rpTickHandler, &origProt, &origReal);
+#else
 	Spanky::dosSetPassToProtVec(8, realTimeInterruptHandler, &origProt, &origReal);
+#endif
 	timerVectorChanged = 1;
 }
 
@@ -1279,11 +1305,10 @@ void Kernel::enableRealTimeInterrupts(void)
 		return;
 	}
 	if (realTimeList.isAllocated()) {
-		asm pushf
-		asm cli
+		INTS_SAVE_OFF;
 		realTimeEnabled = 1;
 		enableInterrupt(0);
-		asm popf
+		INTS_RESTORE;
 	}
 }
 
@@ -1294,11 +1319,10 @@ void Kernel::disableRealTimeInterrupts(void)
 		intStatusChanged = 1;
 		return;
 	}
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	disableInterrupt(0);
 	realTimeEnabled = 0;
-	asm popf
+	INTS_RESTORE;
 }
 
 // The PIT runs at the rate of the most frequent real-time process.
@@ -1311,8 +1335,7 @@ void Kernel::calculateTimerRate(void)
 	unsigned long period;
 	unsigned long shortest;
 
-	asm pushf
-	asm cli
+	INTS_SAVE_OFF;
 	if (realTimeList.isAllocated()) {
 		last = realTimeList.count - 1;
 		for (i = 0, shortest = 1000000L; i < last; i++) {
@@ -1323,7 +1346,7 @@ void Kernel::calculateTimerRate(void)
 		}
 		setPitPeriod(shortest);
 	}
-	asm popf
+	INTS_RESTORE;
 }
 
 void Kernel::execute(unsigned long ticks, void (*idle)(void))
@@ -1334,9 +1357,52 @@ void Kernel::execute(unsigned long ticks, void (*idle)(void))
 		if (idle)
 			idle();
 		while (theCurrentTick + ticks > systemTimer->ticks)
+#ifdef HOOKED
+			rpPump();
+#else
 			;
+#endif
 	}
 }
+
+#ifdef HOOKED
+// The timer's work at a fixed point (HOOKGAME.H): each PIT interrupt counted since the last pump
+// runs here as the interrupt would have run it, on the interrupt stack and through the same
+// executor, which defers the unsafe processes when it comes inside doProcesses. Not from inside
+// the handler itself, which a pump in a process it runs could reach: those ticks wait for the
+// next pump.
+void Kernel::rpPump(void)
+{
+	unsigned long now;
+	int size;
+	REGS_BINT regs;
+
+	now = GAME_TIME();
+	if (reentrancyFlag)
+		return;
+	while (rpRan != now) {
+		rpRan++;
+		if (!realTimeEnabled)
+			continue;
+		memset(&regs, 0, sizeof(regs));
+		size = sizeof(regs);
+		INTS_SAVE_OFF;
+#ifdef __TURBOC__
+		asm xor ax, ax	// as doProcesses' call: ES no selector that the work could free
+		asm mov es, ax
+#else
+		_ES = 0;
+#endif
+		realTimeInterruptHandler(regs);
+#ifdef __TURBOC__
+		asm add sp, size	// the caller of an interrupt function drops its frame
+#else
+		(void)size;
+#endif
+		INTS_RESTORE;
+	}
+}
+#endif
 
 void Kernel::realTimeOn(void)
 {
@@ -1405,10 +1471,12 @@ void Kernel::interruptHandlerStage2(void)
 	if (!safe)
 		disableInterrupt(0);
 	inInterrupt = 1;
-	asm sti
+	INTS_ON;
+#ifdef __TURBOC__
 	asm cld
+#endif
 	realTimeExecutor();
-	asm cli
+	INTS_OFF;
 	inInterrupt = 0;
 	borlandInterruptRegsPtr = 0;
 	if (intStatusChanged) {

@@ -53,6 +53,10 @@ public:
 	~CurrentFont(void);
 };
 
+#ifdef __TURBOC__
 extern "C" void *getRomFontPtr(void);
+#else
+extern "C" void *getRomFontPtr(int);
+#endif
 
 #endif

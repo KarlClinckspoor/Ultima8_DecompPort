@@ -63,7 +63,7 @@ public:
 	static void pop(unsigned short, unsigned short, unsigned char);
 	static void pop(unsigned short);
 	static void pop(void);
-	static void pop(WorldPoint &);
+	static void pop(const WorldPoint &);
 	static void popToEnd(unsigned short);
 	static void popToLunch(unsigned char);
 	static int popEthereal(void);

@@ -1,5 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d
 // name: DEXT286\CDESC.C
+// port: dos-only (protected-mode descriptors). The native port never compiles this file; port/ replaces it.
 
 #include <stdio.h>
 #include <dos.h>

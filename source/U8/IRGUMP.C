@@ -87,7 +87,8 @@ ItemRelativeGump::ItemRelativeGump(IRGumpType type, NewGump *parent, Rect r, uns
 	if (parent)
 		while (parent->newGumpList.hasType(0x43, gump))
 			used[gump->newGumpId.getInstance()] = 1;
-	for (int i = 0; i < 256; i++)
+	int i;
+	for (i = 0; i < 256; i++)
 		if (!used[i])
 		{
 			id = i;

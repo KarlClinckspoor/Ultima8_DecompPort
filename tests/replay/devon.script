@@ -1,0 +1,13 @@
+# New game, Devon's opening talk, a run, a look and the backpack (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000      # past the introduction to the name
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:160,61/1000                       # "Who are you?"
+m:20,20/50 click:160,51/700             # "How do you know my name?"
+m:20,20/50 click:140,51/1900            # "Where am I?"
+m:20,20/50 click:145,57/500             # "Goodbye."
+m:20,20/50
+m:300,130/3000 m:300,130,2/20 m:300,130/300   # run right, the right button held
+m:20,60/60 m:20,60,2/20 m:20,60/300           # run up and left
+click:160,160/100                       # look: "tree"
+i/300 i/400                             # the backpack
+stop/300

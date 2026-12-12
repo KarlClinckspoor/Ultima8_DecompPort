@@ -354,7 +354,7 @@ void FlicPlayer::interruptHandler(unsigned long type, unsigned long)
 					fadePalette->init(0, 256);
 					fadePalette->init((RGB *)(paletteChunk + 4));
 					if (shown && !fading)
-						((Palette *)U8GamePalette)->init(MemHandle(paletteChunk));
+						((Palette *)U8GamePalette)->init(TEMP_REF(MemHandle, MemHandle(paletteChunk)));
 					if (fading)
 						delete paletteChunk;
 					break;

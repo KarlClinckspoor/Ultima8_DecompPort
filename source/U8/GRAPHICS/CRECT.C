@@ -39,7 +39,7 @@ unsigned char Rect::contains(short x, short y)
 	return f_00 <= x && f_04 >= x && f_02 <= y && f_06 >= y;
 }
 
-void Rect::clip(Rect &r)
+void Rect::clip(const Rect &r)
 {
 	if (r.f_00 > f_00)
 		f_00 = r.f_00;
@@ -53,7 +53,7 @@ void Rect::clip(Rect &r)
 		f_00 = f_02 = f_04 = f_06 = 0;
 }
 
-unsigned char Rect::intersects(Rect &r)
+unsigned char Rect::intersects(const Rect &r)
 {
 	Rect overlap;
 	overlap.f_00 = f_00 > r.f_00 ? f_00 : r.f_00;

@@ -401,7 +401,7 @@ void ctrlF1Key(void)
 
 void ctrlF2Key(void)
 {
-	asm int 3;
+	DEBUG_BREAK;
 }
 
 void ctrlF3Key(void)
@@ -579,9 +579,13 @@ void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 	unsigned char shift;
 	unsigned char keys = 0x0e;
 
+#ifdef HOOKED
+	shift = (unsigned char)RECORDED(RV_SHIFT_TRACKER, u8RpShiftRead());
+#else
 	_AH = 2;
 	geninterrupt(0x16);
 	shift = _AL;
+#endif
 	if ((shift & keys) == keys)
 	{
 		if (x <= 3 && y <= 3)
@@ -596,7 +600,7 @@ void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 		else if (x == 638 && y == 0)
 		{
 			count = 0;
-			asm int 3;
+			DEBUG_BREAK;
 		}
 		else
 			count = 0;

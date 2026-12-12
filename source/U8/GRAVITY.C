@@ -32,7 +32,7 @@ ItemSupport::ItemSupport(unsigned short item, unsigned char strict)
 
 // Looks at what lies under each corner of an item of the given type at the point;
 // strict counts only things whose top is exactly at the point's height.
-void ItemSupport::figureInfo(unsigned short type, WorldPoint &point, unsigned char strict, unsigned short self)
+void ItemSupport::figureInfo(unsigned short type, const WorldPoint &point, unsigned char strict, unsigned short self)
 {
 	int x;
 	int y;

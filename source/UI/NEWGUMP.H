@@ -1,6 +1,7 @@
 #ifndef NEWGUMP_H
 #define NEWGUMP_H
 
+#include <stddef.h>
 #include "CDLIST.H"
 #include "CRECT.H"
 
@@ -102,7 +103,7 @@ public:
 	void moveto(short, short);
 	void popVisibility(void);
 	void attach(NewGump *);
-	static void *operator new(unsigned);
+	static void *operator new(size_t);
 	static void operator delete(void *);
 	unsigned char isInvisible(void);
 	void makeInvisible(void);
@@ -117,15 +118,19 @@ public:
 	int get_dy(void);
 	int getRelX(Event &);
 	int getRelY(Event &);
+#ifdef __TURBOC__
 	void registerHotKeys(...);
+#else
+	void registerHotKeys(int, ...);	// the port's: C++ reads no ... without a named parameter
+#endif
 	unsigned char searchHotKeys(Event &);
 	void restore(Rect);
 	void restore(void);
 	void setExclusive(NewGump *);
 	void clrExclusive(void);
-	void send(Event &);
-	void sendInFuture(Event &);
-	void badEvent(NewGump *, Event &);
+	void send(const Event &);
+	void sendInFuture(const Event &);
+	void badEvent(NewGump *, const Event &);
 	void check(char *, int);
 	unsigned char brattsApprove(Event &);
 	int visibility(void);
