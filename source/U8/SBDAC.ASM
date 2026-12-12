@@ -10,6 +10,10 @@ SAMPLE_RATE	EQU	11025
 
 	EXTRN	_DAC_IsPaused:WORD
 	EXTRN	_DRV_UpdateHardware:FAR
+IFDEF REPLAY
+	EXTRN	_u8RpCardHalf:FAR	; SNDMGR.C
+	EXTRN	_u8RpFilmSound:FAR	; RPFILM.C
+ENDIF
 
 	.DATA
 
@@ -56,6 +60,11 @@ sbIrq		dw	7
 _DAC_update	PROC	FAR
 	inc	_mondo
 	call	near ptr _sbfifopos
+IFDEF REPLAY
+	push	ax			; the position, as recorded
+	call	far ptr _u8RpCardHalf
+	add	sp, 2
+ENDIF
 	cmp	ax, DMA_HALF
 	jge	@@second
 	mov	al, 0
@@ -259,6 +268,13 @@ _DAC_Output	PROC	NEAR
 	stosb
 	loop	@@next
 	xor	fillHalf, DMA_HALF
+IFDEF REPLAY
+	sub	di, DMA_HALF		; the block just filled
+	push	es
+	push	di
+	call	far ptr _u8RpFilmSound
+	add	sp, 4
+ENDIF
 	pop	es
 	pop	di
 	pop	si

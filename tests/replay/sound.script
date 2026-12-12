@@ -1,0 +1,17 @@
+# Sound: the options switch music and sound off and on, a quick save, both off, then quick loads, which bring
+# them back; the Guardian speaks after some loads (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000      # past the introduction to the name
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000                       # "Goodbye."
+m:20,20/4000                            # until Devon has finished
+esc/300 4/300                           # the options
+click:100,41/300 click:100,41/300       # music off, on
+click:100,56/300 click:100,56/300       # sound off, on
+m:20,20/50 esc/300 esc/300
+walk:e,150/300
+f7/300                                  # quick save
+esc/300 4/300 click:100,41/300 click:100,56/300 m:20,20/50 esc/300 esc/300   # both off
+walk:w,100/300
+f8/600 f8/1500 f8/1500 f8/1500 f8/1500 f8/1500 f8/1500  # quick loads
+walk:e,100/1500
+stop/300

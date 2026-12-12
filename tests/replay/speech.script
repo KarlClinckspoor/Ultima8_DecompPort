@@ -1,0 +1,11 @@
+# Speech: quick saves, and a load; the Guardian speaks after one in three (the roll comes from the saved
+# seed, so a load of the same save always rolls the same) (tools/replay/keyfeed.py's entries).
+esc/200 esc/2000 esc/3000 esc/3000      # past the introduction to the name
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000                       # "Goodbye."
+m:20,20/4000                            # until Devon has finished
+walk:e,60/300
+f7/300 walk:w,20/1200 f7/300 walk:e,20/1200 f7/300 walk:w,30/1200 f7/300 walk:e,30/1200
+f7/300 walk:n,20/1200 f7/300 walk:s,20/1200
+f8/300
+stop/1500

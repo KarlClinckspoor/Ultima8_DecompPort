@@ -18,6 +18,12 @@
 //         <the original lines, untouched>
 //     #endif
 //
+// The sound needs no more than that: the game mixes its digital sounds itself and steps the music
+// driver itself, both from the timer's work. SND_READ holds what they read back: driver 0 is the
+// card, the half of the DMA buffer it is playing (SBDAC.ASM's DAC_update through SNDMGR.C's
+// u8RpCardHalf), and driver 1 the XMIDI driver, a sequence's status, measure and branches
+// (AMUSIC.CPP).
+//
 // HOOKED is the replay DOS build (-DREPLAY) and the port; the original build never defines it,
 // so the original tokens are what it compiles.
 #ifndef HOOKGAME_H
@@ -48,6 +54,10 @@ unsigned u8RpShiftRead(void);	// DISPATCH.C: the BIOS shift flags (int 16h AH=2,
 unsigned u8RpDayOfWeek(void);	// DISPATCH.C: the day of the week, 0 Sunday (int 21h AH=2Ah, AL)
 void u8RpMouseRead(void);	// DISPATCH.C: int 33h AX=3 into u8RpMouseX, u8RpMouseY, u8RpButtons
 extern int u8RpMouseX, u8RpMouseY, u8RpButtons;
+#ifdef __TURBOC__
+void far u8RpFilmTick(unsigned divisor);	// RPFILM.C: a replay as a video
+void far u8RpFilmFrame(void);
+#endif
 extern volatile unsigned long u8RpClock;	// KERNEL.C: the PIT's interrupts so far, GAME_TIME's clock
 #ifdef __cplusplus
 }
