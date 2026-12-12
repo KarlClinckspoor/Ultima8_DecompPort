@@ -1,13 +1,12 @@
 # Handoff: the U8 port on Exhume (2026-12-12)
 
-PR #10 was merged into `master` on 2026-12-12. Work goes on in the branch `replay/sound-saves`,
-**paused part-way** at Karl's request: the next section is its state.
+PR #10 was merged into `master` on 2026-12-12, and `replay/sound-saves` after it: the next section.
 
 Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
 run, and what comes next.
 
-## Sound, saving and loading (branch `replay/sound-saves`, paused 2026-12-12)
+## Sound, saving and loading (branch `replay/sound-saves`, 2026-12-12)
 
 **Works.** Sessions record and replay with the sound card and the music on, and with saves and loads:
 
@@ -15,6 +14,9 @@ run, and what comes next.
 | --- | --- |
 | `devon`, recorded again with sound | two replays, at 60000 and 45000 cycles: the same `STATE.OUT` |
 | `saves` (new): F7, a save into the diary, F8, a load from the diary | the same, and the replays' `SAVEGAME` and `GAMEDAT` files are the same too |
+| `teleport`, recorded again with sound | two replays, at 60000 and 45000 cycles: the same `STATE.OUT` |
+| `sound` (new): music and sound off and on, F7, both off, F8 seven times | the same, and once more at normal speed (`watch`) |
+| a run started from an earlier run's saves (`SAVES=`; not kept) | two replays, the same |
 
 - **Digital sound** needed one hook. The game mixes its sounds itself, from the timer's work, which
   already runs at the pumps; all it takes from the card is which half of the DMA buffer is playing
@@ -32,17 +34,29 @@ ends in a general protection fault in `YammList::operator=`. The kernel saves th
 nothing saves the heap their strings are in (`Yamm::save` and `Yamm::load` have no callers). The shipped
 `U8.EXE` faults at the same place (CS:IP 056F:0712) from the same keys. So save at quiet moments.
 
-**Left to do, in this order:**
+**Speech** (`speech`, new): the Guardian speaks after one save or load in three. Two replays give the same
+dumps, and with `E666.FLX` taken away the burst of sound is gone. A load takes the random seed from the
+save, so loading one save again always rolls the same; saving at another moment rolls afresh.
 
-1. Record `teleport` again from its script: `teleport.rec` has no sound stream and is expected not to
-   replay on this build.
-2. Try what is written but not run: `u8rp.sh`'s `SAVES=OUT` (start from an earlier run's saved games)
-   and `play` with sound. `watch` was run without a visible window. Its effects were captured and are
-   there; the music reached FluidSynth, but nobody has judged how either sounds.
-3. The recording's own `KERNEL.DAT` (and `U8SAVE.001`, which holds it) differs from its replays'. The
-   dumps do not. Not looked into; the key feeder, resident only while recording, is the first suspect.
-4. Not covered yet: speech, turning sound or music off in the options, loading a save in a new run.
-5. Merge into `master`.
+**Videos** (`u8rp.sh film REC OUT`; `tests/replay/README.md`, "Videos"). Ultima VI's port films itself at
+its virtual clock (`--video`); here the replay DOS build does it, `source/U8/RPFILM.C`, and
+`tools/replay/film.py` puts picture, mixer output and music together. The music is caught as the bytes sent
+to the MPU-401 (DOSBox-X's `oss` device, writing to a file), and one MIDI clock byte a tick, sent by the game,
+places them. DOSBox-X's own capture (`DX-CAPTURE`) aborts when the game changes the screen mode.
+
+**Saved games belong to one build.** `KERNEL.DAT` holds the process objects as they are in memory, with
+that build's addresses. `U8.EXE` crashes on a save made by `U8RP.EXE`; the same build loads it.
+
+**The recording's own `KERNEL.DAT` can differ from its replays'** by two bytes in an `AnimPrimitive`: its
+`saved...` fields, which the game sets and reads only when it tests a move (`dest`) and otherwise saves
+as the heap left them. Harmless.
+
+**Left to do:**
+
+1. Listen to `play` and `watch` in a window: nobody has judged the sound by ear.
+2. `SNDCHECK.OUT` (Exhume's count of the sound reads that differed) is sometimes empty, filming or not.
+   The dumps do not depend on it; the cause was not looked for.
+3. Voices other than the Guardian's: the characters who have them only appear late in the story.
 
 **Worth knowing.**
 - Sounds are mixed between processes, not in the interrupt, so a slow frame can repeat a little of the

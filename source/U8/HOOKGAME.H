@@ -54,6 +54,10 @@ unsigned u8RpShiftRead(void);	// DISPATCH.C: the BIOS shift flags (int 16h AH=2,
 unsigned u8RpDayOfWeek(void);	// DISPATCH.C: the day of the week, 0 Sunday (int 21h AH=2Ah, AL)
 void u8RpMouseRead(void);	// DISPATCH.C: int 33h AX=3 into u8RpMouseX, u8RpMouseY, u8RpButtons
 extern int u8RpMouseX, u8RpMouseY, u8RpButtons;
+#ifdef __TURBOC__
+void far u8RpFilmTick(unsigned divisor);	// RPFILM.C: a replay as a video
+void far u8RpFilmFrame(void);
+#endif
 extern volatile unsigned long u8RpClock;	// KERNEL.C: the PIT's interrupts so far, GAME_TIME's clock
 #ifdef __cplusplus
 }

@@ -7,7 +7,9 @@ the same state dumps every time:
 | --- | --- |
 | `devon` | new game, three questions to Devon and goodbye, a run right and one back, a look at a tree, the backpack |
 | `saves` | a quick save, a save into the diary, both loaded again, with walks between |
-| `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run. **Its `.rec` is from before the sound hooks and has to be recorded again from its script** |
+| `speech` | quick saves at different moments, after one of which the Guardian speaks, and a quick load |
+| `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
+| `sound` | the options: music and sound off and on; a quick save, both off, seven quick loads (which put them back on) |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -48,6 +50,25 @@ and `u8rp.sh watch REC OUT` (a replay in a window, at the game's speed) turn the
 
 Do not save while somebody is talking or a script is running. The shipped game saves the running scripts
 but not the heap their strings are in, so a load can end in a protection fault (`docs/HANDOFF-EXHUME.md`).
+
+`SAVES=OUT u8rp.sh ...` starts with the saved games and `GAMEDAT` of the earlier run in `OUT`, and goes on
+where that run last saved (after the introduction). A replay of such a recording needs the same `SAVES`.
+
+A saved game belongs to the build that wrote it: `KERNEL.DAT` holds the processes as they are in memory.
+The shipped `U8.EXE` crashes on one made by `U8RP.EXE`, and another build of `U8RP.EXE` may too, so keep
+the `U8RP.EXE` and `UNKCOFF.DAT` of a long game with its saves.
+
+### Videos
+
+`u8rp.sh film REC OUT` replays a recording without a window and writes `OUT/film.mp4`, with the sound
+effects, the speech and the music, at the game's own pace however fast the replay runs. It needs ffmpeg, and for
+the music FluidSynth's library and a General MIDI soundfont (`SOUNDFONT`); nothing comes out of the speakers.
+
+The replay build writes the screen (35 times a second) and the mixer's blocks with their moments on the
+recorded clock (`source/U8/RPFILM.C`), and `tools/replay/film.py` makes the video. The dumps are the same
+with and without it. The sound is what the mixer made, not the card's output, so the clicks a card gives
+after a load are not in it. `FILM.*` is deleted as the video is made, and the videos, which
+show the game's art, are never committed.
 
 ### Walking
 

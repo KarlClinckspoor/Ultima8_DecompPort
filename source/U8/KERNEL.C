@@ -1076,8 +1076,15 @@ void Kernel::save(char *name)
 	realTimeOn();
 }
 
+#if defined(__TURBOC__) && defined(REPLAY)
+static unsigned rpDivisor = 0;	// the PIT's, for RPFILM.C
+#endif
+
 void Kernel::setPitDivisor(unsigned short divisor)
 {
+#if defined(__TURBOC__) && defined(REPLAY)
+	rpDivisor = divisor;
+#endif
 	INTS_SAVE_OFF;
 #ifdef __TURBOC__
 	asm mov al, 0x36
@@ -1386,8 +1393,12 @@ void Kernel::rpPump(void)
 		return;
 	while (rpRan != now) {
 		rpRan++;
-		if (!realTimeEnabled)
+		if (!realTimeEnabled) {
+#if defined(__TURBOC__) && defined(REPLAY)
+			u8RpFilmTick(rpDivisor);
+#endif
 			continue;
+		}
 		memset(&regs, 0, sizeof(regs));
 		size = sizeof(regs);
 		INTS_SAVE_OFF;
@@ -1404,7 +1415,13 @@ void Kernel::rpPump(void)
 		(void)size;
 #endif
 		INTS_RESTORE;
+#if defined(__TURBOC__) && defined(REPLAY)
+		u8RpFilmTick(rpDivisor);
+#endif
 	}
+#if defined(__TURBOC__) && defined(REPLAY)
+	u8RpFilmFrame();
+#endif
 }
 #endif
 
