@@ -1,0 +1,11 @@
+# Hydros, in her temple (map 26). Starts from hydros_save.py's saved game (README.md, "The Titans").
+m:20,20/1500 m:20,20/500 cheats/3500
+teleport:19950,14300,136,26/300
+m:300,190/1500
+click:60,125/100        # "Are you... Hydros?"
+click:60,109/2200       # "I wish the power of Tempestry."
+click:140,109/2200      # "Too bad."
+click:60,119/3200       # "What can I do?"
+click:60,109/2600       # "Could you repeat those instructions?"
+click:30,119/2400       # "Goodbye."
+m:300,190/1500 stop/300

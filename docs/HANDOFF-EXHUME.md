@@ -1,16 +1,19 @@
 # Handoff: the U8 port on Exhume (2026-12-12)
 
 PR #10 was merged into `master` on 2026-12-12, and `replay/sound-saves` after it ("Sound, saving and loading").
-Work since then is paused on `replay/combat-spells`: the next section.
+Work since then is on `replay/combat-spells`, not merged: the next section. Its last steps were Torwin's quest, then
+the Titans' speech and the game without speech. **To do next:** the list under "Open".
 
 Where the restart of the port on Exhume stands, for whoever picks it up. The plan and the
 measurements are in `docs/PORT-EXHUME.md`; this note is what is done, what is built but not yet
 run, and what comes next.
 
-## Combat and spells (branch `replay/combat-spells`, 2026-12-12): paused
+## Combat, spells, Torwin and the Titans (branch `replay/combat-spells`, 2026-12-12)
 
-Karl asked for a scripted fight with a ghoul, then for every spell, and then to pause. The scripts and
-recordings are in `tests/replay/`. No file in `source/` changed; `tools/replay/torwin_save.py` is new.
+Karl asked for a scripted fight with a ghoul, then for every spell, then for a save for Torwin's quest, then for the
+places with speech (the four Titans), and last for the game with the speech file gone or the speech off. The scripts and
+recordings are in `tests/replay/`. No file in `source/` changed; new in `tools/replay/`: `torwin_save.py`,
+`hydros_save.py` and `u8save.py`, which both use.
 
 | Session | What it shows | Two replays (60000 and 45000 cycles) |
 | --- | --- | --- |
@@ -24,6 +27,12 @@ recordings are in `tests/replay/`. No file in `source/` changed; `tools/replay/t
 | `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames | same |
 | `spells-fire2` | Flame Bolt, Create Fire, Explosion, Summon Daemon, Banish Daemon, Conflagration | same |
 | `spells-death-speak` | Death Speak on the first necromancer (map 62, 24063,29503,64): sits up, gives the whole speech, lies down | **not replayed yet** |
+| `torwin` | Torwin's quest from a made save: "Hear Truth" below | same |
+| `titan-lithos` | Lithos's whole scene | same |
+| `titan-stratos` | Stratos, every question of a first visit | same |
+| `titan-hydros` | Hydros, from a made save, up to her farewell | same |
+| `titan-pyros` | Pyros in Malchir's ritual, then the Guardian | same |
+| `speech-off` | Sound FX off, then Lithos with his lines as text | same |
 
 All spells are cast from the game's own test menu (cheats on, then a left click on the Avatar, "Spell
 Book"). That skips keys, foci, reagents, scrolls and the pentagram, so **casting the normal way is not covered**.
@@ -45,6 +54,23 @@ from `hearTruthActive` on; checked against the usecode for the flags Cyrrus and 
 the same `STATE.OUT` (60000 and 45000 cycles). Not covered: giving the Focus back to Xavier, the ring, and Rhian.
 Orlok the innkeeper (map 39) also answers to the spell in his tales; no session with him is finished.
 
+**The Titans' speech.** Done in `titan-lithos`, `titan-stratos`, `titan-hydros` and `titan-pyros`. Films of the same
+recordings were searched for the decoded samples of each Titan's file; lines found: Lithos 16 of 20, Stratos 28 of
+40, Hydros 17 of 33, Pyros 10 of 13, and the Guardian's two after Pyros. Nearly all the others belong to other
+situations (a later visit, the fights at the end); Stratos's "Take this Focus" was just under the limit. Places:
+
+- Lithos: 1850,1850,0 on map 31; Stratos: 10640,17230,112 on map 37; Hydros: 19950,14300,136 on map 26. Their eggs
+  start the scene when the Avatar arrives.
+- Pyros: the test menu's "Demo", "Run Pyros" starts Malchir's ritual. Not played: the Obsidian Fortress before it.
+- `getPowerAO` (flag 78) decides whether Hydros talks; `tools/replay/hydros_save.py` sets it.
+
+**Without speech.** There is no switch for speech alone; it goes with Sound FX.
+
+- Sound FX off (`speech-off`): Lithos's lines come as text, and the intro shows its subtitles (the intro is not kept).
+- `E433.FLX` or `E109.FLX` taken away, sound on: the lines come as text.
+- **The Guardian has no text.** `Item::bark` returns before it makes any for him (`source/ITEM/ITEM.C`, referent
+  666). Seen with `E666.FLX` taken away; with the sound off it is only read in the code.
+
 **Open:**
 
 1. `spells-air1`: mana falls by 15 at tick 13273 and the Avatar turns immortal, so that cast looks like
@@ -52,8 +78,13 @@ Orlok the innkeeper (map 39) also answers to the spell in his tales; no session 
 2. `spells-air2`: only a 5 and a 15 mana drop were seen, so Restoration seems not to be cast.
 3. `spells-death-speak`: the two replays. Its script has no comment lines yet.
 4. The golem following.
-5. `tests/replay/README.md`: rows for the new sessions, the test menu, and the notes below.
-6. The branch is pushed but not merged into `master`.
+5. `tests/replay/README.md`: rows for `ghoul` and the spell sessions, the test menu, and the notes below.
+6. The shipped `U8.EXE` has not been tried with any of this section's Titan or no-speech scenes, nor with the
+   30-second question limit: all of it is the replay build and the decompiled code.
+7. Speech not reached yet: the Ancient Ones (`E44`, `E597`, `E129`) and Khumash-Gor (`E289`) in the tomb on map 54,
+   near 11544,2848,8; the Titans at the end, on maps 44 to 47; Hydros set free; Stratos on later visits.
+8. Whether the Guardian should get text when he cannot be heard is Karl's to decide; the original gives none.
+9. The branch is not merged into `master`.
 
 **Learned about scripts:**
 
@@ -61,13 +92,24 @@ Orlok the innkeeper (map 39) also answers to the spell in his tales; no session 
 - After a teleport to a new map the "get up" scene ignores keys (`c`, `P`) and the camera is still moving, so
   menus open at other heights: wait about 400 to 600 polls.
 - Menus also move when somebody's speech is on the screen.
+- A question closes by itself after about 30 seconds with no answer (`InputGump`, `source/U8/BARK.C`). Most scripts
+  ask again, so the menu seems never to move; Malchir takes it for a refusal and attacks.
+- In the options, move the pointer to the line first and click some time later; a click at once is lost.
+  The game clock stands still there, so the dumps have no screens of it: film it instead.
 - A double click is `m:X,Y,1/20 m:X,Y/3 m:X,Y,1/3 m:X,Y/3`; `dbl:` did not work on Orlok.
 - `CK=4` or `CK=10` on long runs writes gigabytes; use `CK=80`. Nine replays at once need `LIMIT` over 900.
 
 **Outside the repository:** the generator and the viewers are in `U8/tools/u8rp/spell-scripts/` (`gen.py`
 writes the spell scripts; `see.py`, `npc.py`, `pos.py`, `near.py`, `tm.py` read dumps and maps; their paths
 still name the old scratch folder, and `near.py` needs files extracted there). The runs are in
-`U8/tools/u8rp/runs/` (2.5 GB), all from this work: `nec`, `orlok`, `o*`, `v_*`. They can be deleted. Karl's UltimaCartographer repository has maps of U8, for finding places.
+`U8/tools/u8rp/runs/` (2.5 GB), all from this work: `nec`, `orlok`, `o*`, `v_*`. They can be deleted.
+
+The Titans' files are in `U8/tools/u8rp/titans/` (1.7 GB): `film_*/film.mp4` to look at and hear; `rec.sh NAME`, which
+records `NAME.script` there; and `voices.py FILM FLX DECODED`, which lists the lines heard in a film (the decoded samples
+are in `decoder/out/`, made by `decoder/dec`). `data_nofile/` is a copy of the game without three speech files. The
+`run_*` and `check` folders can be deleted. They all hold the game's data: never commit them.
+
+Karl's UltimaCartographer repository has maps of U8, for finding places.
 
 ## Sound, saving and loading (branch `replay/sound-saves`, 2026-12-12)
 
@@ -164,7 +206,8 @@ layer, which has not been started anywhere.
 
 ## Where things are
 
-- **Branch** `replay/sound-saves`, from `master` after PR #10 (`exhume-port`) was merged. The old `equiv/*` branches and PRs #8 and #9 were left as they were.
+- **Branch** `replay/combat-spells`, in the worktree `U8/Ultima8_Decomp-master`. `replay/sound-saves` before it is
+  merged, as is PR #10 (`exhume-port`). The old `equiv/*` branches and PRs #8 and #9 were left as they were.
 - **Exhume** is the submodule `exhume/`: Karl's fork `KarlClinckspoor/Exhume`, branch
   `u8-pharlap`, which is upstream master (7d859c1) plus one commit (46c0047):
   - `runtime/replay/replay.c`: two optional bindings, `RP_IVT_PTR()` and `RP_VGA_SEG`, for

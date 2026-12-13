@@ -1,0 +1,18 @@
+# Stratos, above Argentrock (map 37): every question of a first visit.
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:10640,17230,112,37/300             # her egg lifts the Avatar up to her
+m:300,190/2200 click:110,93/100 click:110,95/150                        # "Who are you?"
+# the menu bobs with the Avatar, so each answer is clicked four times; a click while she talks does nothing
+click:110,83/2000 click:110,83/60 click:110,83/60 click:110,83/60       # "Who are your children?"
+click:110,83/2000 click:110,83/60 click:110,83/60 click:110,83/60       # "Titan of Air?"
+click:120,97/2000 click:120,97/60 click:120,97/60 click:120,97/60       # "Reward me?": a focus
+click:120,97/2000 click:120,97/60 click:120,97/60 click:120,97/60       # "How are they healed?"
+click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "Tell me of the Breath of Wind."
+click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "May I have the Breath of Wind?"
+click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "I must have the Breath of Wind."
+click:88,97/2000 click:88,97/60 click:88,97/60 click:88,97/60           # "bye"
+m:300,190/2000 stop/300

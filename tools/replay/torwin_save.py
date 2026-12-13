@@ -4,6 +4,7 @@ The flags' bit numbers are the ones CYRRUS, TORWIN and XAVIER use in EUSECODE.FL
 source/EUSECODE/FLAGS.unk. Changed: the flags, nine air foci in the backpack, the cheater marks cleared,
 and KERNEL.DAT and GUMPS.DAT left out, so that U8.EXE and every U8RP.EXE load it."""
 import struct, sys, os, shutil
+from u8save import pack, unpack
 FLAGS = dict(spokeAboutTorwinS=115, spokeAboutTorwinX=116,            # the two Cyrrus's question needs
     cyrrusMet=433, cyrrusName=434, cyrrusJob=435, torwinMet=440, torwinName=441, torwinJob=442,
     stellosMet=448, stellosName=449, stellosJob=450, xavierMet=422, xavierName=423, xavierJob=424,
@@ -13,20 +14,6 @@ FLAGS = dict(spokeAboutTorwinS=115, spokeAboutTorwinX=116,            # the two 
     focusMissing=139, spokenAboutFoci=455)
 MUST_BE_0 = dict(torwinGottaJump=118, torwinJumped=444, hearTruthActive=39, fociReturned=113, hasXavierFoci=114)
 M = 9216
-
-def unpack(d):
-    i = d.index(b'\0') + 1; n, = struct.unpack_from('<H', d, i); i += 2; o = {}
-    for _ in range(n):
-        l, = struct.unpack_from('<I', d, i); name = d[i + 4:i + 3 + l].decode(); i += 4 + l
-        s, = struct.unpack_from('<I', d, i); o[name] = bytearray(d[i + 4:i + 4 + s]); i += 4 + s
-    assert i == len(d)
-    return o
-
-def pack(files):
-    o = b'Ultima 8 SaveGame File.\0' + struct.pack('<H', len(files))
-    for n, b in files.items():
-        o += struct.pack('<I', len(n) + 1) + n.encode() + b'\0' + struct.pack('<I', len(b)) + bytes(b)
-    return o
 
 run, out = sys.argv[1:3]
 raw = open(run + '/G/SAVEGAME/U8SAVE.999', 'rb').read(); f = unpack(raw); assert pack(f) == raw

@@ -1,0 +1,8 @@
+# Lithos, in his hall (map 31): the whole conversation plays by itself.
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+teleport:1850,1850,0,31/300
+m:300,190/300 m:300,190/9000 m:300,190/9000 stop/300

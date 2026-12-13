@@ -12,6 +12,11 @@ the same state dumps every time:
 | `sound` | the options: music and sound off and on; a quick save, both off, seven quick loads (which put them back on) |
 | `torwin` | from a made save ("Torwin's quest"): Hear Truth from its focus, Cyrrus gives Torwin away, Torwin at Windy Point up to his jump |
 | `torwin-base` | a new game and a teleport beside Cyrrus, then a quick save: what that save is made from |
+| `titan-lithos` | Lithos speaks: the whole scene plays by itself |
+| `titan-stratos` | Stratos speaks: every question of a first visit |
+| `titan-hydros` | from a made save ("The Titans"): Hydros speaks, up to her farewell |
+| `titan-pyros` | Pyros speaks, in Malchir's ritual (from the test menu), then the Guardian |
+| `speech-off` | Sound FX off in the options, then Lithos: his lines come as text |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -75,6 +80,20 @@ SAVES=SAVE LIMIT=2000 tools/replay/u8rp.sh replay tests/replay/torwin.rec OUT
 It sets the flags, puts the nine air foci in the backpack and clears the cheater marks. It also leaves out
 `KERNEL.DAT` and `GUMPS.DAT`: without them the game starts with no scripts running, and any build loads the
 save, the shipped `U8.EXE` included. The story before Argentrock is still a new game's (Mordea is alive).
+
+### The Titans
+
+With sound on, a speaker who has a file `SOUND/E<type>.FLX` (Lithos 433, Stratos 385, Hydros 80, Pyros 109)
+says the line and no text is shown, so the screens show only the Avatar's side. To hear a session, film it.
+`titan-hydros` needs a save in which the Ancient Ones have spoken, or Hydros sends the Avatar away:
+
+```sh
+tools/replay/u8rp.sh replay tests/replay/torwin-base.rec BASE
+python3 tools/replay/hydros_save.py BASE SAVE
+SAVES=SAVE LIMIT=3400 tools/replay/u8rp.sh replay tests/replay/titan-hydros.rec OUT
+```
+
+The other sessions start a new game. All five are long: give them `LIMIT=3400`.
 
 ### Videos
 

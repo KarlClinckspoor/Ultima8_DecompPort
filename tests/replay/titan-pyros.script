@@ -1,0 +1,14 @@
+# Pyros, in Malchir's Ritual of Fire (map 12), started from the test menu: a click on the Avatar, "Demo",
+# "Run Pyros", "Bane dead". The Avatar is immortal (P). Ends with the Guardian laughing.
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/50
+cheats/3500
+P/300 m:160,100/100 click:160,95/300 click:95,21/400 click:95,21/400 click:95,61/400
+# Malchir's questions close after 30 seconds, and he takes no answer for a refusal. A click here is "I do not
+# have one.", "I don't have the spell prepared.", "Yes, Master." and the chant, whichever is asked.
+click:20,63/2200
+click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900
+click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900 click:20,63/900
+m:300,190/6000 m:300,190/7000 stop/300
