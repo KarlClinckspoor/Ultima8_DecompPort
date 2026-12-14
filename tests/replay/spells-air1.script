@@ -12,6 +12,6 @@ click:102,21/200 m:300,190/1000   # divination
 click:178,21/200 m:160,90/60 click:160,90/100 m:300,190/900   # heal
 click:92,61/200 m:300,190/900   # reveal
 click:115,41/200 m:300,190/600   # fade
-click:203,41/200 m:300,190/900   # airwalk
-click:107,51/200 m:300,190/700   # truth
+click:203,33/200 m:300,190/900   # airwalk (the list is 8 pixels higher after fade)
+click:107,43/200 m:300,190/700   # truth (the same)
 stop/100
