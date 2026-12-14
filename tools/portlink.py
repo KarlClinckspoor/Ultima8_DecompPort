@@ -89,6 +89,7 @@ def main():
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
         flags = pm.host_flags(pm.headers_tree(tmp), prelude)
         jobs = [('game', p) for p in every if p not in dos_only] + [('port', p) for p in sorted(pm.PORT.glob('*.cpp'))]
+        jobs += [('layer', p) for p in sorted(pm.EXTENDER.glob('*.c'))]
         jobs += [('exhume', p) for p in sorted(pm.RUNTIME.rglob('*.c'))
                  if p.name not in NOT_LINKED and 'platform' not in p.parts and 'stubs' not in p.parts]
 
@@ -99,6 +100,8 @@ def main():
                 cmd = [args.cc, '-c', '-w', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
                     + [x for d in ('platform', 'sys', 'sound', 'gfx', 'ui', 'mem') for x in ('-I', str(pm.RUNTIME / d))] + [
                        '-I', str(pm.RUNTIME.parent / 'include'), str(src), '-o', str(obj)]
+            elif kind == 'layer':
+                cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:
                 cmd = [args.cxx, '-c'] + flags + [str(src), '-o', str(obj)]
             r = run(cmd)
@@ -113,7 +116,7 @@ def main():
                       + next((l for l in err.splitlines() if 'error' in l), '?'))
                 continue
             defined |= names(obj, 'T')
-            if kind != 'exhume':
+            if kind not in ('exhume', 'layer'):
                 for n in names(obj, 'U'):
                     used[n].add(src.name)
         host = host_names(args.cxx, tmp)

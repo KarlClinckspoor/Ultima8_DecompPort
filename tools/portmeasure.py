@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'source'
 RUNTIME = ROOT / 'exhume/runtime/port'
 STAND_INS = RUNTIME / 'include'
+EXTENDER = ROOT / 'exhume/runtime/pharlap'     # Phar Lap's calls and the port's selectors
 COMPAT = ROOT / 'port/u8compat.h'   # compat.h, with the names that are also methods renamed for C++
 PORT = ROOT / 'port'            # the project's port C and bindings (portgame.h)
 BUILD_DIR = SRC / 'U8'          # Borland's current folder in the DOS build (build.py's SRC\U8)
@@ -94,8 +95,13 @@ def host_flags(incs, prelude):
     """How every source, and the port's own C++ that includes game headers, is compiled for the host."""
     return ['-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L',
            '-include', str(COMPAT), '-include', str(prelude),
-           '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
+           '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(EXTENDER), '-I', str(EXTENDER / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
            x for d in incs for x in ('-iquote', str(d))]
+
+
+def extender_flags():
+    """How Exhume's protected-mode layer (EXTENDER), which is C and has no game headers, is compiled."""
+    return ['-std=gnu11', '-D_GNU_SOURCE'] + [x for d in (PORT, EXTENDER, EXTENDER / 'include', RUNTIME) for x in ('-I', str(d))]
 
 
 # Warnings that are errors here, with every other one off: a value that a 64-bit host loses or makes

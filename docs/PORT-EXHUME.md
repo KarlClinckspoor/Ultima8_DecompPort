@@ -155,11 +155,11 @@ run on it, as the rest of the link is missing.
 
 | File | Replaces |
 | --- | --- |
-| `port/u8sel.cpp` | the selector ring and descriptor tables (`DEXT286\SELMNGR.C`, `CDESC.C`), and Exhume's `parmap.c` behind `MK_FP`, `FP_SEG` and `FP_OFF` |
+| `exhume/runtime/pharlap/` | the extender: linear memory, the descriptor table, `MK_FP`, `FP_SEG` and `FP_OFF` (`selmap.c`, in place of Exhume's `parmap.c`), the Phar Lap calls (`pharlap.c`, `include/phapi.h`), and finding the program's image and stack (`progmem.c`) |
+| `port/u8sel.cpp` | the game's classes over it: the selector ring and descriptor tables (`DEXT286\SELMNGR.C`, `CDESC.C`) |
 | `port/u8heap.cpp` | the protected-mode heap (`DEXT286\CPROTMEM.C`), behind `farmalloc`, `malloc` and `new` |
-| `port/pharlap.cpp` | the Phar Lap calls (`port/include/phapi.h`) and `DOSFIX32\SPANKER.C`, `DESCRIPT.C` |
+| `port/spanker.cpp` | `DOSFIX32\SPANKER.C`, `DESCRIPT.C` |
 | `port/biostime.cpp` | `BIOSTIME.C` |
-| `port/u8image.cpp` | nothing: finds the program's image and stack on Linux, macOS and Windows |
 
 - **One block is the machine's linear memory**, low memory and extended memory, and the descriptor table is a
   real table of `Desc`: the sources that read it (`CACHE.C`, `DESKIP.C`, `DEBUGUMP.C`) work as they are.
@@ -169,8 +169,8 @@ run on it, as the rest of the link is missing.
 - **`free` goes to the game's heap too**: the kernel frees with it what it made with `new`.
 - **Not decided yet:** objects are larger on a 64-bit host, so a pool that the game addresses with 16-bit
   offsets (`DLIST.C`) may pass 64 KB.
-- **Not done:** interrupt 8's handler is kept (`u8_int_handler`), but nothing calls it yet; the runtime's
-  timer has to count `u8RpClock`, as the replay build's does. Nothing calls `u8_run_exit_list` at exit yet.
+- **Not done:** interrupt 8's handler is kept (`pharlap_handler`), but nothing calls it yet; the runtime's
+  timer has to count `u8RpClock`, as the replay build's does. Nothing calls `pharlap_run_exit_list` at exit yet.
 
 `python3 tools/porttest.py` builds and runs the layer's tests (`--cxx g++ --sanitize` with the sanitizers);
 they need no game files.
@@ -216,19 +216,18 @@ and the skip-shape writers, whose rows never run backwards. A session that diffe
 
 ## What goes to Exhume
 
-Exhume covers real-mode programs. The protected-mode work may be offered to it, so whatever is not about Ultima 8
-belongs in our fork (`KarlClinckspoor/Exhume`, branch `u8-pharlap`), in Exhume's style, with its documentation and
-tests. `port/` keeps what depends on the game's own classes. To be moved, each as a commit of its own:
+Exhume covered real-mode programs only. The protected-mode work may be offered to it, so whatever is not about
+Ultima 8 belongs in our fork (`KarlClinckspoor/Exhume`, branch `u8-pharlap`), in Exhume's style, with its
+documentation and tests, one subject to a commit. `port/` keeps what depends on the game's own classes.
 
-| Now | In Exhume | Stays here |
-| --- | --- | --- |
-| `port/u8sel.cpp`, `u8sel.h` | linear memory, the descriptor table, regions and windows, `MK_FP`, `FP_SEG`, `FP_OFF`, far pointers as 32 bits: the protected-mode counterpart of `mem/parmap.c` | `SelectorManager`, the methods of `Desc`, and the game's selector ring |
-| `port/pharlap.cpp`, `pharlap.h`, `include/phapi.h` | the Phar Lap calls | `SPANKER.C` and `DESCRIPT.C`'s functions |
-| `port/u8image.cpp` | finding the program's image and stack | nothing |
-| `port/u8format.cpp` | `printf` and `scanf` with Borland's sizes | nothing |
-| `port/u8heap.cpp`, `biostime.cpp`, `u8main.cpp` | nothing | all: the game's memory manager and timer |
-| `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` | C++ in `intaudit.py` and the other tools, as far as it is general | the lists of this game's files |
-| `port/tests/memtest.cpp` | the tests of what moves | the heap's |
+| In the fork | Where |
+| --- | --- |
+| Protected mode and the Phar Lap calls | `runtime/pharlap/`, `docs/port.md` ("Protected mode and Phar Lap"), `runtime/tests/pharlap_test.c` |
+| `[port] extender = "pharlap"` | `tools/portcfg.py`, `docs/config.md` |
+| `replay.c` and `portable.h` for protected mode and C++ | commit 46c0047 |
 
-For that, the layer must stop using the game's headers (`CDESC.H`, `CEXIT.H`): it needs an 80286 descriptor type of
-its own, which has the same 8 bytes as the game's `Desc`.
+| May follow | Now |
+| --- | --- |
+| C++ in the integer audit, and in the other tools as far as it is general | `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` |
+| `printf` and `scanf` with Borland's sizes | `port/u8format.cpp` |
+| Comparing an assembly module with its C in Unicorn, for a program with selectors | not written yet |

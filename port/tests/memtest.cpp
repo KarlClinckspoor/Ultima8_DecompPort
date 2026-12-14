@@ -13,7 +13,8 @@ extern "C" {
 #include "SELMNGR.H"
 #include "CPROTMEM.H"
 #include "SPANKER.H"
-#include "pharlap.h"
+#include "phapi.h"
+#include "protmode.h"
 #include "u8sel.h"
 
 static int failures, checks;
@@ -263,7 +264,7 @@ static void newAndFree(void)
 	pthread_t t;
 
 	test = "new and free";
-	CHECK(u8_linear(p, &linear) && FP_OFF(p) == 0);
+	CHECK(sel_linear(p, &linear) && FP_OFF(p) == 0);
 	u8_free(p);                             /* the kernel frees what it made with new */
 	p = new int;
 	delete p;
@@ -272,7 +273,7 @@ static void newAndFree(void)
 	CHECK(SelectorManager::currentSelectorCount == before);
 	pthread_create(&t, 0, elsewhere, 0);
 	pthread_join(t, &other);
-	CHECK(!u8_linear(other, &linear));      /* another thread has the host's heap */
+	CHECK(!sel_linear(other, &linear));      /* another thread has the host's heap */
 	u8_free(other);
 	p = (int *)farmalloc(40);
 	p[9] = 1234;
@@ -314,12 +315,12 @@ static void conventionalMemory(void)
 	flag = (unsigned char *)MK_FP(sel, regs.bx & 15);
 	CHECK(flag && *flag == 0);
 
-	CHECK(DosGetBIOSSeg(&sel) == 0 && MK_FP(sel, 0x6C) == u8_host(0x46C));
+	CHECK(DosGetBIOSSeg(&sel) == 0 && MK_FP(sel, 0x6C) == sel_host(0x46C));
 	pm_add("the window", vga, sizeof vga, 0xA000);
 	CHECK(DosMapRealSeg(0xA000, 0xFA00, &sel) == 0);
 	CHECK(MK_FP(sel, 320) == vga + 320 && FP_SEG(vga + 320) == sel && FP_OFF(vga + 320) == 320);
 	pm_remove(vga);
-	CHECK(DosMapRealSeg(0xB800, 8000, &sel) == 0 && MK_FP(sel, 160) == u8_host(0xB80A0));
+	CHECK(DosMapRealSeg(0xB800, 8000, &sel) == 0 && MK_FP(sel, 160) == sel_host(0xB80A0));
 	for (n = 0; n < 1000 && DosAllocRealSeg(16, &para, &sel) == 0; n++)
 		;
 	CHECK(n > 0 && n < 1000);
@@ -334,8 +335,8 @@ static void exitList(void)
 	test = "exit list";
 	DosExitList(EXLST_ADD, first);
 	DosExitList(EXLST_ADD, second);
-	u8_run_exit_list();
-	u8_run_exit_list();
+	pharlap_run_exit_list();
+	pharlap_run_exit_list();
 	CHECK(strcmp(order, "21") == 0);
 }
 
@@ -404,15 +405,15 @@ static void vectors(void)
 
 	test = "vectors";
 	memset(&regs, 0, sizeof regs);
-	CHECK(u8_int_handler(8) == 0);
+	CHECK(pharlap_handler(8) == 0);
 	Spanky::init();
 	Spanky::dosSetPassToProtVec(8, tick, &old, &real);
-	CHECK(old && real && u8_int_handler(8) == tick);
-	(*u8_int_handler(8))(regs);
+	CHECK(old && real && pharlap_handler(8) == tick);
+	(*pharlap_handler(8))(regs);
 	(*old)(regs);
 	CHECK(ticks == 1);
 	Spanky::dosSetRealProtVec(8, old, real, &was, &wasReal);
-	CHECK(was == tick && u8_int_handler(8) == 0);
+	CHECK(was == tick && pharlap_handler(8) == 0);
 	CHECK(!DosIsRealIntr(&regs));
 }
 

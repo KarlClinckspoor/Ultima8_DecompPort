@@ -22,6 +22,7 @@ extern "C" {
 #include "SELMNGR.H"
 #include "CPROTMEM.H"
 #include "phapi.h"
+#include "protmode.h"
 #include "u8sel.h"
 
 #define CACHE_FRAGMENT 0x00800000u      /* fragment 0: 8 MB (DOS on 16 MB of memory: under 7) */
@@ -50,7 +51,7 @@ unsigned short ProtMemoryManager::numFragments;
 
 static Block *at(uint32_t linear)
 {
-	return (Block *)u8_host(linear);
+	return (Block *)sel_host(linear);
 }
 
 static void unlinkFree(Block *b)
@@ -200,9 +201,9 @@ void *ProtMemoryManager::allocate(uint32 size, unsigned short tag, unsigned char
 
 			if (addr) {
 				SelectorManager::setupDescriptor(sel, addr, size);
-				u8_sel_own(sel, addr, size);
+				sel_own(sel, addr, size);
 				failedLastRequest = 0;
-				return u8_host(addr);
+				return sel_host(addr);
 			}
 		}
 		if (pass < 2)
@@ -232,7 +233,7 @@ void ProtMemoryManager::free(void *block, unsigned short tag)
 	if (i == numFragments)
 		halt(__FILE__, __LINE__);
 	fragments[i].free(block, tag);
-	u8_sel_disown(sel);
+	sel_disown(sel);
 	SelectorManager::deallocateSelector(sel);
 }
 
@@ -386,7 +387,7 @@ static int inHeap(const void *p)
 {
 	uint32_t linear;
 
-	return u8_linear(p, &linear) && linear >= U8_EXTENDED && linear < U8_LINEAR_SIZE;
+	return sel_linear(p, &linear) && linear >= SEL_EXTENDED && linear < SEL_LINEAR_SIZE;
 }
 
 extern "C" void *u8_malloc(size_t size)
