@@ -19,9 +19,9 @@ recordings are in `tests/replay/`. No file in `source/` changed; new in `tools/r
 | --- | --- | --- |
 | `ghoul` | a sword from map 50, then a ghoul on map 4 killed with swings and kicks, starting stats | same dumps |
 | `spells-earth` | Rock Flesh, Summon Undead, Open Ground, Withstand Death, Grant Peace, Call Quake, Mask of Death, Death Speak (on no necromancer), Meteor Shower | same |
-| `spells-golem` | Create Golem; "Follow" is clicked, but that the golem follows is not confirmed | same |
+| `spells-golem` | Create Golem, "Follow": it comes to the Avatar, and again after he walks off (re-recorded 2026-12-14) | same |
 | `spells-air1` | Divination, Healing Touch, Reveal, Fade From Sight, Air Walk, Hear Truth (re-recorded 2026-12-14: below) | same |
-| `spells-air2` | Aerial Servant, then Intervention; Restoration: see "Open" | same |
+| `spells-air2` | Aerial Servant, a burn from the campfire, Restoration, Intervention (re-recorded 2026-12-14) | same |
 | `spells-ether` | Summon Creature twice, Confusion, Call Destruction, Death Blast, Etherial Travel | same |
 | `spells-devastation` | Devastation, and the tombstone | same |
 | `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames | same |
@@ -78,14 +78,17 @@ situations (a later visit, the fights at the end); Stratos's "Take this Focus" w
    ("Ort Lor") instead of Air Walk and Hear Truth. The script now clicks 8 pixels higher for those two, and the new
    recording casts Air Walk ("Vas Hur Por", 15 mana) and Hear Truth ("An Quas Lor", 3). Two replays (60000 and 45000
    cycles): the same `STATE.OUT`. Mana is byte 45 of an NPC's 49 in the dump's `NPC ` section.
-2. `spells-air2`: the Restoration click is right (the list has not moved yet there) and the Avatar makes the
-   casting gesture, but no mana is spent and nothing else changes, with the target clicked on the legs or the
-   chest. Most likely the spell does nothing on an Avatar at full health; a session that hurts him first would show
-   it. The script is unchanged.
+2. ~~`spells-air2`~~ (2026-12-14): Restoration had never been cast. Aerial Servant asks for a second target once the
+   servant has flown to the first; the script clicked it during the casting gesture, so the servant took the click
+   meant for Restoration instead. (An earlier note here blamed the Avatar's full health; the spell takes its 15 mana
+   before it asks for a target.) The new script waits, then walks him into the campfire: health 42 to 39, Restoration
+   ("Vas In Mani") back to 42, mana 39 to 24.
 3. ~~`spells-death-speak`~~ (2026-12-14): two replays (60000 and 45000 cycles) give byte-identical `STATE.OUT`s.
-   Its script still has no comment lines.
-4. The golem following.
-5. `tests/replay/README.md`: rows for `ghoul` and the spell sessions, the test menu, and the notes below.
+4. ~~The golem following~~ (2026-12-14): the old script clicked "Attack", the row under "Follow". It also needs
+   open ground: beside the camp the golem is stuck among the scenery. It now goes from 488 units away to 64, and after
+   the Avatar's walk from 316 to 76.
+5. ~~`tests/replay/README.md`~~ (2026-12-14): it has rows for `ghoul` and the spell sessions, and the test menu. The
+   notes below are still only here.
 6. The shipped `U8.EXE` has not been tried with any of this section's Titan or no-speech scenes, nor with the
    30-second question limit: all of it is the replay build and the decompiled code.
 7. Speech not reached yet: the Ancient Ones (`E44`, `E597`, `E129`) and Khumash-Gor (`E289`) in the tomb on map 54,
@@ -96,6 +99,11 @@ situations (a later visit, the fights at the end); Stratos's "Take this Focus" w
 
 **Learned about scripts:**
 
+- Two recordings of one script are not always the same run (four of `spells-golem`'s script gave four different
+  files, and in one the menu click missed). Look at what a new recording did before keeping it; its replays are exact.
+- Create Golem works only on earth (types 3, 4, 9 and 470), not on stone. Its quake can move the next menu 8 pixels.
+- For a spell with two targets, leave about 700 polls between them.
+- Runs go in `U8/tools/u8rp/runs/`, not `/tmp`: dense full dumps filled the quota there and cut recordings short.
 - GAP is the wait **before** its entry. To let something play out, put the wait on the next entry.
 - After a teleport to a new map the "get up" scene ignores keys (`c`, `P`) and the camera is still moving, so
   menus open at other heights: wait about 400 to 600 polls.

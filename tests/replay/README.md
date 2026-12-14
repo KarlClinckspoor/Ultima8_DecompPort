@@ -17,6 +17,16 @@ the same state dumps every time:
 | `titan-hydros` | from a made save ("The Titans"): Hydros speaks, up to her farewell |
 | `titan-pyros` | Pyros speaks, in Malchir's ritual (from the test menu), then the Guardian |
 | `speech-off` | Sound FX off in the options, then Lithos: his lines come as text |
+| `ghoul` | a sword from map 50, then a ghoul on map 4 fought with swings and kicks |
+| `spells-earth` | Rock Flesh, Summon Undead, Open Ground, Withstand Death, Grant Peace, Call Quake, Mask of Death, Death Speak (on no necromancer), Meteor Shower |
+| `spells-golem` | Create Golem; told to follow, it comes to the Avatar, and again after he walks off |
+| `spells-air1` | Divination, Healing Touch, Reveal, Fade From Sight, Air Walk, Hear Truth |
+| `spells-air2` | Aerial Servant, a burn from the campfire, Restoration, Intervention |
+| `spells-ether` | Summon Creature twice, Confusion, Call Destruction, Death Blast, Etherial Travel |
+| `spells-devastation` | Devastation, and the tombstone |
+| `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames |
+| `spells-fire2` | Flame Bolt, Create Fire, Explosion, Summon Daemon, Banish Daemon, Conflagration |
+| `spells-death-speak` | Death Speak on the first necromancer: the whole speech |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -134,6 +144,12 @@ The cheats skip code: walking, falling, reach checks and egg triggers on the way
 `avatar.cheater`. Use them to get to the place, then play what the session is for by the game's
 rules (`H` again turns hackmover off), and keep some sessions with none. The cheat menu's window polls far faster
 than the game, so waits inside it are in the thousands.
+
+### The test menu
+
+With cheats on, a left click on the Avatar opens the game's own test menu. "Spell Book" casts any spell with no
+keys, foci, reagents or scrolls (mana is still spent); "Demo" has scenes such as "Run Pyros". The spell
+sessions use it, so they do not cover casting the normal way.
 
 Then copy `OUT/G/RECORD.OUT` to `tests/replay/NAME.rec`. A long stretch of real play can be recorded
 by hand instead with `u8rp.sh play OUT` (Shift-F9 ends it); it then has no script.

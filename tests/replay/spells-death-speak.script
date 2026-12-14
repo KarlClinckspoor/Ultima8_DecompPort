@@ -1,3 +1,5 @@
+# Death Speak, from the test menu, on the first necromancer (map 62): the last wait is the whole speech
+# (tools/replay/keyfeed.py's entries).
 esc/200 esc/2000 esc/3000 esc/3000
 A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
 click:230,61/1000
