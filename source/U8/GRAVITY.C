@@ -89,9 +89,9 @@ void ItemSupport::figureInfo(unsigned short type, const WorldPoint &point, unsig
 			flag = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			flag.getWorldSize(xSize, ySize, zSize);
 			top = ItemData::zArray[item.referent] + zSize;
-			if (x - xSize + 1 > x2 || y - ySize + 1 > y2)
+			if ((int16)(x - xSize + 1) > x2 || (int16)(y - ySize + 1) > y2)
 				continue;
-			if (top != z && (strict == FALSE || top > z || z - 9 > top))
+			if (top != z && (strict == FALSE || top > z || (int16)(z - 9) > top))
 				continue;
 			blockers = CollisionBuffer::volumeFlags(flag) & 0x7fff;
 			if (self && !(CollisionBuffer::surfaceFlags(flag) & 4))
@@ -100,16 +100,16 @@ void ItemSupport::figureInfo(unsigned short type, const WorldPoint &point, unsig
 				continue;
 			if (top == z)
 				touching = 1;
-			if (x - xSize + 1 <= midX1)
+			if ((int16)(x - xSize + 1) <= midX1)
 			{
-				if (y - ySize + 1 <= midY1)
+				if ((int16)(y - ySize + 1) <= midY1)
 					flags |= SUPPORT_WEST_NORTH;
 				if (y >= midY2)
 					flags |= SUPPORT_WEST_SOUTH;
 			}
 			if (x >= midX2)
 			{
-				if (y - ySize + 1 <= midY1)
+				if ((int16)(y - ySize + 1) <= midY1)
 					flags |= SUPPORT_EAST_NORTH;
 				if (y >= midY2)
 					flags |= SUPPORT_EAST_SOUTH;
@@ -211,8 +211,8 @@ void GravityTracker::process(void)
 		if (dest)
 		{
 			int16 dist = abs(ItemData::zArray[item.referent] - dest->z) +
-				(abs(ItemData::xArray[item.referent] - dest->x) +
-				abs(ItemData::yArray[item.referent] - dest->y));
+				(abs((int16)(ItemData::xArray[item.referent] - dest->x)) +
+				abs((int16)(ItemData::yArray[item.referent] - dest->y)));
 			if (dist < 50)
 			{
 				pop(0);
@@ -455,7 +455,7 @@ unsigned char GravityTracker::impact(void)
 	MotionTracker tracker;
 	Npc item(ref);
 
-	if (vz * gravity <= 0)
+	if ((int16)(vz * gravity) <= 0)
 	{
 		if (!tracker.tryMove(ref, WorldPoint(ItemData::xArray[item.referent], ItemData::yArray[item.referent], ItemData::zArray[item.referent] + vz), 4, 0))
 			return TRUE;

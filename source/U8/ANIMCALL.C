@@ -301,7 +301,7 @@ void deathAnimCall(unsigned short victim)
 
 		for (i = 0; table[i]; i += 2)
 		{
-			if (random(100) < table[i + 1])
+			if ((uint16)(random(100)) < table[i + 1])
 			{
 				item = createItem(table[i], 0, victim);
 				if (item.isValid() && OneIn(2))
@@ -473,7 +473,7 @@ void FutureAnim::process(void)
 	{
 		Item item(ref);
 
-		if (item.getFrame() < lastFrame)
+		if ((uint16)item.getFrame() < lastFrame)
 		{
 			Wait *wait = new Wait(2, ref);
 			item.setFrame(item.getFrame() + 1);

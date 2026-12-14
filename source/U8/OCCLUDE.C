@@ -76,8 +76,8 @@ void Zbuffer::make(void)
 	TypeFlag type;
 	uint16 h = ItemCache::regionsIn.minSum + 7;
 	uint16 v = ItemCache::regionsIn.minDiff + 3;
-	int16 rx0 = ((h + v) >> 1) - 4;
-	int16 ry0 = ((h - v) >> 1) - 4;
+	int16 rx0 = ((uint16)(h + v) >> 1) - 4;
+	int16 ry0 = ((uint16)(h - v) >> 1) - 4;
 	init();
 	roof = Camera::roof();
 	regionOrigin(rx0, ry0, originX, originY);
@@ -102,16 +102,16 @@ void Zbuffer::make(void)
 						z = ItemData::zArray[item.referent];
 						int16 x1 = x - zd * 4;
 						int16 y1 = y - zd * 4;
-						left = ((x1 - xd) >> 5) + 1;
+						left = ((int16)(x1 - xd) >> 5) + 1;
 						if (left < 0)
 							left = 0;
-						top = ((y1 - yd) >> 5) + 1;
+						top = ((int16)(y1 - yd) >> 5) + 1;
 						if (top < 0)
 							top = 0;
-						right = ((x1 + 1) >> 5) - 1;
+						right = ((int16)(x1 + 1) >> 5) - 1;
 						if (right >= ZBUFFER_SIZE)
 							right = ZBUFFER_SIZE - 1;
-						bottom = ((y1 + 1) >> 5) - 1;
+						bottom = ((int16)(y1 + 1) >> 5) - 1;
 						if (bottom >= ZBUFFER_SIZE)
 							bottom = ZBUFFER_SIZE - 1;
 						for (int16 cx = left; cx <= right; cx++)
@@ -135,8 +135,8 @@ unsigned char Zbuffer::isHidden(Referent r)
 	unsigned char z, hidden;
 	uint16 h = ItemCache::regionsIn.minSum + 7;
 	uint16 v = ItemCache::regionsIn.minDiff + 3;
-	int16 rx0 = ((h + v) >> 1) - 4;
-	int16 ry0 = ((h - v) >> 1) - 4;
+	int16 rx0 = ((uint16)(h + v) >> 1) - 4;
+	int16 ry0 = ((uint16)(h - v) >> 1) - 4;
 	ZItem item(r);
 	regionOrigin(rx0, ry0, originX, originY);
 	type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
@@ -147,10 +147,10 @@ unsigned char Zbuffer::isHidden(Referent r)
 	z = ItemData::zArray[item.referent];
 	x1 = x - zd * 4;
 	y1 = y - zd * 4;
-	left = (x1 - xd + 1) >> 5;
+	left = (int16)(x1 - xd + 1) >> 5;
 	if (left < 0)
 		left = 0;
-	top = (y1 - yd + 1) >> 5;
+	top = (int16)(y1 - yd + 1) >> 5;
 	if (top < 0)
 		top = 0;
 	right = x >> 5;

@@ -212,8 +212,8 @@ void EggHatcher::process(void)
 	y1 -= egg.getEggYRange() * 32;
 	x2 += egg.getEggXRange() * 32;
 	y2 += egg.getEggYRange() * 32;
-	unsigned char inside = avatarX >= x1 && avatarX - xd + 1 <= x2 && avatarY >= y1 && avatarY - yd + 1 <= y2;
-	if (inside && (eggZ + 48 < avatarZ || eggZ - 48 > avatarZ))
+	unsigned char inside = avatarX >= x1 && (uint16)(avatarX - xd + 1) <= x2 && avatarY >= y1 && (uint16)(avatarY - yd + 1) <= y2;
+	if (inside && ((int16)(eggZ + 48) < avatarZ || (int16)(eggZ - 48) > avatarZ))
 		inside = 0;
 	if (eggOutlineVisible && ((!hatched && inGameMode) || !inGameMode))
 		drawDiamond(egg.getX() + egg.getEggXRange() * 32, egg.getY() + egg.getEggYRange() * 32, eggZ,

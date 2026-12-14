@@ -96,9 +96,9 @@ void DrgNewGump::commandMouseLeft(Event &event)
 			if (size == 0xffff)
 				halt(__FILE__, 128);	// __LINE__ in the original file
 			int16 headerSize = 20;
-			mem.alloc(size + headerSize, 2);
+			mem.alloc((uint16)(size + headerSize), 2);
 			int16 written = FastWriteSkip(vport, rect.f_00, rect.f_02, rect.f_04, rect.f_06, 0, 0, (unsigned char *)mem.get_ptr() + headerSize, GumpColorMap[7]);
-			if (size < written)
+			if (size < (uint16)written)
 				halt(__FILE__, 141);	// __LINE__ in the original file
 			DragShapeHeader *header = (DragShapeHeader *)mem.get_ptr();
 			header->width = rect.width();

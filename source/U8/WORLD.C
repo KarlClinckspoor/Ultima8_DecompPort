@@ -1595,9 +1595,9 @@ void World::postDragItem(Event &)
 						int16 room = box.getCapacity() - box.getContentsVolume();
 						int16 fit;
 						if (flag.family == QUAN_FAMILY)
-							fit = room * 100 / flag.volume;
+							fit = (int16)(room * 100) / flag.volume;
 						else
-							fit = room * 10 / flag.volume;
+							fit = (int16)(room * 10) / flag.volume;
 						if (fit < amount)
 							amount = fit;
 						if (box.isInNpc())
@@ -1607,7 +1607,7 @@ void World::postDragItem(Event &)
 								npc = Npc(npc.getContainer());
 							room = npc.getStr() * 40 - Container(npc.referent).getContentsWeight();
 							if (flag.family == QUAN_FAMILY)
-								fit = room * 10 / flag.weight;
+								fit = (int16)(room * 10) / flag.weight;
 							else
 								fit = room / flag.weight;
 							if (fit < amount)
@@ -1652,8 +1652,8 @@ void World::postDragItem(Event &)
 			dragged.destroy();
 			if (!(item.getStatus() & CONTAINED) && avatar.getRange(item.referent) > 0x80)
 			{
-				dx = abs(dragStart.x - dragLast.x);
-				dy = abs(dragStart.y - dragLast.y);
+				dx = abs((int16)(dragStart.x - dragLast.x));
+				dy = abs((int16)(dragStart.y - dragLast.y));
 				if (dx > dy)
 					dir = dragLast.x > dragStart.x ? 2 : 6;
 				else
@@ -1828,8 +1828,8 @@ void World::dragItem(Event &event)
 				TypeFlag avatarFlag, itemFlag;
 				mode = 0x22;
 				dragStart = avatar.getLoc();
-				dx = abs(dragStart.x - dragLast.x);
-				dy = abs(dragStart.y - dragLast.y);
+				dx = abs((int16)(dragStart.x - dragLast.x));
+				dy = abs((int16)(dragStart.y - dragLast.y));
 				avatarFlag = GlobalTypes.typeFlags[avatar.getType()];
 				avatarFlag.getWorldSize(ax, ay, az);
 				itemFlag = GlobalTypes.typeFlags[dragged.getType()];
@@ -1840,7 +1840,7 @@ void World::dragItem(Event &event)
 						dragStart.x += ix;
 					else
 						dragStart.x -= ax;
-					dragStart.y += (iy - ay) >> 1;
+					dragStart.y += (int16)(iy - ay) >> 1;
 				}
 				else
 				{
@@ -1848,7 +1848,7 @@ void World::dragItem(Event &event)
 						dragStart.y += iy;
 					else
 						dragStart.y -= ay;
-					dragStart.x += (ix - ax) >> 1;
+					dragStart.x += (int16)(ix - ax) >> 1;
 				}
 				dragStart.z += az >> 1;
 				editorItem.dragged.push();

@@ -540,7 +540,7 @@ void CacheNodePtr::verify(char *file, unsigned short line)
 		verifyFailed(979, file, line);
 	if (totalAllocatedBlocks + totalFreeBlocks != totalBlocks)
 		verifyFailed(983, file, line);
-	if (totalBytes - (totalBlocks * NODE_HEADER + allocatedBytes + slop + NODE_HEADER) != freeBytes)
+	if (totalBytes - ((uint16)(totalBlocks * NODE_HEADER) + allocatedBytes + slop + NODE_HEADER) != freeBytes)
 		verifyFailed(987, file, line);
 	CacheNodePtr last = blockRoot.getPrev();
 	int32 lastSize = last.getSize();

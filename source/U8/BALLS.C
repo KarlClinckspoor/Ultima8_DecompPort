@@ -78,11 +78,11 @@ unsigned char Ball::init(BallType t, unsigned short x, unsigned short y, unsigne
 	pt.set(x, y, z);
 	while (!tracker.isClear(260, pt, pt, 4, ref, 0, 0)) {
 		x += 25;
-		if (startX + 200 == x) {
+		if ((uint16)(startX + 200) == x) {
 			x = startX;
 			y += 25;
 		}
-		if (startY + 200 == y) {
+		if ((uint16)(startY + 200) == y) {
 			ball.destroy();
 			return 0;
 		}

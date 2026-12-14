@@ -242,8 +242,8 @@ void jumpAvatar(char dir, char type, Point *point)
 						WorldPoint dest(x, y, z);
 						if (!onItem)
 							target.referent = 0;
-						int16 dx = abs(dest.x - avatar.getX());
-						int16 dy = abs(dest.y - avatar.getY());
+						int16 dx = abs((int16)(dest.x - avatar.getX()));
+						int16 dy = abs((int16)(dest.y - avatar.getY()));
 						int16 dist = max(dx, dy) >> 5;
 						Boolean reachable = avatar.getStr() >= dist && target.isValid() &&
 							GlobalTypes.getTypeFlag(ItemData::typeArray[target.referent]).land;

@@ -18,7 +18,7 @@ void IntList::removeFromList(unsigned short pid)
 			current--;
 			changed = 1;
 		}
-		else if (current > index)
+		else if (current > (uint16)index)
 			current--;
 		last--;
 		return;

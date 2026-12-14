@@ -14,8 +14,8 @@ int16 dist(short x1, short y1, short x2, short y2)
 {
 	int16 dx, dy;
 
-	dx = abs(x1 - x2);
-	dy = abs(y1 - y2);
+	dx = abs((int16)(x1 - x2));
+	dy = abs((int16)(y1 - y2));
 	return dx > dy ? dx : dy;
 }
 
@@ -23,8 +23,8 @@ int16 dist(short x1, short y1, unsigned char z1, short x2, short y2, unsigned ch
 {
 	int16 dx, dy, dz, d;
 
-	dx = abs(x1 - x2);
-	dy = abs(y1 - y2);
+	dx = abs((int16)(x1 - x2));
+	dy = abs((int16)(y1 - y2));
 	dz = abs(z1 - z2);
 	d = dx > dy ? dx : dy;
 	d = d > dz ? d : dz;
@@ -39,7 +39,7 @@ char getDirCoordToCoord(unsigned short x1, unsigned short y1, unsigned short x2,
 	int16 adx = abs(dx);
 	int16 ady = abs(dy);
 
-	if (adx / 2 <= ady && adx * 2 >= ady)
+	if (adx / 2 <= ady && (int16)(adx * 2) >= ady)
 	{
 		if (dx > 0 && dy > 0)
 			return 7;
@@ -49,7 +49,7 @@ char getDirCoordToCoord(unsigned short x1, unsigned short y1, unsigned short x2,
 			return 5;
 		return 1;
 	}
-	if (adx * 2 <= ady)
+	if ((int16)(adx * 2) <= ady)
 	{
 		if (dy >= 0)
 			return 0;

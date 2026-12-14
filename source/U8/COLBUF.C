@@ -89,7 +89,7 @@ int16 CollisionBuffer::scanArea(unsigned short x1, unsigned short y1, unsigned s
 		{
 			type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			footprint(type, xd, yd, zd);
-			if (ItemData::xArray[item.referent] - xd + 1 <= x2 && ItemData::yArray[item.referent] - yd + 1 <= y2 && ItemData::zArray[item.referent] + zd - 1 >= z1)
+			if ((uint16)(ItemData::xArray[item.referent] - xd + 1) <= x2 && (uint16)(ItemData::yArray[item.referent] - yd + 1) <= y2 && (int16)(ItemData::zArray[item.referent] + zd - 1) >= z1)
 			{
 				flags |= volumeFlags(type) & ~COLLIDE_ANY;
 			}
@@ -124,7 +124,7 @@ Boolean CollisionBuffer::isSupported(Referent referent)
 		{
 			type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			footprint(type, xd, yd, zd);
-			if (ItemData::xArray[item.referent] - xd + 1 <= x && ItemData::yArray[item.referent] - yd + 1 <= y && ItemData::zArray[item.referent] + zd == z)
+			if ((uint16)(ItemData::xArray[item.referent] - xd + 1) <= x && (uint16)(ItemData::yArray[item.referent] - yd + 1) <= y && (int16)(ItemData::zArray[item.referent] + zd) == z)
 			{
 				supportFlags |= volumeFlags(type) & ~COLLIDE_ANY;
 			}

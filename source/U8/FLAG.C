@@ -24,7 +24,7 @@ char *GlobalFlag::bits;
 int16 GlobalFlag::get(int16 index, int16 size)
 {
 	int32 word = *(int32 *)(bits + (index >> 3));
-	int32 mask = ((1 << size) - 1) << (index & 7);
+	int32 mask = (int16)(((1 << size) - 1) << (index & 7));
 	int32 value = (word & mask) >> (index & 7);
 	return value;
 }
@@ -32,9 +32,9 @@ int16 GlobalFlag::get(int16 index, int16 size)
 void GlobalFlag::set(int16 index, int16 size, int16 value)
 {
 	int32 *word = (int32 *)(bits + (index >> 3));
-	int32 mask = ~(((1 << size) - 1) << (index & 7));
+	int32 mask = (int16)(~(((1 << size) - 1) << (index & 7)));
 	*word &= mask;
-	*word |= value << (index & 7);
+	*word |= (int16)(value << (index & 7));
 }
 
 void GlobalFlag::destroy(void)
@@ -100,7 +100,7 @@ char GlobalFlag::findFlag(char *name, int16 &index, int16 &size)
 	if (flagSym)
 	{
 		char *p = flagSym;
-		for (uint16 pos = 0; pos < flagSymSize; )
+		for (uint16 pos = 0; pos < (uint16)flagSymSize; )
 		{
 			int16 len = strlen(p) + 1;
 			char *sym = p;

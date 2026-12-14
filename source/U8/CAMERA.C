@@ -250,7 +250,7 @@ void ScreenToWorldCoords(short sx, short sy, unsigned short &x, unsigned short &
 void WorldToScreenCoords(unsigned short x, unsigned short y, short &sx, short &sy)
 {
 	sx = ((int16)(x - y) >> 2) - Camera::_h;
-	sy = ((x + y) >> 3) - Camera::_v;
+	sy = ((uint16)(x + y) >> 3) - Camera::_v;
 }
 
 // Puts every item of the loaded regions that shows on screen into the display list.
@@ -275,7 +275,7 @@ void Camera::add_items_to_list(void)
 		for (int16 diff = ItemCache::regionsIn.minDiff; diff <= ItemCache::regionsIn.maxDiff; diff++)
 		{
 			// Only even sums and differences give whole regions.
-			if ((sum + diff) & 1)
+			if ((int16)(sum + diff) & 1)
 				continue;
 			uint16 rx = (uint16)(sum + diff) >> 1;
 			uint16 ry = (uint16)(sum - diff) >> 1;
@@ -390,13 +390,13 @@ void Camera::move_to(unsigned short x, unsigned short y, unsigned char z, short 
 		c = ShadowSquareLC;
 		r = ShadowSquareTC;
 		if (h < c)
-			dx = ((h & ~(SQUARE_SIZE - 1)) - c) >> SQUARE_SHIFT;
+			dx = (int16)((h & ~(SQUARE_SIZE - 1)) - c) >> SQUARE_SHIFT;
 		if (v < r)
-			dy = ((v & ~(SQUARE_SIZE - 1)) - r) >> SQUARE_SHIFT;
-		if (h + 319 >= c + SQUARE_COLS * SQUARE_SIZE)
-			dx = (((h + 319) & ~(SQUARE_SIZE - 1)) - (c + (SQUARE_COLS - 1) * SQUARE_SIZE)) >> SQUARE_SHIFT;
-		if (v + 199 >= r + SQUARE_ROWS * SQUARE_SIZE)
-			dy = (((v + 199) & ~(SQUARE_SIZE - 1)) - (r + (SQUARE_ROWS - 1) * SQUARE_SIZE)) >> SQUARE_SHIFT;
+			dy = (int16)((v & ~(SQUARE_SIZE - 1)) - r) >> SQUARE_SHIFT;
+		if ((int16)(h + 319) >= (int16)(c + SQUARE_COLS * SQUARE_SIZE))
+			dx = (int16)(((h + 319) & ~(SQUARE_SIZE - 1)) - (c + (SQUARE_COLS - 1) * SQUARE_SIZE)) >> SQUARE_SHIFT;
+		if ((int16)(v + 199) >= (int16)(r + SQUARE_ROWS * SQUARE_SIZE))
+			dy = (int16)(((v + 199) & ~(SQUARE_SIZE - 1)) - (r + (SQUARE_ROWS - 1) * SQUARE_SIZE)) >> SQUARE_SHIFT;
 		if (dx == 0 && dy == 0)
 			goto moved;
 		newCol = (ShadowSquareLC >> SQUARE_SHIFT) + dx;
@@ -413,8 +413,8 @@ void Camera::move_to(unsigned short x, unsigned short y, unsigned char z, short 
 			for (col = 0; col < SQUARE_COLS; col++)
 			{
 				saved[row][col] = ShadowSquare[row][col];
-				if (oldCol + col < newCol || oldCol + col >= newCol + SQUARE_COLS ||
-					oldRow + row < newRow || oldRow + row >= newRow + SQUARE_ROWS)
+				if ((int16)(oldCol + col) < newCol || (int16)(oldCol + col) >= (int16)(newCol + SQUARE_COLS) ||
+					(int16)(oldRow + row) < newRow || (int16)(oldRow + row) >= (int16)(newRow + SQUARE_ROWS))
 				{
 					for (e = NODE(ShadowSquare[row][col])->above; e; )
 					{
@@ -561,7 +561,7 @@ void SwapInt(int16 *a, int16 *b)
 void Line(Vport *vport, int16 x1, int16 y1, int16 x2, int16 y2, unsigned char color)
 {
 	int16 d, incDiagonal, incStraight, xstep, ystep, x, y, dx, dy;
-	if (abs(x2 - x1) < abs(y2 - y1))
+	if (abs((int16)(x2 - x1)) < abs((int16)(y2 - y1)))
 	{
 		if (y1 > y2)
 		{
@@ -570,7 +570,7 @@ void Line(Vport *vport, int16 x1, int16 y1, int16 x2, int16 y2, unsigned char co
 		}
 		xstep = x2 > x1 ? 1 : -1;
 		dy = y2 - y1;
-		dx = abs(x2 - x1);
+		dx = abs((int16)(x2 - x1));
 		d = dx * 2 - dy;
 		incDiagonal = (dx - dy) * 2;
 		incStraight = dx * 2;
@@ -600,7 +600,7 @@ void Line(Vport *vport, int16 x1, int16 y1, int16 x2, int16 y2, unsigned char co
 		}
 		ystep = y2 > y1 ? 1 : -1;
 		dx = x2 - x1;
-		dy = abs(y2 - y1);
+		dy = abs((int16)(y2 - y1));
 		d = dy * 2 - dx;
 		incDiagonal = (dy - dx) * 2;
 		incStraight = dy * 2;
@@ -698,7 +698,7 @@ ScrollProcessPlusPlus::ScrollProcessPlusPlus(unsigned short toX, unsigned short 
 
 void ScrollProcessPlusPlus::process(void)
 {
-	if (steps - step < speed)
+	if ((int16)(steps - step) < speed)
 	{
 		speed >>= 1;
 		if (speed == 0)
@@ -747,8 +747,8 @@ ScrollProcess::ScrollProcess(unsigned short toX, unsigned short toY, unsigned ch
 	WorldToScreenCoords(Camera::getX(), Camera::getY(), x, y);
 	WorldToScreenCoords(toX, toY, destX, destY);
 	destY += Camera::getZ() - toZ;
-	dx = abs(destX - x);
-	dy = abs(destY - y);
+	dx = abs((int16)(destX - x));
+	dy = abs((int16)(destY - y));
 	speed = stepsPerTick;
 	if (destX >= x && destY <= y)
 	{
@@ -903,7 +903,7 @@ void ScrollProcess::process(void)
 
 int16 Camera::scrollTo(unsigned short x, unsigned short y, unsigned char z, int16 speed)
 {
-	if (getX() >= x - 1 && getX() <= x + 1 && getY() >= y - 1 && getY() <= y + 1 &&
+	if (getX() >= (uint16)(x - 1) && getX() <= (uint16)(x + 1) && getY() >= (uint16)(y - 1) && getY() <= (uint16)(y + 1) &&
 		getZ() >= z - 1 && getZ() <= z + 1)
 		return 0;
 	ScrollProcessPlusPlus *scroll = new ScrollProcessPlusPlus(x, y, z, speed);

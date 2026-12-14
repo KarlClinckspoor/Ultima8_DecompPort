@@ -108,7 +108,7 @@ void AvatarStatusGump::draw(short x, short y)
 		DrawLine(GlobalVport::global_ptr, x + 7, rect.f_06 - rect.f_02 + y - 6, x + 7, y + (rect.f_06 - rect.f_02 - 6 - len), 39);
 		DrawLine(GlobalVport::global_ptr, x + 8, rect.f_06 - rect.f_02 + y - 6, x + 8, y + (rect.f_06 - rect.f_02 - 6 - len), 37);
 	}
-	len = npc.getMana() * 14 / (npc.getInt() * 2);
+	len = (int16)(npc.getMana() * 14) / (npc.getInt() * 2);
 	len--;
 	if (len >= 14)
 		len = 13;

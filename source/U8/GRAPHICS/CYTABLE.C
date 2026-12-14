@@ -12,7 +12,7 @@ unsigned char GraphicYtable::verify_ytable(short step, short count)
 	if (index == 0)
 		return 0;
 	for (i = 0; i < n; i++)
-		if (index[i] != index[0] + i * width)
+		if (index[i] != (uint16)(index[0] + i * width))
 			return 0;
 	return 1;
 }

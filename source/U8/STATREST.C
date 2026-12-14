@@ -74,7 +74,7 @@ void FeedAvatar(short amount)
 		return;
 	if (amount > hunger)
 		amount = hunger;
-	int16 heal = (hunger >> 2) - ((hunger - amount) >> 2);
+	int16 heal = (hunger >> 2) - ((int16)(hunger - amount) >> 2);
 	unsigned char str = avatar.getStr();
 	if (heal && avatar.getHp() < str * 2)
 	{

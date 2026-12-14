@@ -440,16 +440,16 @@ Boolean SurfaceItemFinder::inArea(void)
 		zd = flags.zSize * 8;
 		zd == 0 && !flags.fixed ? zd = 1 : 0;
 		if ((what & SURFACE_ON) && ItemData::zArray[referent] == z &&
-			ItemData::xArray[referent] - xd + 1 <= x &&
-			ItemData::yArray[referent] - yd + 1 <= y)
+			(uint16)(ItemData::xArray[referent] - xd + 1) <= x &&
+			(uint16)(ItemData::yArray[referent] - yd + 1) <= y)
 		{
 			where = SURFACE_ON;
 			return TRUE;
 		}
 		if ((what & SURFACE_UNDER) &&
-			FoundItem(surface).getZ() == ItemData::zArray[referent] + zd &&
-			ItemData::xArray[referent] - xd + 1 <= x &&
-			ItemData::yArray[referent] - yd + 1 <= y)
+			FoundItem(surface).getZ() == (int16)(ItemData::zArray[referent] + zd) &&
+			(uint16)(ItemData::xArray[referent] - xd + 1) <= x &&
+			(uint16)(ItemData::yArray[referent] - yd + 1) <= y)
 		{
 			where = SURFACE_UNDER;
 			return TRUE;

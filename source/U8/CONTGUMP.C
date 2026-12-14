@@ -322,9 +322,9 @@ void ContainerGumpBox::draw(short x, short y)
 				r.moveto(rect.f_00 + 1, r.f_02);
 			if (rect.f_02 > r.f_02)
 				r.moveto(r.f_00, rect.f_02 + 1);
-			if (rect.f_04 - width < r.f_00)
+			if ((int16)(rect.f_04 - width) < r.f_00)
 				r.moveto(rect.f_04 - width, r.f_02);
-			if (rect.f_06 - height < r.f_02)
+			if ((int16)(rect.f_06 - height) < r.f_02)
 				r.moveto(r.f_00, rect.f_06 - height);
 			gumpX = r.f_00 + xOffset - rect.f_00;
 			gumpY = r.f_02 + yOffset - rect.f_02;
@@ -584,7 +584,7 @@ void ContainerGump::draw(short x, short y)
 		char intel = avatar.getInt();
 		unsigned char hp = avatar.getHp();
 		int16 mana = avatar.getMana();
-		int16 weight = (Container(avatar.referent).getContentsWeight() + 9) / 10;
+		int16 weight = (int16)(Container(avatar.referent).getContentsWeight() + 9) / 10;
 		int16 armor = avatar.getArmorClass();
 		CacheFont labels((FontType)0);
 		CacheFont numbers((FontType)12);
@@ -660,8 +660,8 @@ void ContainerGump::positionGump(short referent, short x, short y)
 	for (int16 gx = 0; gx < maxX; gx += 8)
 		for (int16 gy = 0; gy < maxY; gy += 8)
 		{
-			uint16 score = abs(left - (gx + (width >> 1)));
-			score += abs(top - (gy + (height >> 1)));
+			uint16 score = abs((int16)(left - (gx + (width >> 1))));
+			score += abs((int16)(top - (gy + (height >> 1))));
 			rect.moveto(gx, gy);
 			Rect *other = rects;
 			for (int16 i = 0; i < gumpCount; i++, other++)

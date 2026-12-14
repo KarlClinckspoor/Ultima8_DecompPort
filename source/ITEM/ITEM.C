@@ -277,7 +277,7 @@ int16 Item::getWeight(void)
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 	int16 family;
 	if ((family = flags.family) == QUAN_FAMILY)
-		return (flags.weight * getQuantity() + 9) / 10;
+		return ((int16)(flags.weight * getQuantity() + 9)) / 10;
 	if (family == REAGENT_FAMILY)
 		return flags.weight * getQuantity();
 	return flags.weight * 10;
@@ -300,9 +300,9 @@ int16 Item::getVolume(void)
 		return 0;
 	int16 family;
 	if ((family = flags.family) == QUAN_FAMILY)
-		return (flags.volume * getQuantity() + 99) / 100;
+		return ((int16)(flags.volume * getQuantity() + 99)) / 100;
 	if (family == REAGENT_FAMILY)
-		return (flags.volume * getQuantity() + 9) / 10;
+		return ((int16)(flags.volume * getQuantity() + 9)) / 10;
 	if (family == CONTAINER_FAMILY && flags.volume == 0)
 		return 1;
 	return flags.volume;
@@ -778,25 +778,25 @@ Boolean Item::touches(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox <= x1 && x1 - fx <= x2)
+		if ((uint16)(x2 - ox) <= x1 && (uint16)(x1 - fx) <= x2)
 		{
-			if (x2 - ox == x1 || x1 - fx == x2)
+			if ((uint16)(x2 - ox) == x1 || (uint16)(x1 - fx) == x2)
 				touching = TRUE;
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy <= y1 && y1 - fy <= y2)
+			if ((uint16)(y2 - oy) <= y1 && (uint16)(y1 - fy) <= y2)
 			{
-				if (y2 - oy == y1 || y1 - fy == y2)
+				if ((uint16)(y2 - oy) == y1 || (uint16)(y1 - fy) == y2)
 					touching = TRUE;
 				z1 = ItemData::zArray[referent];
 				z2 = ItemData::zArray[other];
 				fz <<= 3;
 				oz <<= 3;
-				if (z1 <= z2 + oz && z2 <= z1 + fz)
+				if (z1 <= (int16)(z2 + oz) && z2 <= (int16)(z1 + fz))
 				{
-					if (z1 == z2 + oz || z2 == z1 + fz)
+					if (z1 == (int16)(z2 + oz) || z2 == (int16)(z1 + fz))
 						touching = TRUE;
 					return touching;
 				}
@@ -821,19 +821,19 @@ Boolean Item::overlaps(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox < x1 && x1 - fx < x2)
+		if ((uint16)(x2 - ox) < x1 && (uint16)(x1 - fx) < x2)
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy < y1 && y1 - fy < y2)
+			if ((uint16)(y2 - oy) < y1 && (uint16)(y1 - fy) < y2)
 			{
 				z1 = ItemData::zArray[referent];
 				z2 = ItemData::zArray[other];
 				fz <<= 3;
 				oz <<= 3;
-				if (z1 < z2 + oz && z2 < z1 + fz)
+				if (z1 < (int16)(z2 + oz) && z2 < (int16)(z1 + fz))
 					return TRUE;
 			}
 		}
@@ -855,13 +855,13 @@ Boolean Item::overlapsXY(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox < x1 && x1 - fx < x2)
+		if ((uint16)(x2 - ox) < x1 && (uint16)(x1 - fx) < x2)
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy < y1 && y1 - fy < y2)
+			if ((uint16)(y2 - oy) < y1 && (uint16)(y1 - fy) < y2)
 				return TRUE;
 		}
 	}
@@ -876,7 +876,7 @@ Boolean Item::isOn(Referent other)
 		short ox, oy, oz;
 		Item(other).getFootpad(ox, oy, oz);
 		oz <<= 3;
-		if (ItemData::zArray[referent] == ItemData::zArray[other] + oz)
+		if (ItemData::zArray[referent] == (int16)(ItemData::zArray[other] + oz))
 			return TRUE;
 	}
 	return FALSE;
@@ -897,16 +897,16 @@ Boolean Item::isCompletelyOn(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x1 <= x2 && x1 - fx >= x2 - ox)
+		if (x1 <= x2 && (uint16)(x1 - fx) >= (uint16)(x2 - ox))
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y1 <= y2 && y1 - fy >= y2 - oy)
+			if (y1 <= y2 && (uint16)(y1 - fy) >= (uint16)(y2 - oy))
 			{
 				oz <<= 3;
-				if (ItemData::zArray[referent] == ItemData::zArray[other] + oz)
+				if (ItemData::zArray[referent] == (int16)(ItemData::zArray[other] + oz))
 					return TRUE;
 			}
 		}
@@ -921,7 +921,7 @@ Boolean Item::isAbove(Referent other)
 		short ox, oy, oz;
 		Item(other).getFootpad(ox, oy, oz);
 		oz <<= 3;
-		if (ItemData::zArray[referent] >= ItemData::zArray[other] + oz)
+		if (ItemData::zArray[referent] >= (int16)(ItemData::zArray[other] + oz))
 			return TRUE;
 	}
 	return FALSE;
@@ -934,7 +934,7 @@ Boolean Item::isUnder(Referent other)
 		short fx, fy, fz;
 		getFootpad(fx, fy, fz);
 		fz <<= 3;
-		if (ItemData::zArray[referent] + fz <= ItemData::zArray[other])
+		if ((int16)(ItemData::zArray[referent] + fz) <= ItemData::zArray[other])
 			return TRUE;
 	}
 	return FALSE;
@@ -2139,9 +2139,9 @@ Boolean Item::canReach(Referent other, short range, const WorldPoint *otherPoint
 			to = *otherPoint;
 		else
 			to = target.getLoc();
-		if (from.z < to.z && from.z + zs > to.z)
+		if (from.z < to.z && (int16)(from.z + zs) > to.z)
 			from.z = to.z;
-		else if (from.z < to.z + ozs)
+		else if (from.z < (int16)(to.z + ozs))
 			to.z = from.z;
 		if (tracker.isClear(0, from, to, 4, other, 0, referent) || tracker.targetFirst)
 			return TRUE;

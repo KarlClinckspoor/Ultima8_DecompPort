@@ -818,7 +818,7 @@ void ItemCache::goTo(unsigned short x, unsigned short y, short level)
 		{
 			for (diff = old.minDiff; diff <= old.maxDiff; diff++)
 			{
-				if ((sum + diff) & 1)
+				if ((int16)(sum + diff) & 1)
 					continue;
 				rx = (uint16)(sum + diff) >> 1;
 				ry = (uint16)(sum - diff) >> 1;
@@ -832,7 +832,7 @@ void ItemCache::goTo(unsigned short x, unsigned short y, short level)
 	{
 		for (diff = regionsIn.minDiff; diff <= regionsIn.maxDiff; diff++)
 		{
-			if ((sum + diff) & 1)
+			if ((int16)(sum + diff) & 1)
 				continue;
 			rx = (uint16)(sum + diff) >> 1;
 			ry = (uint16)(sum - diff) >> 1;

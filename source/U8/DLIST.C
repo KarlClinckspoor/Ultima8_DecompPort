@@ -292,10 +292,10 @@ char DisplayList::resort(unsigned short n)
 	unsigned short e, other;
 	node = NODE(n);
 	area = node->area;
-	x1 = (area.left - ShadowSquareLC) >> SQUARE_SHIFT;
-	y1 = (area.top - ShadowSquareTC) >> SQUARE_SHIFT;
-	x2 = (area.right - ShadowSquareLC) >> SQUARE_SHIFT;
-	y2 = (area.bottom - ShadowSquareTC) >> SQUARE_SHIFT;
+	x1 = (int16)(area.left - ShadowSquareLC) >> SQUARE_SHIFT;
+	y1 = (int16)(area.top - ShadowSquareTC) >> SQUARE_SHIFT;
+	x2 = (int16)(area.right - ShadowSquareLC) >> SQUARE_SHIFT;
+	y2 = (int16)(area.bottom - ShadowSquareTC) >> SQUARE_SHIFT;
 	if (x1 < SQUARE_COLS && y1 < SQUARE_ROWS && x2 >= 0 && y2 >= 0)
 	{
 		// Nodes already connected to n need no sorting.
@@ -467,7 +467,7 @@ unsigned short DisplayList::find_target(short x, short y)
 	x += Camera::_h;
 	y += Camera::_v;
 	area = ScreenArea(x, y);
-	square = ShadowSquare[(y - ShadowSquareTC) >> SQUARE_SHIFT][(x - ShadowSquareLC) >> SQUARE_SHIFT];
+	square = ShadowSquare[(int16)(y - ShadowSquareTC) >> SQUARE_SHIFT][(int16)(x - ShadowSquareLC) >> SQUARE_SHIFT];
 	DisplayListNode *sq = NODE(square);
 	DisplayListNode *n;
 	DisplayListEdge *edge, *edge2;
@@ -527,10 +527,10 @@ void DisplayList::mark(ScreenArea &area)
 {
 	int16 x1, x2, y2, x, y;
 	DisplayListNode *node;
-	x1 = (area.left - ShadowSquareLC) >> SQUARE_SHIFT;
-	int16 y1 = (area.top - ShadowSquareTC) >> SQUARE_SHIFT;
-	x2 = (area.right - ShadowSquareLC) >> SQUARE_SHIFT;
-	y2 = (area.bottom - ShadowSquareTC) >> SQUARE_SHIFT;
+	x1 = (int16)(area.left - ShadowSquareLC) >> SQUARE_SHIFT;
+	int16 y1 = (int16)(area.top - ShadowSquareTC) >> SQUARE_SHIFT;
+	x2 = (int16)(area.right - ShadowSquareLC) >> SQUARE_SHIFT;
+	y2 = (int16)(area.bottom - ShadowSquareTC) >> SQUARE_SHIFT;
 	if (x1 < 0)
 		x1 = 0;
 	if (y1 < 0)
@@ -667,9 +667,9 @@ void DisplayList::animate(void)
 			else
 			{
 				// Loop within a group of data frames.
-				frame = (frame + 1) % type.animData + (frame - frame % type.animData);
+				frame = (uint16)(frame + 1) % type.animData + (frame - (uint16)frame % type.animData);
 				if (frame >= frames)
-					frame -= frame % type.animData;
+					frame -= (uint16)frame % type.animData;
 				item.setFrame(frame);
 			}
 			BaseCamera::needSlam = 1;
@@ -698,13 +698,13 @@ void DisplayList::animate(void)
 					BaseCamera::needSlam = 1;
 				}
 			}
-			else if (frame % type.animData)
+			else if ((uint16)frame % type.animData)
 			{
-				frame = (frame + 1) % type.animData + (frame - frame % type.animData);
-				if (frame % type.animData == 0)
+				frame = (uint16)(frame + 1) % type.animData + (frame - (uint16)frame % type.animData);
+				if ((uint16)frame % type.animData == 0)
 					frame++;
 				if (frame >= frames)
-					frame -= frame % type.animData;
+					frame -= (uint16)frame % type.animData;
 				item.setFrame(frame);
 				BaseCamera::needSlam = 1;
 			}

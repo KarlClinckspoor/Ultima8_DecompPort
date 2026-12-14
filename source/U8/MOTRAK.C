@@ -231,9 +231,9 @@ unsigned char MotionTracker::isClear(unsigned short type, const WorldPoint &from
 		left = edge;
 	if ((edge = y - yd) < top)
 		top = edge;
-	if ((edge = x + 480) > right)
+	if ((uint16)(edge = x + 480) > right)
 		right = edge;
-	if ((edge = y + 480) > bottom)
+	if ((uint16)(edge = y + 480) > bottom)
 		bottom = edge;
 
 	if (left < 0) left = 0;
@@ -259,7 +259,7 @@ unsigned char MotionTracker::isClear(unsigned short type, const WorldPoint &from
 		point.y = hitDy + from.y;
 		point.z = hitDz + from.z;
 		if (point.z > MAX_Z)
-			point.z = hitDz + from.z < 0 ? 0 : MAX_Z;
+			point.z = (int16)(hitDz + from.z) < 0 ? 0 : MAX_Z;
 	}
 
 	return info.clear && (info.needSupport ? info.supported && !info.badSurface : TRUE);
@@ -304,7 +304,7 @@ void MotionTracker::makeItSo(void)
 
 			most = ax > ay ? ax : ay;
 			most = most > az ? most : az;
-			force = (ax + ay + az + most) >> 1;
+			force = (int16)(ax + ay + az + most) >> 1;
 		}
 
 		Item(item).move(point.x, point.y, point.z);

@@ -73,7 +73,7 @@ void DL_ItemNode::draw(void)
 			speed++;
 		int16 data = flags.animData;
 		if (data)
-			frame = (frame + theAnimation->f_3c / speed) % data + (frame - frame % data);
+			frame = (frame + theAnimation->f_3c / speed) % data + (uint16)(frame - frame % (uint16)data);
 		else
 		{
 			int16 maxWidth, maxHeight, frames;
@@ -261,10 +261,10 @@ unsigned short DL_ItemNode::find(unsigned short r)
 		int16 top = sy - (xd >> 1) - (yd >> 1) - zd;
 		int16 right = sx + yd;
 		int16 bottom = sy;
-		left = (left - ShadowSquareLC) >> SQUARE_SHIFT;
-		top = (top - ShadowSquareTC) >> SQUARE_SHIFT;
-		right = (right - ShadowSquareLC) >> SQUARE_SHIFT;
-		bottom = (bottom - ShadowSquareTC) >> SQUARE_SHIFT;
+		left = (int16)(left - ShadowSquareLC) >> SQUARE_SHIFT;
+		top = (int16)(top - ShadowSquareTC) >> SQUARE_SHIFT;
+		right = (int16)(right - ShadowSquareLC) >> SQUARE_SHIFT;
+		bottom = (int16)(bottom - ShadowSquareTC) >> SQUARE_SHIFT;
 		n = find(r, left, top, right, bottom);
 		if (!n)
 			n = find(r, 0, 0, SQUARE_COLS - 1, SQUARE_ROWS - 1);
@@ -468,13 +468,13 @@ unsigned char DL_ItemNode::is_target(short x, short y)
 			footpad(yd, xd, zd, flags);
 		else
 			footpad(xd, yd, zd, flags);
-		if (-xd <= x && x <= yd && -zd - (xd >> 1) - (yd >> 1) <= y && y <= 0)
+		if (-xd <= x && x <= yd && (int16)(-zd - (xd >> 1) - (yd >> 1)) <= y && y <= 0)
 		{
 			int16 side = y + (x >> 1);
-			if (side <= 0 && -xd - zd <= side)
+			if (side <= 0 && (int16)(-xd - zd) <= side)
 			{
 				side = y - (x >> 1);
-				if (side <= 0 && -yd - zd <= side)
+				if (side <= 0 && (int16)(-yd - zd) <= side)
 					return 1;
 			}
 		}

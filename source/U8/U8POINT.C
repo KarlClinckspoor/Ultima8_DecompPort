@@ -82,7 +82,7 @@ int16 U8MousePointer::getFrame(int16 x, int16 y)
 				shape = dy < 0 ? 0 : 4;
 			else
 			{
-				int16 slope = dy * 8 / dx;
+				int16 slope = (int16)(dy * 8) / dx;
 				if (slope < -2 && slope > -12)
 					shape = dx < 0 ? 5 : 1;
 				else if (slope <= -12 || slope >= 12)

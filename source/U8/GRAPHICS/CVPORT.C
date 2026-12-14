@@ -21,7 +21,7 @@ unsigned char Vport::alloc(int16 keepYtable)
 	char *mem = 0;
 	uint16 w = rect.width();
 	uint16 h = rect.height();
-	uint32 size = h * w + 2;
+	uint32 size = (uint16)(h * w + 2);
 
 	if ((mem = new char[size]) != 0)
 	{

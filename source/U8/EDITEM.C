@@ -112,7 +112,7 @@ char EditorItem::move(short x, short y)
 			Rect r(p.x, p.y, p.x, p.y);
 			while (!moved && tries)
 			{
-				for (p.x = r.f_00; p.x <= r.f_04; p.x += 4)
+				for (p.x = r.f_00; p.x <= (uint16)r.f_04; p.x += 4)
 				{
 					p.y = r.f_02;
 					if (tracker.can_create(dragged.getType(), p, 0))
@@ -127,7 +127,7 @@ char EditorItem::move(short x, short y)
 						break;
 					}
 				}
-				for (p.y = r.f_02 + 4; p.y <= r.f_06 - 4 && !moved; p.y += 4)
+				for (p.y = r.f_02 + 4; p.y <= (uint16)(r.f_06 - 4) && !moved; p.y += 4)
 				{
 					p.x = r.f_00;
 					if (tracker.can_create(dragged.getType(), p, 0))

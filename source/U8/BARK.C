@@ -175,8 +175,8 @@ void BarkGump::findPlace(void)
 	{
 		for (int16 y = 0; y < maxY; y += 8)
 		{
-			uint16 score = abs(screenX - (x + (width >> 1)));
-			score += abs(screenY - (y + (height >> 1)));
+			uint16 score = abs((int16)(screenX - (x + (width >> 1))));
+			score += abs((int16)(screenY - (y + (height >> 1))));
 			rect.moveto(x, y);
 			Rect *r = rects;
 			for (int16 i = 0; i < numBarks; i++, r++)
@@ -297,7 +297,7 @@ void BarkGump::commandMouseLeft(Event &event)
 		{
 			Wait *wait = (Wait *)Kernel::getProcess(f_4e);
 			uint16 count = wait->count;
-			if (delay * 30 - 12 < count)
+			if ((uint16)(delay * 30 - 12) < count)
 				return;
 		}
 		nextPage();

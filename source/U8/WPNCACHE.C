@@ -58,7 +58,7 @@ void WeaponCache::load(unsigned short type)
 			wpnAnimTable[anim] = (WeaponOffset *)new char[size];
 			if (!wpnAnimTable[anim])
 				halt(__FILE__, 160);	// __LINE__
-			file.readRecord(anim, wpnAnimTable[anim], size, size * overlayIndex);
+			file.readRecord(anim, wpnAnimTable[anim], size, (uint16)(size * overlayIndex));
 		}
 	}
 	file.close();

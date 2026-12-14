@@ -207,5 +207,28 @@ What the types alone do not settle has a macro in `PORTCPP.H`, the original toke
 
 **The integer audit.** Borland computes in 16 bits and compares an unsigned value with a signed one as unsigned;
 the host does both in 32 bits, signed. `python3 tools/intaudit.py` (Exhume's, taught C++) lists every expression
-where that can change the result: 544 when it was first run. Most cannot happen with the game's values. They are
-still to be gone through.
+where that can change the result: 544 when it was first run. Those that the game's values can reach now have the
+cast that DOS applies (`(uint16)(avatarX - xd + 1) <= x2`), and Borland's code is the same with them: tests on map
+coordinates, heights and footprints; weights and volumes of stacks; missiles; the camera and the shadow squares;
+flags; the row table of a viewport; `NewGumpId::check`; `IntList::removeFromList` of a process that is not listed.
+The rest were read and left: indexes into small tables, string lengths, screen and dialog positions, loop bounds,
+and the skip-shape writers, whose rows never run backwards. A session that differs from DOS is the test of that.
+
+## What goes to Exhume
+
+Exhume covers real-mode programs. The protected-mode work may be offered to it, so whatever is not about Ultima 8
+belongs in our fork (`KarlClinckspoor/Exhume`, branch `u8-pharlap`), in Exhume's style, with its documentation and
+tests. `port/` keeps what depends on the game's own classes. To be moved, each as a commit of its own:
+
+| Now | In Exhume | Stays here |
+| --- | --- | --- |
+| `port/u8sel.cpp`, `u8sel.h` | linear memory, the descriptor table, regions and windows, `MK_FP`, `FP_SEG`, `FP_OFF`, far pointers as 32 bits: the protected-mode counterpart of `mem/parmap.c` | `SelectorManager`, the methods of `Desc`, and the game's selector ring |
+| `port/pharlap.cpp`, `pharlap.h`, `include/phapi.h` | the Phar Lap calls | `SPANKER.C` and `DESCRIPT.C`'s functions |
+| `port/u8image.cpp` | finding the program's image and stack | nothing |
+| `port/u8format.cpp` | `printf` and `scanf` with Borland's sizes | nothing |
+| `port/u8heap.cpp`, `biostime.cpp`, `u8main.cpp` | nothing | all: the game's memory manager and timer |
+| `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` | C++ in `intaudit.py` and the other tools, as far as it is general | the lists of this game's files |
+| `port/tests/memtest.cpp` | the tests of what moves | the heap's |
+
+For that, the layer must stop using the game's headers (`CDESC.H`, `CEXIT.H`): it needs an 80286 descriptor type of
+its own, which has the same 8 bytes as the game's `Desc`.

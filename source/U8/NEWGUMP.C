@@ -17,7 +17,7 @@ inline DoubleLinkedList::DoubleLinkedList(void) { head = 0; tail = 0; }
 inline DoubleLink::DoubleLink(DoubleLink *next, DoubleLink *prev) { this->next = next; this->prev = prev; }
 inline int16 NewGump::visibility(void) { return visibilityStack & 3; }
 inline void NewGump::detach(NewGump *kid) { newGumpList.detach(kid); }
-inline unsigned char NewGumpId::check(void) { return !(instance ^ ~f_02); }
+inline unsigned char NewGumpId::check(void) { return !(instance ^ (uint16)~f_02); }
 
 NewGump nullGump(0, 0, 0);
 NewGump *NewGump::prevMouseMoveGump = 0;

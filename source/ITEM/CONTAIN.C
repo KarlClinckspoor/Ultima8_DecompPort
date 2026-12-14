@@ -106,15 +106,15 @@ Boolean Container::can_hold(unsigned short type, short quantity)
 
 	if (flags.family == QUAN_FAMILY)
 	{
-		if (tooHeavy((flags.weight * quantity + 9) / 10))
+		if (tooHeavy((int16)(flags.weight * quantity + 9) / 10))
 			return FALSE;
-		volume = (flags.volume * quantity + 99) / 100;
+		volume = (int16)(flags.volume * quantity + 99) / 100;
 	}
 	else if (flags.family == REAGENT_FAMILY)
 	{
 		if (tooHeavy(flags.weight * quantity))
 			return FALSE;
-		volume = (flags.volume * quantity + 9) / 10;
+		volume = (int16)(flags.volume * quantity + 9) / 10;
 	}
 	else
 	{
@@ -125,7 +125,7 @@ Boolean Container::can_hold(unsigned short type, short quantity)
 		else
 			volume = flags.volume;
 	}
-	if (getCapacity() - getContentsVolume() >= volume)
+	if ((int16)(getCapacity() - getContentsVolume()) >= volume)
 	{
 		if (GlobalTypes.typeFlags[getType()].volume == 0 && (getStatus() & CONTAINED))
 			return Container(getContainer()).can_hold(type, quantity);
