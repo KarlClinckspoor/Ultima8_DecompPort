@@ -99,6 +99,15 @@ def host_flags(incs, prelude):
            x for d in incs for x in ('-iquote', str(d))]
 
 
+def port_cpp():
+    """The port's own C++: port/*.cpp, and port/asm's, one for each assembly module it replaces."""
+    return sorted(PORT.glob('*.cpp')) + port_asm()
+
+
+def port_asm():
+    return sorted((PORT / 'asm').glob('*.cpp'))
+
+
 def extender_flags():
     """How Exhume's protected-mode layer (EXTENDER), which is C and has no game headers, is compiled."""
     return ['-std=gnu11', '-D_GNU_SOURCE'] + [x for d in (PORT, EXTENDER, EXTENDER / 'include', RUNTIME) for x in ('-I', str(d))]

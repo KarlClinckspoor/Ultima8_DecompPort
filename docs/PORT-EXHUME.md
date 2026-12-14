@@ -214,6 +214,31 @@ flags; the row table of a viewport; `NewGumpId::check`; `IntList::removeFromList
 The rest were read and left: indexes into small tables, string lengths, screen and dialog positions, loop bounds,
 and the skip-shape writers, whose rows never run backwards. A session that differs from DOS is the test of that.
 
+## Step 6: the assembly modules (started 2026-12-14)
+
+Each module the game needs gets a C++ file of its own name in `port/asm/`, begun from the old port's
+(`ultima8-portable/game/`). `port/asm/asmdraw.h` has what the drawing ones share.
+
+`tools/asmtest.py` proves them: it runs the routine's own machine code, out of the U8.EXE that the DOS build
+makes, in an emulator of the processor (Unicorn), and the C++ on the same random input, and compares the
+result and every byte of the memory the two share. `port/tests/asmcases.py` makes the inputs.
+
+```sh
+exhume/.venv/bin/python tools/asmtest.py --dos OUT          # OUT: a build.py --dos run's --out folder
+exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the cases, a new seed
+```
+
+| Modules | Routines | State |
+| --- | --- | --- |
+| The shape drawers, `COLLIDE`, boxes, lines and pixels, viewport copies, screen scrolls (24 modules) | 24 | the same as the original: 9,000 random cases each, and with the undefined-behaviour sanitizer |
+| `CACHENOD`, `AREAFIND`, `MOTCHECK`, `DLASM` and the rest | 63 names | not done |
+
+A routine that calls DOS or does arithmetic on selectors cannot be run this way. Two things it showed:
+
+- **`SDFDXF.ASM` loses its stack** on an uncompressed, translucent, mirrored frame that no side cuts: DOS
+  crashed. The C++ stops with a message there, and the test leaves that input out.
+- **`CPYVD.ASM`'s other routines** are called by nothing, so only `SlamScreen` is there.
+
 ## What goes to Exhume
 
 Exhume covered real-mode programs only. The protected-mode work may be offered to it, so whatever is not about
@@ -230,4 +255,4 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | --- | --- |
 | C++ in the integer audit, and in the other tools as far as it is general | `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` |
 | `printf` and `scanf` with Borland's sizes | `port/u8format.cpp` |
-| Comparing an assembly module with its C in Unicorn, for a program with selectors | not written yet |
+| Comparing an assembly module with its C in Unicorn, for a program with selectors | `tools/asmtest.py`; to be made general when the modules are done |

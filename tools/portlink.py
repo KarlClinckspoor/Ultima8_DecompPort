@@ -88,7 +88,7 @@ def main():
         prelude = tmp / 'prelude.h'
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
         flags = pm.host_flags(pm.headers_tree(tmp), prelude)
-        jobs = [('game', p) for p in every if p not in dos_only] + [('port', p) for p in sorted(pm.PORT.glob('*.cpp'))]
+        jobs = [('game', p) for p in every if p not in dos_only] + [('port', p) for p in pm.port_cpp()]
         jobs += [('layer', p) for p in sorted(pm.EXTENDER.glob('*.c'))]
         jobs += [('exhume', p) for p in sorted(pm.RUNTIME.rglob('*.c'))
                  if p.name not in NOT_LINKED and 'platform' not in p.parts and 'stubs' not in p.parts]
