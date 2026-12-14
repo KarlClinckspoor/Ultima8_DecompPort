@@ -13,7 +13,32 @@
 #ifndef U8_COMPAT_H
 #define U8_COMPAT_H
 
+/* Exhume's runtime is C, and compat.h and its stand-ins for Borland's headers declare it with no
+   extern "C" of their own, so they are included here inside one. The host's headers come first,
+   outside it: C++'s have templates, and after this compat.h's own includes of them do nothing. */
+#include <stdint.h>
+#include <stddef.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <time.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+extern "C" {
 #include "compat.h"
+#include <alloc.h>
+#include <bios.h>
+#include <conio.h>
+#include <dir.h>
+#include <dos.h>
+#include <io.h>
+#include <mem.h>
+}
 
 #undef read
 #undef write
@@ -29,6 +54,15 @@
 #define unlink bc_unlink
 #define rename bc_rename
 #define exit bc_exit
+
+/* The game's own memory manager is behind malloc and free as well as new (DEXT286\CPROTMEM.C), and
+   the kernel frees with free what it made with new: both go to the port's (port/u8heap.cpp). */
+extern "C" void *u8_malloc(size_t size);
+extern "C" void u8_free(void *block);
+#undef malloc
+#undef free
+#define malloc u8_malloc
+#define free u8_free
 
 /* Borland C++'s <stdlib.h> gives C++ no max and min (the game defines its own: GRAPHICS\CPALETTE.C,
    ANIM.C), random as an inline function of one int, and abs for an int only, which an unsigned or
@@ -47,6 +81,7 @@ inline int abs(unsigned long x) { return abs((int)x); }
 #define O_DEVICE 0x2000                    /* <fcntl.h>: the handle is a device */
 #define _HEAPOK 2                          /* <alloc.h>: heapcheck's all-is-well */
 enum text_modes { LASTMODE = -1, BW40 = 0, C40, BW80, C80, MONO = 7, C4350 = 64 };  /* <conio.h> */
+extern "C" {
 void gotoxy(int x, int y);
 void textmode(int mode);
 void window(int left, int top, int right, int bottom);
@@ -65,6 +100,7 @@ struct find_t {                            /* <dos.h> */
 unsigned _dos_findfirst(const char *path, unsigned attrib, struct find_t *found);
 unsigned _dos_findnext(struct find_t *found);
 void _dos_getdrive(unsigned *drive);
+}
 /* Borland's setvect and getvect take and give an interrupt function of any arguments, void
    interrupt (*)(...), which C++ keeps apart from Exhume's void (*)(). */
 void setvect(int intno, void (*isr)(...));

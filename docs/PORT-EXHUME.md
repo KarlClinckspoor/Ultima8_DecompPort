@@ -134,3 +134,48 @@ The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in, and the DOS bu
 `U8RP.EXE` runs in DOSBox-X: a short session into a new game records, and its replays are
 byte-identical. There are no kept recordings yet. `docs/HANDOFF-EXHUME.md` has the details and the
 next steps.
+
+## Step 4: the link (started 2026-12-14)
+
+`python3 tools/portlink.py` compiles the game, `port/` and Exhume's runtime for the host and lists the
+names that the game uses and nothing defines (`--list all`; `--who NAME` for who uses one).
+
+| | Names missing |
+| --- | ---: |
+| Before | 249 |
+| Exhume's C declared as C to the game's C++ (`port/u8compat.h`) | 212 |
+| The Phar Lap layer | 179 |
+
+The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
+the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
+XMIDI driver, Exhume's `replay.c` and diagnostics, a few of Borland's calls, the interrupt flag, constructors
+that Borland found inline in other sources, and parts of the same DOS-only and assembly classes.
+
+**The Phar Lap layer.** It links with the game's objects and passes its own tests; the game itself has not
+run on it, as the rest of the link is missing.
+
+| File | Replaces |
+| --- | --- |
+| `port/u8sel.cpp` | the selector ring and descriptor tables (`DEXT286\SELMNGR.C`, `CDESC.C`), and Exhume's `parmap.c` behind `MK_FP`, `FP_SEG` and `FP_OFF` |
+| `port/u8heap.cpp` | the protected-mode heap (`DEXT286\CPROTMEM.C`), behind `farmalloc`, `malloc` and `new` |
+| `port/pharlap.cpp` | the Phar Lap calls (`port/include/phapi.h`) and `DOSFIX32\SPANKER.C`, `DESCRIPT.C` |
+| `port/biostime.cpp` | `BIOSTIME.C` |
+| `port/u8image.cpp` | nothing: finds the program's image and stack on Linux, macOS and Windows |
+
+- **One block is the machine's linear memory**, low memory and extended memory, and the descriptor table is a
+  real table of `Desc`: the sources that read it (`CACHE.C`, `DESKIP.C`, `DEBUGUMP.C`) work as they are.
+- **Heap blocks never move.** In DOS the garbage collector slides blocks and rebases their selectors; the port's
+  pointers are host addresses and would be left behind. The collector still asks the game for memory back.
+  The heap is larger instead: 8 MB for the cache, 64 MB for the rest.
+- **`free` goes to the game's heap too**: the kernel frees with it what it made with `new`.
+- **Not decided yet:** objects are larger on a 64-bit host, so a pool that the game addresses with 16-bit
+  offsets (`DLIST.C`) may pass 64 KB. That belongs to the widths and layout pass.
+- **Not done:** interrupt 8's handler is kept (`u8_int_handler`), but nothing calls it yet; the runtime's
+  timer has to count `u8RpClock`, as the replay build's does. Nothing calls `u8_run_exit_list` at exit yet.
+
+`python3 tools/porttest.py` builds and runs the layer's tests (`--cxx g++ --sanitize` with the sanitizers);
+they need no game files.
+
+**Compilers.** `clang++` for the host: `sudo apt install clang`. For the others, `mingw-w64` or Zig's clang
+(`uv tool install ziglang`, then `python-zig c++ -target aarch64-macos` or `x86_64-windows-gnu`). The layer
+compiles for both; it has run on Linux only.

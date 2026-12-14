@@ -227,8 +227,9 @@ layer, which has not been started anywhere.
    `compare.txt` must match `master`'s (289 of 291 parts identical; the two that differ are the
    build date and the debug data, as on `master`). Every hook below passes it: the retail build's
    bytes are unchanged.
-2. `python3 tools/portmeasure.py`: 172 sources compile for the host, 0 errors (11 DOS-only files
-   listed, not compiled).
+2. `python3 tools/portmeasure.py`: 172 sources compile for the host, 0 errors (12 DOS-only files
+   listed, not compiled). `python3 tools/portlink.py`: no more names missing than before (179).
+   `python3 tools/porttest.py`: 0 failed.
 3. `python3 tools/repocheck.py`: all checks pass.
 
 ## Done
@@ -304,9 +305,9 @@ To run it: copy the game folder, put `U8RP.EXE` in it, and put the `UNKCOFF.DAT`
 2. **The first kept session.** *Done*: `devon`, see above.
 3. **Replay each session twice in DOS** and compare the `STATE.OUT`s (`tools/replay.py compare
    --same-build`). Mask what differs by design, find what differs by accident.
-4. **Step 4, the native link** (`docs/PORT-EXHUME.md`): the port's `rpport.h` (the same
-   bindings for the host), the Phar Lap layer and selector table, Borland's library, the 11
-   DOS-only files in `port/`, the assembly modules in C checked in Unicorn (PR #4's harness on
+4. **Step 4, the native link** (`docs/PORT-EXHUME.md`). *Started*: the Phar Lap layer and the selector
+   table are in `port/`. The rest: the port's `rpport.h` (the same
+   bindings for the host), Borland's library, the other DOS-only files in `port/`, the assembly modules in C checked in Unicorn (PR #4's harness on
    `master`). The NPC section must be written in Borland's 49-byte layout field by field on the
    host (`RPDUMP.C` checks the size only under Borland).
 5. **Step 5**: the port replays the DOS sessions with every dump identical; goldens for CI.

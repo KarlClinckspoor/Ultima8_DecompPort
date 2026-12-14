@@ -89,12 +89,17 @@ def resolve(base, parts):
     return cur
 
 
-def compile_one(cxx, incs, prelude, f):
-    cmd = [cxx, '-fsyntax-only', '-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-ferror-limit=0',
-           '-fno-color-diagnostics', '-fno-caret-diagnostics', '-D_POSIX_C_SOURCE=200809L',
+def host_flags(incs, prelude):
+    """How every source, and the port's own C++ that includes game headers, is compiled for the host."""
+    return ['-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L',
            '-include', str(COMPAT), '-include', str(prelude),
            '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
-           x for d in incs for x in ('-iquote', str(d))] + [str(f)]
+           x for d in incs for x in ('-iquote', str(d))]
+
+
+def compile_one(cxx, incs, prelude, f):
+    cmd = [cxx, '-fsyntax-only', '-ferror-limit=0', '-fno-color-diagnostics', '-fno-caret-diagnostics'] \
+        + host_flags(incs, prelude) + [str(f)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     errs = []
     for line in r.stderr.splitlines():

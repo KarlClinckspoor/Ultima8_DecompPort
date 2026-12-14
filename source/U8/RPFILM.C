@@ -1,6 +1,6 @@
 // flags: -P -3 -O -Ob -Oe -Og -Oi -Ol -Om -Ov -Z -G -k- -d -r- -zCKERNEL_TEXT
 // name: RPFILM.C
-// replay: only
+// replay: only; port: dos-only (DOS file calls; the port films itself)
 
 // A replay as a video (tools/replay/film.py, tests/replay/README.md): with U8RPFILM in the
 // environment the replay build writes what the player would see and hear to FILM.000, FILM.001 ...,
