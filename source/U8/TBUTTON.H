@@ -1,5 +1,6 @@
 #ifndef TBUTTON_H
 #define TBUTTON_H
+#include "PORTCPP.H"
 
 #include "BUTTON.H"
 
@@ -8,7 +9,7 @@ class NewGump;
 class TextPushButton : public PushButton
 {
 public:
-	unsigned _frame;
+	uint16 _frame;
 	unsigned char color;
 	char *text;
 
@@ -16,13 +17,13 @@ public:
 	virtual void draw(short, short);
 	virtual void select(void);
 	virtual void unselect(void);
-	inline int set_frame(int);
+	inline int16 set_frame(int16);
 };
 
 class TextActivatorButton : public ActivatorButton
 {
 public:
-	unsigned _frame;
+	uint16 _frame;
 	unsigned char color;
 	char *text;
 
@@ -30,7 +31,7 @@ public:
 	virtual void draw(short, short);
 	virtual void select(void);
 	virtual void unselect(void);
-	inline int set_frame(int);
+	inline int16 set_frame(int16);
 };
 
 #endif

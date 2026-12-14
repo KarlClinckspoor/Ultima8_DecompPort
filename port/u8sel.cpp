@@ -19,10 +19,10 @@ static Desc entries[ENTRIES];
 static unsigned char *memory;
 
 Desc *LocalDescriptorTable::table = entries;
-unsigned long LocalDescriptorTable::limit = ENTRIES * 8 - 1;
+uint32 LocalDescriptorTable::limit = ENTRIES * 8 - 1;
 unsigned short LocalDescriptorTable::mappedSelector;
 Desc *GlobalDescriptorTable::table = entries;
-unsigned long GlobalDescriptorTable::limit = ENTRIES * 8 - 1;
+uint32 GlobalDescriptorTable::limit = ENTRIES * 8 - 1;
 unsigned short GlobalDescriptorTable::mappedSelector;
 
 /* Host memory outside the block, with its linear address. */
@@ -31,7 +31,7 @@ struct Region {
 	unsigned char *base;
 	uint32_t size, linear;
 	unsigned short sel;
-	unsigned long used;             /* a window: when a pointer was last split through it */
+	uint32 used;             /* a window: when a pointer was last split through it */
 };
 #define MAX_REGIONS 32
 static Region regions[MAX_REGIONS];
@@ -41,7 +41,7 @@ static uint32_t nextRegion = U8_REGIONS;
 #define WINDOWS 8
 #define WINDOW_SIZE 0x10000u
 static Region windows[WINDOWS];
-static unsigned long windowClock;
+static uint32 windowClock;
 
 /* Whose memory is whose: the selector FP_SEG gives for a pointer, by base. */
 struct Owner {
@@ -419,7 +419,7 @@ void initReservedSelectors(void)
 
 /* A pointer to a linear address. The selector is moved as in DOS, since the game takes the
    pointer apart (DESKIP.C); the pointer itself stays good however many are made after it. */
-void *makePtr(unsigned long linear)
+void *makePtr(uint32 linear)
 {
 	if (linear < 0x400)
 		Fatal("%s %d", __FILE__, __LINE__);
@@ -445,12 +445,12 @@ HoldPointers::~HoldPointers(void)
 		LocalDescriptorTable::getDesc(reservedSel[i])->setBase(base[i]);
 }
 
-long Desc::getBase(void)
+int32 Desc::getBase(void)
 {
-	return (long)((uint32_t)baseHigh << 24 | (uint32_t)baseMid << 16 | baseLow);
+	return (int32)((uint32_t)baseHigh << 24 | (uint32_t)baseMid << 16 | baseLow);
 }
 
-void Desc::setLimit(unsigned long l)
+void Desc::setLimit(uint32 l)
 {
 	limit = l;
 	limitHigh &= 0xF0;
@@ -541,15 +541,15 @@ void SelectorManager::deallocateSelector(unsigned short sel)
 	currentSelectorCount++;
 }
 
-void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base)
+void SelectorManager::setupDescriptor(unsigned short sel, uint32 base)
 {
 	LocalDescriptorTable::getDesc(sel)->setBase(base);
 }
 
-void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base, unsigned long size)
+void SelectorManager::setupDescriptor(unsigned short sel, uint32 base, uint32 size)
 {
 	Desc *desc = LocalDescriptorTable::getDesc(sel);
-	unsigned long pages;
+	uint32 pages;
 
 	desc->setBase(base);
 	if (size > 0x100000L) {
@@ -565,7 +565,7 @@ void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base, un
 }
 
 /* Only the collector calls it, and here nothing moves. */
-void SelectorManager::remapBase(unsigned long, unsigned long)
+void SelectorManager::remapBase(uint32, uint32)
 {
 	port_fatal("a heap block was moved");
 }
@@ -595,4 +595,37 @@ void u8_game_thread(void)
 int u8_on_game_thread(void)
 {
 	return gameThread;
+}
+
+/* A pointer as usecode keeps it, and back. The program's data is one region here and may be longer
+   than an offset can say: past its first 64 KB, each 64 KB has a selector of its own from its first use
+   on, so a pointer is the same 32 bits each time and stays good. */
+int32 port_far_long(const void *p)
+{
+	enum { PIECES = 256 };
+	static struct { uint32_t base; unsigned short sel; } pieces[PIECES];
+	static int numPieces;
+	unsigned seg, off;
+	uint32_t linear;
+	int i;
+
+	split(p, &seg, &off);
+	if (off <= 0xFFFF)
+		return (int32)((uint32)seg << 16 | off);
+	if (!u8_linear(p, &linear))
+		port_fatal("selectors: %p is %u bytes into its region and has no address", p, off);
+	for (i = 0; i < numPieces && pieces[i].base != (linear & ~0xFFFFu); i++)
+		;
+	if (i == numPieces) {
+		if (i == PIECES || !(pieces[i].sel = u8_sel_map(linear & ~0xFFFFu, 0x10000)))
+			port_fatal("selectors: none left for the program's data");
+		pieces[i].base = linear & ~0xFFFFu;
+		numPieces++;
+	}
+	return (int32)((uint32)pieces[i].sel << 16 | (linear & 0xFFFF));
+}
+
+char *port_far_ptr(int32 v)
+{
+	return (char *)MK_FP((uint32)v >> 16, (uint32)v & 0xFFFF);
 }

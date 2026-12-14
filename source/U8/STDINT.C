@@ -18,10 +18,10 @@ StdIntHandler::StdIntHandler(void)
 void StdIntHandler::process(void)
 {
 	ProcessInterrupt *p;
-	unsigned long mask;
-	unsigned long bit;
-	unsigned long arg;
-	int i;
+	uint32 mask;
+	uint32 bit;
+	uint32 arg;
+	int16 i;
 
 	intList.last = intList.count;
 	if (intList.last)

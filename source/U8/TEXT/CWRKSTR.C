@@ -44,7 +44,7 @@ char *SimpleVirtualString::alloc(short n)
 void SimpleVirtualString::concatenate(const char *s)
 {
 	char *end;
-	int left;
+	int16 left;
 
 	if (string)
 	{
@@ -77,7 +77,7 @@ void SimpleVirtualString::empty(void)
 
 char *SimpleVirtualString::operator=(const char *s)
 {
-	int length;
+	int16 length;
 
 	if (!s)
 	{
@@ -104,8 +104,8 @@ char *SimpleVirtualString::operator=(const char *s)
 // Grows the buffer when memory allows, else keeps what fits.
 char *SimpleVirtualString::operator+=(const char *s)
 {
-	int length;
-	int newSize;
+	int16 length;
+	int16 newSize;
 
 	if (s)
 	{
@@ -129,7 +129,7 @@ char *SimpleVirtualString::operator+=(const char *s)
 void SimpleVirtualString::swap(SimpleVirtualString &other)
 {
 	char *otherString;
-	int otherSize;
+	int16 otherSize;
 
 	otherString = string;
 	otherSize = size;
@@ -150,7 +150,7 @@ char *SimpleVirtualString::assemble(const char *format, ...)
 }
 
 // Drops the last character.
-int SimpleVirtualString::operator--(void)
+int16 SimpleVirtualString::operator--(void)
 {
 	string[--size - 1] = 0;
 	return FP_OFF(string);

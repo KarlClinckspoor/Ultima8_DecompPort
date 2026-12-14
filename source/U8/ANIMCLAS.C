@@ -24,7 +24,7 @@ StandingLeap::StandingLeap(unsigned short npc, char d, WorldPoint *point) :
 			zDiff = target.z - avatar.getZ();
 		}
 		AnimNode node;
-		for (int i = 0; i < jumpFrames; i++)
+		for (int16 i = 0; i < jumpFrames; i++)
 		{
 			AnimCache::getNode(1, ANIM_JUMP, avatar.getDir(), i, &node);
 			totalDist += node.deltaDir * 4;
@@ -36,9 +36,9 @@ StandingLeap::StandingLeap(unsigned short npc, char d, WorldPoint *point) :
 // difference over the frames after the fifth.
 WorldPoint StandingLeap::getPoint(WorldPoint point, char d, AnimNode node)
 {
-	int step = node.deltaDir * 4;
-	int dx;
-	int dy;
+	int16 step = node.deltaDir * 4;
+	int16 dx;
+	int16 dy;
 	char dz;
 
 	if (!totalDist)
@@ -48,12 +48,12 @@ WorldPoint StandingLeap::getPoint(WorldPoint point, char d, AnimNode node)
 	}
 	else
 	{
-		long x = ((long)target.x - start.x) * step / totalDist;
-		long y = ((long)target.y - start.y) * step / totalDist;
-		int frame = Npc::npcData[avatar.referent].animFrame;
-		long z = node.deltaZ;
+		int32 x = ((int32)target.x - start.x) * step / totalDist;
+		int32 y = ((int32)target.y - start.y) * step / totalDist;
+		int16 frame = Npc::npcData[avatar.referent].animFrame;
+		int32 z = node.deltaZ;
 		if (frame > 5)
-			z += (long)zDiff / (jumpFrames - 5);
+			z += (int32)zDiff / (jumpFrames - 5);
 		dx = x;
 		dy = y;
 		dz = z;

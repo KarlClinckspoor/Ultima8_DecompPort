@@ -16,8 +16,8 @@
 // Inline in the shared headers when this file was built.
 inline NewGumpId::NewGumpId(unsigned char type, unsigned char id) { instance = (type << 8) | id; f_02 = ~instance; f_04 = 0; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline char Event::isShift(void) { return (data >> 16) & 3; }
 
 TextEditGump *TextEditGump::focus = 0;
@@ -31,7 +31,7 @@ TextEditGump::TextEditGump(unsigned char id, NewGump *parent, char *buffer, unsi
 	tabNext = next;
 	if (initial)
 		strcpy(text, initial);
-	int height = GlobalFont::global_ptr->height(' ');
+	int16 height = GlobalFont::global_ptr->height(' ');
 	rect = Rect(0, 0, width, height + 2);
 	reset(1, 0);
 	findScrollPos();
@@ -73,29 +73,29 @@ void TextEditGump::draw(short x, short y)
 	findScrollPos();
 	if (focus == this && selStart < selEnd)
 	{
-		int start = findLoc(selStart);
-		int end = findLoc(selEnd);
+		int16 start = findLoc(selStart);
+		int16 end = findLoc(selEnd);
 		DrawBox(GlobalVport::global_ptr, x + start + 1, y + 1, x + end, y + rect.height() - 2, GumpColorMap[8]);
 	}
-	GlobalFont::global_ptr->printf(x + 3, y + rect.height() - 2, rect.width() - 3, text + scroll);
+	GlobalFont::global_ptr->printf(x + 3, y + rect.height() - 2, (int16)(rect.width() - 3), text + scroll);
 	if (focus == this)
 	{
-		int at = findLoc(cursor);
+		int16 at = findLoc(cursor);
 		DrawLine(GlobalVport::global_ptr, x + at, y + 2, x + at, y + rect.height() - 2, GumpColorMap[0]);
 	}
 }
 
 // Pixel offset of character `pos` from the left edge.
-int TextEditGump::findLoc(int pos)
+int16 TextEditGump::findLoc(int16 pos)
 {
-	int width;
+	int16 width;
 	if (scroll >= pos || len < pos)
 		width = 0;
 	else
 	{
 		char saved = text[pos];
 		text[pos] = 0;
-		int height;
+		int16 height;
 		GlobalFont::global_ptr->Font::dim(text + scroll, width, height);
 		text[pos] = saved;
 	}
@@ -103,12 +103,12 @@ int TextEditGump::findLoc(int pos)
 }
 
 // Character nearest to pixel offset `x`.
-int TextEditGump::findChar(short x)
+int16 TextEditGump::findChar(short x)
 {
-	int height, width;
-	int i = scroll;
-	int prev = 0;
-	int at = 2;
+	int16 height, width;
+	int16 i = scroll;
+	int16 prev = 0;
+	int16 at = 2;
 	while (at < x && len > i)
 	{
 		GlobalFont::global_ptr->dim(text[i], width, height);
@@ -161,7 +161,7 @@ void TextEditGump::commandMouseLeft(Event &event)
 
 void TextEditGump::commandMouseMovement(Event &event)
 {
-	int pos = cursor;
+	int16 pos = cursor;
 	if (contains(event))
 		pos = findChar(getRelX(event));
 	else

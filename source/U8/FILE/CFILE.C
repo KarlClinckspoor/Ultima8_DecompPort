@@ -20,9 +20,9 @@ inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 char *FileModeName[16] = {"ReadOnly", "WriteOnly", "ReadWrite", "NoShareReadOnly", "NoShareWriteOnly", "NoShareReadWrite", "ReadShareReadOnly", "ReadShareWriteOnly", "ReadShareReadWrite", "WriteShareReadOnly", "WriteShareWriteOnly", "WriteShareReadWrite", "RWShareReadOnly", "RWShareWriteOnly", "RWShareReadWrite", "Bad Mode"};
 
 // Index of a mode in FileModeName.
-int TranslateMode(OpenMode mode)
+int16 TranslateMode(OpenMode mode)
 {
-	int index;
+	int16 index;
 
 	switch (mode)
 	{
@@ -46,7 +46,7 @@ int TranslateMode(OpenMode mode)
 	return index;
 }
 
-void BaseFile::fileError(int error, char *file, int line)
+void BaseFile::fileError(int16 error, char *file, int16 line)
 {
 	char source[30];
 
@@ -95,9 +95,9 @@ void BaseFile::open(const char *name, OpenMode mode)
 
 unsigned char BaseFile::eof(void)
 {
-	long pos = tell();
+	int32 pos = tell();
 	seek(0, FromEnd);
-	long end = tell();
+	int32 end = tell();
 	seek(pos, FromStart);
 	return pos >= end;
 }
@@ -200,9 +200,9 @@ void BaseFile::close(void)
 	}
 }
 
-long BaseFile::seek(long offset, SeekMode from)
+int32 BaseFile::seek(int32 offset, SeekMode from)
 {
-	long pos = -1;
+	int32 pos = -1;
 
 	if (is_valid())
 		pos = SeekFile(handle, offset, from);
@@ -213,21 +213,21 @@ long BaseFile::seek(long offset, SeekMode from)
 
 // Reads count bytes at pos (-1: the current position). Buffers over 64K
 // are read in pieces through the descriptor's linear address.
-long BaseFile::read(char *buffer, long count, long pos)
+int32 BaseFile::read(char *buffer, int32 count, int32 pos)
 {
-	long total = -1;
+	int32 total = -1;
 
 	if (is_valid())
 	{
 		if (count > 0xffffL)
 		{
 			total = 0;
-			unsigned long address = LocalDescriptorTable::table[FP_SEG(buffer) >> 3].getBase();
-			long left = count;
+			uint32 address = LocalDescriptorTable::table[FP_SEG(buffer) >> 3].getBase();
+			int32 left = count;
 			while (left != 0)
 			{
 				char *piece = (char *)makePtr(address);
-				long length = left > 0xffdcL ? 0xffdcL : left;
+				int32 length = left > 0xffdcL ? 0xffdcL : left;
 				total += ReadFile(handle, pos, length, piece);
 				address += length;
 				if (pos != -1)
@@ -246,10 +246,10 @@ long BaseFile::read(char *buffer, long count, long pos)
 }
 
 // Reads one line of at most max - 1 characters and leaves the file after it.
-int BaseFile::readString(char *buffer, short max, long pos)
+int16 BaseFile::readString(char *buffer, short max, int32 pos)
 {
-	int i = 0;
-	long start = tell();
+	int16 i = 0;
+	int32 start = tell();
 
 	if (is_valid())
 	{
@@ -271,20 +271,20 @@ int BaseFile::readString(char *buffer, short max, long pos)
 	return i;
 }
 
-long BaseFile::write(char *buffer, long count, long pos)
+int32 BaseFile::write(char *buffer, int32 count, int32 pos)
 {
-	long total = -1;
+	int32 total = -1;
 
 	if (is_valid())
 	{
 		if (count > 0xffffL)
 		{
-			unsigned long address = LocalDescriptorTable::table[FP_SEG(buffer) >> 3].getBase();
-			long left = count;
+			uint32 address = LocalDescriptorTable::table[FP_SEG(buffer) >> 3].getBase();
+			int32 left = count;
 			while (left != 0)
 			{
 				char *piece = (char *)makePtr(address);
-				long length = left > 0xffdcL ? 0xffdcL : left;
+				int32 length = left > 0xffdcL ? 0xffdcL : left;
 				WriteFile(handle, pos, length, piece);
 				address += length;
 				if (pos != -1)
@@ -302,13 +302,13 @@ long BaseFile::write(char *buffer, long count, long pos)
 	return total;
 }
 
-long BaseFile::size(void)
+int32 BaseFile::size(void)
 {
-	long length = 0;
+	int32 length = 0;
 
 	if (is_valid())
 	{
-		long pos = SeekFile(handle, 0, FromCurrent);
+		int32 pos = SeekFile(handle, 0, FromCurrent);
 		length = SeekFile(handle, 0, FromEnd);
 		SeekFile(handle, pos, FromStart);
 		if (fileerr)
@@ -319,9 +319,9 @@ long BaseFile::size(void)
 	return length;
 }
 
-long BaseFile::getTime(void)
+int32 BaseFile::getTime(void)
 {
-	unsigned time = 0;
+	uint16 time = 0;
 
 	if (is_valid())
 	{
@@ -384,7 +384,7 @@ char BaseFile::executable(void)
 }
 
 // DOS commit file; carry set on failure.
-int BaseFile::flush(void)
+int16 BaseFile::flush(void)
 {
 	_AH = 0x68;
 	_BX = handle;
@@ -392,26 +392,26 @@ int BaseFile::flush(void)
 	return !(_FLAGS & 1);
 }
 
-long BaseFile::tell(void)
+int32 BaseFile::tell(void)
 {
 	return SeekFile(handle, 0, FromCurrent);
 }
 
 // Copies count bytes from offset from in dest (this file if NULL) to
 // offset to in this file, back to front when the ranges overlap forwards.
-void BaseFile::relocate(long from, long to, long count, BaseFile *dest)
+void BaseFile::relocate(int32 from, int32 to, int32 count, BaseFile *dest)
 {
 	if (count == 0)
 		return;
 	if (dest == NULL)
 		dest = this;
-	long distance = to - from;
+	int32 distance = to - from;
 	if (distance == 0 && dest == this)
 		return;
 	if (distance < 0)
 		distance = -distance;
 	unsigned char backwards = 0;
-	unsigned length = count < 0xfe4fL ? (unsigned)count : 0xfe4f;
+	uint16 length = count < 0xfe4fL ? (uint16)count : 0xfe4f;
 	if (distance < count && from < to && dest == this)
 	{
 		from = from + count - length;
@@ -451,7 +451,7 @@ void BaseFile::relocate(long from, long to, long count, BaseFile *dest)
 	delete buffer;
 }
 
-void BaseFile::setSize(long size)
+void BaseFile::setSize(int32 size)
 {
 	if (!is_valid())
 		fileError(FILE_WRONG_STATE);

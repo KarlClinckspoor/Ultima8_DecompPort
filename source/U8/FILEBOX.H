@@ -1,5 +1,6 @@
 #ifndef FILEBOX_H
 #define FILEBOX_H
+#include "PORTCPP.H"
 
 #include <dir.h>
 #include "BASECAM.H"
@@ -40,7 +41,7 @@ class FileSelector : public PanelGump
 {
 public:
 	char path[MAXDIR];
-	int drive;
+	int16 drive;
 	FileSpec spec;
 	FileSpec *result;
 	char driveNames[26][2];

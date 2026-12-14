@@ -13,44 +13,45 @@ inline Vport::~Vport(void) { free(); }
 // then six bytes per frame of which the first word is the frame's offset.
 struct ShapeHeader
 {
-	int maxWidth;
-	int maxDepth;
-	int numFrames;
+	int16 maxWidth;
+	int16 maxDepth;
+	int16 numFrames;
 };
+SIZE_IS(ShapeHeader, 6);
 
 struct FrameEntry
 {
-	int offset;
-	int unused[2];
+	int16 offset;
+	int16 unused[2];
 };
 
 // Each frame starts with eight bytes before its own header.
 #define FRAME_ADDRESS(shape, frame) \
 	((char *)(shape) + ((FrameEntry *)((char *)(shape) + sizeof(ShapeHeader)))[frame].offset + 8)
 
-int GetMaxShapeWidth(void *shape)
+int16 GetMaxShapeWidth(void *shape)
 {
 	return ((ShapeHeader *)shape)->maxWidth;
 }
 
-int GetMaxShapeDepth(void *shape)
+int16 GetMaxShapeDepth(void *shape)
 {
 	return ((ShapeHeader *)shape)->maxDepth;
 }
 
-int GetNumShapes(void *shape)
+int16 GetNumShapes(void *shape)
 {
 	return ((ShapeHeader *)shape)->numFrames;
 }
 
-void *GetShapeAddress(void *shape, int frame)
+void *GetShapeAddress(void *shape, int16 frame)
 {
 	return FRAME_ADDRESS(shape, frame);
 }
 
 void GetShapeInfo(char *shape, short frame, short &width, short &height, short &xOffset, short &yOffset)
 {
-	int *p = (int *)FRAME_ADDRESS(shape, frame);
+	int16 *p = (int16 *)FRAME_ADDRESS(shape, frame);
 
 	width = p[1];
 	height = p[2];
@@ -70,12 +71,12 @@ void Scale(void *)
 // Returns 0 when the points are too close together.
 unsigned char figureDiamond(Point p1, Point p2, Point &c1, Point &c2, Point &c3, Point &c4)
 {
-	int dx = p2.f_00 - p1.f_00;
-	int dy = p2.f_02 - p1.f_02;
-	int rise = dy << 4;
-	int run = dx;
-	int slope = 0;
-	int a, b;
+	int16 dx = p2.f_00 - p1.f_00;
+	int16 dy = p2.f_02 - p1.f_02;
+	int16 rise = dy << 4;
+	int16 run = dx;
+	int16 slope = 0;
+	int16 a, b;
 
 	if (rise < 48 && rise > -48 && run < 6 && run > -6)
 		return 0;
@@ -145,7 +146,7 @@ void DrawFilledDiamond(Vport *vport, short x1, short y1, short x2, short y2, uns
 
 	if (figureDiamond(Point(x1, y1), Point(x2, y2), c1, c2, c3, c4))
 	{
-		int y, left, right, leftStep, rightStep;
+		int16 y, left, right, leftStep, rightStep;
 
 		for (y = c1.f_02, left = c1.f_00, right = c1.f_00 + 1, leftStep = -2, rightStep = 2;
 		     y <= c3.f_02; y++, left += leftStep, right += rightStep)

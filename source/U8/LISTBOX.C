@@ -14,7 +14,7 @@
 
 inline NewGump *NewGumpList::getHead(void) { return (NewGump *)head; }
 
-ListBoxGump::ListBoxGump(unsigned char id, NewGump *parent, Rect r, char **list, unsigned char sorted, int count, int stride) :
+ListBoxGump::ListBoxGump(unsigned char id, NewGump *parent, Rect r, char **list, unsigned char sorted, int16 count, int16 stride) :
 	NewGump(NewGumpId(5, id), parent, 0x12)
 {
 	rect = r;
@@ -31,18 +31,18 @@ void ListBoxGump::draw(short x, short y)
 {
 	DrawRectangle(GlobalVport::global_ptr, x, y, x + rect.width() - 1, y + rect.height() - 1, GumpColorMap[0]);
 	DrawBox(GlobalVport::global_ptr, x + 1, y + 1, x + rect.width() - 2, y + rect.height() - 2, GumpColorMap[5]);
-	int top = ((ScrollBar *)newGumpList.getHead())->getPos();
+	int16 top = ((ScrollBar *)newGumpList.getHead())->getPos();
 	if (selected >= top && selected <= top + visibleLines - 1)
 	{
-		int offset = lineHeight * (selected - top);
+		int16 offset = lineHeight * (selected - top);
 		Rect bar(x + 1, y + offset, x + rect.width() - 9, y + offset + lineHeight);
 		DrawBox(GlobalVport::global_ptr, bar.f_00, bar.f_02, bar.f_04, bar.f_06, GumpColorMap[8]);
 	}
-	int lineY = y + lineHeight;
-	int line = 0;
-	for (int i = top; list && line < visibleLines && i < count; i++, line++)
+	int16 lineY = y + lineHeight;
+	int16 line = 0;
+	for (int16 i = top; list && line < visibleLines && i < count; i++, line++)
 	{
-		GlobalFont::global_ptr->printf(x + 3, lineY, rect.width() - 12, getString(i));
+		GlobalFont::global_ptr->printf(x + 3, lineY, (int16)(rect.width() - 12), getString(i));
 		lineY += lineHeight;
 	}
 }
@@ -70,7 +70,7 @@ void ListBoxGump::commandMouseLeft(Event &event)
 
 void ListBoxGump::commandMouseMovement(Event &event)
 {
-	int top = ((ScrollBar *)newGumpList.getHead())->getPos();
+	int16 top = ((ScrollBar *)newGumpList.getHead())->getPos();
 	if (!contains(event))
 	{
 		selected = -1;
@@ -83,10 +83,10 @@ void ListBoxGump::commandMouseMovement(Event &event)
 	{
 		if (!list)
 			return;
-		int line = top + getRelY(event) / lineHeight;
+		int16 line = top + getRelY(event) / lineHeight;
 		if (top + visibleLines - 1 >= line)
 		{
-			int i;
+			int16 i;
 			for (i = top; i < line; i++)
 			{
 				if (count == i + 1)
@@ -108,7 +108,7 @@ void ListBoxGump::commandPrivate(Event &)
 	refresh();
 }
 
-void ListBoxGump::setSelected(int index)
+void ListBoxGump::setSelected(int16 index)
 {
 	if (!getString(index))
 		selected = -1;
@@ -117,7 +117,7 @@ void ListBoxGump::setSelected(int index)
 	refresh();
 }
 
-void ListBoxGump::setList(char **list, unsigned char sorted, int count, int stride)
+void ListBoxGump::setList(char **list, unsigned char sorted, int16 count, int16 stride)
 {
 	this->list = list;
 	selected = -1;
@@ -131,7 +131,7 @@ void ListBoxGump::reset(void)
 {
 	if (list && count == -1)
 	{
-		int i;
+		int16 i;
 		// getString() reads only below count, so count runs one ahead.
 		for (i = 0, count = 1; getString(i); i++, count++)
 			;
@@ -139,7 +139,7 @@ void ListBoxGump::reset(void)
 	}
 	lineHeight = GlobalFont::global_ptr->height(' ');
 	visibleLines = rect.height() / lineHeight;
-	int maxTop = count - visibleLines + 1;
+	int16 maxTop = count - visibleLines + 1;
 	if (maxTop < 0)
 		maxTop = 0;
 	((ScrollBar *)newGumpList.getHead())->setRange(maxTop);
@@ -154,10 +154,10 @@ void ListBoxGump::sort(void)
 		return;
 	if (!list)
 		return;
-	int i;
-	int j;
+	int16 i;
+	int16 j;
 	char *swap;
-	int least;
+	int16 least;
 	for (i = 0; i < count - 1; i++)
 	{
 		least = i;
@@ -172,7 +172,7 @@ void ListBoxGump::sort(void)
 	}
 }
 
-char *ListBoxGump::getString(int index)
+char *ListBoxGump::getString(int16 index)
 {
 	if (index >= count || index < 0)
 		return 0;

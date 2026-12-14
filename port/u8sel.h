@@ -46,6 +46,9 @@ unsigned short u8_region_add(const char *name, void *base, uint32_t size);   /* 
 void u8_game_thread(void);
 int u8_on_game_thread(void);
 
+/* PORTCPP.H's FAR_LONG and FAR_PTR are port_far_long and port_far_ptr: a pointer as DOS's 32 bits,
+   selector high and offset low, and back. */
+
 /* Where the host put the program and this thread's stack: from range[0] to range[1], which the
    caller sets to the highest and lowest address first; 0 if not known (u8image.cpp). */
 extern "C" int u8_image(uintptr_t range[2]);

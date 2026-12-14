@@ -30,17 +30,17 @@
 #include "FLICPLAY.H"
 
 // Inline in the shared headers when this file was built.
-inline void nameProcess(unsigned pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
+inline void nameProcess(uint16 pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
 inline Point::Point(void) {}
 inline Rect::Rect(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline Index::Index(void) { size = 0; offset = 0; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
-inline MemHandle::MemHandle(char *p) { f_00 = (unsigned long)p; f_04 = 1; f_05 = 0; }
+inline MemHandle::MemHandle(char *p) { f_00 = (PTRLONG)p; f_04 = 1; f_05 = 0; }
 inline MemHandle::~MemHandle(void) { free(0); }
 
 // Kills every process of a type running at the current priority.
@@ -82,7 +82,7 @@ QuickWait::QuickWait(short count, short hertz)
 	connectToRealTime(1);
 }
 
-void QuickWait::interruptHandler(unsigned long type, unsigned long)
+void QuickWait::interruptHandler(uint32 type, uint32)
 {
 	if (type == 2)
 	{
@@ -164,7 +164,7 @@ FlicPlayer::~FlicPlayer(void)
 	}
 }
 
-void FlicPlayer::interruptHandler(unsigned long type, unsigned long)
+void FlicPlayer::interruptHandler(uint32 type, uint32)
 {
 	if (type == 1)
 	{
@@ -279,9 +279,9 @@ void FlicPlayer::interruptHandler(unsigned long type, unsigned long)
 							break;
 						// Text: x (0 centres), y, then the words.
 						char *text = speech + 4;
-						int numLines = 0;
-						int width = 0;
-						int i;
+						int16 numLines = 0;
+						int16 width = 0;
+						int16 i;
 						char *lines[4];
 						for (i = 0; i < 4; i++)
 							lines[i] = 0;
@@ -337,7 +337,7 @@ void FlicPlayer::interruptHandler(unsigned long type, unsigned long)
 			{
 				frameData = (char *)farmalloc(index.size);
 				flex->readRecord(record, frameData, index.size, 0);
-				switch (*(int *)frameData)
+				switch (*(int16 *)frameData)
 				{
 				case 1:
 					paletteChunk = new char[0x304];
@@ -393,7 +393,7 @@ void FlicPlayer::interruptHandler(unsigned long type, unsigned long)
 	}
 }
 
-int playIntro(unsigned char repeat, unsigned char menu, unsigned char flag)
+int16 playIntro(unsigned char repeat, unsigned char menu, unsigned char flag)
 {
 	PauseGame();
 	if (menu)
@@ -409,7 +409,7 @@ int playIntro(unsigned char repeat, unsigned char menu, unsigned char flag)
 	return player->pid;
 }
 
-int playEndgame(void)
+int16 playEndgame(void)
 {
 	BaseFile file;
 	file.forceOpen(fileSpec(0, StaticDir, endGameFlagName, flagExtension), ReadWrite);

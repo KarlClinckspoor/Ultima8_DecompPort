@@ -1,5 +1,6 @@
 #ifndef CSHAPE_H
 #define CSHAPE_H
+#include "PORTCPP.H"
 
 #include "CMEMHNDP.H"
 
@@ -19,8 +20,8 @@ public:
 class GraphicPoint : public GraphicPrimitive
 {
 public:
-	unsigned f_02;
-	unsigned f_04;
+	uint16 f_02;
+	uint16 f_04;
 
 	virtual void draw(void);
 	virtual void hide(void);
@@ -35,9 +36,9 @@ class Shape : public GraphicPoint
 public:
 	MemHandle shape;
 	MemHandle background;	// screen under the shape while it is drawn
-	unsigned f_18;			// frame
-	unsigned savedX;
-	unsigned savedY;
+	uint16 f_18;			// frame
+	uint16 savedX;
+	uint16 savedY;
 
 	Shape(void);
 	Shape(MemHandle &);

@@ -1,5 +1,6 @@
 #ifndef CEXIT_H
 #define CEXIT_H
+#include "PORTCPP.H"
 
 #include "ERROR.H"
 #include "FERROR.H"
@@ -16,7 +17,7 @@ public:
 	static ExitSystem *root;
 };
 
-void Exit(int);
+void Exit(int16);
 void Exit(const char *, ...);
 
 extern unsigned char simpleExitSystem[4];

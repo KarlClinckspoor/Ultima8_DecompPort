@@ -41,7 +41,7 @@ struct Block {
 	uint32_t length(void) { return isEnd() ? HEADER : (size & 1 ? size + 1 : size); }
 };
 
-unsigned FRAGMENT_0_PERCENTAGE = 45;
+uint16 FRAGMENT_0_PERCENTAGE = 45;
 unsigned char ProtMemoryManager::initialized = 0;
 unsigned char ProtMemoryManager::fromLargest = 0;
 unsigned char ProtMemoryManager::failedLastRequest = 0;
@@ -70,7 +70,7 @@ static void linkFree(uint32_t head, uint32_t addr)
 }
 
 /* First fit; the linear address of the data, or 0. */
-unsigned long Fragment::allocate(unsigned long wanted, unsigned short tag)
+uint32 Fragment::allocate(uint32 wanted, unsigned short tag)
 {
 	uint32_t size, cur;
 
@@ -137,7 +137,7 @@ void Fragment::garbageCollect(void)
 }
 
 /* Walks the free ring and the blocks, both ways, halting on a broken link. */
-void Fragment::verify(char *, int)
+void Fragment::verify(char *, int16)
 {
 	uint32_t addr, last = start + length - HEADER;
 	unsigned blocks = 1, ring = 0;
@@ -157,7 +157,7 @@ void Fragment::verify(char *, int)
 		halt(__FILE__, __LINE__);
 }
 
-void Fragment::getMemStatus(unsigned long &total, unsigned long &largest)
+void Fragment::getMemStatus(uint32 &total, uint32 &largest)
 {
 	uint32_t cur;
 
@@ -166,7 +166,7 @@ void Fragment::getMemStatus(unsigned long &total, unsigned long &largest)
 		return;
 	for (cur = at(start)->next; cur != start; cur = at(cur)->next)
 		if (!at(cur)->isEnd()) {
-			unsigned long size = at(cur)->length() - HEADER;
+			uint32 size = at(cur)->length() - HEADER;
 
 			total += size;
 			if (largest < size)
@@ -174,7 +174,7 @@ void Fragment::getMemStatus(unsigned long &total, unsigned long &largest)
 		}
 }
 
-void ProtMemoryManager::verify(char *file, int line)
+void ProtMemoryManager::verify(char *file, int16 line)
 {
 	unsigned short i;
 
@@ -184,7 +184,7 @@ void ProtMemoryManager::verify(char *file, int line)
 
 /* Each fragment in turn (the last first, the cache's last; or the cache's alone), then twice more
    after asking the game for memory back. */
-void *ProtMemoryManager::allocate(unsigned long size, unsigned short tag, unsigned char anyFragment)
+void *ProtMemoryManager::allocate(uint32 size, unsigned short tag, unsigned char anyFragment)
 {
 	unsigned short sel;
 	int pass, i;
@@ -196,7 +196,7 @@ void *ProtMemoryManager::allocate(unsigned long size, unsigned short tag, unsign
 		return 0;
 	for (pass = 0; pass < 3; pass++) {
 		for (i = anyFragment ? numFragments - 1 : 0; i >= 0; i--) {
-			unsigned long addr = fragments[i].allocate(size, tag);
+			uint32 addr = fragments[i].allocate(size, tag);
 
 			if (addr) {
 				SelectorManager::setupDescriptor(sel, addr, size);
@@ -222,7 +222,7 @@ void ProtMemoryManager::garbageCollect(unsigned char level)
 void ProtMemoryManager::free(void *block, unsigned short tag)
 {
 	unsigned short i, sel = FP_SEG(block);
-	unsigned long base = LocalDescriptorTable::getDesc(sel)->getBase();
+	uint32 base = LocalDescriptorTable::getDesc(sel)->getBase();
 
 	if (FP_OFF(block) != 0)
 		halt(__FILE__, __LINE__);
@@ -276,20 +276,20 @@ void ProtMemoryManager::freeFragments(void)
 	numFragments = 0;
 }
 
-void ProtMemoryManager::getMemStatus(short i, unsigned long &total, unsigned long &largest)
+void ProtMemoryManager::getMemStatus(short i, uint32 &total, uint32 &largest)
 {
 	if (i >= numFragments)
 		halt(__FILE__, __LINE__);
 	fragments[i].getMemStatus(total, largest);
 }
 
-void ProtMemoryManager::getMemStatus(unsigned long &total, unsigned long &largest, unsigned short &selectors)
+void ProtMemoryManager::getMemStatus(uint32 &total, uint32 &largest, unsigned short &selectors)
 {
 	unsigned short i;
 
 	total = largest = 0;
 	for (i = 0; i < numFragments; i++) {
-		unsigned long t, l;
+		uint32 t, l;
 
 		fragments[i].getMemStatus(t, l);
 		if (largest < l)
@@ -362,7 +362,7 @@ void *farrealloc(void *block, unsigned long size)
 
 unsigned long farcoreleft(void)
 {
-	unsigned long total, largest;
+	uint32 total, largest;
 	unsigned short selectors;
 
 	ProtMemoryManager::getMemStatus(total, largest, selectors);

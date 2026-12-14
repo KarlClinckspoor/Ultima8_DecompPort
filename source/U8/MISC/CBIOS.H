@@ -1,5 +1,6 @@
 #ifndef CBIOS_H
 #define CBIOS_H
+#include "PORTCPP.H"
 
 struct CursorPosition
 {
@@ -8,7 +9,7 @@ struct CursorPosition
 };
 
 // Text-mode scan line counts for BIOS video function 12h/30h.
-enum ScanCodes
+enum ScanCodes ENUM16
 {
 	SCANS_200,
 	SCANS_350,
@@ -16,7 +17,7 @@ enum ScanCodes
 };
 
 void conputs(const char *);
-int congetkey(void);
+int16 congetkey(void);
 void congetcursor(CursorPosition &, char);
 void consetcursor(CursorPosition &, char);
 ScanCodes congetscans(void);

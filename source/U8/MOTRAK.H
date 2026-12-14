@@ -1,5 +1,6 @@
 #ifndef MOTRAK_H
 #define MOTRAK_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 #include "TYPE.H"
@@ -46,11 +47,11 @@ public:
 class MotionTracker
 {
 public:
-	unsigned volumeMask;		// collision flags that block the mover
-	unsigned surfaceMask;		// surfaces the mover cannot stand on
-	int xd;
-	int yd;
-	int zd;
+	uint16 volumeMask;		// collision flags that block the mover
+	uint16 surfaceMask;		// surfaces the mover cannot stand on
+	int16 xd;
+	int16 yd;
+	int16 zd;
 	unsigned char pad_0a[6];
 	short hitDx;				// how far the mover gets before the first block
 	short hitDy;
@@ -58,9 +59,9 @@ public:
 	short dx;					// the whole move asked for
 	short dy;
 	short dz;
-	int floorGap;				// drop to the nearest floor below
+	int16 floorGap;				// drop to the nearest floor below
 	WorldPoint point;			// where the mover ends up
-	unsigned blocked;
+	uint16 blocked;
 	Referent item;
 	Referent hitItem;
 	CollisionNode *collisions;
@@ -94,7 +95,7 @@ public:
 class SuperMotionTracker : public MotionTracker
 {
 public:
-	int stepZ;
+	int16 stepZ;
 
 	unsigned char tryMove(unsigned short, short, short, short, unsigned char, unsigned short);
 	unsigned char tryMove(unsigned short, const WorldPoint &, const WorldPoint &, unsigned char, unsigned short, unsigned short);

@@ -20,7 +20,7 @@ inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 char AnimCache::marker = 0;
 AnimCacheHeader *AnimCache::animHeader = 0;
 AnimFile AnimCache::file;
-int AnimCache::typeArray[10];
+int16 AnimCache::typeArray[10];
 
 void AnimCacheHeader::clear(void)
 {
@@ -29,7 +29,7 @@ void AnimCacheHeader::clear(void)
 
 void AnimCache::init(void)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < 10; i++)
 		typeArray[i] = -1;
@@ -55,7 +55,7 @@ void AnimCache::uninit(void)
 
 void AnimCache::free(short slot)
 {
-	int i;
+	int16 i;
 	AnimStream *stream;
 
 	for (i = 0; i < 64; i++)
@@ -71,9 +71,9 @@ void AnimCache::free(short slot)
 	typeArray[slot] = -1;
 }
 
-int AnimCache::getSlot(unsigned short type)
+int16 AnimCache::getSlot(unsigned short type)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < 10; i++)
 		if (typeArray[i] == type)
@@ -82,12 +82,12 @@ int AnimCache::getSlot(unsigned short type)
 }
 
 // Loads a shape's animations into the next slot, round robin over slots 1 to 9.
-int AnimCache::load(unsigned short type)
+int16 AnimCache::load(unsigned short type)
 {
-	int slot;
-	int i;
+	int16 slot;
+	int16 i;
 	AnimStream *stream;
-	long offset;
+	int32 offset;
 	AnimHeader header;
 
 	if (typeArray[0] == -1)
@@ -129,7 +129,7 @@ int AnimCache::load(unsigned short type)
 
 AnimCacheHeader *AnimCache::getHeader(unsigned short type)
 {
-	int slot = getSlot(type);
+	int16 slot = getSlot(type);
 	if (slot == -1)
 	{
 		slot = load(type);
@@ -173,7 +173,7 @@ AnimStreamHeader AnimCache::getAnimStreamHeader(unsigned short type, AnimSet ani
 
 void AnimCache::flush(void)
 {
-	int i;
+	int16 i;
 
 	if (file.is_valid())
 		file.close();
@@ -206,7 +206,7 @@ unsigned char AnimCache::isAnimInExistence(unsigned short type)
 
 unsigned char AnimCache::isAnimInExistence(unsigned short type, AnimSet anim)
 {
-	int slot = getSlot(type);
+	int16 slot = getSlot(type);
 	if (slot == -1)
 	{
 		slot = load(type);

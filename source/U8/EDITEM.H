@@ -1,5 +1,6 @@
 #ifndef EDITEM_H
 #define EDITEM_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 #include "CRECT.H"
@@ -16,13 +17,13 @@ public:
 	unsigned char none;		// no type chosen: the mouse drags existing items
 	unsigned char align;	// snap to the 32-unit grid
 	unsigned char raise;	// lift by the item's z
-	unsigned long f_0b;
-	unsigned locX;
-	unsigned locY;
+	uint32 f_0b;
+	uint16 locX;
+	uint16 locY;
 	unsigned char locZ;
 	Point offset;
-	int dropX;
-	int dropY;
+	int16 dropX;
+	int16 dropY;
 	Referent f_1c;
 	unsigned char isDefault;
 

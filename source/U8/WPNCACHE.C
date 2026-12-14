@@ -17,9 +17,9 @@ inline FlexFile::FlexFile(void) {}
 
 char *weaponOverlayFile = "wpnovlay.dat";
 char *weaponString[15] = {"Mace      ", "Sword     ", "Axe       ", "Dagger    ", "Earth Glow", "Air Glow  ", "Fire Glow ", "", "", "", "", "", "", "", ""};
-unsigned WeaponCache::weaponType = 0;
-unsigned WeaponCache::overlayIndex = 0;
-unsigned WeaponCache::typeArray[15] = {241, 243, 244, 245, 0x18e, 0x18f, 0x190, 0, 0, 0, 0, 0, 0, 0, 0};
+uint16 WeaponCache::weaponType = 0;
+uint16 WeaponCache::overlayIndex = 0;
+uint16 WeaponCache::typeArray[15] = {241, 243, 244, 245, 0x18e, 0x18f, 0x190, 0, 0, 0, 0, 0, 0, 0, 0};
 WeaponInfo WeaponCache::typeIndirectionArray[15] =
 {
 	{0x21c, 0, 9, 4, 0, 0, 0, 4},
@@ -41,7 +41,7 @@ WeaponInfo WeaponCache::typeIndirectionArray[15] =
 
 void WeaponCache::load(unsigned short type)
 {
-	int anim;
+	int16 anim;
 	AnimStreamHeader header;
 
 	weaponType = type;
@@ -51,10 +51,10 @@ void WeaponCache::load(unsigned short type)
 	for (anim = 0; anim < 64; anim++)
 	{
 		header = AnimCache::getAnimStreamHeader(1, (AnimSet)anim);
-		int frames;
+		int16 frames;
 		if ((frames = header.frames) != 0 && header.attack)
 		{
-			int size = frames * 8 * sizeof(WeaponOffset);
+			int16 size = frames * 8 * sizeof(WeaponOffset);
 			wpnAnimTable[anim] = (WeaponOffset *)new char[size];
 			if (!wpnAnimTable[anim])
 				halt(__FILE__, 160);	// __LINE__
@@ -66,7 +66,7 @@ void WeaponCache::load(unsigned short type)
 
 void WeaponCache::unload(void)
 {
-	int anim;
+	int16 anim;
 
 	for (anim = 0; anim < 64; anim++)
 	{
@@ -78,17 +78,18 @@ void WeaponCache::unload(void)
 	}
 }
 
-int WeaponCache::getWeaponIndex(unsigned short type)
+int16 WeaponCache::getWeaponIndex(unsigned short type)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < 15; i++)
 		if (typeIndirectionArray[i].type == type)
 			return i;
 	halt(__FILE__, 194, "%d.\n", type);	// __LINE__
+	HOST_UNREACHED(0)
 }
 
-int WeaponCache::getWeaponOverlayIndex(unsigned short type)
+int16 WeaponCache::getWeaponOverlayIndex(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].overlay;
 }
@@ -103,7 +104,7 @@ void WeaponCache::setOverlayIndex(unsigned short overlay)
 {
 	if (overlayIndex != overlay)
 	{
-		int i;
+		int16 i;
 
 		for (i = 0; i < 15; i++)
 		{
@@ -142,32 +143,32 @@ unsigned char WeaponCache::isWeaponDrawn(unsigned short type, AnimSet anim)
 	return wpnAnimTable[anim] != 0;
 }
 
-int WeaponCache::getDamageModifier(unsigned short type)
+int16 WeaponCache::getDamageModifier(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].damageModifier;
 }
 
-int WeaponCache::getBaseDamage(unsigned short type)
+int16 WeaponCache::getBaseDamage(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].baseDamage;
 }
 
-int WeaponCache::getDexAttackBonus(unsigned short type)
+int16 WeaponCache::getDexAttackBonus(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].dexAttackBonus;
 }
 
-int WeaponCache::getDexDefendBonus(unsigned short type)
+int16 WeaponCache::getDexDefendBonus(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].dexDefendBonus;
 }
 
-int WeaponCache::getArmorClassBonus(unsigned short type)
+int16 WeaponCache::getArmorClassBonus(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].armorClassBonus;
 }
 
-int WeaponCache::getDamageType(unsigned short type)
+int16 WeaponCache::getDamageType(unsigned short type)
 {
 	return typeIndirectionArray[getWeaponIndex(type)].damageType;
 }

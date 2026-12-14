@@ -5,8 +5,8 @@
 #include "CEXIT.H"
 #include "HANDLER.H"
 
-unsigned long *CacheHandler::handles = 0;
-int CacheHandler::numHandles;
+uint32 *CacheHandler::handles = 0;
+int16 CacheHandler::numHandles;
 
 CacheHandler::~CacheHandler(void)
 {
@@ -15,23 +15,24 @@ CacheHandler::~CacheHandler(void)
 
 void CacheHandler::init(void)
 {
-	handles = new unsigned long[MAX_HANDLES];
+	handles = new uint32[MAX_HANDLES];
 	if (handles == 0)
 		outOfMemory(__FILE__, 43);	// __LINE__
-	memset(handles, 0, MAX_HANDLES * sizeof(unsigned long));
+	memset(handles, 0, MAX_HANDLES * sizeof(uint32));
 	numHandles = 0;
 }
 
 // Hands out the next run of count handles; returns its first.
-int CacheHandler::reserve(int count)
+int16 CacheHandler::reserve(int16 count)
 {
 	if (count + numHandles < MAX_HANDLES)
 	{
-		int first = numHandles;
+		int16 first = numHandles;
 		numHandles += count;
 		return first;
 	}
 	halt(__FILE__, 56);	// __LINE__
+	HOST_UNREACHED(0)
 }
 
 void initCacheHandler(void)

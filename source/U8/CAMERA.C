@@ -28,9 +28,9 @@
 inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
 inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
 inline Vport::~Vport(void) { free(); }
-inline int Vport::getSeg(void) { return seg; }
+inline int16 Vport::getSeg(void) { return seg; }
 inline GraphicYtable *Vport::getYTable(void) { return &graphicYtable; }
-inline int GraphicYtable::getindex(short y) { return index[y]; }
+inline int16 GraphicYtable::getindex(short y) { return index[y]; }
 inline void Vport::slam(Vport *from) { SlamScreen(getSeg(), MK_FP(from->getSeg(), from->getYTable()->getindex(0))); }
 inline Point::Point(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
@@ -38,7 +38,7 @@ inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 
-extern "C" int PutPixel(Vport *, int, int, unsigned char);
+extern "C" int16 PutPixel(Vport *, int16, int16, unsigned char);
 
 extern unsigned char inGameMode;
 
@@ -51,7 +51,7 @@ public:
 inline Item itemOf(Referent r) { return CameraItem(r); }
 
 // The world corner of region (rx, ry).
-inline void regionOrigin(int rx, int ry, unsigned &x, unsigned &y)
+inline void regionOrigin(int16 rx, int16 ry, uint16 &x, uint16 &y)
 {
 	x = rx << 9;
 	y = ry << 9;
@@ -62,20 +62,20 @@ inline void regionOrigin(int rx, int ry, unsigned &x, unsigned &y)
 #define ROOF_NONE		250
 
 unsigned char hideEditorItems = 0;
-int Camera::_h = 0;
-int Camera::_v = 0;
+int16 Camera::_h = 0;
+int16 Camera::_v = 0;
 unsigned char Camera::_moved = 0;
 unsigned char Camera::_drawn = 0;
 unsigned char Camera::lastShowFootpads = 0;
-int Camera::_roof = ROOF_NONE;
-unsigned Camera::roof_item_x = 0xffff;
-unsigned Camera::roof_item_y = 0xffff;
+int16 Camera::_roof = ROOF_NONE;
+uint16 Camera::roof_item_x = 0xffff;
+uint16 Camera::roof_item_y = 0xffff;
 unsigned char Camera::roof_item_z = 255;
 unsigned short Camera::centeredOn = 0;
 unsigned char Camera::needAnim = 0;
-unsigned Camera::globBounds = 0;
-unsigned Camera::globBoundsX = 0;
-unsigned Camera::globBoundsY = 0;
+uint16 Camera::globBounds = 0;
+uint16 Camera::globBoundsX = 0;
+uint16 Camera::globBoundsY = 0;
 char Camera::quakeMagnitude = 0;
 char Camera::quakeX = 0;
 char Camera::quakeY = 0;
@@ -89,8 +89,8 @@ unsigned char Camera::skipFrames = 0;
 Camera *theCamera = 0;
 CameraProcess *theCameraProcess = 0;
 ScreenArea Camera::_validarea;
-unsigned Camera::_x;
-unsigned Camera::_y;
+uint16 Camera::_x;
+uint16 Camera::_y;
 unsigned char Camera::_z;
 unsigned char Camera::catchingAvatar;
 
@@ -114,7 +114,7 @@ void CameraProcess::postLoad(void)
 	theZbuffer.make();
 }
 
-void CameraProcess::fail(long result)
+void CameraProcess::fail(int32 result)
 {
 	theCameraProcess = 0;
 	Process::fail(result);
@@ -193,8 +193,8 @@ void initU8Camera(void)
 
 void ScreenToWorldCoords(short sx, short sy, unsigned short &x, unsigned short &y)
 {
-	int h = sx + Camera::_h;
-	int v = sy + Camera::_v;
+	int16 h = sx + Camera::_h;
+	int16 v = sy + Camera::_v;
 	x = h * 2 + v * 4;
 	y = v * 4 - h * 2;
 }
@@ -211,7 +211,7 @@ void ScreenToWorldCoords(short sx, short sy, unsigned short &x, unsigned short &
 		CameraItem item(((DL_ItemNode *)node)->referent);
 		if (item.isValid())
 		{
-			int xd, yd, zd;
+			int16 xd, yd, zd;
 			TypeFlag type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			type.getWorldSize(xd, yd, zd);
 			z = ItemData::zArray[item.referent] + zd;
@@ -223,8 +223,8 @@ void ScreenToWorldCoords(short sx, short sy, unsigned short &x, unsigned short &
 				*(Item *)found = item;
 			if (ItemData::xArray[item.referent] <= x || ItemData::yArray[item.referent] <= y)
 			{
-				int d;
-				if ((int)(x - ItemData::xArray[item.referent]) > (int)(y - ItemData::yArray[item.referent]))
+				int16 d;
+				if ((int16)(x - ItemData::xArray[item.referent]) > (int16)(y - ItemData::yArray[item.referent]))
 					d = x - ItemData::xArray[item.referent];
 				else
 					d = y - ItemData::yArray[item.referent];
@@ -249,7 +249,7 @@ void ScreenToWorldCoords(short sx, short sy, unsigned short &x, unsigned short &
 
 void WorldToScreenCoords(unsigned short x, unsigned short y, short &sx, short &sy)
 {
-	sx = ((int)(x - y) >> 2) - Camera::_h;
+	sx = ((int16)(x - y) >> 2) - Camera::_h;
 	sy = ((x + y) >> 3) - Camera::_v;
 }
 
@@ -258,11 +258,11 @@ void Camera::add_items_to_list(void)
 {
 	ScreenArea grid, view, region;
 	Item item;
-	int xd, yd, zd;
-	int top, left;
-	int x, y, sy, sx;
-	int rh, rv;
-	unsigned wx, wy;
+	int16 xd, yd, zd;
+	int16 top, left;
+	int16 x, y, sy, sx;
+	int16 rh, rv;
+	uint16 wx, wy;
 	DL_ItemNode::delayed_pop();
 	left = _h & ~(SQUARE_SIZE - 1);
 	top = _v & ~(SQUARE_SIZE - 1);
@@ -270,15 +270,15 @@ void Camera::add_items_to_list(void)
 	left = ShadowSquareLC;
 	top = ShadowSquareTC;
 	grid = ScreenArea(left, top, left + SQUARE_COLS * SQUARE_SIZE - 1, top + SQUARE_ROWS * SQUARE_SIZE - 1);
-	for (int sum = ItemCache::regionsIn.minSum; sum <= ItemCache::regionsIn.maxSum; sum++)
+	for (int16 sum = ItemCache::regionsIn.minSum; sum <= ItemCache::regionsIn.maxSum; sum++)
 	{
-		for (int diff = ItemCache::regionsIn.minDiff; diff <= ItemCache::regionsIn.maxDiff; diff++)
+		for (int16 diff = ItemCache::regionsIn.minDiff; diff <= ItemCache::regionsIn.maxDiff; diff++)
 		{
 			// Only even sums and differences give whole regions.
 			if ((sum + diff) & 1)
 				continue;
-			unsigned rx = (unsigned)(sum + diff) >> 1;
-			unsigned ry = (unsigned)(sum - diff) >> 1;
+			uint16 rx = (uint16)(sum + diff) >> 1;
+			uint16 ry = (uint16)(sum - diff) >> 1;
 			if (!ItemCache::regionsIn.isNeeded(rx, ry))
 				continue;
 			if (_moved)
@@ -345,7 +345,7 @@ void Camera::add_items_to_list(void)
 // Moves the shadow square grid so its corner is at (left, top).
 void Camera::renumber_shadow_squares(short left, short top)
 {
-	int row, x, y, col;
+	int16 row, x, y, col;
 	for (row = 0; row < SQUARE_ROWS; row++)
 	{
 		for (col = 0; col < SQUARE_COLS; col++)
@@ -364,9 +364,9 @@ void Camera::renumber_shadow_squares(short left, short top)
 // the rest sorted again.
 void Camera::move_to(unsigned short x, unsigned short y, unsigned char z, short force)
 {
-	int col, row, h, v, r, dx, dy, newCol, newRow, oldCol, oldRow;
+	int16 col, row, h, v, r, dx, dy, newCol, newRow, oldCol, oldRow;
 	DisplayListNode *np;
-	int c, left, top, right, bottom;
+	int16 c, left, top, right, bottom;
 	unsigned short e, up, edge;
 	unsigned short saved[SQUARE_ROWS][SQUARE_COLS];
 	_x = x;
@@ -550,17 +550,17 @@ moved:
 		ItemRelativeGump::notifyMoved(0, (MovedState)1);
 }
 
-void SwapInt(int *a, int *b)
+void SwapInt(int16 *a, int16 *b)
 {
-	int t = *b;
+	int16 t = *b;
 	*b = *a;
 	*a = t;
 }
 
 // A Bresenham line, clipped point by point to the screen.
-void Line(Vport *vport, int x1, int y1, int x2, int y2, unsigned char color)
+void Line(Vport *vport, int16 x1, int16 y1, int16 x2, int16 y2, unsigned char color)
 {
-	int d, incDiagonal, incStraight, xstep, ystep, x, y, dx, dy;
+	int16 d, incDiagonal, incStraight, xstep, ystep, x, y, dx, dy;
 	if (abs(x2 - x1) < abs(y2 - y1))
 	{
 		if (y1 > y2)
@@ -646,7 +646,7 @@ void Camera::show(short left, short top, short right, short bottom, unsigned cha
 	dispatcher->refresh(Rect(left, top, right, bottom));
 }
 
-ScrollProcessPlusPlus::ScrollProcessPlusPlus(unsigned short toX, unsigned short toY, unsigned char toZ, int maxStep)
+ScrollProcessPlusPlus::ScrollProcessPlusPlus(unsigned short toX, unsigned short toY, unsigned char toZ, int16 maxStep)
 {
 	Camera::setCenterOn(0);
 	maxSpeed = maxStep << 2;
@@ -710,7 +710,7 @@ void ScrollProcessPlusPlus::process(void)
 		if (speed > maxSpeed)
 			speed = maxSpeed;
 	}
-	for (int i = 0; i < speed; i++)
+	for (int16 i = 0; i < speed; i++)
 	{
 		if (++step > steps)
 		{
@@ -742,7 +742,7 @@ void ScrollProcessPlusPlus::process(void)
 	BaseCamera::needSlam = 1;
 }
 
-ScrollProcess::ScrollProcess(unsigned short toX, unsigned short toY, unsigned char toZ, int stepsPerTick)
+ScrollProcess::ScrollProcess(unsigned short toX, unsigned short toY, unsigned char toZ, int16 stepsPerTick)
 {
 	WorldToScreenCoords(Camera::getX(), Camera::getY(), x, y);
 	WorldToScreenCoords(toX, toY, destX, destY);
@@ -795,12 +795,12 @@ ScrollProcess::ScrollProcess(unsigned short toX, unsigned short toY, unsigned ch
 
 void ScrollProcess::process(void)
 {
-	int done = 0;
+	int16 done = 0;
 	short startX = x;
 	short startY = y;
 	unsigned short wx, wy;
 	short sx, sy;
-	for (int i = 0; i < speed; i++)
+	for (int16 i = 0; i < speed; i++)
 	{
 		if (octant == 1 && x < destX)
 		{
@@ -901,7 +901,7 @@ void ScrollProcess::process(void)
 		pop(0);
 }
 
-int Camera::scrollTo(unsigned short x, unsigned short y, unsigned char z, int speed)
+int16 Camera::scrollTo(unsigned short x, unsigned short y, unsigned char z, int16 speed)
 {
 	if (getX() >= x - 1 && getX() <= x + 1 && getY() >= y - 1 && getY() <= y + 1 &&
 		getZ() >= z - 1 && getZ() <= z + 1)
@@ -929,7 +929,7 @@ void Camera::position(void)
 {
 	if (centeredOn)
 	{
-		int xd, yd, zd;
+		int16 xd, yd, zd;
 		TypeFlag *type = &GlobalTypes.typeFlags[avatar.getType()];
 		type->getFootpad(xd, yd, zd);
 		Item item(centeredOn);
@@ -1044,7 +1044,7 @@ void Camera::slamQuake(void)
 {
 	Vport screen, buffer;
 	unsigned short *index;
-	int i;
+	int16 i;
 	screen = *GlobalVport::global_ptr;
 	buffer = *GlobalVport::main_screen;
 	if (quakeY < 0)
@@ -1107,12 +1107,12 @@ void Camera::invertScreen(unsigned char inverted)
 {
 	if (screenInverted == inverted)
 		return;
-	int frame;
+	int16 frame;
 	screenInverted = 1;
 	unsigned short *index = GlobalVport::main_screen->graphicYtable.index;
 	for (frame = 0; frame < 100; frame++)
 	{
-		int i;
+		int16 i;
 		unsigned short t;
 		for (i = 0; i < 199; i += 2)
 		{
@@ -1138,7 +1138,7 @@ void Camera::setScreenInverted(unsigned char inverted)
 	{
 		screenInverted = 1;
 		unsigned short *index = GlobalVport::main_screen->graphicYtable.index;
-		for (int i = 0; i < 100; i++)
+		for (int16 i = 0; i < 100; i++)
 		{
 			unsigned short t = index[i];
 			index[i] = index[199 - i];
@@ -1153,7 +1153,7 @@ void Camera::setCenterOn(unsigned short r)
 	centeredOn = r;
 }
 
-void Camera::move_rel(int dx, int dy, int dz)
+void Camera::move_rel(int16 dx, int16 dy, int16 dz)
 {
 	move_to(_x + dx, _y + dy, _z + dz, 0);
 }
@@ -1173,14 +1173,14 @@ void Camera::set_roof(short z)
 void Camera::find_new_roof(Item item)
 {
 	unsigned char z;
-	int xd, yd, zd;
+	int16 xd, yd, zd;
 	roof_item_x = item.getX();
 	roof_item_y = item.getY();
 	z = item.getZ();
 	roof_item_z = z;
 	TypeFlag *type = &GlobalTypes.typeFlags[item.getType()];
 	type->getWorldSize(xd, yd, zd);
-	int roof = ROOF_NONE;
+	int16 roof = ROOF_NONE;
 	MotionTracker tracker;
 	WorldPoint top = item.getLoc();
 	top.z = ROOF_NONE;
@@ -1202,12 +1202,12 @@ void Camera::init(void)
 	DL_ItemNode::delayed_pop();
 }
 
-unsigned Camera::getX(void)
+uint16 Camera::getX(void)
 {
 	return _x;
 }
 
-unsigned Camera::getY(void)
+uint16 Camera::getY(void)
 {
 	return _y;
 }
@@ -1217,7 +1217,7 @@ unsigned char Camera::getZ(void)
 	return _z;
 }
 
-int Camera::roof(void)
+int16 Camera::roof(void)
 {
 	return _roof;
 }

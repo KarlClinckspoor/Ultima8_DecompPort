@@ -22,7 +22,7 @@
 #define ITEM_FLIPPED	0x0020
 
 // A shape's size in world units, as CollisionBuffer measures it.
-inline void footprint(TypeFlag &type, int &xd, int &yd, int &zd)
+inline void footprint(TypeFlag &type, int16 &xd, int16 &yd, int16 &zd)
 {
 	xd = type.xSize * 32;
 	yd = type.ySize * 32;
@@ -71,14 +71,14 @@ unsigned char MotionTracker::can_create(unsigned short type, const WorldPoint &p
 	footprint(shape, xd, yd, zd);
 	if (flipped)
 	{
-		int t = xd;
+		int16 t = xd;
 		xd = yd;
 		yd = t;
 	}
 
 	volumeMask = CollisionBuffer::volumeFlags(shape);
 
-	int hit = CollisionBuffer::scanArea(p.x - xd + 1, p.y - yd + 1, p.x, p.y, p.z, p.z + zd - 1);
+	int16 hit = CollisionBuffer::scanArea(p.x - xd + 1, p.y - yd + 1, p.x, p.y, p.z, p.z + zd - 1);
 
 	return (volumeMask & hit) == 0;
 }
@@ -119,9 +119,9 @@ void MotionTracker::collision(unsigned short other, short x, short y, short z, u
 
 unsigned char MotionTracker::isClear(unsigned short type, const WorldPoint &from, short x, short y, short z, unsigned char flags, unsigned short mover, short volume, unsigned short goal)
 {
-	int left, top;
-	unsigned right, bottom;
-	int edge;
+	int16 left, top;
+	uint16 right, bottom;
+	int16 edge;
 
 	MotionTrackerInternalFlags info;
 	info.clear = TRUE;
@@ -147,7 +147,7 @@ unsigned char MotionTracker::isClear(unsigned short type, const WorldPoint &from
 	footprint(shape, xd, yd, zd);
 	if (mover && (CollisionItem(mover).getStatus() & ITEM_FLIPPED))
 	{
-		int t = xd;
+		int16 t = xd;
 		xd = yd;
 		yd = t;
 	}
@@ -238,8 +238,8 @@ unsigned char MotionTracker::isClear(unsigned short type, const WorldPoint &from
 
 	if (left < 0) left = 0;
 	if (top < 0) top = 0;
-	if ((int)right < 0) right = 0x7fff;
-	if ((int)bottom < 0) bottom = 0x7fff;
+	if ((int16)right < 0) right = 0x7fff;
+	if ((int16)bottom < 0) bottom = 0x7fff;
 
 	info.to.x = x;
 	info.to.y = y;
@@ -290,17 +290,17 @@ unsigned char MotionTracker::tryMove(unsigned short type, const WorldPoint &from
 
 void MotionTracker::makeItSo(void)
 {
-	int force;
-	int most;
+	int16 force;
+	int16 most;
 	CollisionNode *node;
 
 	if (item)
 	{
 		if (hitItem)
 		{
-			int ax = abs(dx >> 2);
-			int ay = abs(dy >> 2);
-			int az = abs(dz);
+			int16 ax = abs(dx >> 2);
+			int16 ay = abs(dy >> 2);
+			int16 az = abs(dz);
 
 			most = ax > ay ? ax : ay;
 			most = most > az ? most : az;
@@ -309,7 +309,7 @@ void MotionTracker::makeItSo(void)
 
 		Item(item).move(point.x, point.y, point.z);
 
-		int count = 0;
+		int16 count = 0;
 		if (hitItem)
 			count += 2;
 
@@ -321,7 +321,7 @@ void MotionTracker::makeItSo(void)
 
 		if (hitItem)
 		{
-			int family = GlobalTypes.typeFlags[CollisionItem(item).getType()].family;
+			int16 family = GlobalTypes.typeFlags[CollisionItem(item).getType()].family;
 			// Two stacks of the same thing merge instead of colliding.
 			if ((family == QUAN_FAMILY || family == REAGENT_FAMILY) &&
 				CollisionItem(hitItem).getType() == CollisionItem(item).getType())

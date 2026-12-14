@@ -52,7 +52,7 @@ void TMMousePointer::map_to(Vport &v, unsigned char quietly)
 }
 
 // Mouse driver callback; x comes in doubled for the 320-pixel screen.
-void TMMousePointer::handle(int, int, int x, int y)
+void TMMousePointer::handle(int16, int16, int16 x, int16 y)
 {
 	if (visible && cat[catSP] == CAT_FREE)
 	{
@@ -96,7 +96,7 @@ void TMMousePointer::hide(void)
 	popCat();
 }
 
-void TMMousePointer::draw(int x, int y)
+void TMMousePointer::draw(int16 x, int16 y)
 {
 	CurrentVport current(mapped_vport);
 
@@ -153,7 +153,7 @@ void TMMousePointer::after_slam(Vport *v)
 	popCat();
 }
 
-inline int TMMousePointer::getFrame(int, int)
+inline int16 TMMousePointer::getFrame(int16, int16)
 {
 	return 0;
 }

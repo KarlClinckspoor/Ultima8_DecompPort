@@ -39,16 +39,16 @@ void Debugger::lineChange(unsigned short line)
 }
 
 // Keeps the list sorted by file, then line.
-void Debugger::addBreakPoint(char *file, int line)
+void Debugger::addBreakPoint(char *file, int16 line)
 {
 	BreakPoint *b;
-	int i;
+	int16 i;
 	if (numBreaks < MAX_BREAKS)
 	{
 		b = breaks;
 		for (i = 0; i < numBreaks; i++, b++)
 		{
-			int order = stricmp(file, b->file);
+			int16 order = stricmp(file, b->file);
 			if (order < 0 || b->line > line && order == 0)
 			{
 				movmem(b, b + 1, (numBreaks - i) * sizeof(BreakPoint));
@@ -61,10 +61,10 @@ void Debugger::addBreakPoint(char *file, int line)
 	}
 }
 
-void Debugger::removeBreakPoint(char *file, int line)
+void Debugger::removeBreakPoint(char *file, int16 line)
 {
 	BreakPoint *b;
-	int i;
+	int16 i;
 	if (numBreaks <= 0)
 		return;
 	b = breaks;
@@ -80,10 +80,10 @@ void Debugger::removeBreakPoint(char *file, int line)
 }
 
 // Returns the first break point in `file` at or after `line`, or -1.
-int Debugger::getNextBreak(char *file, int line)
+int16 Debugger::getNextBreak(char *file, int16 line)
 {
 	BreakPoint *b = breaks;
-	int i;
+	int16 i;
 	for (i = 0; i < numBreaks; i++, b++)
 	{
 		if (!stricmp(b->file, file))
@@ -98,10 +98,10 @@ int Debugger::getNextBreak(char *file, int line)
 	return -1;
 }
 
-unsigned char Debugger::isBreakPointAt(char *file, int line)
+unsigned char Debugger::isBreakPointAt(char *file, int16 line)
 {
 	BreakPoint *b = breaks;
-	int i;
+	int16 i;
 	for (i = 0; i < numBreaks; i++, b++)
 	{
 		if (b->line == line && !stricmp(b->file, file))

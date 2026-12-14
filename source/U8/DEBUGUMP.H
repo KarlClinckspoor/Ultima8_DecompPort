@@ -1,5 +1,6 @@
 #ifndef DEBUGUMP_H
 #define DEBUGUMP_H
+#include "PORTCPP.H"
 
 #include "CFILE.H"
 #include "DEBUGGER.H"
@@ -15,17 +16,17 @@ class WindowFrame;
 class ViewFile : public BaseFile
 {
 public:
-	unsigned numLines;
-	unsigned long lines[4000];
+	uint16 numLines;
+	uint32 lines[4000];
 	char name[9];
 	char *text;
 
 	ViewFile(void);
-	int parse(unsigned long *, char *, unsigned long, unsigned long);
+	int16 parse(uint32 *, char *, uint32, uint32);
 	unsigned char setFile(char *);
 	void loadFile(void);
 	char *getLine(unsigned short);
-	unsigned getNumLines(void) { return numLines; }
+	uint16 getNumLines(void) { return numLines; }
 };
 
 class SourceDebugger : public Debugger
@@ -38,16 +39,16 @@ public:
 class DebugScroller : public Scroller
 {
 public:
-	int cursorX;
-	int cursorY;
+	int16 cursorX;
+	int16 cursorY;
 	Debugger *owner;
 
 	DebugScroller(NewGumpId, NewGump *, Rect, Debugger *, WindowFrame *);
 	virtual void commandKeyboard(Event &);
 	virtual void draw(short, short);
 	void cursorGotoOrigin(void);
-	void scrollTo(int);
-	int parseLine(char *, char *, int);
+	void scrollTo(int16);
+	int16 parseLine(char *, char *, int16);
 	void trackCursor(void);
 	unsigned char setFile(char *);
 	char *getSourceFile(void) { return viewFile->name; }
@@ -69,7 +70,7 @@ public:
 	virtual void draw(short, short);
 	void getInput(char *, char *);
 	void message(char *);
-	void dumpSymbol(char *, char *, char *, char *, int);
+	void dumpSymbol(char *, char *, char *, char *, int16);
 	void doMenuCommand(Event &);
 	void buildMenu(void);
 	static unsigned char init;

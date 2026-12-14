@@ -10,7 +10,7 @@ TextPushButton::TextPushButton(unsigned char id, NewGump *parent, char *text, un
 	PushButton(id, parent)
 {
 	this->text = text;
-	int width, height;
+	int16 width, height;
 	GlobalFont::global_ptr->Font::dim(this->text, width, height);
 	rect = Rect(0, 0, width + 8, height + 4);
 	_frame = 0;
@@ -26,7 +26,7 @@ void TextPushButton::draw(short x, short y)
 		panel.drawup(r, c);
 	else
 		panel.drawdown(r, c);
-	int height = GlobalFont::global_ptr->Font::height(text);
+	int16 height = GlobalFont::global_ptr->Font::height(text);
 	GlobalFont::global_ptr->printf(x + _frame + 4, y + height + _frame + 2, text);
 }
 
@@ -44,7 +44,7 @@ TextActivatorButton::TextActivatorButton(unsigned char id, NewGump *parent, char
 	ActivatorButton(id, parent)
 {
 	this->text = text;
-	int width, height;
+	int16 width, height;
 	GlobalFont::global_ptr->Font::dim(this->text, width, height);
 	rect = Rect(0, 0, width + 8, height + 4);
 	_frame = 0;
@@ -60,7 +60,7 @@ void TextActivatorButton::draw(short x, short y)
 		panel.drawup(r, c);
 	else
 		panel.drawdown(r, c);
-	int height = GlobalFont::global_ptr->Font::height(text);
+	int16 height = GlobalFont::global_ptr->Font::height(text);
 	GlobalFont::global_ptr->printf(x + _frame + 4, y + height + _frame + 2, text);
 }
 
@@ -74,14 +74,16 @@ void TextActivatorButton::unselect(void)
 	set_frame(0);
 }
 
-inline int TextPushButton::set_frame(int frame)
+inline int16 TextPushButton::set_frame(int16 frame)
 {
 	_frame = frame;
 	refresh();
+	HOST_RETURN(0)	// no caller reads it
 }
 
-inline int TextActivatorButton::set_frame(int frame)
+inline int16 TextActivatorButton::set_frame(int16 frame)
 {
 	_frame = frame;
 	refresh();
+	HOST_RETURN(0)	// no caller reads it
 }

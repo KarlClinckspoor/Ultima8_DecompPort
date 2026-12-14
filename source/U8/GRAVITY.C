@@ -34,24 +34,24 @@ ItemSupport::ItemSupport(unsigned short item, unsigned char strict)
 // strict counts only things whose top is exactly at the point's height.
 void ItemSupport::figureInfo(unsigned short type, const WorldPoint &point, unsigned char strict, unsigned short self)
 {
-	int x;
-	int y;
-	int z;
-	int xSize;
-	int ySize;
-	int zSize;
-	int top;
-	int x1;
-	int y1;
-	int x2;
-	int y2;
-	int midX1;
-	int midX2;
-	int midY1;
-	int midY2;
+	int16 x;
+	int16 y;
+	int16 z;
+	int16 xSize;
+	int16 ySize;
+	int16 zSize;
+	int16 top;
+	int16 x1;
+	int16 y1;
+	int16 x2;
+	int16 y2;
+	int16 midX1;
+	int16 midX2;
+	int16 midY1;
+	int16 midY2;
 	TypeFlag flag;
-	unsigned volume;
-	unsigned blockers;
+	uint16 volume;
+	uint16 blockers;
 	Boolean touching = 0;
 	Item item;
 
@@ -71,10 +71,10 @@ void ItemSupport::figureInfo(unsigned short type, const WorldPoint &point, unsig
 	y1 = y - ySize + 1;
 	x2 = x;
 	y2 = y;
-	midX1 = (unsigned)(x1 + x2) >> 1;
-	midX2 = (unsigned)(x1 + x2 + 1) >> 1;
-	midY1 = (unsigned)(y1 + y2) >> 1;
-	midY2 = (unsigned)(y1 + y2 + 1) >> 1;
+	midX1 = (uint16)(x1 + x2) >> 1;
+	midX2 = (uint16)(x1 + x2 + 1) >> 1;
+	midY1 = (uint16)(y1 + y2) >> 1;
+	midY2 = (uint16)(y1 + y2 + 1) >> 1;
 	{
 		AreaItemFinder finder(x1, y1, x2 + 480, y2 + 480);
 		for (; finder.found(); finder.findNext())
@@ -157,7 +157,7 @@ GravityTracker::~GravityTracker(void)
 		if (!isFailed() && !grabbed)
 		{
 			unsigned char startZ = npc.getFallZ();
-			int fall = (startZ - npc.getZ()) / 8;
+			int16 fall = (startZ - npc.getZ()) / 8;
 			if (npc.isDead())
 			{
 				Process *anim = Kernel::getLinearExecutor(ref, (ProcessType)0xf0);
@@ -166,13 +166,13 @@ GravityTracker::~GravityTracker(void)
 			}
 			else if (fall >= 10)
 			{
-				int damage;
+				int16 damage;
 				if (fall >= 13)
 					damage = npc.getHp();
 				else
 					damage = (fall - 9) << 1;
 				npc.receiveHit(0, npc.getDir(), damage, 0x180);
-				playSFX(51, 250);
+				playSFX(51, (int16)250);
 			}
 			else if (npc.getLastAnimSet() != ANIM_DIE)
 			{
@@ -188,11 +188,11 @@ GravityTracker::~GravityTracker(void)
 void GravityTracker::process(void)
 {
 	MotionTracker tracker;
-	int x;
-	int y;
-	int z;
+	int16 x;
+	int16 y;
+	int16 z;
 	Npc item(ref);
-	unsigned blocked;
+	uint16 blocked;
 	Boolean landed = 0;
 	Boolean stepped;
 
@@ -210,7 +210,7 @@ void GravityTracker::process(void)
 		}
 		if (dest)
 		{
-			int dist = abs(ItemData::zArray[item.referent] - dest->z) +
+			int16 dist = abs(ItemData::zArray[item.referent] - dest->z) +
 				(abs(ItemData::xArray[item.referent] - dest->x) +
 				abs(ItemData::yArray[item.referent] - dest->y));
 			if (dist < 50)
@@ -272,7 +272,7 @@ void GravityTracker::process(void)
 			vx = vy = 0;
 		if (blocked)
 		{
-			int unused;		// gives this block its own stack scope
+			int16 unused;		// gives this block its own stack scope
 
 			if (dest)
 			{
@@ -283,7 +283,7 @@ void GravityTracker::process(void)
 			{
 				if (ItemData::statusArray[item.referent] & 0x4000)
 				{
-					int r = urandom(20);
+					int16 r = urandom(20);
 					if (r < 4)
 					{
 						if (vx < 0)
@@ -495,13 +495,13 @@ unsigned char GravityTrackerCling::move(void)
 		Npc npc(ref);
 		WorldPoint to;
 		WorldPoint from;
-		int x = npc.getX();
-		int y = npc.getY();
+		int16 x = npc.getX();
+		int16 y = npc.getY();
 		unsigned char z = avatar.getZ() & 0xf8;
 		char dir = avatar.getDir();
 		Process *waiter = new ResultProcess;
 		AnimPrimitive *climb;
-		int i;
+		int16 i;
 
 		hitItem = 0;
 		for (i = 0; i < 5; i++)
@@ -549,7 +549,7 @@ void GravityTrackerCling::afterMove(unsigned short hit)
 		hitItem = hit;
 }
 
-int Item::hurl(short x, short y, short z, short gravity)
+int16 Item::hurl(short x, short y, short z, short gravity)
 {
 	GravityTracker *tracker = (GravityTracker *)Kernel::findValidProcess(referent, (ProcessType)0x203);
 	if (tracker)

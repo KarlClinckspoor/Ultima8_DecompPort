@@ -1,5 +1,6 @@
 #ifndef FILESPEC_H
 #define FILESPEC_H
+#include "PORTCPP.H"
 
 #include <dir.h>
 
@@ -12,8 +13,8 @@ public:
 	char foundName[MAXFILE];
 	char foundExt[MAXEXT];
 	struct ffblk found;
-	int attrib;
-	int done;
+	int16 attrib;
+	int16 done;
 	char drive[MAXDRIVE];
 	char dir[MAXDIR];
 	char name[MAXFILE];
@@ -21,18 +22,18 @@ public:
 
 	FileSpec(void);
 	FileSpec(char *, char *, char *, char *);
-	FileSpec(char *, int);
-	void become(char *, int);
+	FileSpec(char *, int16);
+	void become(char *, int16);
 	void unlinkAll(void);
-	int exists(void);
-	int getNext(void);
-	int isYounger(FileSpec &);
-	int isYounger(unsigned long);
-	long getDate(void);
+	int16 exists(void);
+	int16 getNext(void);
+	int16 isYounger(FileSpec &);
+	int16 isYounger(uint32);
+	int32 getDate(void);
 	void getFirst(void);
 	void clear(void);
 	void reset(void);
-	char *get(int);
+	char *get(int16);
 	operator char *(void) { return fileSpec(drive, dir, name, ext); }
 };
 

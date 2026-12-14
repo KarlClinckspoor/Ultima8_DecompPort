@@ -1,5 +1,6 @@
 #ifndef SHAPHAND_H
 #define SHAPHAND_H
+#include "PORTCPP.H"
 
 #include "FASTFLEX.H"
 #include "HANDLER.H"
@@ -10,16 +11,18 @@ class Rect;
 // its cache offset once loaded; FRAME_ON_DISK marks a file offset.
 struct FrameSlot
 {
-	unsigned long offset;
-	unsigned size;
+	uint32 offset;
+	uint16 size;
 };
+SIZE_IS(FrameSlot, 6);
 
 struct ShapeHeader
 {
-	unsigned maxWidth;
-	unsigned maxHeight;
-	unsigned numFrames;
+	uint16 maxWidth;
+	uint16 maxHeight;
+	uint16 numFrames;
 };
+SIZE_IS(ShapeHeader, 6);
 
 struct ShapeIndex : public ShapeHeader
 {
@@ -30,19 +33,20 @@ struct ShapeIndex : public ShapeHeader
 // the frame as stored in the file.
 struct FrameData
 {
-	unsigned shape;
-	unsigned frame;
-	unsigned long oldOffset;
+	uint16 shape;
+	uint16 frame;
+	uint32 oldOffset;
 };
 
 struct FrameHeader
 {
-	unsigned compression;
-	int width;
-	int height;
-	int xoff;
-	int yoff;
+	uint16 compression;
+	int16 width;
+	int16 height;
+	int16 xoff;
+	int16 yoff;
 };
+SIZE_IS(FrameHeader, 10);
 
 #define FRAME_ON_DISK	0x80000000L
 #define FRAME_FLAG	0x40000000L
@@ -57,17 +61,17 @@ class ShapeHandler : public CacheHandler
 {
 public:
 	ShapeHandler(void);
-	virtual void cacheOut(unsigned long, unsigned);
-	virtual unsigned char verify(unsigned long);
-	void getDim(unsigned short, unsigned short, int &, int &, int &, int &);
-	void getInfo(unsigned short, int &, int &, int &);
-	void getRect(unsigned short, unsigned short, Rect &, int, int);
-	char *loadFrame(unsigned short, unsigned short, unsigned long, unsigned long);
+	virtual void cacheOut(uint32, uint16);
+	virtual unsigned char verify(uint32);
+	void getDim(unsigned short, unsigned short, int16 &, int16 &, int16 &, int16 &);
+	void getInfo(unsigned short, int16 &, int16 &, int16 &);
+	void getRect(unsigned short, unsigned short, Rect &, int16, int16);
+	char *loadFrame(unsigned short, unsigned short, uint32, uint32);
 	char *get(unsigned short, unsigned short);
 	char *get(unsigned short, unsigned short, unsigned short &);
 	void flushType(unsigned short);
-	void flushFrame(unsigned long, unsigned short);
-	static unsigned startHandle;
+	void flushFrame(uint32, unsigned short);
+	static uint16 startHandle;
 	static ShapeFlex *shapeFile;
 };
 
@@ -75,8 +79,8 @@ class FrameHandler : public CacheHandler
 {
 public:
 	FrameHandler(void);
-	virtual void notifyMoved(unsigned long);
-	virtual void cacheOut(unsigned long, unsigned);
+	virtual void notifyMoved(uint32);
+	virtual void cacheOut(uint32, uint16);
 };
 
 void initShapeHandler(void);

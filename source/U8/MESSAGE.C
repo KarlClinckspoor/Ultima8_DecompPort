@@ -38,11 +38,11 @@ void MessageGump::commandKeyboard(Event &)
 void MessageGump::draw(short x, short y)
 {
 	PanelGump::draw(x, y);
-	int line = 1;
+	int16 line = 1;
 	char *p = text;
 	char *start = text;
 	char more = 0;
-	int height, width;
+	int16 height, width;
 	do
 	{
 		if (more)
@@ -61,7 +61,7 @@ void MessageGump::draw(short x, short y)
 			*p = 0;
 		}
 		GlobalFont::global_ptr->Font::dim(start, width, height);
-		int left = (rect.width() >> 1) - (width >> 1);
+		int16 left = (rect.width() >> 1) - (width >> 1);
 		GlobalFont::global_ptr->printf(x + left, y + height * line + 4, start);
 	} while (more);
 }

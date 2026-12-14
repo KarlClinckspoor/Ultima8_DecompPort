@@ -1,5 +1,6 @@
 #ifndef PREAMBLE_H
 #define PREAMBLE_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "ITEMFIND.H"
@@ -11,14 +12,14 @@ public:
 	RestoreMusicProcess(void);
 	virtual void process(void);
 	virtual ~RestoreMusicProcess(void);
-	virtual void fail(long);
+	virtual void fail(int32);
 };
 
 // Starts a game: the intro for a new avatar, then the world.
 class PreambleProcess : public Process
 {
 public:
-	unsigned f_2a;
+	uint16 f_2a;
 	AreaItemFinder startEgg;
 
 	PreambleProcess(void);
@@ -28,7 +29,7 @@ public:
 class RefreshWorld : public Process
 {
 public:
-	unsigned f_2a;
+	uint16 f_2a;
 
 	RefreshWorld(void) { f_2a = 0; }
 	virtual void process(void);

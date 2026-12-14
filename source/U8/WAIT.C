@@ -42,7 +42,7 @@ void Wait::process(void)
 	timerDone();
 }
 
-void Wait::interruptHandler(unsigned long event, unsigned long)
+void Wait::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{
@@ -61,7 +61,7 @@ void Wait::interruptHandler(unsigned long event, unsigned long)
 	}
 }
 
-void FailWait::interruptHandler(unsigned long event, unsigned long)
+void FailWait::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{
@@ -102,7 +102,7 @@ void Timer::start(void)
 	connectToRealTime(1);
 }
 
-void Timer::interruptHandler(unsigned long event, unsigned long)
+void Timer::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{
@@ -117,7 +117,7 @@ void Timer::interruptHandler(unsigned long event, unsigned long)
 	}
 }
 
-AccurateTimer::AccurateTimer(int hertz)
+AccurateTimer::AccurateTimer(int16 hertz)
 {
 	Kernel::setIdString(pid, "AccurateTimer");
 	setSafeInterrupt();
@@ -142,7 +142,7 @@ void AccurateTimer::start(void)
 	connectToRealTime(1);
 }
 
-void AccurateTimer::interruptHandler(unsigned long event, unsigned long)
+void AccurateTimer::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{

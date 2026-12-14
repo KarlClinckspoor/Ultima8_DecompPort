@@ -36,26 +36,26 @@ inline Item itemOf(Referent r) { return AnimItem(r); }
 #define TRACE_DLIST	((TraceLevel)50)
 
 ScreenArea FullScreenArea(0, 0, 319, 199);
-unsigned DisplayListNodeSeg = 0;
-unsigned DisplayListEdgeSeg = 0;
+uint16 DisplayListNodeSeg = 0;
+uint16 DisplayListEdgeSeg = 0;
 unsigned char DisplayList::animating = 0;
-long DisplayList::lasttime = 0;
-unsigned long *DisplayList::animatingitem = 0;
-unsigned long *DisplayList::newitem = 0;
-int ShadowSquareLC = 0;
-int ShadowSquareTC = 0;
+int32 DisplayList::lasttime = 0;
+uint32 *DisplayList::animatingitem = 0;
+uint32 *DisplayList::newitem = 0;
+int16 ShadowSquareLC = 0;
+int16 ShadowSquareTC = 0;
 unsigned short DisplayListNode::freelist = 0;
 unsigned short DisplayListEdge::freelist = 0;
 char *DisplayListNode::buffer = 0;
 char *DisplayListEdge::buffer = 0;
-unsigned DisplayListNode::freecount = 0;
-unsigned DisplayListEdge::freecount = 0;
+uint16 DisplayListNode::freecount = 0;
+uint16 DisplayListEdge::freecount = 0;
 DisplayListQueue DisplayList::_waiting_queue;
 DisplayListQueue DisplayList::_drawing_queue;
-int DisplayList::clip_l;
-int DisplayList::clip_t;
-int DisplayList::clip_r;
-int DisplayList::clip_b;
+int16 DisplayList::clip_l;
+int16 DisplayList::clip_t;
+int16 DisplayList::clip_r;
+int16 DisplayList::clip_b;
 Vport DisplayList::vport;
 unsigned short ShadowSquare[SQUARE_ROWS][SQUARE_COLS];
 
@@ -120,7 +120,7 @@ void DisplayListNode::init(void)
 	}
 	else
 		freelist = n;
-	for (int i = 0; i < NUM_NODES - 1; i++)
+	for (int16 i = 0; i < NUM_NODES - 1; i++)
 	{
 		NODE(n)->next = n + sizeof(DL_ItemNode);
 		n += sizeof(DL_ItemNode);
@@ -260,7 +260,7 @@ char DisplayList::sort(unsigned short a, unsigned short b)
 	DisplayListNode *nb = NODE(b);
 	if (b != a)
 	{
-		int order;
+		int16 order;
 		if (na->nodetype() < nb->nodetype())
 			order = 2;
 		else if (na->nodetype() > nb->nodetype())
@@ -286,7 +286,7 @@ char DisplayList::resort(unsigned short n)
 {
 	char ok = 1;
 	ScreenArea area;
-	int x1, y1, x2, y2, x, y;
+	int16 x1, y1, x2, y2, x, y;
 	unsigned short square, marked = 0;
 	DisplayListNode *sq, *mn, *node, *on;
 	unsigned short e, other;
@@ -366,7 +366,7 @@ unsigned char DisplayList::resort(unsigned short a, unsigned short b)
 	DisplayListNode *nb = NODE(b);
 	if (b != a)
 	{
-		int order;
+		int16 order;
 		if (na->nodetype() < nb->nodetype())
 			order = 2;
 		else if (na->nodetype() > nb->nodetype())
@@ -389,7 +389,7 @@ unsigned char DisplayList::resort(unsigned short a, unsigned short b)
 
 void DisplayList::init(void)
 {
-	int x, y;
+	int16 x, y;
 	DisplayListNode::init();
 	DisplayListEdge::init();
 	animating = 0;
@@ -406,8 +406,8 @@ void DisplayList::init(void)
 			{
 				NODE(square)->flags |= DLN_SHADOW;
 				ShadowSquare[y][x] = square;
-				int left = x * SQUARE_SIZE;
-				int top = y * SQUARE_SIZE;
+				int16 left = x * SQUARE_SIZE;
+				int16 top = y * SQUARE_SIZE;
 				NODE(square)->area = ScreenArea(left, top, left + SQUARE_SIZE - 1, top + SQUARE_SIZE - 1);
 				add_node(square);
 			}
@@ -419,10 +419,10 @@ void DisplayList::init(void)
 		}
 	}
 	if (!animatingitem)
-		animatingitem = (unsigned long *)new char[0x480];
+		animatingitem = (uint32 *)new char[0x480];
 	memset(animatingitem, 0, 0x480);
 	if (!newitem)
-		newitem = (unsigned long *)new char[0x480];
+		newitem = (uint32 *)new char[0x480];
 	memset(newitem, 0, 0x480);
 }
 
@@ -525,10 +525,10 @@ DisplayListNode::DisplayListNode(void)
 // Queues every node that overlaps area to be drawn again.
 void DisplayList::mark(ScreenArea &area)
 {
-	int x1, x2, y2, x, y;
+	int16 x1, x2, y2, x, y;
 	DisplayListNode *node;
 	x1 = (area.left - ShadowSquareLC) >> SQUARE_SHIFT;
-	int y1 = (area.top - ShadowSquareTC) >> SQUARE_SHIFT;
+	int16 y1 = (area.top - ShadowSquareTC) >> SQUARE_SHIFT;
 	x2 = (area.right - ShadowSquareLC) >> SQUARE_SHIFT;
 	y2 = (area.bottom - ShadowSquareTC) >> SQUARE_SHIFT;
 	if (x1 < 0)
@@ -553,7 +553,7 @@ void DisplayList::mark(ScreenArea &area)
 					_waiting_queue.add(up);
 					node->flags |= DLN_WAITING;
 				}
-				unsigned r = node->getReferent();
+				uint16 r = node->getReferent();
 				newitem[r >> 5] |= 1L << (r & 31);
 			}
 		}
@@ -562,12 +562,12 @@ void DisplayList::mark(ScreenArea &area)
 
 // Fills list with the animating items on screen that are due a new frame
 // at time now, and returns how many. Items gone from view stop animating.
-int DisplayList::checkAnimatingItems(long now, unsigned short *list)
+int16 DisplayList::checkAnimatingItems(int32 now, unsigned short *list)
 {
 	Referent base;
-	unsigned long mask, word;
-	unsigned long *bits;
-	int w, b, count;
+	uint32 mask, word;
+	uint32 *bits;
+	int16 w, b, count;
 	Item item;
 	TypeFlag type;
 	Referent r;
@@ -586,7 +586,7 @@ int DisplayList::checkAnimatingItems(long now, unsigned short *list)
 				{
 					if (ItemData::statusArray[item.referent] & 1)
 					{
-						int x, y, z, sx, sy, left, top, right, bottom, xd, yd, zd;
+						int16 x, y, z, sx, sy, left, top, right, bottom, xd, yd, zd;
 						type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 						x = ItemData::xArray[item.referent] >> 2;
 						y = ItemData::yArray[item.referent] >> 2;
@@ -603,7 +603,7 @@ int DisplayList::checkAnimatingItems(long now, unsigned short *list)
 						bottom = sy - Camera::_v;
 						if (left < 320 && top < 200 && right >= 0 && bottom >= 0)
 						{
-							int speed = type.animSpeed;
+							int16 speed = type.animSpeed;
 							if (speed < 2 || lasttime / speed != now / speed)
 								list[count++] = r;
 						}
@@ -625,12 +625,12 @@ void DisplayList::animate(void)
 {
 	if (theAnimation->f_4d)
 		return;
-	int maxWidth, maxHeight, frames, i, count;
+	int16 maxWidth, maxHeight, frames, i, count;
 	TypeFlag type;
 	Item item;
 	unsigned short *list;
-	long now;
-	int frame;
+	int32 now;
+	int16 frame;
 	DL_ItemNode::delayed_draw();
 	list = (unsigned short *)theScratchMem->checkOut(0x4800);
 	if (!list)
@@ -717,7 +717,7 @@ void DisplayList::animate(void)
 // Empties the display list down to its shadow squares.
 void DisplayList::genesis(void)
 {
-	int x, y;
+	int16 x, y;
 	DisplayListNode *node;
 	animating = 0;
 	for (y = 0; y < SQUARE_ROWS; y++)
@@ -739,7 +739,7 @@ void DisplayList::genesis(void)
 	memset(newitem, 0, 0x480);
 }
 
-int DisplayListNode::compare(unsigned short)
+int16 DisplayListNode::compare(unsigned short)
 {
 	return 0;
 }
@@ -798,7 +798,7 @@ void DisplayListEdge::init(void)
 	}
 	else
 		freelist = e;
-	for (int i = 0; i < NUM_EDGES - 1; i++)
+	for (int16 i = 0; i < NUM_EDGES - 1; i++)
 	{
 		EDGE(e)->nextAbove = e + sizeof(DisplayListEdge);
 		e += sizeof(DisplayListEdge);

@@ -1,5 +1,6 @@
 #ifndef PAGAN_H
 #define PAGAN_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 
@@ -26,10 +27,10 @@ class PaganProcess : public ProcessRealTime
 {
 public:
 	unsigned char pad_38[2];
-	int music;
+	int16 music;
 	LinkedList *messages;
-	int state;		// -1 starting, 0 showing, 1 next message due, 2 ending
-	unsigned offset;	// into text
+	int16 state;		// -1 starting, 0 showing, 1 next message due, 2 ending
+	uint16 offset;	// into text
 	char *text;
 	char *line;		// the message being shown
 	char *next;		// the message after it
@@ -40,7 +41,7 @@ public:
 	PaganProcess(char *, unsigned char, short, short);
 	virtual void process(void);
 	virtual ~PaganProcess(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	unsigned char setupText(void);
 	void kill(Msg *);
 	static Msg *lnk;

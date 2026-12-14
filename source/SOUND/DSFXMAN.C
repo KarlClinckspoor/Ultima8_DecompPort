@@ -31,17 +31,17 @@ extern unsigned char musicOn;
 
 SoundEffectFlex *SFXfile = 0;
 SpeechFlex *speechFile = 0;
-int *voices = 0;
+int16 *voices = 0;
 char currentLanguage = 0;
 SoundTimer *TheSoundTimer = 0;
 SoundTimerIITheSequel *TheSoundTimerII = 0;
 SpeakerManager *SpkrMgr = 0;
 char *soundDir = "sound";
 char *soundFileName = "sound.flx";
-unsigned discards[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-unsigned speechEnded = 0;
+uint16 discards[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+uint16 speechEnded = 0;
 char *speechQueue = 0;
-unsigned speechIndex = 0;
+uint16 speechIndex = 0;
 char *decompressionBuffer = 0;
 unsigned char speaking = 0;
 char *soundNames[4] = {"No sound card", "Sound Blaster", "Sound Blaster Pro", "Sound Blaster 16"};
@@ -54,9 +54,10 @@ SoundCard scard;
 // record after the sample's header, gives where each chunk starts.
 struct SpeechChunk
 {
-	long position;
-	long offset;
+	int32 position;
+	int32 offset;
 };
+SIZE_IS(SpeechChunk, 8);
 
 static SpeechChunk chunks[32];
 
@@ -68,7 +69,7 @@ unsigned char sample_load(short sample, DAD *&dad)
 	{
 		Index index;
 		dad = 0;
-		unsigned long length;
+		uint32 length;
 		if (sample == SPEECH_SAMPLE)
 		{
 			speechFile->getIndex(speechIndex, index);
@@ -102,7 +103,7 @@ unsigned char sample_load(short sample, DAD *&dad)
 					}
 					return 0;
 				}
-				long packed = chunks[1].offset - chunks[0].offset;
+				int32 packed = chunks[1].offset - chunks[0].offset;
 				speechFile->readRecord(speechIndex, buffer, packed, CHUNK_TABLE);
 				decompress(buffer, packed, dad->data, 1);
 				theScratchMem->checkIn(buffer);
@@ -149,7 +150,7 @@ unsigned char sample_load(short sample, DAD *&dad)
 }
 
 // Loads the chunk of a large sample that starts at pos.
-void sample_load_chunk(short sample, char *dest, int length, long pos)
+void sample_load_chunk(short sample, char *dest, int16 length, int32 pos)
 {
 	SoundEffectFlex *file;
 	if (sample == SPEECH_SAMPLE)
@@ -168,7 +169,7 @@ void sample_load_chunk(short sample, char *dest, int length, long pos)
 		return;
 	}
 	SpeechChunk *chunk = chunks;
-	for (int i = 0; i < 32; i++, chunk++)
+	for (int16 i = 0; i < 32; i++, chunk++)
 	{
 		if (chunk->position - 32 == pos)
 		{
@@ -177,7 +178,7 @@ void sample_load_chunk(short sample, char *dest, int length, long pos)
 	}
 	Fatal("%s %d", __FILE__, 286);	// __LINE__
 found:
-	long packed = chunk[1].offset - chunk->offset;
+	int32 packed = chunk[1].offset - chunk->offset;
 	file->readRecord(sample, buffer, packed, chunk->offset);
 	decompress(buffer, packed, dest, 1);
 	theScratchMem->checkIn(buffer);
@@ -185,7 +186,7 @@ found:
 
 // Called when a sound changes state; event 0 means it has stopped. A sample
 // whose last sound stopped is queued for discard.
-void sample_report(long handle, short event)
+void sample_report(int32 handle, short event)
 {
 	switch (event)
 	{
@@ -194,12 +195,12 @@ void sample_report(long handle, short event)
 		{
 			SpkrMgr->remove(handle);
 		}
-		int slot = 0;
-		int playing = 0;
-		int sample = SoundManager->get_sample_number(handle);
+		int16 slot = 0;
+		int16 playing = 0;
+		int16 sample = SoundManager->get_sample_number(handle);
 		for (; discards[slot] != 0 && slot < 9; slot++)
 			;
-		for (int i = 0; i < NUM_CHANNELS; i++)
+		for (int16 i = 0; i < NUM_CHANNELS; i++)
 		{
 			if (SoundManager->channels[i].handle == handle)
 			{
@@ -262,9 +263,9 @@ SpeakerManager::~SpeakerManager(void)
 	}
 }
 
-void SpeakerManager::add(long handle, unsigned short item, short maxVolume)
+void SpeakerManager::add(int32 handle, unsigned short item, short maxVolume)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < count && speakers[i].handle; i++)
 		;
@@ -277,10 +278,10 @@ void SpeakerManager::add(long handle, unsigned short item, short maxVolume)
 }
 
 // Stops the ambient sounds of an item that are suspended.
-void SpeakerManager::remove(int all, unsigned short item)
+void SpeakerManager::remove(int16 all, unsigned short item)
 {
-	int i = 0;
-	int j;
+	int16 i = 0;
+	int16 j;
 
 	if (item == 0)
 	{
@@ -307,9 +308,9 @@ void SpeakerManager::remove(int all, unsigned short item)
 	}
 }
 
-void SpeakerManager::remove(long handle)
+void SpeakerManager::remove(int32 handle)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < count && speakers[i].handle != handle; i++)
 		;
@@ -326,19 +327,19 @@ void SpeakerManager::flush(void)
 
 // Volume of a sound at an item: 0x80 with no item, else 0 to 0xFF by
 // distance from the camera, at most maxVolume.
-int GetVolumeByDistance(unsigned short itemRef, short maxVolume)
+int16 GetVolumeByDistance(unsigned short itemRef, short maxVolume)
 {
 	if (itemRef == 0)
 	{
 		return 0x80;
 	}
 	Item item(itemRef);
-	long dx = (int)(Camera::getX() - item.getX());
-	long dy = (int)(Camera::getY() - item.getY());
-	long dz = Camera::getZ() - item.getZ();
+	int32 dx = (int16)(Camera::getX() - item.getX());
+	int32 dy = (int16)(Camera::getY() - item.getY());
+	int32 dz = Camera::getZ() - item.getZ();
 	dz *= 2;
-	long dist = dx * dx + dy * dy + (dz * dz >> 2);
-	int volume;
+	int32 dist = dx * dx + dy * dy + (dz * dz >> 2);
+	int16 volume;
 	if (dist < 0) volume = 0;
 	else if (dist < 100L) volume = 16;
 	else if (dist < 2500L) volume = 15;
@@ -367,13 +368,13 @@ int GetVolumeByDistance(unsigned short itemRef, short maxVolume)
 // Keeps each speaker's volume and priority in step with its distance.
 void SpeakerManager::process(void)
 {
-	for (int i = 0; i < count; i++)
+	for (int16 i = 0; i < count; i++)
 	{
 		if (speakers[i].handle && speakers[i].item)
 		{
-			int volume = GetVolumeByDistance(speakers[i].item, speakers[i].maxVolume);
+			int16 volume = GetVolumeByDistance(speakers[i].item, speakers[i].maxVolume);
 			SoundManager->set_volume(speakers[i].handle, volume);
-			for (int j = 0; j < NUM_CHANNELS; j++)
+			for (int16 j = 0; j < NUM_CHANNELS; j++)
 			{
 				if (SoundManager->channels[j].handle == speakers[i].handle)
 				{
@@ -385,15 +386,15 @@ void SpeakerManager::process(void)
 }
 
 // Discards the samples queued by sample_report; a negative sample flushes all.
-void checkFlush(int sample)
+void checkFlush(int16 sample)
 {
 	if (sample < 0 && SoundManager)
 	{
 		SoundManager->flush();
 		return;
 	}
-	int i = 0;
-	long size = 0;
+	int16 i = 0;
+	int32 size = 0;
 	if (!soundOn)
 	{
 		return;
@@ -412,12 +413,12 @@ void checkFlush(int sample)
 	}
 }
 
-long ActualSamplePlay(int sample, unsigned short item, unsigned char, unsigned char volume, int pitch)
+int32 ActualSamplePlay(int16 sample, unsigned short item, unsigned char, unsigned char volume, int16 pitch)
 {
 	if (soundOn && sample > 0)
 	{
 		SoundManager->load(sample, 0);
-		long handle;
+		int32 handle;
 		unsigned char vol = item == 0 ? volume : GetVolumeByDistance(item, volume);
 		handle = SoundManager->play(sample, vol, vol, pitch);
 		if (handle && item && SpkrMgr)
@@ -430,12 +431,12 @@ long ActualSamplePlay(int sample, unsigned short item, unsigned char, unsigned c
 	return 0;
 }
 
-long ActualSamplePlayAmbient(int sample, unsigned short item, unsigned char, unsigned char volume, int pitch)
+int32 ActualSamplePlayAmbient(int16 sample, unsigned short item, unsigned char, unsigned char volume, int16 pitch)
 {
 	if (soundOn && sample >= 0)
 	{
 		SoundManager->load(sample, 0);
-		long handle;
+		int32 handle;
 		unsigned char vol = item == 0 ? volume : GetVolumeByDistance(item, volume);
 		handle = SoundManager->play_ambient(sample, vol, vol, pitch);
 		if (handle && item && SpkrMgr)
@@ -464,7 +465,7 @@ void SoundTimerIITheSequel::start(void)
 	connectToRealTime(1);
 }
 
-void SoundTimerIITheSequel::interruptHandler(unsigned long, unsigned long)
+void SoundTimerIITheSequel::interruptHandler(uint32, uint32)
 {
 	if (SoundManager)
 	{
@@ -517,7 +518,7 @@ void SoundTimer::stop(void)
 	disconnectFromRealTime();
 }
 
-void SoundTimer::interruptHandler(unsigned long, unsigned long)
+void SoundTimer::interruptHandler(uint32, uint32)
 {
 	if (SoundManager)
 	{
@@ -525,10 +526,10 @@ void SoundTimer::interruptHandler(unsigned long, unsigned long)
 	}
 }
 
-void soundInit(int irq, int port, int dma)
+void soundInit(int16 irq, int16 port, int16 dma)
 {
 	memset(DACBuffer, 0, 256);
-	for (int i = 0; i < 10; i++)
+	for (int16 i = 0; i < 10; i++)
 	{
 		discards[i] = 0;
 	}
@@ -562,7 +563,7 @@ void soundInit(int irq, int port, int dma)
 
 void soundDeInit(void)
 {
-	int i;
+	int16 i;
 
 	Kernel::killProcess(0, (ProcessType)0x246, PriorityClass(0x21));
 	memset(DACBuffer, 0, 256);
@@ -641,15 +642,15 @@ unsigned char playSpeech(short npc, char *text)
 	{
 		// List the NPC types that have speech in this language.
 		currentLanguage = avatar.getLanguageChar();
-		voices = new int[256];
+		voices = new int16[256];
 		memset(voices, 0, 256);
 		char number[10];
-		int count = 0;
+		int16 count = 0;
 		struct find_t found;
 		unsigned char done = _dos_findfirst(FileSpec(0, SoundDir, "*.FLX", 0), 0, &found);
 		while (!done)
 		{
-			int i;
+			int16 i;
 			for (i = 1; found.name[i] >= '0' && found.name[i] <= '9'; i++)
 			{
 				number[i - 1] = found.name[i];
@@ -664,7 +665,7 @@ unsigned char playSpeech(short npc, char *text)
 		}
 		voices[count] = 0;
 	}
-	int i = 0;
+	int16 i = 0;
 	Item speaker(npc);
 	char number[10];
 	if (npc != 666)
@@ -706,7 +707,7 @@ unsigned char playSpeech(short npc, char *text)
 		}
 		speechFile = new SpeechFlex(name, ReadOnly);
 	}
-	int skip = 0;
+	int16 skip = 0;
 	while (text[skip] == ' ')
 	{
 		skip++;
@@ -751,17 +752,17 @@ unsigned char playSpeech(short npc, char *text)
 	return 1;
 }
 
-void playSFX(int sample)
+void playSFX(int16 sample)
 {
 	ActualSamplePlay(sample, 0, 100, 0x80, 0);
 }
 
-void playSFX(int sample, unsigned char volume)
+void playSFX(int16 sample, unsigned char volume)
 {
 	ActualSamplePlay(sample, 0, 100, volume, 0);
 }
 
-void singlePlay(int sample)
+void singlePlay(int16 sample)
 {
 	if (soundOn)
 	{
@@ -770,32 +771,32 @@ void singlePlay(int sample)
 	}
 }
 
-void playSFX(int sample, int priority)
+void playSFX(int16 sample, int16 priority)
 {
 	ActualSamplePlay(sample, 0, priority, 0x80, 0);
 }
 
-void playSFX(int sample, int priority, unsigned short item)
+void playSFX(int16 sample, int16 priority, unsigned short item)
 {
 	ActualSamplePlay(sample, item, priority, 0x80, 0);
 }
 
-void playAmbientSFX(int sample)
+void playAmbientSFX(int16 sample)
 {
 	ActualSamplePlayAmbient(sample, 0, 100, 0x80, 0);
 }
 
-void playAmbientSFX(int sample, int priority)
+void playAmbientSFX(int16 sample, int16 priority)
 {
 	ActualSamplePlayAmbient(sample, 0, priority, 0x80, 0);
 }
 
-void playAmbientSFX(int sample, int priority, unsigned short item)
+void playAmbientSFX(int16 sample, int16 priority, unsigned short item)
 {
 	ActualSamplePlayAmbient(sample, item, priority, 0x80, 0);
 }
 
-void stopSFX(int all, unsigned short item)
+void stopSFX(int16 all, unsigned short item)
 {
 	if (soundOn && SpkrMgr)
 	{
@@ -803,7 +804,7 @@ void stopSFX(int all, unsigned short item)
 	}
 }
 
-void stopSFX(int sample)
+void stopSFX(int16 sample)
 {
 	if (soundOn)
 	{
@@ -811,7 +812,7 @@ void stopSFX(int sample)
 	}
 }
 
-void discardSFX(int sample)
+void discardSFX(int16 sample)
 {
 	if (soundOn)
 	{
@@ -819,11 +820,11 @@ void discardSFX(int sample)
 	}
 }
 
-void setVolumeSFX(int sample, int volume)
+void setVolumeSFX(int16 sample, int16 volume)
 {
 	if (soundOn)
 	{
-		long handle = SoundManager->get_sample_handle(sample);
+		int32 handle = SoundManager->get_sample_handle(sample);
 		if (handle)
 		{
 			SoundManager->set_volume(handle, (unsigned char)(volume & 0xFF));
@@ -831,7 +832,7 @@ void setVolumeSFX(int sample, int volume)
 	}
 }
 
-void rewindSFX(int sample)
+void rewindSFX(int16 sample)
 {
 	if (soundOn)
 	{
@@ -839,13 +840,13 @@ void rewindSFX(int sample)
 	}
 }
 
-unsigned char isSFXPlaying(int sample)
+unsigned char isSFXPlaying(int16 sample)
 {
 	unsigned char playing = 0;
 
 	if (soundOn)
 	{
-		for (int i = 0; i < NUM_CHANNELS; i++)
+		for (int16 i = 0; i < NUM_CHANNELS; i++)
 		{
 			if (SoundManager->channels[i].handle && SoundManager->channels[i].sample == sample)
 			{
@@ -857,8 +858,8 @@ unsigned char isSFXPlaying(int sample)
 }
 
 // Reads the sound and music card settings from u8.ini.
-void getSoundStuff(int &sport, int &sirq, int &sdma, int &sdrq, int &mport, int &mirq,
-	int &mdma, int &mdrq, unsigned char &musicType, unsigned char &soundType,
+void getSoundStuff(int16 &sport, int16 &sirq, int16 &sdma, int16 &sdrq, int16 &mport, int16 &mirq,
+	int16 &mdma, int16 &mdrq, unsigned char &musicType, unsigned char &soundType,
 	char *soundName, char *musicName)
 {
 	BaseFile ini("u8.ini", ReadWrite);
@@ -923,11 +924,11 @@ void restoreMusic(void)
 	}
 }
 
-void changePitchSFX(int sample, int delta)
+void changePitchSFX(int16 sample, int16 delta)
 {
 	if (soundOn)
 	{
-		long handle = SoundManager->get_sample_handle(sample);
+		int32 handle = SoundManager->get_sample_handle(sample);
 		SoundManager->change_pitch(handle, delta);
 	}
 }

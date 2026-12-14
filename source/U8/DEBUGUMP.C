@@ -46,7 +46,7 @@
 
 inline void WindowGump::setColor(char c) { color = c; }
 inline void *Yamm::resolve(unsigned short offset) { return (char *)buffer + offset; }
-inline YammList::YammList(unsigned short id, unsigned short elementSize, int strings)
+inline YammList::YammList(unsigned short id, unsigned short elementSize, int16 strings)
 {
 	list = id;
 	size = elementSize;
@@ -119,7 +119,7 @@ void DebugScroller::cursorGotoOrigin(void)
 	trackCursor();
 }
 
-void DebugScroller::scrollTo(int line)
+void DebugScroller::scrollTo(int16 line)
 {
 	cursorX = 0;
 	cursorY = line;
@@ -130,10 +130,10 @@ void DebugScroller::scrollTo(int line)
 void DebugScroller::commandKeyboard(Event &event)
 {
 	SetArea(__FILE__, 177);	// __LINE__
-	int height = rect.height();
-	int width = rect.width();
-	int oldX = scrollX;
-	int oldY = scrollY;
+	int16 height = rect.height();
+	int16 width = rect.width();
+	int16 oldX = scrollX;
+	int16 oldY = scrollY;
 	switch (event.data)
 	{
 	case 0x13c:	// F2
@@ -177,11 +177,11 @@ void DebugScroller::commandKeyboard(Event &event)
 }
 
 // Copies a source line with tabs expanded; returns its length.
-int DebugScroller::parseLine(char *dest, char *src, int length)
+int16 DebugScroller::parseLine(char *dest, char *src, int16 length)
 {
 	char *start = dest;
 	memset(dest, ' ', length - 1);
-	int column = 0;
+	int16 column = 0;
 	while (*src && column < length)
 	{
 		if (*src == '\t')
@@ -203,13 +203,13 @@ int DebugScroller::parseLine(char *dest, char *src, int length)
 void DebugScroller::draw(short, short)
 {
 	char marker;
-	int height;
-	int numLines;
-	int current;
-	int brk;
-	int brkLine;
-	int row;
-	int line;
+	int16 height;
+	int16 numLines;
+	int16 current;
+	int16 brk;
+	int16 brkLine;
+	int16 row;
+	int16 line;
 	char text[80];
 
 	SetArea(__FILE__, 291);	// __LINE__
@@ -258,8 +258,8 @@ void DebugScroller::draw(short, short)
 // Keeps the cursor inside the file and scrolls to keep it in view.
 void DebugScroller::trackCursor(void)
 {
-	int height = rect.height();
-	int width = rect.width();
+	int16 height = rect.height();
+	int16 width = rect.width();
 	if (cursorY < 0)
 		cursorY = 0;
 	if (cursorY > maxY)
@@ -280,8 +280,8 @@ void DebugScroller::trackCursor(void)
 		scrollX = cursorX;
 	if (cursorX >= scrollX + width)
 		scrollX = cursorX - width + 1;
-	int x = get_dx() + cursorX - scrollX;
-	int y = get_dy() + cursorY - scrollY;
+	int16 x = get_dx() + cursorX - scrollX;
+	int16 y = get_dy() + cursorY - scrollY;
 	moveCursor(x, y);
 }
 
@@ -363,12 +363,12 @@ void DebugGump::message(char *text)
 
 // Prints the variable `name` of the current routine, or a global flag of that name.
 // Row -1 inspects it in full; other rows show it as a watch.
-void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int row)
+void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int16 row)
 {
 	char count;
-	int i;
-	int bitNumber;
-	int numBits;
+	int16 i;
+	int16 bitNumber;
+	int16 numBits;
 	char symName[80];
 
 	if (*name == '*')
@@ -389,14 +389,14 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 	count = *symbols++;
 	for (i = 0; i < count; i++)
 	{
-		int isParam = *symbols++;
-		int type = *symbols++;
+		int16 isParam = *symbols++;
+		int16 type = *symbols++;
 		char offset = *symbols++;
 		char size = *symbols++;
-		int length = strlen(symbols);
+		int16 length = strlen(symbols);
 		strncpy(symName, symbols, 80);
 		symbols += length + 1;
-		long value = 0;
+		int32 value = 0;
 		if (strcmp(symName, name))
 			continue;
 		switch (type)
@@ -405,29 +405,29 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 			if (isParam == 0)
 				value = *(char *)(data + offset);
 			else
-				value = *(char *)(*(char **)(data + 6) - offset);
+				value = *(char *)(FAR_PTR(*(int32 *)(data + 6)) - offset);
 			break;
 		case 'i':
 		case 'l':
 		case 's':
 		case 'z':
 			if (isParam == 0)
-				value = *(int *)(data + offset);
+				value = *(int16 *)(data + offset);
 			else
-				value = *(int *)(*(char **)(data + 6) - offset);
+				value = *(int16 *)(FAR_PTR(*(int32 *)(data + 6)) - offset);
 			break;
 		case 'd':
 		case 'p':
 			if (isParam == 0)
-				value = *(long *)(data + offset);
+				value = *(int32 *)(data + offset);
 			else
-				value = *(long *)(*(char **)(data + 6) - offset);
+				value = *(int32 *)(FAR_PTR(*(int32 *)(data + 6)) - offset);
 			break;
 		case '$':
 			if (isParam == 0)
-				value = (long)(data + offset);
+				value = FAR_LONG(data + offset);
 			else
-				value = (long)(*(char **)(data + 6) - offset);
+				value = FAR_LONG(FAR_PTR(*(int32 *)(data + 6)) - offset);
 			break;
 		}
 		if (row == -1)
@@ -436,7 +436,7 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 			input->gotoxy(0, 0);
 			input->print("%s", name);
 			input->gotoxy(0, 1);
-			for (int j = 0; j < 9; j++)
+			for (int16 j = 0; j < 9; j++)
 			{
 				if (symbolTypes[j].type == type)
 				{
@@ -459,7 +459,7 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 					if (type == 'z')
 						input->print("%s", Yamm::resolve(*(unsigned short *)Yamm::resolve(index + 2)));
 					else
-						for (int k = 2; k < size + 2; k++)
+						for (int16 k = 2; k < size + 2; k++)
 							input->print("%02x ", *(char *)Yamm::resolve(index + k) & 0xff);
 					input->print(".");
 				}
@@ -467,8 +467,8 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 			}
 			if (type == '$')
 			{
-				for (int k = 0; k < size; k++)
-					input->print("%02x ", *(char *)(value + k) & 0xff);
+				for (int16 k = 0; k < size; k++)
+					input->print("%02x ", *FAR_PTR(value + k) & 0xff);
 				return;
 			}
 			input->print("%ld (0x%lx)", value, value);
@@ -492,7 +492,7 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 					if (type == 'z')
 						input->print("%s", Yamm::resolve(*(unsigned short *)Yamm::resolve(index + 2)));
 					else
-						for (int k = 2; k < size + 2; k++)
+						for (int16 k = 2; k < size + 2; k++)
 							input->print("%02x ", *(char *)Yamm::resolve(index + k) & 0xff);
 					input->print(".");
 				}
@@ -500,8 +500,8 @@ void DebugGump::dumpSymbol(char *, char *data, char *symbols, char *name, int ro
 			}
 			if (type == '$')
 			{
-				for (int k = 0; k < size; k++)
-					input->print("%02x ", *(char *)(value + k) & 0xff);
+				for (int16 k = 0; k < size; k++)
+					input->print("%02x ", *FAR_PTR(value + k) & 0xff);
 				return;
 			}
 			input->print("%ld (0x%lx)", value, value);
@@ -527,8 +527,8 @@ void DebugGump::draw(short, short)
 		Info *info = debugger->getCurrentInfo();
 		if (info)
 		{
-			int row = 0;
-			for (int i = 0; i < NUM_WATCHES; i++)
+			int16 row = 0;
+			for (int16 i = 0; i < NUM_WATCHES; i++)
 				if (watches[i])
 				{
 					dumpSymbol(info->process, info->data, info->symbols, watches[i], row);
@@ -590,17 +590,17 @@ void DebugGump::commandPrivate(Event &event)
 void DebugGump::doMenuCommand(Event &event)
 {
 	Info *info = debugger->getCurrentInfo();
-	int i;
+	int16 i;
 
 	switch (event.data)
 	{
-		int bitNumber;
-		int numBits;
-		int value;
-		int max;
-		int old;
+		int16 bitNumber;
+		int16 numBits;
+		int16 value;
+		int16 max;
+		int16 old;
 		char *format;
-		int skip;
+		int16 skip;
 		char buffer[80];
 		char prompt[256];
 
@@ -777,13 +777,13 @@ unsigned char ViewFile::setFile(char *file)
 
 void ViewFile::loadFile(void)
 {
-	long length = size();
+	int32 length = size();
 	text = (char *)farmalloc(length + 1);
 	if (!text)
 		outOfMemory(__FILE__, 1030);	// __LINE__
 	read(text, length);
 	Desc *desc = LocalDescriptorTable::getDesc(FP_SEG(text));
-	unsigned long base = LocalDescriptorTable::getDesc(FP_SEG(text))->getBase();
+	uint32 base = LocalDescriptorTable::getDesc(FP_SEG(text))->getBase();
 	numLines = parse(lines, text, length, base);
 	if (numLines >= 4000)
 		halt(__FILE__, 1062);	// __LINE__

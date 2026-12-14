@@ -39,12 +39,12 @@ void Loiter::process(void)
 }
 
 // After each walk: wait a while, or fidget.
-void Loiter::interruptHandler(unsigned long event, unsigned long)
+void Loiter::interruptHandler(uint32 event, uint32)
 {
 	Npc npc(ref);
-	int pid1, pid2 = 0;
+	int16 pid1, pid2 = 0;
 	unsigned char hasFidget1, hasFidget2;
-	int type = npc.getType();
+	int16 type = npc.getType();
 
 	if (!(npc.isOffMap() || npc.isDead()))
 	{

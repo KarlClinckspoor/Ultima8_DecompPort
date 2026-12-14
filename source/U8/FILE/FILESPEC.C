@@ -13,14 +13,14 @@
 
 // fileSpec() results rotate through these, so a few can be used at once.
 static char *specs[NUM_SPECS];
-static int currentSpec = -1;
+static int16 currentSpec = -1;
 
 // Joins the given parts into a path, adding backslashes and the dot where
 // needed. Any part may be NULL.
 char *fileSpec(char *drive, char *dir, char *name, char *ext)
 {
 	if (currentSpec == -1)
-		for (int i = 0; i < NUM_SPECS; i++)
+		for (int16 i = 0; i < NUM_SPECS; i++)
 		{
 			specs[i] = new char[80];
 			if (specs[i] == NULL)
@@ -31,7 +31,7 @@ char *fileSpec(char *drive, char *dir, char *name, char *ext)
 		currentSpec = 0;
 	specs[currentSpec][0] = 0;
 
-	int part = 0;
+	int16 part = 0;
 	while (part != 4)
 		switch (part)
 		{
@@ -92,7 +92,7 @@ char *fileSpec(char *drive, char *dir, char *name, char *ext)
 }
 
 // Splits path into the parts and, for a wildcard, finds its first match.
-void FileSpec::become(char *path, int attrib)
+void FileSpec::become(char *path, int16 attrib)
 {
 	this->attrib = attrib;
 	if (path)
@@ -179,13 +179,13 @@ void FileSpec::unlinkAll(void)
 	} while (getNext());
 }
 
-int FileSpec::exists(void)
+int16 FileSpec::exists(void)
 {
 	return file_exists(fileSpec(drive, dir, name, ext));
 }
 
 // Moves to the next match with the wanted attribute; FALSE when none is left.
-int FileSpec::getNext(void)
+int16 FileSpec::getNext(void)
 {
 	if (done)
 		return 0;
@@ -219,38 +219,38 @@ int FileSpec::getNext(void)
 }
 
 // TRUE if this file is newer than other's, or other's does not exist.
-int FileSpec::isYounger(FileSpec &other)
+int16 FileSpec::isYounger(FileSpec &other)
 {
-	unsigned long mine, theirs;
+	uint32 mine, theirs;
 	struct ffblk myFile, theirFile;
 
 	if (findfirst(fileSpec(drive, dir, name, ext), &myFile, 0))
 		return 0;
 	if (findfirst(fileSpec(other.drive, other.dir, other.name, other.ext), &theirFile, 0))
 		return 1;
-	mine = ((unsigned long)myFile.ff_fdate << 16) | myFile.ff_ftime;
-	theirs = ((unsigned long)theirFile.ff_fdate << 16) | theirFile.ff_ftime;
+	mine = ((uint32)myFile.ff_fdate << 16) | myFile.ff_ftime;
+	theirs = ((uint32)theirFile.ff_fdate << 16) | theirFile.ff_ftime;
 	return mine > theirs;
 }
 
-int FileSpec::isYounger(unsigned long date)
+int16 FileSpec::isYounger(uint32 date)
 {
-	unsigned long mine;
+	uint32 mine;
 	struct ffblk myFile;
 
 	if (findfirst(fileSpec(drive, dir, name, ext), &myFile, 0))
 		return 0;
-	mine = ((unsigned long)myFile.ff_fdate << 16) | myFile.ff_ftime;
+	mine = ((uint32)myFile.ff_fdate << 16) | myFile.ff_ftime;
 	return mine > date;
 }
 
 // DOS date and time, date in the high word.
-long FileSpec::getDate(void)
+int32 FileSpec::getDate(void)
 {
 	struct ffblk file;
 
 	if (findfirst(fileSpec(drive, dir, name, ext), &file, 0) == 0)
-		return ((unsigned long)file.ff_fdate << 16) | file.ff_ftime;
+		return ((uint32)file.ff_fdate << 16) | file.ff_ftime;
 	return 0;
 }
 

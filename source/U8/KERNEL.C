@@ -28,60 +28,60 @@ inline SharedFile::SharedFile(void) {}
 inline FlexFile::FlexFile(void) {}
 inline Index::Index(void) { size = 0; offset = 0; }
 
-extern "C" void PutPixel(Vport *, int, int, int);
+extern "C" void PutPixel(Vport *, int16, int16, int16);
 extern CharacterGenerator charGen;
 
 Process **Kernel::processList = 0;
-unsigned *Kernel::processSize = 0;
-unsigned Kernel::reconfigureCounter = 0xffff;
-unsigned Kernel::currentScanSlot = 0;
-unsigned Kernel::currentLinearScanPid = 0;
-unsigned Kernel::maxProcesses = 100;
-unsigned Kernel::totalProcesses = 0;
-unsigned Kernel::currentProcess = 0;
-unsigned Kernel::currentProcessSize = 0;
+uint16 *Kernel::processSize = 0;
+uint16 Kernel::reconfigureCounter = 0xffff;
+uint16 Kernel::currentScanSlot = 0;
+uint16 Kernel::currentLinearScanPid = 0;
+uint16 Kernel::maxProcesses = 100;
+uint16 Kernel::totalProcesses = 0;
+uint16 Kernel::currentProcess = 0;
+uint16 Kernel::currentProcessSize = 0;
 unsigned char Kernel::expandOnDemand = 0;
 unsigned char Kernel::processing = 0;
 unsigned char Kernel::initialized = 0;
 unsigned char Kernel::keyboardVectorChanged[1] = {0};
 unsigned char Kernel::keyboardBufferOverflow[1] = {0};
 unsigned char Kernel::restarting = 0;
-unsigned Kernel::numPhantoms = 0;
-unsigned Kernel::searchingRef = 0;
-unsigned Kernel::searchingProcessType = 6;
+uint16 Kernel::numPhantoms = 0;
+uint16 Kernel::searchingRef = 0;
+uint16 Kernel::searchingProcessType = 6;
 unsigned char Kernel::keyboardBufferHead[2] = {0, 0};
 unsigned char Kernel::keyboardBufferTail[2] = {0, 0};
-unsigned *Kernel::priorityCount = 0;
-unsigned long Kernel::theCurrentTick = 0;
+uint16 *Kernel::priorityCount = 0;
+uint32 Kernel::theCurrentTick = 0;
 unsigned char Kernel::currentPriority = 1;
 unsigned char Kernel::abortDoProcesses = 0;
-unsigned Kernel::currentPolledIntPid = 0;
+uint16 Kernel::currentPolledIntPid = 0;
 unsigned char Kernel::origKeyboardProt[4] = {0, 0, 0, 0};
 unsigned char Kernel::origKeyboardReal[4] = {0, 0, 0, 0};
 char **Kernel::idStringList = 0;
-unsigned Kernel::pitDivisor = 0;
-unsigned long Kernel::pitPeriod = 0;
+uint16 Kernel::pitDivisor = 0;
+uint32 Kernel::pitPeriod = 0;
 IntList Kernel::realTimeList = IntList();
 unsigned char Kernel::interruptDebug = 0;
-unsigned Kernel::hertz = 0;
-unsigned Kernel::totalSafe = 0;
-unsigned Kernel::totalNonSafe = 0;
-unsigned Kernel::interruptStackSegment = 0;
-unsigned Kernel::interruptStackOffset = 0;
+uint16 Kernel::hertz = 0;
+uint16 Kernel::totalSafe = 0;
+uint16 Kernel::totalNonSafe = 0;
+uint16 Kernel::interruptStackSegment = 0;
+uint16 Kernel::interruptStackOffset = 0;
 #if defined(__TURBOC__) && defined(REPLAY)
-unsigned Kernel::interruptStackSize = 0x1800;	// the sound hooks write the recording from here too
+uint16 Kernel::interruptStackSize = 0x1800;	// the sound hooks write the recording from here too
 #else
-unsigned Kernel::interruptStackSize = 0x960;
+uint16 Kernel::interruptStackSize = 0x960;
 #endif
-unsigned Kernel::exceptionStackSegment = 0;
-unsigned Kernel::exceptionStackOffset = 0;
-unsigned Kernel::exceptionStackSize = 0x960;
-unsigned Kernel::oldIntStackSeg = 0;
-unsigned Kernel::oldIntStackOff = 0;
-unsigned Kernel::oldExceptionStackSeg = 0;
-unsigned Kernel::oldExceptionStackOff = 0;
-unsigned Kernel::currentInterruptPid = 0;
-unsigned Kernel::currentExceptionPid = 0;
+uint16 Kernel::exceptionStackSegment = 0;
+uint16 Kernel::exceptionStackOffset = 0;
+uint16 Kernel::exceptionStackSize = 0x960;
+uint16 Kernel::oldIntStackSeg = 0;
+uint16 Kernel::oldIntStackOff = 0;
+uint16 Kernel::oldExceptionStackSeg = 0;
+uint16 Kernel::oldExceptionStackOff = 0;
+uint16 Kernel::currentInterruptPid = 0;
+uint16 Kernel::currentExceptionPid = 0;
 unsigned char Kernel::inInterrupt = 0;
 unsigned char Kernel::interruptPending = 0;
 unsigned char Kernel::easyAtomicFlag = 0;
@@ -94,21 +94,21 @@ unsigned char Kernel::reentrantException = 0;
 unsigned char Kernel::processBlank = 0;
 unsigned char *Kernel::inDosPtr = 0;
 PIHANDLER Kernel::origProt = 0;
-unsigned long Kernel::origReal = 0;
+uint32 Kernel::origReal = 0;
 REGS_BINT *Kernel::borlandInterruptRegsPtr = 0;
 REGS_BINT *Kernel::borlandExceptionRegsPtr = 0;
 unsigned char *Kernel::quickRefProcessArray = 0;
 unsigned char *Kernel::quickProcessTypeArray = 0;
-unsigned long *Kernel::accumulatorTable = 0;
+uint32 *Kernel::accumulatorTable = 0;
 unsigned char Kernel::magicNumberEnd = 0xec;
 unsigned char Kernel::magicNumberTerminator = 0xee;
 #ifdef HOOKED
-unsigned long Kernel::rpRan = 0;	// the clock's ticks rpPump has run
+uint32 Kernel::rpRan = 0;	// the clock's ticks rpPump has run
 #endif
 #if defined(__TURBOC__) && defined(REPLAY)
 // The replay build's PIT handler (HOOKGAME.H): it counts the interrupt, the clock GAME_TIME reads,
 // and leaves the timer's work to rpPump.
-volatile unsigned long u8RpClock = 0;
+volatile uint32 u8RpClock = 0;
 static void interrupt rpTickHandler(REGS_BINT)
 {
 	u8RpClock++;
@@ -128,13 +128,13 @@ void uninitKernel(void)
 
 void Kernel::init(void)
 {
-	unsigned es;
-	unsigned bx;
+	uint16 es;
+	uint16 bx;
 	unsigned short para;
 	unsigned short sel;
-	unsigned long linear;
-	unsigned seg;
-	unsigned offset;
+	uint32 linear;
+	uint16 seg;
+	uint16 offset;
 	BiosTimer *timer;
 	REGS16 regs;
 
@@ -198,7 +198,7 @@ void Kernel::doProcesses(void)
 {
 	Process *p;
 	unsigned char priority;
-	int size;
+	int16 size;
 	REGS_BINT regs;
 
 	processing = 1;
@@ -257,7 +257,7 @@ void Kernel::doProcesses(void)
 void Kernel::calculateProcessPriority(void)
 {
 	unsigned char highest = 1;
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	for (i = 0; i < maxProcesses; i++) {
@@ -273,7 +273,7 @@ void Kernel::calculateProcessPriority(void)
 
 void Kernel::reconfigureCheck(void)
 {
-	unsigned i;
+	uint16 i;
 
 	if (reconfigureCounter != 0xffff) {
 		reconfigureCounter--;
@@ -296,15 +296,15 @@ void Kernel::reconfigureCheck(void)
 
 void Kernel::reconfigureShrink(unsigned short newMax)
 {
-	unsigned i;
+	uint16 i;
 	Process **newList;
 	Process **oldList;
-	unsigned *newSize;
-	unsigned *oldSize;
+	uint16 *newSize;
+	uint16 *oldSize;
 	char **newIds;
 	char **oldIds;
 
-	newSize = new unsigned[newMax];
+	newSize = new uint16[newMax];
 	newList = new Process *[newMax];
 	newIds = new char *[newMax];
 	if (!newList || !newSize || !newIds)
@@ -334,12 +334,12 @@ void Kernel::reconfigureShrink(unsigned short newMax)
 
 unsigned char Kernel::reconfigureExpand(void)
 {
-	unsigned i;
-	unsigned newMax = maxProcesses + 30;
+	uint16 i;
+	uint16 newMax = maxProcesses + 30;
 	Process **newList;
 	Process **oldList;
-	unsigned *newSize;
-	unsigned *oldSize;
+	uint16 *newSize;
+	uint16 *oldSize;
 	char **newIds;
 	char **oldIds;
 
@@ -348,7 +348,7 @@ unsigned char Kernel::reconfigureExpand(void)
 	if (newMax > 1023)
 		halt(__FILE__, 790);	// __LINE__
 	newList = new Process *[newMax];
-	newSize = new unsigned[newMax];
+	newSize = new uint16[newMax];
 	newIds = new char *[newMax];
 	if (!newList || !newSize || !newIds)
 		halt(__FILE__, 803);	// __LINE__
@@ -379,10 +379,10 @@ unsigned char Kernel::reconfigureExpand(void)
 	return 1;
 }
 
-int Kernel::getNumProcesses(unsigned short ref, ProcessType type)
+int16 Kernel::getNumProcesses(unsigned short ref, ProcessType type)
 {
-	unsigned i;
-	int count;
+	uint16 i;
+	int16 count;
 	Process *p;
 
 	i = 0;
@@ -395,10 +395,10 @@ int Kernel::getNumProcesses(unsigned short ref, ProcessType type)
 	return count;
 }
 
-int Kernel::getNumLinearProcesses(unsigned short ref, ProcessType type)
+int16 Kernel::getNumLinearProcesses(unsigned short ref, ProcessType type)
 {
-	unsigned i;
-	int count;
+	uint16 i;
+	int16 count;
 	Process *p;
 
 	i = 0;
@@ -411,9 +411,9 @@ int Kernel::getNumLinearProcesses(unsigned short ref, ProcessType type)
 	return count;
 }
 
-int Kernel::getOpenSlot(void)
+int16 Kernel::getOpenSlot(void)
 {
-	unsigned i;
+	uint16 i;
 	Process **slot;
 
 	do {
@@ -425,9 +425,9 @@ int Kernel::getOpenSlot(void)
 	return -1;
 }
 
-unsigned Kernel::spawn(Process *p)
+uint16 Kernel::spawn(Process *p)
 {
-	unsigned slot;
+	uint16 slot;
 
 	if (!initialized)
 		halt(__FILE__, 920);	// __LINE__
@@ -467,7 +467,7 @@ void Kernel::resetRef(unsigned short ref, ProcessType type)
 void Kernel::killProcess(unsigned short ref, ProcessType type, PriorityClass priorities)
 {
 	Process *p;
-	unsigned i;
+	uint16 i;
 
 	if (!priorities.isValid())
 		halt(__FILE__, 1005);	// __LINE__
@@ -486,9 +486,9 @@ void Kernel::killProcessSpecifiedPTypes(unsigned short ref, PriorityClass priori
 {
 	ProcessType type;
 	Process *p;
-	unsigned i;
-	unsigned j;
-	unsigned count;
+	uint16 i;
+	uint16 j;
+	uint16 count;
 	va_list ap;
 	unsigned short arg;
 	unsigned short types[10];
@@ -497,7 +497,7 @@ void Kernel::killProcessSpecifiedPTypes(unsigned short ref, PriorityClass priori
 		halt(__FILE__, 1045);	// __LINE__
 	va_start(ap, priorities);
 	for (count = 0; count < 10; count++) {
-		arg = va_arg(ap, unsigned short);
+		arg = VA_SMALL(unsigned short, ap);
 		types[count] = arg;
 		if (arg == PT_END)
 			break;
@@ -524,9 +524,9 @@ void Kernel::killProcessNonSpecifiedPTypes(unsigned short ref, PriorityClass pri
 {
 	ProcessType type;
 	Process *p;
-	unsigned i;
-	unsigned j;
-	unsigned count;
+	uint16 i;
+	uint16 j;
+	uint16 count;
 	va_list ap;
 	unsigned short arg;
 	unsigned short types[10];
@@ -535,7 +535,7 @@ void Kernel::killProcessNonSpecifiedPTypes(unsigned short ref, PriorityClass pri
 		halt(__FILE__, 1112);	// __LINE__
 	va_start(ap, priorities);
 	for (count = 0; count < 10; count++) {
-		arg = va_arg(ap, unsigned short);
+		arg = VA_SMALL(unsigned short, ap);
 		types[count] = arg;
 		if (arg == PT_END)
 			break;
@@ -562,7 +562,7 @@ void Kernel::restart(void)
 {
 	Process *p;
 	ProcessInterrupt *pi;
-	unsigned i;
+	uint16 i;
 
 	restarting = 1;
 	for (i = 3; i < maxProcesses; i++) {
@@ -635,7 +635,7 @@ Process *Kernel::findNextValidProcess(void)
 
 Process *Kernel::getLinearExecutor(unsigned short ref, ProcessType type)
 {
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	if (type < 0xf0 || type > 0xf7 || isProcessTypeActive(ref, type)) {
@@ -656,11 +656,11 @@ Process *Kernel::getLinearExecutor(unsigned short ref, ProcessType type)
 Process *Kernel::getNextLinear(void)
 {
 	Process *p;
-	unsigned i;
+	uint16 i;
 	unsigned short ref;
 	ProcessType type;
-	unsigned j;
-	unsigned last;
+	uint16 j;
+	uint16 last;
 
 	if (currentLinearScanPid == maxProcesses)
 		return 0;
@@ -692,7 +692,7 @@ void Kernel::setCurrentLinearScanPid(unsigned short pid)
 	currentLinearScanPid = pid;
 }
 
-unsigned Kernel::getCurrentProcess(void)
+uint16 Kernel::getCurrentProcess(void)
 {
 	Process *p;
 
@@ -771,9 +771,9 @@ unsigned char Kernel::shouldSynchronize(Process *p)
 	return 0;
 }
 
-void Kernel::sendMessage(Message message, MessageAddress address, MessageGroup group, unsigned short from, long data)
+void Kernel::sendMessage(Message message, MessageAddress address, MessageGroup group, unsigned short from, int32 data)
 {
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	for (i = 0; i < maxProcesses; i++) {
@@ -793,13 +793,13 @@ void Kernel::setCurrentProcessSize(unsigned short size)
 void Kernel::initMemory(void)
 {
 	processList = new Process *[maxProcesses];
-	processSize = new unsigned[maxProcesses];
-	priorityCount = new unsigned[32];
+	processSize = new uint16[maxProcesses];
+	priorityCount = new uint16[32];
 	if (!processList || !processSize || !priorityCount)
 		halt(__FILE__, 1543);	// __LINE__
 	memset(processList, 0, maxProcesses * sizeof(Process *));
-	memset(processSize, 0, maxProcesses * sizeof(unsigned));
-	memset(priorityCount, 0, 32 * sizeof(unsigned));
+	memset(processSize, 0, maxProcesses * sizeof(uint16));
+	memset(priorityCount, 0, 32 * sizeof(uint16));
 	quickRefProcessArray = new unsigned char[1152];
 	if (!quickRefProcessArray)
 		halt(__FILE__, 1554);	// __LINE__
@@ -808,7 +808,7 @@ void Kernel::initMemory(void)
 	if (!quickProcessTypeArray)
 		halt(__FILE__, 1565);	// __LINE__
 	memset(quickProcessTypeArray, 0, 9216);
-	accumulatorTable = new unsigned long[4096];
+	accumulatorTable = new uint32[4096];
 	if (!accumulatorTable)
 		halt(__FILE__, 1576);	// __LINE__
 	clrAccumulator();
@@ -820,7 +820,7 @@ void Kernel::initMemory(void)
 
 void Kernel::freeProcesses(void)
 {
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	for (i = 0; i < maxProcesses; i++) {
@@ -837,7 +837,7 @@ void Kernel::freeProcesses(void)
 
 void Kernel::freeDaemons(void)
 {
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	for (i = 0; i < maxProcesses; i++) {
@@ -854,7 +854,7 @@ void Kernel::freeDaemons(void)
 
 void Kernel::freePhantoms(void)
 {
-	unsigned i;
+	uint16 i;
 	Process *p;
 
 	if (numPhantoms) {
@@ -898,9 +898,9 @@ void Kernel::freeMemory(void)
 
 void Kernel::load(char *name)
 {
-	unsigned i;
-	int record = 0;
-	unsigned offset;
+	uint16 i;
+	int16 record = 0;
+	uint16 offset;
 	Process *p;
 	FileSpec spec("", name, "kernel", "dat");
 
@@ -908,12 +908,12 @@ void Kernel::load(char *name)
 		halt(__FILE__, 1770);	// __LINE__
 	if (spec.exists()) {
 		unsigned char *savedInDos;
-		unsigned savedIntSeg;
-		unsigned savedIntOff;
-		unsigned savedExcSeg;
-		unsigned savedExcOff;
+		uint16 savedIntSeg;
+		uint16 savedIntOff;
+		uint16 savedExcSeg;
+		uint16 savedExcOff;
 		PIHANDLER savedProt;
-		unsigned long savedReal;
+		uint32 savedReal;
 		Process *timer;
 		unsigned char found;
 
@@ -1001,12 +1001,12 @@ void Kernel::load(char *name)
 
 void Kernel::save(char *name)
 {
-	unsigned i;
-	int record = 0;
+	uint16 i;
+	int16 record = 0;
 	FlexFile file;
 	FileSpec spec("", name, "kernel", "dat");
 	char id[30] = "Kernel Ver. 1.00 - T. Zurovec";
-	unsigned defines = 0;
+	uint16 defines = 0;
 	Index index;
 	Process *p;
 	char buffer[100];
@@ -1077,7 +1077,7 @@ void Kernel::save(char *name)
 }
 
 #if defined(__TURBOC__) && defined(REPLAY)
-static unsigned rpDivisor = 0;	// the PIT's, for RPFILM.C
+static uint16 rpDivisor = 0;	// the PIT's, for RPFILM.C
 #endif
 
 void Kernel::setPitDivisor(unsigned short divisor)
@@ -1102,7 +1102,7 @@ void Kernel::setPitDivisor(unsigned short divisor)
 	INTS_RESTORE;
 }
 
-void Kernel::setPitPeriod(unsigned long microseconds)
+void Kernel::setPitPeriod(uint32 microseconds)
 {
 	INTS_SAVE_OFF;
 	hertz = 1000000L / microseconds;
@@ -1119,24 +1119,24 @@ void Kernel::setPitPeriod(unsigned long microseconds)
 void Kernel::realTimeExecutor(void)
 {
 	ProcessRealTime *p;
-	unsigned long flags;
-	unsigned pid;
+	uint32 flags;
+	uint16 pid;
 	unsigned char inDos;
 	unsigned char runAll;
 	unsigned char savedFlag;
-	unsigned savedIndex;
-	unsigned savedLast;
-	unsigned savedCurrent;
+	uint16 savedIndex;
+	uint16 savedLast;
+	uint16 savedCurrent;
 
 	runAll = 1;
 	if (interruptDebug) {
 		Process *current;
-		unsigned currentPid;
+		uint16 currentPid;
 
 		if (processBlank)
-			PutPixel(GlobalVport::main_screen, 2, 0, ((long)rand() << 8) / 32768L);
+			PutPixel(GlobalVport::main_screen, 2, 0, ((int32)rand() << 8) / 32768L);
 		else
-			PutPixel(GlobalVport::main_screen, 0, 0, ((long)rand() << 8) / 32768L);
+			PutPixel(GlobalVport::main_screen, 0, 0, ((int32)rand() << 8) / 32768L);
 		currentPid = getCurrentProcess();
 		if (currentPid) {
 			current = getProcess(currentPid);
@@ -1339,12 +1339,12 @@ void Kernel::disableRealTimeInterrupts(void)
 // The PIT runs at the rate of the most frequent real-time process.
 void Kernel::calculateTimerRate(void)
 {
-	unsigned pid;
+	uint16 pid;
 	ProcessRealTime *p;
-	unsigned i;
-	unsigned last;
-	unsigned long period;
-	unsigned long shortest;
+	uint16 i;
+	uint16 last;
+	uint32 period;
+	uint32 shortest;
 
 	INTS_SAVE_OFF;
 	if (realTimeList.isAllocated()) {
@@ -1360,7 +1360,7 @@ void Kernel::calculateTimerRate(void)
 	INTS_RESTORE;
 }
 
-void Kernel::execute(unsigned long ticks, void (*idle)(void))
+void Kernel::execute(uint32 ticks, void (*idle)(void))
 {
 	for (;;) {
 		theCurrentTick = systemTimer->ticks;
@@ -1384,8 +1384,8 @@ void Kernel::execute(unsigned long ticks, void (*idle)(void))
 // next pump.
 void Kernel::rpPump(void)
 {
-	unsigned long now;
-	int size;
+	uint32 now;
+	int16 size;
 	REGS_BINT regs;
 
 	now = GAME_TIME();
@@ -1478,7 +1478,7 @@ void interrupt Kernel::realTimeInterruptHandler(REGS_BINT regs)
 
 void Kernel::interruptHandlerStage2(void)
 {
-	unsigned safe;
+	uint16 safe;
 
 	if (reentrantException) {
 		disableInterrupt(0);
@@ -1514,7 +1514,7 @@ void Kernel::interruptHandlerStage2(void)
 
 void Kernel::checkIntegrity(void)
 {
-	unsigned i;
+	uint16 i;
 
 	for (i = 0; i < maxProcesses; i++)
 		if (isProcess(processList[i]) && processList[i]->pid != i)
@@ -1526,7 +1526,7 @@ void Kernel::setProcessRefActive(unsigned short ref)
 {
 	unsigned char bits;
 	unsigned char bit;
-	unsigned index;
+	uint16 index;
 
 	index = ref >> 3;
 	bits = quickRefProcessArray[index];
@@ -1539,7 +1539,7 @@ void Kernel::clrProcessRefActive(unsigned short ref)
 {
 	unsigned char bits;
 	unsigned char bit;
-	unsigned index;
+	uint16 index;
 
 	index = ref >> 3;
 	bits = quickRefProcessArray[index];
@@ -1575,7 +1575,7 @@ unsigned char Kernel::isProcessRefActive(unsigned short ref)
 void Kernel::setProcessTypeActive(unsigned short ref, ProcessType type)
 {
 	unsigned char *p = quickProcessTypeArray + ref;
-	int bit = type - PT_FIRST;
+	int16 bit = type - PT_FIRST;
 
 	bit = 1 << bit;
 	*p |= bit;
@@ -1584,7 +1584,7 @@ void Kernel::setProcessTypeActive(unsigned short ref, ProcessType type)
 void Kernel::clrProcessTypeActive(unsigned short ref, ProcessType type)
 {
 	unsigned char *p = quickProcessTypeArray + ref;
-	int bit = type - PT_FIRST;
+	int16 bit = type - PT_FIRST;
 
 	bit = 1 << bit;
 	*p &= ~bit;
@@ -1604,7 +1604,7 @@ void Kernel::checkProcessTypeActive(unsigned short ref, ProcessType type)
 unsigned char Kernel::isProcessTypeActive(unsigned short ref, ProcessType type)
 {
 	unsigned char *p = quickProcessTypeArray + ref;
-	int bit = type - PT_FIRST;
+	int16 bit = type - PT_FIRST;
 
 	bit = 1 << bit;
 	if (*p & bit)
@@ -1620,7 +1620,7 @@ void Kernel::clrAccumulator(void)
 // Counts how often each process type runs.
 void Kernel::checkAccumulator(void)
 {
-	unsigned pid = getCurrentProcess();
+	uint16 pid = getCurrentProcess();
 
 	if (pid) {
 		Process *p = getProcess(pid);

@@ -1,11 +1,12 @@
 #ifndef SNDMGR_H
 #define SNDMGR_H
+#include "PORTCPP.H"
 
 // A loaded sample: a 32-byte header, then the 8-bit data.
 class DAD
 {
 public:
-	long size;
+	int32 size;
 	short rate;
 	short f_06;
 	short f_08;
@@ -14,6 +15,7 @@ public:
 	unsigned char pad_0e[18];
 	char data[1];
 };
+SIZE_IS(DAD, 33);
 
 struct SampleEntry
 {
@@ -30,7 +32,7 @@ struct SampleEntry
 
 struct SoundChannel
 {
-	long handle;
+	int32 handle;
 	short sample;
 	short priority;
 	short volume;
@@ -41,7 +43,7 @@ struct SoundChannel
 	short lastChunkSize;
 	char *bufferA;
 	char *bufferB;
-	long filePos;
+	int32 filePos;
 	char playB;
 	char needLoad;
 };
@@ -57,8 +59,8 @@ public:
 	short numSuspended;
 	SoundChannel *suspended;
 	short activeChannels;
-	long lastHandle;
-	long memoryUsed;
+	int32 lastHandle;
+	int32 memoryUsed;
 	SoundChannel channels[NUM_CHANNELS];
 
 	SndMgr(short, short);
@@ -67,40 +69,40 @@ public:
 	unsigned char load(short, DAD *);
 	void stop_channel(short);
 	void discard(short);
-	long play(short, short, short, int);
-	void rewind(long);
-	void stop(long);
-	long play_ambient(short, short, short, int);
-	void release_ambient(long);
-	void stop_ambient(long);
-	int get_sample_number(long);
-	long get_sample_handle(short);
+	int32 play(short, short, short, int16);
+	void rewind(int32);
+	void stop(int32);
+	int32 play_ambient(short, short, short, int16);
+	void release_ambient(int32);
+	void stop_ambient(int32);
+	int16 get_sample_number(int32);
+	int32 get_sample_handle(short);
 	void stop_all(void);
 	void flush(void);
-	void set_volume(long, short);
-	void set_pitch(long &, short);
-	void change_pitch(long &, int);
+	void set_volume(int32, short);
+	void set_pitch(int32 &, short);
+	void change_pitch(int32 &, int16);
 	void update(void);
 	void update_ambient(void);
 	void update_huge_samples(void);
-	int get_channel(short, short);
+	int16 get_channel(short, short);
 	void suspend_ambient(short);
 	void resume_ambient(short);
 };
 
 void SoundBlasterExitListHook(void);
-extern "C" void digital_call_back(int);
+extern "C" void digital_call_back(int16);
 
 // Digital sound driver.
 extern "C" {
-int DGTL_init(int port, int irq, int dma, unsigned selector, int, unsigned paragraph);
+int16 DGTL_init(int16 port, int16 irq, int16 dma, uint16 selector, int16, uint16 paragraph);
 void DGTL_shutdown(void);
-void DGTL_channel_volume(int channel, int volume);
-void DGTL_channel_rate(int channel, int rate);
-void DGTL_play(int channel, char *data, int length, int rate, int volume);
-void DGTL_stop(int channel);
-void DGTL_play_ambient(int channel, char *data, int length, int, int, int rate, int volume);
-void DGTL_release(int channel);
+void DGTL_channel_volume(int16 channel, int16 volume);
+void DGTL_channel_rate(int16 channel, int16 rate);
+void DGTL_play(int16 channel, char *data, int16 length, int16 rate, int16 volume);
+void DGTL_stop(int16 channel);
+void DGTL_play_ambient(int16 channel, char *data, int16 length, int16, int16, int16 rate, int16 volume);
+void DGTL_release(int16 channel);
 unsigned char DAC_update(void);
 extern unsigned char DACBuffer[512];
 }

@@ -15,7 +15,7 @@ inline RGB::RGB(void) {}
 inline Index::Index(void) { size = 0; offset = 0; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
-inline void ProcessInterrupt::interruptHandler(unsigned long, unsigned long) {}
+inline void ProcessInterrupt::interruptHandler(uint32, uint32) {}
 inline TransformPaletteFile::TransformPaletteFile(void) :
 	FlexFile(fileSpec(0, StaticDir, transformPaletteFileName, 0), (OpenMode)2, 1)
 {
@@ -32,7 +32,7 @@ inline TransformPaletteFile::TransformPaletteFile(void) :
 		init = 1; \
 	}
 
-unsigned currentPalette = 0;
+uint16 currentPalette = 0;
 FilePalette *U8GamePalette = 0;
 TransformPalette *theTransformPalette = 0;
 PaletteData *theDefaultPalette = 0;
@@ -44,7 +44,7 @@ FadeProcess::FadeProcess(RGB color, short pri, short spd)
 	speed = spd;
 	palette = new PaletteData(0, 256);
 	RGB *colors = palette->colors;
-	for (int i = 0; i < 256; i++)
+	for (int16 i = 0; i < 256; i++)
 		colors[i] = color;
 	started = 0;
 	followCurrent = 0;
@@ -81,7 +81,7 @@ FadeProcess::FadeProcess(PaletteNum num, short pri, short spd)
 
 void FadeProcess::initPal(PaletteNum num)
 {
-	int i, c;
+	int16 i, c;
 	palette->copy_from(*theDefaultPalette);
 	RGB *colors = palette->colors;
 	switch (num)
@@ -126,7 +126,7 @@ void FadeProcess::initPal(PaletteNum num)
 	case PALETTE_SATURATE:
 		for (i = 0; i < 256; i++)
 		{
-			int v;
+			int16 v;
 			c = (colors[i].f_00 * 3 + colors[i].f_01 * 4 + colors[i].f_02 * 2 + 4) >> 3;
 			v = (colors[i].f_00 - c) * 2 + c;
 			if (v < 0)
@@ -174,7 +174,7 @@ unsigned char FadeProcess::_init(void)
 	FadeProcess *other = (FadeProcess *)Kernel::findValidProcess(0, FADE_PROCESS);
 	if (other)
 	{
-		int otherPriority = other->priority;
+		int16 otherPriority = other->priority;
 		if (priority <= otherPriority)
 		{
 			done = 1;
@@ -233,7 +233,7 @@ void FadeProcess::process(void)
 	}
 	else
 	{
-		for (int i = 0; i < speed; i++)
+		for (int16 i = 0; i < speed; i++)
 		{
 			if (!U8GamePalette->fade_step(*palette))
 			{
@@ -264,14 +264,14 @@ void FadeProcess::save(BaseFile *file)
 // bytes after a 4-byte header (0x304 bytes).
 void FilePalette::read(char *name)
 {
-	int wide[256][3];
+	int16 wide[256][3];
 	char raw[768];
 	BaseFile file(name, (OpenMode)2);
-	long size = file.size();
+	int32 size = file.size();
 	if (size == 0x600)
 	{
 		file.read((char *)wide, size, 0);
-		for (int i = 0; i < 256; i++)
+		for (int16 i = 0; i < 256; i++)
 		{
 			colors[i].f_00 = wide[i][0];
 			colors[i].f_01 = wide[i][1];
@@ -281,7 +281,7 @@ void FilePalette::read(char *name)
 	else if (size == 0x304)
 	{
 		file.read(raw, size - 4, 4);
-		for (int i = 0; i < 256; i++)
+		for (int16 i = 0; i < 256; i++)
 		{
 			colors[i].f_00 = raw[i * 3];
 			colors[i].f_01 = raw[i * 3 + 1];
@@ -396,19 +396,19 @@ void activateCurrentPalette(void)
 	U8GamePalette->activate(0);
 }
 
-int FadeToBlack(void)
+int16 FadeToBlack(void)
 {
 	FadeProcess *fade = new FadeProcess(RGB(0, 0, 0), 0x7fff, 1);
 	return fade->pid;
 }
 
-int FadeFromBlack(void)
+int16 FadeFromBlack(void)
 {
 	FadeProcess *fade = new FadeProcess(PALETTE_CURRENT, 0x7fff, 1);
 	return fade->pid;
 }
 
-int FadeToPalette(short num, short pri)
+int16 FadeToPalette(short num, short pri)
 {
 	currentPalette = num;
 	FadeProcess *fade = new FadeProcess((PaletteNum)num, pri, 1);
@@ -416,15 +416,15 @@ int FadeToPalette(short num, short pri)
 }
 
 // Flashes the screen white and fades back, restarting a running lightning flash.
-int LightningBolt(void)
+int16 LightningBolt(void)
 {
 	RGB colors[256];
 	FadeProcess *fade;
 	FadeProcess *old = (FadeProcess *)Kernel::findValidProcess(0, FADE_PROCESS);
 	if (old)
 	{
-		int pri = old->priority;
-		int spd = old->speed;
+		int16 pri = old->priority;
+		int16 spd = old->speed;
 		if (pri != -1 || spd != 4)
 			return 0;
 		fade = new FadeProcess(old->palette, -1, 4);
@@ -432,18 +432,18 @@ int LightningBolt(void)
 	}
 	else
 		fade = new FadeProcess(U8GamePalette, -1, 4);
-	for (int i = 0; i < 256; i++)
+	for (int16 i = 0; i < 256; i++)
 		U8GamePalette->colors[i] = RGB(63, 63, 63);
 	return fade->pid;
 }
 
-int FadeToWhite(void)
+int16 FadeToWhite(void)
 {
 	FadeProcess *fade = new FadeProcess(RGB(63, 63, 63), 0x7fff, 1);
 	return fade->pid;
 }
 
-int FadeFromWhite(void)
+int16 FadeFromWhite(void)
 {
 	FadeProcess *fade = new FadeProcess(PALETTE_CURRENT, 0x7fff, 1);
 	return fade->pid;

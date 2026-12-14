@@ -13,9 +13,9 @@
 // Inline in the shared headers when this file was built.
 inline Index::Index(void) { size = 0; offset = 0; }
 
-unsigned long mapNames = 0;
+PTRLONG mapNames = 0;
 
-int RegionFile::numItems(unsigned short region)
+int16 RegionFile::numItems(unsigned short region)
 {
 	Index index;
 	getIndex(region, index);

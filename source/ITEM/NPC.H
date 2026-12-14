@@ -1,5 +1,6 @@
 #ifndef NPC_H
 #define NPC_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "..\POLIB\INC\FLEX.H"
@@ -13,7 +14,7 @@ class BaseFile;
 class NpcDataFile;
 class WorldPoint;
 
-enum Activity
+enum Activity ENUM16
 {
 	Activity_0
 };
@@ -26,38 +27,39 @@ struct NpcData
 	char intelligence;
 	unsigned char hp;
 	unsigned char dir;
-	unsigned lastAnimSet;
+	uint16 lastAnimSet;
 	unsigned char frameHi;	// high byte of the frame number
 	unsigned char animFrame;	// current frame of the running animation
 	unsigned char fallZ;	// height a fall started from
 	unsigned char pad_0a;
 	unsigned char alignment;	// own alignment in the low nibble, enemies' in the high
 	unsigned char pad_0c[15];
-	unsigned invincible : 1;
-	unsigned ascending : 1;
-	unsigned descending : 1;
-	unsigned animLock : 1;
-	unsigned flags1B_4 : 1;
-	unsigned flags1B : 11;
+	uint16 invincible : 1;
+	uint16 ascending : 1;
+	uint16 descending : 1;
+	uint16 animLock : 1;
+	uint16 flags1B_4 : 1;
+	uint16 flags1B : 11;
 	Referent equip[8];
 	short mana;
-	unsigned inUse : 1;	// slot taken by a live NPC
-	unsigned falling : 1;
-	unsigned firstStep : 1;	// first half of a two-step animation done
-	unsigned inCombat : 1;
-	unsigned dead : 1;
-	unsigned flags2F_5 : 1;
-	unsigned combatPending : 1;
-	unsigned balancing : 1;	// the Avatar teeters on an edge
-	unsigned airWalk : 1;
-	unsigned swinging : 1;	// the Avatar is recovering from a swing
-	unsigned immortal : 1;
-	unsigned withstandDeath : 1;
-	unsigned feignDeath : 1;
-	unsigned stunned : 1;
-	unsigned poisoned : 1;
-	unsigned pathfinding : 1;
+	uint16 inUse : 1;	// slot taken by a live NPC
+	uint16 falling : 1;
+	uint16 firstStep : 1;	// first half of a two-step animation done
+	uint16 inCombat : 1;
+	uint16 dead : 1;
+	uint16 flags2F_5 : 1;
+	uint16 combatPending : 1;
+	uint16 balancing : 1;	// the Avatar teeters on an edge
+	uint16 airWalk : 1;
+	uint16 swinging : 1;	// the Avatar is recovering from a swing
+	uint16 immortal : 1;
+	uint16 withstandDeath : 1;
+	uint16 feignDeath : 1;
+	uint16 stunned : 1;
+	uint16 poisoned : 1;
+	uint16 pathfinding : 1;
 };
+SIZE_IS(NpcData, 49);
 
 class Npc : public Item
 {
@@ -70,11 +72,11 @@ public:
 	static void save(void);
 	static void load(void);
 	Boolean isBusy(void);
-	int doAnim(AnimSet, short, short, unsigned char);
-	int getNumTypes(Type, unsigned short);
+	int16 doAnim(AnimSet, short, short, unsigned char);
+	int16 getNumTypes(Type, unsigned short);
 	void setTarget(Referent);
-	int getTarget(void);
-	int areEnemiesNear(void);
+	int16 getTarget(void);
+	int16 areEnemiesNear(void);
 	Boolean isInCombat(void);
 	void setAlignment(unsigned char);
 	unsigned char getAlignment(void);
@@ -83,9 +85,9 @@ public:
 	Boolean isDead(void);
 	void setDead(void);
 	void clrDead(void);
-	int pathfind(unsigned short, unsigned short, unsigned short, unsigned short);
-	int pathfind(unsigned short, unsigned short);
-	static int getNpcSlot(void);
+	int16 pathfind(unsigned short, unsigned short, unsigned short, unsigned short);
+	int16 pathfind(unsigned short, unsigned short);
+	static int16 getNpcSlot(void);
 	void freeNpcSlot(void);
 	void setAirWalkEnabled(Boolean);
 	Boolean getAirWalkEnabled(void);
@@ -130,19 +132,19 @@ public:
 	Boolean setEquip(short, Referent);
 	void unEquip(short);
 	void freeEquip(Referent);
-	int findEquip(Referent);
+	int16 findEquip(Referent);
 	void clearEquip(void);
 	void teleport(unsigned short, unsigned short, unsigned char, unsigned char);
-	int getMap(void);
-	int setActivity(unsigned long);
+	int16 getMap(void);
+	int16 setActivity(uint32);
 	void cSetActivity(Activity);
-	int schedule(unsigned long);
+	int16 schedule(uint32);
 	unsigned char getDamageAmount(void);
 	unsigned char getArmorClass(void);
 	char getAttackingDex(void);
 	char getDefendingDex(void);
-	int getDefenseType(void);
-	int setInCombat(void);
+	int16 getDefenseType(void);
+	int16 setInCombat(void);
 	void clrInCombat(void);
 	void callForHelp(void);
 	char getStr(void);
@@ -156,7 +158,7 @@ public:
 	void setHp(unsigned char);
 	void setMana(short);
 	unsigned char getDir(void);
-	int getLastAnimSet(void);
+	int16 getLastAnimSet(void);
 	static NpcDataFile *npcFile;
 	static unsigned char namefile[4];
 	static NpcData *npcData;
@@ -176,27 +178,27 @@ public:
 	unsigned char isBalancing(void) { return ((NpcData *)npcData)[referent].balancing; }
 	unsigned char isSwinging(void) { return ((NpcData *)npcData)[referent].swinging; }
 	void setAnimFrame(unsigned char frame) { ((NpcData *)npcData)[referent].animFrame = frame; }
-	void setLastAnimSet(int anim) { ((NpcData *)npcData)[referent].lastAnimSet = anim; }
+	void setLastAnimSet(int16 anim) { ((NpcData *)npcData)[referent].lastAnimSet = anim; }
 	void setDir(char dir) { ((NpcData *)npcData)[referent].dir = dir; }
 };
 
 class Avatar : public Npc
 {
 public:
-	int strengthPoints;		// progress toward the next point of each stat
-	int intelligencePoints;
-	int dexterityPoints;
+	int16 strengthPoints;		// progress toward the next point of each stat
+	int16 intelligencePoints;
+	int16 dexterityPoints;
 	char name[32];
-	int sex;
+	int16 sex;
 	unsigned char f_2a;
 	unsigned char f_2b;
 	unsigned char cheater;
 	unsigned char canCheat;
 	short inStasis;
-	long randomSeed;
+	int32 randomSeed;
 	unsigned char music;
 	unsigned char pad_35[1];
-	unsigned f_36;
+	uint16 f_36;
 	char language;
 	char f_39;
 	unsigned char effectiveStr;
@@ -211,8 +213,8 @@ public:
 
 	Avatar(void);
 	char getEffectiveStr(void);
-	void setEffectiveStr(int);
-	int setInCombat(void);
+	void setEffectiveStr(int16);
+	int16 setInCombat(void);
 	void clrInCombat(void);
 	void init(void);
 	void accumulateStrength(short);
@@ -223,7 +225,7 @@ public:
 	void save(char *);
 	static char LanguageDescChar[15];
 
-	int getLanguageChar(void) { return LanguageDescChar[language]; }
+	int16 getLanguageChar(void) { return LanguageDescChar[language]; }
 };
 
 class ClearFeignDeath : public Process
@@ -546,10 +548,10 @@ void initNpcs(void);
 void uninitNpcs(void);
 void SetAvatarInCombat(void);
 void ClrAvatarInCombat(void);
-int IsAvatarInCombat(void);
-int getName(void);
-int getSex(void);
-int getAvatarInStasis(void);
+int16 IsAvatarInCombat(void);
+int16 getName(void);
+int16 getSex(void);
+int16 getAvatarInStasis(void);
 void setAvatarInStasis(short);
 void AccumulateStrength(short);
 void AccumulateIntelligence(short);
@@ -558,7 +560,7 @@ char AvatarCanCheat(void);
 void MakeAvatarACheater(void);
 void realAvatarDeath(void);
 char avatarDotMusic(void);
-int avatarDotGetLanguage(void);
+int16 avatarDotGetLanguage(void);
 Boolean avatarDotIsInCombat(void);
 
 extern char *NpcDataFileName;

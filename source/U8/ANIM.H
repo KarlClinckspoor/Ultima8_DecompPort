@@ -1,5 +1,6 @@
 #ifndef ANIM_H
 #define ANIM_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "chargen.H"
@@ -13,8 +14,8 @@ class AvatarSwingToggler : public Process
 public:
 	AvatarSwingToggler(unsigned short);
 	virtual void process(void) { pop(0); }
-	virtual void pop(long);
-	virtual void fail(long);
+	virtual void pop(int32);
+	virtual void fail(int32);
 };
 
 void waitForKey(void);

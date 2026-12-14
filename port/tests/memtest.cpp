@@ -101,7 +101,7 @@ static void churn(void)
 	static unsigned char *block[3000];
 	static unsigned length[3000];
 	static unsigned short tag[3000];
-	unsigned long total, largest, total0, largest0;
+	uint32 total, largest, total0, largest0;
 	unsigned short selectors, selectors0;
 	int i, k, bad = 0, full = 0;
 	unsigned j;
@@ -181,7 +181,7 @@ static void outOfSelectors(void)
 /* The cache's block: its first 64 KB through its own selector, the rest through makePtr's. */
 static void cacheBlock(void)
 {
-	unsigned long total, largest, base;
+	uint32 total, largest, base;
 	char *block, *first;
 	int i, ok = 1;
 
@@ -204,7 +204,7 @@ static void cacheBlock(void)
 			ok &= p == block + 0x10000L + i * 0x11111L && same(p) && FP_OFF(p) < 0x10000;
 			ok &= same(p + 300) && FP_SEG(p + 300) == FP_SEG(p) && FP_OFF(p + 300) == FP_OFF(p) + 300;
 			/* ZackFile's way back to a linear address (DESKIP.C) */
-			ok &= LocalDescriptorTable::table[FP_SEG(p) >> 3].getBase() + FP_OFF(p) == (long)(base + (p - block));
+			ok &= LocalDescriptorTable::table[FP_SEG(p) >> 3].getBase() + FP_OFF(p) == (int32)(base + (p - block));
 		}
 		CHECK(MK_FP(seg, 0) != first);
 	}
@@ -342,6 +342,60 @@ static void exitList(void)
 static int ticks;
 static void tick(REGS_BINT) { ticks++; }
 
+/* A pointer as the 32 bits usecode keeps (PORTCPP.H's FAR_LONG). */
+static void farLongs(void)
+{
+	char *heap = (char *)farmalloc(20000);
+	int32 v = FAR_LONG(heap + 9);
+
+	test = "far longs";
+	CHECK((int16)v == 9);                   /* a string's handle is its offset in the string heap */
+	CHECK(FAR_PTR(v) == heap + 9);
+	CHECK(FAR_PTR(FAR_LONG(heap + 19999)) == heap + 19999);
+	CHECK(FAR_PTR(v + 100) == heap + 109);
+	CHECK(FAR_LONG((char *)0) == 0 && FAR_PTR(0) == 0);
+	for (int i = 0; i < 100000; i += 4999)          /* the program's data, more than 64 KB of it */
+		CHECK(FAR_PTR(FAR_LONG(data + i)) == data + i && FAR_LONG(data + i) == FAR_LONG(data + i));
+	{
+		char local[8];
+
+		CHECK(FAR_PTR(FAR_LONG(local + 3)) == local + 3);
+	}
+	farfree(heap);
+}
+
+static const char *formatted(const char *format, ...)
+{
+	static char text[200];
+	va_list args;
+
+	va_start(args, format);
+	vsprintf(text, format, args);
+	va_end(args);
+	return text;
+}
+
+static void formats(void)
+{
+	int16 small = -2;
+	uint16 word = 65535;
+	int32 big = -70000;
+	char text[40];
+	struct { int16 value, after; } in = { 0, 1234 };
+	struct { int32 value, after; } in32 = { 0, 1234 };
+
+	test = "formats";
+	CHECK(!strcmp(formatted("%d %u %ld|", small, word, big), "-2 65535 -70000|"));
+	CHECK(!strcmp(formatted("%ld %ld %ld %ld %ld %ld %ld %d", big, big, big, big, big, big, big, small),
+		"-70000 -70000 -70000 -70000 -70000 -70000 -70000 -2"));
+	CHECK(!strcmp(formatted("%5d%%%-4s%Fs%lx", small, "a", "b", (int32)255), "   -2%a   bff"));
+	sprintf(text, "%04x %08lX", word, big);
+	CHECK(!strcmp(text, "ffff FFFEEE90"));
+	CHECK(sscanf("-5", "%d", &in.value) == 1 && in.value == -5 && in.after == 1234);
+	CHECK(sscanf("1ffff", "%lx", &in32.value) == 1 && in32.value == 0x1FFFF && in32.after == 1234);
+	CHECK(sscanf("word 7", "%s %d", text, &in.value) == 2 && !strcmp(text, "word") && in.value == 7);
+}
+
 static void vectors(void)
 {
 	PIHANDLER old, was;
@@ -375,6 +429,8 @@ int memtest(void)
 	otherPointers();
 	newAndFree();
 	conventionalMemory();
+	farLongs();
+	formats();
 	vectors();
 	exitList();
 	printf("memtest: %d checks, %d failed\n", checks, failures);

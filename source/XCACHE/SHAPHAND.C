@@ -10,13 +10,13 @@
 
 #define NUM_SHAPE_HANDLES	2048
 
-unsigned ShapeHandler::startHandle;
+uint16 ShapeHandler::startHandle;
 ShapeFlex *ShapeHandler::shapeFile;
 ShapeHandler *shapeHandler;
 FrameHandler *frameHandler;
 
 inline Index::Index(void) { size = 0; offset = 0; }
-inline int isEmpty(Index &index) { return index.size == 0; }
+inline int16 isEmpty(Index &index) { return index.size == 0; }
 
 ShapeFlex::ShapeFlex(void) :
 	FastFlex(fileSpec(0, StaticDir, shapeFileName, 0), 0, (OpenMode)0, -1)
@@ -33,7 +33,7 @@ ShapeHandler::ShapeHandler(void) :
 		outOfMemory(__FILE__, 490);	// __LINE__
 }
 
-void ShapeHandler::getDim(unsigned short shape, unsigned short frame, int &width, int &height, int &xoff, int &yoff)
+void ShapeHandler::getDim(unsigned short shape, unsigned short frame, int16 &width, int16 &height, int16 &xoff, int16 &yoff)
 {
 	FrameHeader *header = (FrameHeader *)get(shape, frame);
 	if (header == 0)
@@ -47,7 +47,7 @@ void ShapeHandler::getDim(unsigned short shape, unsigned short frame, int &width
 	yoff = header->yoff;
 }
 
-void ShapeHandler::getInfo(unsigned short shape, int &maxWidth, int &maxHeight, int &numFrames)
+void ShapeHandler::getInfo(unsigned short shape, int16 &maxWidth, int16 &maxHeight, int16 &numFrames)
 {
 	if (handles[shape] == 0)
 	{
@@ -65,9 +65,9 @@ void ShapeHandler::getInfo(unsigned short shape, int &maxWidth, int &maxHeight, 
 	numFrames = index->numFrames;
 }
 
-void ShapeHandler::getRect(unsigned short shape, unsigned short frame, Rect &rect, int x, int y)
+void ShapeHandler::getRect(unsigned short shape, unsigned short frame, Rect &rect, int16 x, int16 y)
 {
-	int width, height, xoff, yoff;
+	int16 width, height, xoff, yoff;
 	getDim(shape, frame, width, height, xoff, yoff);
 	rect.f_00 = x - xoff;
 	rect.f_02 = y - yoff;
@@ -76,24 +76,24 @@ void ShapeHandler::getRect(unsigned short shape, unsigned short frame, Rect &rec
 }
 
 // Reads one frame into the cache and points the shape's frame table at it.
-char *ShapeHandler::loadFrame(unsigned short shape, unsigned short frame, unsigned long shapeOffset, unsigned long frameOffset)
+char *ShapeHandler::loadFrame(unsigned short shape, unsigned short frame, uint32 shapeOffset, uint32 frameOffset)
 {
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
-	long size = index->frames[frame].size;
+	int32 size = index->frames[frame].size;
 	if (size == 0)
 	{
 		index->frames[frame].offset = 0;
 		return 0;
 	}
 	CacheNodePtr(handles[shape] - NODE_HEADER).makeMru();
-	unsigned long node = CacheNodePtr::allocate(size, NO_HANDLE, (CacheNodeType)4);
+	uint32 node = CacheNodePtr::allocate(size, NO_HANDLE, (CacheNodeType)4);
 	if (node == 0 || handles[shape] == 0)
 		halt(__FILE__, 573);	// __LINE__
 	CacheNodePtr(node - NODE_HEADER).makeMru();
 	CacheNodePtr(handles[shape] - NODE_HEADER).makeMru();
 	Index fileIndex;
 	shapeFile->getIndex(shape, fileIndex);
-	long diskOffset = frameOffset & ~FRAME_ON_DISK;
+	int32 diskOffset = frameOffset & ~FRAME_ON_DISK;
 	char *data = (char *)CacheNodePtr::getPtr(node);
 	shapeFile->readRecord(shape, data, size, diskOffset);
 	index = (ShapeIndex *)CacheNodePtr::getPtr(handles[shape]);
@@ -108,13 +108,13 @@ char *ShapeHandler::loadFrame(unsigned short shape, unsigned short frame, unsign
 // frame itself as needed.
 char *ShapeHandler::get(unsigned short shape, unsigned short frame)
 {
-	unsigned long shapeOffset = handles[shape];
+	uint32 shapeOffset = handles[shape];
 	if (shapeOffset)
 	{
 		ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
 		if (index->numFrames <= frame)
 			return 0;
-		unsigned long frameOffset = index->frames[frame].offset;
+		uint32 frameOffset = index->frames[frame].offset;
 		if (frameOffset == 0)
 			return 0;
 		frameOffset &= ~FRAME_FLAG;
@@ -139,18 +139,18 @@ char *ShapeHandler::get(unsigned short shape, unsigned short frame)
 			return 0;
 		ShapeHeader header;
 		shapeFile->readRecord(shape, &header, sizeof(ShapeHeader), 0);
-		int size = header.numFrames * sizeof(FrameSlot) + sizeof(ShapeHeader);
-		long node = CacheNodePtr::allocate(size, shape, (CacheNodeType)0);
+		int16 size = header.numFrames * sizeof(FrameSlot) + sizeof(ShapeHeader);
+		int32 node = CacheNodePtr::allocate(size, shape, (CacheNodeType)0);
 		ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(node);
 		memcpy(index, &header, sizeof(ShapeHeader));
 		size -= sizeof(ShapeHeader);
 		shapeFile->readRecord(shape, index->frames, size, sizeof(ShapeHeader));
 		FrameSlot *entry = index->frames;
-		for (unsigned i = 0; i < header.numFrames; i++)
+		for (uint16 i = 0; i < header.numFrames; i++)
 			(entry++)->offset |= FRAME_ON_DISK;
 		if (index->numFrames <= frame)
 			return 0;
-		unsigned long frameOffset = index->frames[frame].offset;
+		uint32 frameOffset = index->frames[frame].offset;
 		char *data = loadFrame(shape, frame, node, frameOffset);
 		if (data)
 			data += sizeof(FrameData);
@@ -170,22 +170,22 @@ char *ShapeHandler::get(unsigned short shape, unsigned short frame, unsigned sho
 	return data;
 }
 
-void ShapeHandler::cacheOut(unsigned long, unsigned)
+void ShapeHandler::cacheOut(uint32, uint16)
 {
 }
 
 // Checks that every loaded frame of the shape at this node names the
 // shape and frame it belongs to.
-unsigned char ShapeHandler::verify(unsigned long nodeOffset)
+unsigned char ShapeHandler::verify(uint32 nodeOffset)
 {
 	CacheNode *node = (CacheNode *)CacheNodePtr::getPtr(nodeOffset);
-	unsigned shape = node->handle;
+	uint16 shape = node->handle;
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(nodeOffset + NODE_HEADER);
-	unsigned numFrames = index->numFrames;
-	for (unsigned i = 0; i < numFrames; i++)
+	uint16 numFrames = index->numFrames;
+	for (uint16 i = 0; i < numFrames; i++)
 	{
 		index = (ShapeIndex *)CacheNodePtr::getPtr(nodeOffset + NODE_HEADER);
-		unsigned long frameOffset = index->frames[i].offset;
+		uint32 frameOffset = index->frames[i].offset;
 		frameOffset &= ~FRAME_FLAG;
 		if (!(frameOffset & FRAME_ON_DISK))
 		{
@@ -199,12 +199,12 @@ unsigned char ShapeHandler::verify(unsigned long nodeOffset)
 
 void ShapeHandler::flushType(unsigned short shape)
 {
-	unsigned long shapeOffset = handles[shape];
+	uint32 shapeOffset = handles[shape];
 	if (shapeOffset == 0)
 		return;
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
-	unsigned numFrames = index->numFrames;
-	for (unsigned i = 0; i < numFrames; i++)
+	uint16 numFrames = index->numFrames;
+	for (uint16 i = 0; i < numFrames; i++)
 	{
 		index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
 		if (!(index->frames[i].offset & FRAME_ON_DISK))
@@ -213,12 +213,12 @@ void ShapeHandler::flushType(unsigned short shape)
 	CacheNodePtr(shapeOffset - NODE_HEADER).free();
 }
 
-void ShapeHandler::flushFrame(unsigned long shapeOffset, unsigned short frame)
+void ShapeHandler::flushFrame(uint32 shapeOffset, unsigned short frame)
 {
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
 	if (index->numFrames <= frame)
 		return;
-	unsigned long frameOffset = index->frames[frame].offset;
+	uint32 frameOffset = index->frames[frame].offset;
 	if (frameOffset == 0)
 		return;
 	if (frameOffset < 0x400)
@@ -238,22 +238,22 @@ FrameHandler::FrameHandler(void) :
 }
 
 // A frame moved within the cache: repoint its frame table entry.
-void FrameHandler::notifyMoved(unsigned long offset)
+void FrameHandler::notifyMoved(uint32 offset)
 {
 	FrameData *data = (FrameData *)CacheNodePtr::getPtr(offset);
-	unsigned long shapeOffset = handles[data->shape];
+	uint32 shapeOffset = handles[data->shape];
 	if (shapeOffset == 0)
 		halt(__FILE__, 986);	// __LINE__
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);
-	unsigned long flag = index->frames[data->frame].offset & FRAME_FLAG;
+	uint32 flag = index->frames[data->frame].offset & FRAME_FLAG;
 	index->frames[data->frame].offset = offset | flag;
 }
 
 // A frame left the cache: put back the table entry it replaced.
-void FrameHandler::cacheOut(unsigned long offset, unsigned)
+void FrameHandler::cacheOut(uint32 offset, uint16)
 {
 	FrameData *data = (FrameData *)CacheNodePtr::getPtr(offset);
-	unsigned long shapeOffset = handles[data->shape];
+	uint32 shapeOffset = handles[data->shape];
 	if (shapeOffset == 0)
 		halt(__FILE__, 999);	// __LINE__
 	ShapeIndex *index = (ShapeIndex *)CacheNodePtr::getPtr(shapeOffset);

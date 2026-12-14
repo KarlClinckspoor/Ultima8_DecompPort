@@ -1,5 +1,6 @@
 #ifndef TEXTEDIT_H
 #define TEXTEDIT_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 
@@ -28,8 +29,8 @@ public:
 	virtual void draw(short, short);
 	virtual void reset(unsigned char, char *);
 	char *getData(void);
-	int findLoc(int);
-	int findChar(short);
+	int16 findLoc(int16);
+	int16 findChar(short);
 	void findScrollPos(void);
 	void getFocus(void);
 	void loseFocus(void);

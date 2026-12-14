@@ -1,7 +1,8 @@
 #ifndef ERROR_H
 #define ERROR_H
+#include "PORTCPP.H"
 
-enum TraceLevel
+enum TraceLevel ENUM16
 {
 	TraceLevel_0,
 	TRACE_ALWAYS = 255
@@ -17,6 +18,6 @@ void trace(TraceLevel, short, short, char *, ...);
 void traceGet(TraceLevel, char *, ...);
 void traceGet(TraceLevel, short, short, char *, ...);
 
-extern int traceLevel;
+extern int16 traceLevel;
 
 #endif

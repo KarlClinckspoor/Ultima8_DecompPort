@@ -18,14 +18,14 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
-inline void GumpShape::set_frame(int frame) { _frame = frame; }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::set_frame(int16 frame) { _frame = frame; }
 
 U8YesNoGump::U8YesNoGump(NewGumpId id, NewGump *owner, char *) :
 	PanelGump(id, owner, Rect(0, 0, 5, 5), GumpColorMap[5]),
@@ -70,7 +70,7 @@ void U8YesNoGump::draw(short x, short y)
 	GumpShape question(18);
 	question.set_frame(avatar.language);
 	Rect r = question.get_rect();
-	int dx = (rect.width() - r.width()) >> 1;
+	int16 dx = (rect.width() - r.width()) >> 1;
 	GumpShape::draw(x, y);
 	question.draw(x + dx, y + 5);
 	if (!drawn)

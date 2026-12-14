@@ -9,8 +9,8 @@
 
 MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, short gravity)
 {
-	int frames;
-	int dx, dy, dz;
+	int16 frames;
+	int16 dx, dy, dz;
 
 	this->gravity = gravity;
 	if (this->gravity < 0)
@@ -68,6 +68,6 @@ unsigned char MissileTracker::isPathClear(unsigned short item, WorldPoint target
 	p->f_10 |= 4;
 	p->process();
 	WorldPoint loc = Item(item).getLoc();
-	int distance = abs(loc.z - target.z) + (abs(loc.x - target.x) + abs(loc.y - target.y));
+	int16 distance = abs(loc.z - target.z) + (abs(loc.x - target.x) + abs(loc.y - target.y));
 	return distance < 50;
 }

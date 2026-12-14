@@ -154,7 +154,7 @@ char EditorItem::move(short x, short y)
 			if (!moved)
 			{
 				WorldPoint q = p;
-				for (int i = 0; p.z - i > p.z && i < 24; i++)
+				for (int16 i = 0; p.z - i > p.z && i < 24; i++)
 				{
 					q.z = p.z - i;
 					if (tracker.can_create(dragged.getType(), q, 0))
@@ -244,7 +244,7 @@ void EditorItem::click(void)
 void EditorItem::setDefault(void)
 {
 	NewGump *base = Dispatcher::base[Dispatcher::baseSP];
-	int family = getFamily();
+	int16 family = getFamily();
 	if (family == 6 || family == 0)
 		return;
 	if (family == 2 || family == 9)
@@ -274,7 +274,7 @@ void EditorItem::stopDrag(void)
 {
 	if (dragged.isValid())
 	{
-		int family;
+		int16 family;
 		TypeFlag flags = GlobalTypes.typeFlags[dragged.getType()];
 		if ((family = flags.family) == 2 || family == 9)
 		{
@@ -340,9 +340,9 @@ void EditorItem::calculateLocation(short x, short y, WorldPoint &p)
 			ScreenToWorldCoords(x - offset.f_00, y - offset.f_02, (unsigned short &)p.x, (unsigned short &)p.y, p.z, &hit, &found);
 			if (found == 0 || ItemData::xArray[hit.referent] > p.x || p.y < ItemData::yArray[hit.referent])
 			{
-				int sizeX, sizeY, sizeZ;
+				int16 sizeX, sizeY, sizeZ;
 				flags.getWorldSize(sizeX, sizeY, sizeZ);
-				int size = ItemData::xArray[hit.referent] == p.x ? sizeY : sizeX;
+				int16 size = ItemData::xArray[hit.referent] == p.x ? sizeY : sizeX;
 				p.x += size;
 				p.y += size;
 				p.z += size >> 2;

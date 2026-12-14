@@ -18,9 +18,9 @@ inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 inline CacheFont::~CacheFont(void) {}
 inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
 inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
@@ -70,7 +70,7 @@ Boolean GraveGump::moreToCome(void)
 {
 	if (text == 0)
 		return FALSE;
-	if (offset == -1)
+	if (offset == 0xffff)
 		return TRUE;
 	if (offset + strlen(text + offset) + 1 >= textLength)
 		return FALSE;
@@ -82,7 +82,7 @@ Boolean GraveGump::nextLine(void)
 {
 	if (text == 0)
 		return FALSE;
-	if (offset == -1)
+	if (offset == 0xffff)
 		offset = 0;
 	else
 	{
@@ -132,8 +132,8 @@ void GraveGump::commandMouseLeft(Event &event)
 
 void GraveGump::draw(short x, short y)
 {
-	int w;
-	int h;
+	int16 w;
+	int16 h;
 
 	CacheFont font(fontType);
 	GumpShape::draw(x, y);
@@ -146,7 +146,7 @@ void GraveGump::draw(short x, short y)
 
 	// Centre the block of lines vertically.
 	font.dim('A', w, h);
-	int textY = (textRect.f_06 - textRect.f_02 + 1 - (lineCount * h + lineCount * LINE_GAP)) >> 1;
+	int16 textY = (textRect.f_06 - textRect.f_02 + 1 - (lineCount * h + lineCount * LINE_GAP)) >> 1;
 	offset = -1;
 	{
 		CurrentVport current(&vport);
@@ -155,11 +155,11 @@ void GraveGump::draw(short x, short y)
 			nextLine();
 
 			// Trim the spaces at both ends of the line.
-			unsigned len = strlen(text + offset);
-			int start;
+			uint16 len = strlen(text + offset);
+			int16 start;
 			for (start = offset; text[start] == ' ' && start - offset < len; start++)
 				;
-			int end;
+			int16 end;
 			for (end = offset + len - 1; text[end] == ' ' && end != start; end--)
 				;
 			if (start < end)
@@ -181,20 +181,22 @@ void GraveGump::draw(short x, short y)
 	}
 }
 
-unsigned Grave::read(short shape, char *message)
+uint16 Grave::read(short shape, char *message)
 {
 	if (message)
 	{
 		GraveGump *gump = new GraveGump(Dispatcher::base[Dispatcher::baseSP], shape, (FontType)11, referent, message);
 		return gump->f_4e;
 	}
+	HOST_RETURN(0)	// the null pointer it tested
 }
 
-unsigned Plaque::read(short shape, char *message)
+uint16 Plaque::read(short shape, char *message)
 {
 	if (message)
 	{
 		GraveGump *gump = new GraveGump(Dispatcher::base[Dispatcher::baseSP], shape, (FontType)10, referent, message);
 		return gump->f_4e;
 	}
+	HOST_RETURN(0)	// the null pointer it tested
 }

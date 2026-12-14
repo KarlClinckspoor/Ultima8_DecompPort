@@ -1,5 +1,6 @@
 #ifndef SPCHFLEX_H
 #define SPCHFLEX_H
+#include "PORTCPP.H"
 
 #include "..\POLIB\INC\FLEX.H"
 #include "CFILE.H"
@@ -9,7 +10,7 @@
 class SoundEffectFlex : public FlexFile
 {
 public:
-	long *offsets;
+	int32 *offsets;
 
 	SoundEffectFlex(char *, OpenMode);
 	virtual ~SoundEffectFlex(void);
@@ -19,12 +20,12 @@ public:
 class SpeechFlex : public SoundEffectFlex
 {
 public:
-	int numPhrases;
+	int16 numPhrases;
 	char **phrases;
 
 	SpeechFlex(char *, OpenMode);
 	virtual ~SpeechFlex(void);
-	int search(char *);
+	int16 search(char *);
 };
 
 #endif

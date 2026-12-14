@@ -1,5 +1,6 @@
 #ifndef MSGPROC_H
 #define MSGPROC_H
+#include "PORTCPP.H"
 
 #include "CAFONT.H"
 #include "CDLIST.H"
@@ -10,13 +11,13 @@ class PaganProcess;
 class Msg : public Link
 {
 public:
-	int indent;
-	int highlight;
-	int numLines;
-	int y;
+	int16 indent;
+	int16 highlight;
+	int16 numLines;
+	int16 y;
 	char *text;
-	int offScreen;
-	int allShown;
+	int16 offScreen;
+	int16 allShown;
 	char *lines[20];
 	PaganProcess *process;
 	CacheFont font;
@@ -26,7 +27,7 @@ public:
 	Msg(PaganProcess *, char *);
 	void run(void);
 	unsigned char scrolling(void);
-	static unsigned fonttype;
+	static uint16 fonttype;
 	static unsigned char credits;
 };
 

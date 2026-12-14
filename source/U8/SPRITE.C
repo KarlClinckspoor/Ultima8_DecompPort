@@ -6,7 +6,7 @@
 #include "WAIT.H"
 #include "SPRITE.H"
 
-int createSprite(short shape, short first, short last, short end, short repeat, short delay, unsigned short x, unsigned short y, unsigned char z)
+int16 createSprite(short shape, short first, short last, short end, short repeat, short delay, unsigned short x, unsigned short y, unsigned char z)
 {
 	Sprite *sprite = new Sprite(shape, first, last, end, repeat, delay, x, y, z);
 	if (sprite->ref)
@@ -15,7 +15,7 @@ int createSprite(short shape, short first, short last, short end, short repeat, 
 	return 0;
 }
 
-int createSprite(short shape, short first, short last, short delay, unsigned short x, unsigned short y, unsigned char z)
+int16 createSprite(short shape, short first, short last, short delay, unsigned short x, unsigned short y, unsigned char z)
 {
 	Sprite *sprite = new Sprite(shape, first, last, last, 1, delay, x, y, z);
 	if (sprite->ref)

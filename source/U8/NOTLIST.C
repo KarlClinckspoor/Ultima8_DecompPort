@@ -8,9 +8,9 @@
 // Tells every process linked to the dead process `pid` that it has ended.
 void NotifyList::notify(unsigned short pid)
 {
-	unsigned i;
+	uint16 i;
 	PidEntry entry;
-	long result;
+	int32 result;
 	Process *p;
 	Process *dead;
 	unsigned char failed;

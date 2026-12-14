@@ -22,7 +22,7 @@ SavedGames::SavedGames(void)
 	isNew = 1;
 }
 
-void SavedGames::setNum(int num)
+void SavedGames::setNum(int16 num)
 {
 	if (num > 999)
 		num = 999;
@@ -45,13 +45,13 @@ void SavedGames::setNum(int num)
 }
 
 // Unpacks the saved game into the gamedat folder.
-void SavedGames::unpack(int num)
+void SavedGames::unpack(int16 num)
 {
 	char *id;
-	long size;
+	int32 size;
 	char *filename;
-	int count;
-	int i;
+	int16 count;
+	int16 i;
 
 	setNum(num);
 	if (isNew)
@@ -82,11 +82,11 @@ void SavedGames::unpack(int num)
 }
 
 // Packs every file in a folder into the saved game.
-void SavedGames::pack(int num, char *dir)
+void SavedGames::pack(int16 num, char *dir)
 {
-	long size;
+	int32 size;
 	char *filename;
-	int count;
+	int16 count;
 	char path[80];
 	char saveName[80];
 

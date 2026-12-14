@@ -1,5 +1,6 @@
 #ifndef AUXFUNCS_H
 #define AUXFUNCS_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 
@@ -7,13 +8,13 @@
 class HeadShaker : public ProcessRealTime
 {
 public:
-	unsigned seconds;	// since the avatar last animated
-	unsigned wait;		// seconds until the next look
+	uint16 seconds;	// since the avatar last animated
+	uint16 wait;		// seconds until the next look
 
 	HeadShaker(void);
 	virtual void process(void) {}
 	virtual void postLoad(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	virtual void freeMemory(void);
 	void animationUsed(void);
 };

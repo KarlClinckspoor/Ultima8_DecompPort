@@ -23,9 +23,10 @@ struct MonsterRecord
 {
 	unsigned char pad_00[8];
 	unsigned char flags;
-	unsigned damageType;
-	unsigned defenseType;
+	uint16 damageType;
+	uint16 defenseType;
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 #define DEFENSE_UNDEAD	0x10
@@ -51,7 +52,7 @@ void TypeChanger::process(void)
 // Undead and type 96 see through feigned death.
 unsigned char isFeignable(unsigned short type)
 {
-	int monster = DataTable::getMonsterRecord(type);
+	int16 monster = DataTable::getMonsterRecord(type);
 
 	if (monster && (monsterRecord[monster].defenseType & DEFENSE_UNDEAD))
 		return 1;
@@ -90,7 +91,7 @@ void WaitForVictim::process(void)
 		brain->selectTarget(range);
 }
 
-void WaitForVictim::interruptHandler(unsigned long, unsigned long)
+void WaitForVictim::interruptHandler(uint32, uint32)
 {
 	victimFound = 1;
 }
@@ -111,7 +112,7 @@ CombatBrain::CombatBrain(unsigned short item, unsigned short arg)
 	fixedTarget = 0;
 }
 
-int CombatBrain::getTarget(void)
+int16 CombatBrain::getTarget(void)
 {
 	Npc npc(target);
 	Npc t(target);
@@ -172,7 +173,7 @@ unsigned char CombatBrain::canHitTarget(void)
 	res = result;
 	if (res.hitTarget)
 		return 1;
-	if (npc.getType() == 411 && OneIn(10) && (unsigned)npc.getNumTypes(413, 1024) < 3)
+	if (npc.getType() == 411 && OneIn(10) && (uint16)npc.getNumTypes(413, 1024) < 3)
 		return 1;
 	return 0;
 }
@@ -183,7 +184,7 @@ void CombatBrain::attackTarget(void)
 	{
 		Npc npc(ref);
 		SwingWeapon *swing = new SwingWeapon(ref, npc.getDir());
-		int dex = npc.getDex();
+		int16 dex = npc.getDex();
 		Wait *wait;
 
 		if (dex >= 25)
@@ -237,12 +238,12 @@ unsigned char CombatBrain::faceTarget(void)
 void CombatBrain::process(void)
 {
 	Npc npc(ref);
-	unsigned distance;
+	uint16 distance;
 	unsigned char farAway = 0;
 
 	if (npc.isBusy())
 	{
-		int n = Kernel::getNumProcesses(ref, (ProcessType)0xf0);
+		int16 n = Kernel::getNumProcesses(ref, (ProcessType)0xf0);
 		AnimStreamHeader header;
 		if (n == 1)
 		{
@@ -271,7 +272,7 @@ void CombatBrain::process(void)
 		}
 		if (hasTarget() && (npc.getType() != 357 || (!OneIn(8) && !farAway)))
 		{
-			int monster = DataTable::getMonsterRecord(npc.getType());
+			int16 monster = DataTable::getMonsterRecord(npc.getType());
 			if (monster && (monsterRecord[monster].flags & 1) && OneIn(10))
 			{
 				wander(0);
@@ -345,7 +346,7 @@ void CombatBrain::wander(unsigned char move)
 {
 	Npc npc(ref);
 	unsigned char hasFidget1, hasFidget2;
-	int type = npc.getType();
+	int16 type = npc.getType();
 
 	f_36 = 1;
 	hasFidget1 = AnimCache::isAnimInExistence(type, (AnimSet)0x2f);
@@ -368,7 +369,7 @@ void CombatBrain::wander(unsigned char move)
 		npc.doAnim((AnimSet)0x30, 8, 5, 0);
 }
 
-void CombatBrain::interruptHandler(unsigned long event, unsigned long data)
+void CombatBrain::interruptHandler(uint32 event, uint32 data)
 {
 	if (!Kernel::restarting)
 	{

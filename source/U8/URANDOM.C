@@ -4,7 +4,7 @@
 #include "STATREST.H"
 
 // 0 to n - 1.
-int urandom(int n)
+int16 urandom(int16 n)
 {
 	return PseudoRandom(n);
 }
@@ -15,7 +15,7 @@ void urandomize(void)
 }
 
 // low to high inclusive, either way round.
-int rndRange(short low, short high)
+int16 rndRange(short low, short high)
 {
 	if (low <= high)
 		return urandom(high - low + 1) + low;

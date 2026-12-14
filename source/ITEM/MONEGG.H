@@ -1,5 +1,6 @@
 #ifndef MONEGG_H
 #define MONEGG_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 
@@ -10,15 +11,15 @@ class MonsterEgg : public Item
 {
 public:
 	void hatch(void);
-	int getMonId(void);
+	int16 getMonId(void);
 	void setMonId(short);
-	int getActivity(void);
+	int16 getActivity(void);
 	void setActivity(short);
-	int getShapeType(void);
+	int16 getShapeType(void);
 	void setShapeType(short);
-	int getNumMonsters(void);
+	int16 getNumMonsters(void);
 	void setNumMonsters(short);
-	int getProb(void);
+	int16 getProb(void);
 	void setProb(short);
 };
 

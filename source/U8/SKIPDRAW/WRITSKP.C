@@ -22,10 +22,10 @@ SkipMaker::SkipMaker(unsigned char *buffer, short w, short h, short hotX, short 
 
 // As FastSkipMaker::skip_to, but a finished row that matches an earlier one
 // is dropped and shares that row's data, and blank rows share one copy.
-int SkipMaker::skip_to(short newX, short newY)
+int16 SkipMaker::skip_to(short newX, short newY)
 {
-	int size = 0;
-	unsigned i;
+	int16 size = 0;
+	uint16 i;
 
 	if (y < newY)
 	{
@@ -62,11 +62,11 @@ int SkipMaker::skip_to(short newX, short newY)
 						size += add_skip(width);
 						x = 0;
 					}
-					*rowOffset++ = blankRow - (unsigned char *)rowOffset;
+					PUT_NEXT(rowOffset, blankRow - (unsigned char *)rowOffset);
 				}
 				else
 				{
-					*rowOffset++ = out - (unsigned char *)rowOffset;
+					PUT_NEXT(rowOffset, out - (unsigned char *)rowOffset);
 				}
 			}
 			y++;
@@ -83,18 +83,18 @@ int SkipMaker::skip_to(short newX, short newY)
 // True when RLE coding the run makes it smaller.
 unsigned char SkipMaker::segment_can_rle(short len, unsigned char *pixels)
 {
-	unsigned savedX = x;
-	unsigned rleSize;
-	unsigned plainSize = measure_run(len);
+	uint16 savedX = x;
+	uint16 rleSize;
+	uint16 plainSize = measure_run(len);
 	rleSize = measure_rle_run(len, pixels);
 	x = savedX;
 	return rleSize < plainSize;
 }
 
 // Run counts are doubled; an odd count marks a repeated pixel.
-int SkipMaker::add_non_rle_run(short len, unsigned char *pixels)
+int16 SkipMaker::add_non_rle_run(short len, unsigned char *pixels)
 {
-	int size = 0;
+	int16 size = 0;
 	x += len;
 	while (len > 127)
 	{
@@ -113,9 +113,9 @@ int SkipMaker::add_non_rle_run(short len, unsigned char *pixels)
 	return size;
 }
 
-unsigned SkipMaker::measure_non_rle_run(short len)
+uint16 SkipMaker::measure_non_rle_run(short len)
 {
-	unsigned size = 0;
+	uint16 size = 0;
 	x += len;
 	while (len > 127)
 	{
@@ -127,15 +127,15 @@ unsigned SkipMaker::measure_non_rle_run(short len)
 }
 
 // Four or more equal pixels become a repeat; the rest stay literal.
-int SkipMaker::add_rle_run(short len, unsigned char *pixels)
+int16 SkipMaker::add_rle_run(short len, unsigned char *pixels)
 {
-	int i;
-	int color;
-	int pending = 0;
-	int repeat = 0;
-	int last = -1;
+	int16 i;
+	int16 color;
+	int16 pending = 0;
+	int16 repeat = 0;
+	int16 last = -1;
 	unsigned char *p = pixels;
-	int size = 0;
+	int16 size = 0;
 	unsigned char needSkip = 0;
 
 	for (i = 0; i < len; i++)
@@ -200,15 +200,15 @@ int SkipMaker::add_rle_run(short len, unsigned char *pixels)
 	return size;
 }
 
-unsigned SkipMaker::measure_rle_run(short len, unsigned char *pixels)
+uint16 SkipMaker::measure_rle_run(short len, unsigned char *pixels)
 {
-	int i;
-	int color;
-	int pending = 0;
-	int repeat = 0;
-	int last = -1;
+	int16 i;
+	int16 color;
+	int16 pending = 0;
+	int16 repeat = 0;
+	int16 last = -1;
 	unsigned char *p = pixels;
-	unsigned size = 0;
+	uint16 size = 0;
 	unsigned char needSkip = 0;
 
 	for (i = 0; i < len; i++)
@@ -269,7 +269,7 @@ void SkipMaker::optimize(void)
 	unsigned char *lastRow = start;
 
 	*(short *)start &= ~SKIP_RLE;
-	for (unsigned i = 0; i < height; i++)
+	for (uint16 i = 0; i < height; i++)
 	{
 		p = (unsigned char *)(firstRow + i) + firstRow[i];
 		// Shared rows are converted once.
@@ -282,7 +282,7 @@ void SkipMaker::optimize(void)
 				x += *p++;
 				if (x < width)
 				{
-					int n = *p >> 1;
+					int16 n = *p >> 1;
 					*p++ = n;
 					x += n;
 					p += n;
@@ -292,14 +292,14 @@ void SkipMaker::optimize(void)
 	}
 }
 
-unsigned EstimateWriteSkip(Vport &vport, short x1, short y1, short x2, short y2,
+uint16 EstimateWriteSkip(Vport &vport, short x1, short y1, short x2, short y2,
 	short skipColor, unsigned short flags)
 {
-	int width = x2 - x1 + 1;
-	int height = y2 - y1 + 1;
+	int16 width = x2 - x1 + 1;
+	int16 height = y2 - y1 + 1;
 	ShapeScanner scanner(vport, x1, y1, x2, y2, skipColor);
 	SkipMaker maker(0, width, height, 0, 0, flags);
-	long size = height * 2 + 10L;
+	int32 size = height * 2 + 10L;
 
 	while (scanner.find_segment())
 	{
@@ -328,11 +328,11 @@ unsigned EstimateWriteSkip(Vport &vport, short x1, short y1, short x2, short y2,
 	return size;
 }
 
-int WriteSkip(Vport &vport, short x1, short y1, short x2, short y2, short hotX, short hotY,
+int16 WriteSkip(Vport &vport, short x1, short y1, short x2, short y2, short hotX, short hotY,
 	unsigned char *buffer, short skipColor, unsigned short flags)
 {
-	int width = x2 - x1 + 1;
-	int height = y2 - y1 + 1;
+	int16 width = x2 - x1 + 1;
+	int16 height = y2 - y1 + 1;
 	unsigned char usedRle = 0;
 	ShapeScanner scanner(vport, x1, y1, x2, y2, skipColor);
 	SkipMaker maker(buffer, width, height, hotX - x1, hotY - y1, flags);

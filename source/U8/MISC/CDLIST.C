@@ -135,7 +135,7 @@ void DoubleLinkedList::kill(void)
 	head = tail = 0;
 }
 
-int DoubleLinkedList::traverse(DoubleLink *&link)
+int16 DoubleLinkedList::traverse(DoubleLink *&link)
 {
 	if (!link)
 		link = head;
@@ -144,7 +144,7 @@ int DoubleLinkedList::traverse(DoubleLink *&link)
 	return link != 0;
 }
 
-int DoubleLinkedList::traverseBackward(DoubleLink *&link)
+int16 DoubleLinkedList::traverseBackward(DoubleLink *&link)
 {
 	if (!link)
 		link = tail;
@@ -153,9 +153,9 @@ int DoubleLinkedList::traverseBackward(DoubleLink *&link)
 	return link != 0;
 }
 
-long DoubleLinkedList::count(void)
+int32 DoubleLinkedList::count(void)
 {
-	long n = 0;
+	int32 n = 0;
 	DoubleLink *link;
 
 	for (link = head; link; link = link->next)

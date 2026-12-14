@@ -28,7 +28,7 @@ SystemTimer::SystemTimer(void)
 	connectToRealTime(1);
 }
 
-void SystemTimer::interruptHandler(unsigned long, unsigned long)
+void SystemTimer::interruptHandler(uint32, uint32)
 {
 	ticks++;
 }
@@ -44,9 +44,9 @@ void SystemTimer::load(BaseFile *file)
 	systemTimer = this;
 }
 
-void SystemTimer::wait(unsigned long count)
+void SystemTimer::wait(uint32 count)
 {
-	unsigned long start = ticks;
+	uint32 start = ticks;
 
 	while (start + count > ticks)
 #ifdef HOOKED

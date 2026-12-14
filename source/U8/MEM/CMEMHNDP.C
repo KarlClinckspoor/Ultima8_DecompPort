@@ -5,27 +5,27 @@
 #include "CMEMHNDP.H"
 #include "FERROR.H"
 
-void MemHandle::alloc(unsigned long size, unsigned char fatal)
+void MemHandle::alloc(uint32 size, unsigned char fatal)
 {
-	f_00 = (unsigned long)new char[size];
+	f_00 = (PTRLONG)new char[size];
 	if (!f_00 && fatal)
 		Fatal(0x203);
 	f_04 = 1;
 	f_05 = size;
 }
 
-void MemHandle::alloc(unsigned long size, unsigned char fatal, short error)
+void MemHandle::alloc(uint32 size, unsigned char fatal, short error)
 {
-	f_00 = (unsigned long)new char[size];
+	f_00 = (PTRLONG)new char[size];
 	if (!f_00 && fatal)
 		Fatal(error);
 	f_04 = 1;
 	f_05 = size;
 }
 
-void MemHandle::alloc(unsigned long size, unsigned char fatal, char *message)
+void MemHandle::alloc(uint32 size, unsigned char fatal, char *message)
 {
-	f_00 = (unsigned long)new char[size];
+	f_00 = (PTRLONG)new char[size];
 	if (!f_00 && fatal)
 		Fatal(message);
 	f_04 = 1;

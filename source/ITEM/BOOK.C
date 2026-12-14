@@ -19,9 +19,9 @@ inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 inline CacheFont::~CacheFont(void) {}
 inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
 inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
@@ -91,7 +91,7 @@ Boolean BookGump::nextPage(void)
 {
 	if (text == 0)
 		return FALSE;
-	if (offset == -1)
+	if (offset == 0xffff)
 		offset = 0;
 	else
 	{
@@ -185,7 +185,7 @@ void BookGump::draw(short x, short y)
 	// A book shows the following page on the right.
 	if (moreToCome())
 	{
-		unsigned leftPage = offset;
+		uint16 leftPage = offset;
 		nextPage();
 		textRect.moveto(x + 150, y + 5);
 		vport.rect = textRect;
@@ -198,20 +198,22 @@ void BookGump::draw(short x, short y)
 	}
 }
 
-unsigned Book::read(char *message)
+uint16 Book::read(char *message)
 {
 	if (message)
 	{
 		BookGump *gump = new BookGump(Dispatcher::base[Dispatcher::baseSP], 0, 6, referent, message);
 		return gump->f_4e;
 	}
+	HOST_RETURN(0)	// the null pointer it tested
 }
 
-unsigned Scroll::read(char *message)
+uint16 Scroll::read(char *message)
 {
 	if (message)
 	{
 		BookGump *gump = new BookGump(Dispatcher::base[Dispatcher::baseSP], 1, 19, referent, message);
 		return gump->f_4e;
 	}
+	HOST_RETURN(0)	// the null pointer it tested
 }

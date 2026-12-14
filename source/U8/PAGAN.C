@@ -115,7 +115,7 @@ PaganProcess::PaganProcess(char *filename, unsigned char credits, short font, sh
 	Msg::credits = credits;
 	Msg::fonttype = font;
 	BaseFile file(filename, (OpenMode)0);
-	int size = file.size();
+	int16 size = file.size();
 	text = new char[size];
 	if (text == 0)
 		outOfMemory(__FILE__, 149);	// __LINE__
@@ -128,7 +128,7 @@ PaganProcess::PaganProcess(char *filename, unsigned char credits, short font, sh
 	seed[0] = 0xff;
 	seed[1] = 0xe0;
 	seed[2] = 0xaa;
-	for (int i = 0; i < size; i++) {
+	for (int16 i = 0; i < size; i++) {
 		key += i;
 		text[i] ^= key;
 		key ^= seed[0];
@@ -166,7 +166,7 @@ void PaganProcess::process(void)
 {
 }
 
-void PaganProcess::interruptHandler(unsigned long type, unsigned long)
+void PaganProcess::interruptHandler(uint32 type, uint32)
 {
 	Rect window;
 
@@ -180,7 +180,7 @@ void PaganProcess::interruptHandler(unsigned long type, unsigned long)
 			state = 1;
 		}
 		if (state == 0 || state == 2) {
-			unsigned top = 45 * 320;
+			uint16 top = 45 * 320;
 			if (*next == '+' && !current->scrolling())
 				top = 0;
 			memcpy((char *)MK_FP(GlobalVport::global_ptr->seg, *GlobalVport::global_ptr->graphicYtable.index) + top,

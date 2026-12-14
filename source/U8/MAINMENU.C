@@ -39,12 +39,12 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
-inline void GumpShape::set_frame(int frame) { _frame = frame; }
-inline int CacheFont::width(char *text) { return Font::width(text); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::set_frame(int16 frame) { _frame = frame; }
+inline int16 CacheFont::width(char *text) { return Font::width(text); }
 inline CacheFont::~CacheFont(void) {}
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
@@ -61,7 +61,7 @@ Rect MainMenu::options[8];
 Rect MainMenu::slots[6] = {Rect(46, 12, 150, 52), Rect(46, 52, 150, 92), Rect(46, 92, 150, 132), Rect(165, 12, 269, 52), Rect(165, 52, 269, 92), Rect(165, 92, 269, 132)};
 char *beginningText[3] = {"The Beginning...", "Au Debut...", "Der Anfang..."};
 
-long DispatchMainMenu(void)
+int32 DispatchMainMenu(void)
 {
 	theU8Dispatcher->flags &= ~PROC_SUSPENDED;
 	return Dispatch(new MainMenu(0, 0));
@@ -87,9 +87,9 @@ MainMenu::MainMenu(NewGump *parent, unsigned char showOptions) :
 	f_1d |= 0xe;
 	registerHotKeys('1', '2', '3', '4', '5', '6', '7', '8', 0x141, 0x142, 27, 0);
 	setOptions();
-	int i;
+	int16 i;
 	for (i = 0; i < 12; i++)
-		for (int j = 0; j < 104; j++)
+		for (int16 j = 0; j < 104; j++)
 			saveNames[i][j] = 0;
 	name = fileSpec(0, SavedgamesDir, HeaderFileName, "dat");
 	BaseFile file;
@@ -151,10 +151,10 @@ MainMenu::~MainMenu(void)
 // Lays out the menu entries down the right of the gump.
 void MainMenu::setOptions(void)
 {
-	int y = 28;
-	int x = 176;
+	int16 y = 28;
+	int16 x = 176;
 	Rect r;
-	for (int i = 0; i < 8; i++)
+	for (int16 i = 0; i < 8; i++)
 	{
 		menuOptions[i].shape = 37;
 		menuOptions[i].set_frame(i * 2 + avatar.language * 16);
@@ -233,18 +233,18 @@ void MainMenu::commandMouseLeft(Event &event)
 			}
 			else
 			{
-				for (int i = 0; i < 6; i++)
+				for (int16 i = 0; i < 6; i++)
 				{
 					if (slots[i].contains(event.x - rect.f_00, event.y - rect.f_02))
 					{
-						int page = 0;
+						int16 page = 0;
 						if (mode == 2)
 							page = 6;
 						i += page;
 						if (!saving)
 						{
 							Boolean used = 0;
-							for (int line = 0; line < 4; line++)
+							for (int16 line = 0; line < 4; line++)
 								if (saveNames[i][line * 26])
 									used = 1;
 							if (used || i == 0)
@@ -397,7 +397,7 @@ void MainMenu::doMenuCommand(short command)
 	case 5:		// quit
 		if (Dispatch(new U8YesNoGump(NewGumpId(0), 0, "Are you sure?")))
 		{
-			Exit(0);
+			Exit((int16)0);
 			return;
 		}
 		refresh();
@@ -434,7 +434,7 @@ void MainMenu::commandPrivate(Event &event)
 		unlink(name);
 		BaseFile file;
 		file.forceOpen(name, (OpenMode)2);
-		for (int i = 0; i < 12; i++)
+		for (int16 i = 0; i < 12; i++)
 			file.write(saveNames[i], 104, -1);
 		file.close();
 		U8MousePointer::pushMode((PointerModes)0x23, 1);
@@ -452,7 +452,7 @@ void MainMenu::commandPrivate(Event &event)
 void MainMenu::draw(short x, short y)
 {
 	GumpShape::draw(x, y);
-	int count = 6;
+	int16 count = 6;
 	if (quotesSeen)
 		count = 7;
 	if (endGameSeen)
@@ -460,7 +460,7 @@ void MainMenu::draw(short x, short y)
 	if (mode == 1 || mode == 2)
 	{
 		CacheFont font((FontType)4);
-		int start, page;
+		int16 start, page;
 		if (mode == 1)
 		{
 			font.printf(slots[0].f_00 + x, slots[0].f_02 + y + 21, beginningText[avatar.language]);
@@ -472,7 +472,7 @@ void MainMenu::draw(short x, short y)
 			start = 0;
 			page = 6;
 		}
-		int i;
+		int16 i;
 		for (i = start; i < 6; i++)
 		{
 			font.printf(slots[i].f_00 + x, slots[i].f_02 + 24, saveNames[i + page]);
@@ -546,7 +546,7 @@ void MainMenu::draw(short x, short y)
 		pagan.draw(x + 43, y + 10);
 		if (named)
 		{
-			for (int i = 0; i < count; i++)
+			for (int16 i = 0; i < count; i++)
 			{
 				if (highlight == i)
 				{
@@ -560,7 +560,7 @@ void MainMenu::draw(short x, short y)
 				}
 			}
 			CacheFont font((FontType)6);
-			int width = font.width(avatar.name);
+			int16 width = font.width(avatar.name);
 			font.printf(x + ((100 - width) >> 1) + 40, y + 126, avatar.name);
 		}
 	}
@@ -570,7 +570,7 @@ void MainMenu::commandMouseMovement(Event &event)
 {
 	if (mode == 0)
 	{
-		for (int i = 0; i < 8; i++)
+		for (int16 i = 0; i < 8; i++)
 			if (options[i].contains(event.x, event.y))
 			{
 				highlight = i;

@@ -6,7 +6,7 @@
 #include "CMEMHNDP.H"
 #include "PAL.H"
 
-inline int min(int a, int b) { return a < b ? a : b; }
+inline int16 min(int16 a, int16 b) { return a < b ? a : b; }
 
 void PaletteData::init(unsigned char first, short n)
 {
@@ -19,7 +19,7 @@ void PaletteData::init(RGB *rgb)
 {
 	RGB *from = rgb;
 	RGB *to = colors;
-	int i;
+	int16 i;
 
 	for (i = 0; i < count; i++, from++, to++)
 	{
@@ -60,7 +60,7 @@ void PaletteData::grab(void)
 		GETCOLORBANKRGB(start, count, colors);
 }
 
-void PaletteData::activate(unsigned char first, short n, int steps)
+void PaletteData::activate(unsigned char first, short n, int16 steps)
 {
 	if (colors)
 	{
@@ -71,9 +71,9 @@ void PaletteData::activate(unsigned char first, short n, int steps)
 		RGB *rgb = colors + (first - start);
 		if (steps)
 		{
-			int chunk = n / steps;
+			int16 chunk = n / steps;
 			unsigned char at = first;
-			int left = n;
+			int16 left = n;
 			if (n % steps)
 				chunk++;
 			while (chunk > 0)
@@ -111,7 +111,7 @@ void PaletteData::clear(RGB &color, unsigned char first, short n)
 			n = start + count - first;
 		RGB *rgb = colors;
 		colors = colors + (first - start);
-		int i;
+		int16 i;
 		for (i = 0; i < n; i++, rgb++)
 		{
 			rgb->f_00 = color.f_00;
@@ -131,7 +131,7 @@ void PaletteData::copy_from(PaletteData &from, unsigned char first, short n)
 			n = start + count - first;
 		RGB *src = from.colors;
 		RGB *dst = colors + from.start;
-		int i;
+		int16 i;
 		for (i = 0; i < from.count; i++, src++, dst++)
 		{
 			dst->f_00 = src->f_00;
@@ -166,10 +166,10 @@ void Palette::init(MemHandle &h)
 	activate(start, count, 0);
 }
 
-void Palette::fade_to_color(RGB &color, int steps, unsigned char first, short n)
+void Palette::fade_to_color(RGB &color, int16 steps, unsigned char first, short n)
 {
 	RGB *rgb = new RGB[n];
-	int i;
+	int16 i;
 	for (i = 0; i < n; i++)
 	{
 		rgb[i].f_00 = color.f_00;
@@ -181,7 +181,7 @@ void Palette::fade_to_color(RGB &color, int steps, unsigned char first, short n)
 		activate(steps);
 }
 
-void Palette::fade_from_color(RGB &color, int steps, unsigned char first, short n)
+void Palette::fade_from_color(RGB &color, int16 steps, unsigned char first, short n)
 {
 	PaletteData target(first, n);
 	target.copy_from(*this);

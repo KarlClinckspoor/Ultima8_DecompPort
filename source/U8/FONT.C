@@ -27,7 +27,7 @@ Font::Font(void)
 
 void Font::print(unsigned char c)
 {
-	int width, height;
+	int16 width, height;
 	dim(c, width, height);
 	drawChar(cursorX, cursorY, c);
 	if (c == '\n')
@@ -51,11 +51,11 @@ void Font::print(char *text)
 }
 
 // Prints as much of text as fits in maxWidth; returns the count printed.
-int Font::print(int maxWidth, char *text)
+int16 Font::print(int16 maxWidth, char *text)
 {
-	int startX = cursorX;
-	int count = 0;
-	int width, height;
+	int16 startX = cursorX;
+	int16 count = 0;
+	int16 width, height;
 	while (*text)
 	{
 		dim(*text, width, height);
@@ -68,12 +68,12 @@ int Font::print(int maxWidth, char *text)
 	return count;
 }
 
-void Font::dim(char *text, int &width, int &height)
+void Font::dim(char *text, int16 &width, int16 &height)
 {
-	int lineWidth = 0;
-	int maxWidth = 0;
-	int totalHeight = 0;
-	int charHeight = 0;
+	int16 lineWidth = 0;
+	int16 maxWidth = 0;
+	int16 totalHeight = 0;
+	int16 charHeight = 0;
 	while (*text)
 	{
 		dim(*text, width, charHeight);
@@ -94,16 +94,16 @@ void Font::dim(char *text, int &width, int &height)
 	height = totalHeight;
 }
 
-int Font::height(char *text)
+int16 Font::height(char *text)
 {
-	int height, width;
+	int16 height, width;
 	dim(text, width, height);
 	return height;
 }
 
-int Font::width(char *text)
+int16 Font::width(char *text)
 {
-	int height, width;
+	int16 height, width;
 	dim(text, width, height);
 	return width;
 }
@@ -112,7 +112,7 @@ int Font::width(char *text)
 // every later function in the file a stack frame, getRomFontPtr included.
 
 // align: 'c' centres on the screen, 'l' starts at the left edge.
-void Font::printf(int x, int y, char align, char *format, ...)
+void Font::printf(int16 x, int16 y, char align, char *format, ...)
 {
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
@@ -122,7 +122,7 @@ void Font::printf(int x, int y, char align, char *format, ...)
 	}
 	else
 		*(char *)WorkString = 0;
-	int left;
+	int16 left;
 	if (align == 'c')
 		left = (320 - width(WorkString)) >> 1;
 	else if (align == 'l')
@@ -133,7 +133,7 @@ void Font::printf(int x, int y, char align, char *format, ...)
 	print(WorkString);
 }
 
-int Font::printf(int x, int y, char *format, ...)
+int16 Font::printf(int16 x, int16 y, char *format, ...)
 {
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
@@ -145,9 +145,10 @@ int Font::printf(int x, int y, char *format, ...)
 		*(char *)WorkString = 0;
 	gotoXY(x, y);
 	print(WorkString);
+	HOST_RETURN(0)	// no caller reads it
 }
 
-void Font::printf(int x, int y, int maxWidth, char *format, ...)
+void Font::printf(int16 x, int16 y, int16 maxWidth, char *format, ...)
 {
 	va_list args;
 	if (format && *format && format != (char *)WorkString)
@@ -174,7 +175,7 @@ void Font::printf(char *format, ...)
 	print(WorkString);
 }
 
-void Font::getRect(Rect &rect, int x, int y, char *text)
+void Font::getRect(Rect &rect, int16 x, int16 y, char *text)
 {
 	rect.f_00 = rect.f_02 = 0;
 	dim(text, rect.f_04, rect.f_06);
@@ -198,19 +199,19 @@ CurrentFont::~CurrentFont(void)
 	GlobalFont::global_ptr = oldFont;
 }
 
-void Font::gotoXY(int x, int y)
+void Font::gotoXY(int16 x, int16 y)
 {
 	cursorX = x;
 	cursorY = y;
 }
 
-void Font::setXSpacing(int spacing)
+void Font::setXSpacing(int16 spacing)
 {
 	xSpacing = spacing;
 }
 
 // Writes xSpacing, as the shipped code does.
-void Font::setYSpacing(int spacing)
+void Font::setYSpacing(int16 spacing)
 {
 	xSpacing = spacing;
 }
@@ -236,7 +237,7 @@ void *getRomFontPtr(void)
 #else
 // The port takes the font number as the parameter it is (chargen.c declares it so) and returns
 // ES:BP from the BIOS call as the pointer, where DOS left it in DX:AX.
-void *getRomFontPtr(int font)
+void *getRomFontPtr(int16 font)
 {
 	_AH = 0x11;
 	_AL = 0x30;

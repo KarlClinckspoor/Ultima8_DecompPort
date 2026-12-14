@@ -86,7 +86,7 @@ void gotoxy(int x, int y);
 void textmode(int mode);
 void window(int left, int top, int right, int bottom);
 int chsize(int handle, long size);
-void ctrlbrk(int (*handler)(void));
+void ctrlbrk(int16_t (*handler)(void));
 size_t _fstrlen(const char *s);
 void *_fmemcpy(void *dest, const void *src, size_t n);
 struct find_t {                            /* <dos.h> */
@@ -99,11 +99,34 @@ struct find_t {                            /* <dos.h> */
 };
 unsigned _dos_findfirst(const char *path, unsigned attrib, struct find_t *found);
 unsigned _dos_findnext(struct find_t *found);
-void _dos_getdrive(unsigned *drive);
+void _dos_getdrive(uint16_t *drive);
 }
 /* Borland's setvect and getvect take and give an interrupt function of any arguments, void
    interrupt (*)(...), which C++ keeps apart from Exhume's void (*)(). */
 void setvect(int intno, void (*isr)(...));
+
+/* Formatted text with Borland's sizes: %ld is 32 bits and %d reads 16 from scanf (port/u8format.cpp).
+   Object-like, as Font and others have a printf of their own. */
+extern "C" {
+int u8_printf(const char *format, ...);
+int u8_fprintf(FILE *file, const char *format, ...);
+int u8_sprintf(char *to, const char *format, ...);
+int u8_vsprintf(char *to, const char *format, va_list args);
+int u8_scanf(const char *format, ...);
+int u8_sscanf(const char *from, const char *format, ...);
+}
+#undef printf
+#undef fprintf
+#undef sprintf
+#undef vsprintf
+#undef scanf
+#undef sscanf
+#define printf u8_printf
+#define fprintf u8_fprintf
+#define sprintf u8_sprintf
+#define vsprintf u8_vsprintf
+#define scanf u8_scanf
+#define sscanf u8_sscanf
 
 /* Ultima 8's main is void (MAIN.C), and UPROCESS.C declares it so. compat.h declares the game's
    main as int PORT_GAME_MAIN(int, char **), which C++ cannot overload on the return type, so the

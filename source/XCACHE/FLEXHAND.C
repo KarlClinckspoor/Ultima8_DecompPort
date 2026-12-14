@@ -6,7 +6,7 @@
 
 inline Index::Index(void) { size = 0; offset = 0; }
 
-FlexShapeHandler::FlexShapeHandler(int numHandles, CacheNodeType type, const char *name) :
+FlexShapeHandler::FlexShapeHandler(int16 numHandles, CacheNodeType type, const char *name) :
 	CacheHandler(type)
 {
 	startHandle = reserve(numHandles);
@@ -21,19 +21,19 @@ FlexShapeHandler::~FlexShapeHandler(void)
 	delete flexFile;
 }
 
-char *FlexShapeHandler::get(unsigned handle)
+char *FlexShapeHandler::get(uint16 handle)
 {
-	unsigned long offset = handles[handle];
+	uint32 offset = handles[handle];
 	if (offset)
 		CacheNodePtr(offset - NODE_HEADER).makeMru();
 	else
 	{
 		Index index;
-		int record = handle - startHandle;
+		int16 record = handle - startHandle;
 		flexFile->getIndex(record, index);
 		if (index.size == 0)
 			halt(__FILE__, 45);	// __LINE__
-		long node = CacheNodePtr::allocate(index.size, handle, (CacheNodeType)1);
+		int32 node = CacheNodePtr::allocate(index.size, handle, (CacheNodeType)1);
 		void *data = CacheNodePtr::getPtr(node);
 		flexFile->readRecord(record, data, -1, 0);
 	}

@@ -10,7 +10,7 @@
 #include "MUSICFLS.H"
 
 // Inline in the shared headers when this file was built.
-inline void nameProcess(unsigned pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
+inline void nameProcess(uint16 pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline SharedFile::SharedFile(void) {}
@@ -19,37 +19,37 @@ inline FastFlex::FastFlex(void) {}
 inline Index::Index(void) { size = 0; offset = 0; }
 
 void *TheMusicProcess = 0;
-int Music::speedhack = 1;
-int Music::music_volume = 100;
+int16 Music::speedhack = 1;
+int16 Music::music_volume = 100;
 char *Music::Music_Buffer[2] = {0, 0};
 Index *Music::Music_Index_Ptr = 0;
-int Music::last_read[2] = {0, 0};
-long Music::state_table_size;
-int Music::old_measure;
-int Music::new_measure;
-int (*Music::trans_table)[100];
-int (*Music::table_table)[256];
-int Music::desired_tune;
-int Music::current_tune;
-int Music::initialized;
-int Music::hooked;
+int16 Music::last_read[2] = {0, 0};
+int32 Music::state_table_size;
+int16 Music::old_measure;
+int16 Music::new_measure;
+int16 (*Music::trans_table)[100];
+int16 (*Music::table_table)[256];
+int16 Music::desired_tune;
+int16 Music::current_tune;
+int16 Music::initialized;
+int16 Music::hooked;
 short Music::num_ms;
-int Music::music_status;
-int Music::ref_meas;
-int Music::music_play_state;
-int Music::music_stop_state;
-int Music::slow_stop_state;
-int Music::mpu_401_device;
-int Music::auto_detect;
-int Music::music_dma;
-int Music::music_irq;
-int Music::music_drq;
-int Music::music_port;
+int16 Music::music_status;
+int16 Music::ref_meas;
+int16 Music::music_play_state;
+int16 Music::music_stop_state;
+int16 Music::slow_stop_state;
+int16 Music::mpu_401_device;
+int16 Music::auto_detect;
+int16 Music::music_dma;
+int16 Music::music_irq;
+int16 Music::music_drq;
+int16 Music::music_port;
 char Music::music_branch[256];
 FastFlex Music::Music_Flex;
 Index Music::Music_Index;
 char *Music::trans_file_ptr;
-int Music::play_queue;
+int16 Music::play_queue;
 file_info_type *Music::ms_files;
 key_type *Music::key_array;
 current_type Music::current_ms;
@@ -58,7 +58,7 @@ current_type *Music::current_temp;
 current_type Music::a_seq;
 
 // Music_halt callers pass the shipped __LINE__ values as literals.
-void Music::Music_halt(char *file, int line, int code, char *message)
+void Music::Music_halt(char *file, int16 line, int16 code, char *message)
 {
 	deinit();
 	printf("\nError #: %d (Music Manager)\nError Message: %s\n", code, message);
@@ -66,7 +66,7 @@ void Music::Music_halt(char *file, int line, int code, char *message)
 	exit(0);
 }
 
-int Music::init(char *name, int port, int irq, int dma, int drq)
+int16 Music::init(char *name, int16 port, int16 irq, int16 dma, int16 drq)
 {
 	char id[10];
 	char path[128];
@@ -74,8 +74,8 @@ int Music::init(char *name, int port, int irq, int dma, int drq)
 	strcpy(path, "SOUND\\");
 	strcat(path, name);
 	Music_Flex.init(path, Music_Index_Ptr, ReadOnly, -1);
-	trans_table = new int[300][100];
-	table_table = new int[75][256];
+	trans_table = new int16[300][100];
+	table_table = new int16[75][256];
 	ms_files = new file_info_type[75];
 	key_array = new key_type[257];
 	if (irq == 0 || dma == 0)
@@ -105,7 +105,7 @@ int Music::init(char *name, int port, int irq, int dma, int drq)
 	BaseFile file;
 	current_ms.st_ptr = 0;
 	current_other.st_ptr = 0;
-	for (int i = 0; i < 255; i++)
+	for (int16 i = 0; i < 255; i++)
 		music_branch[i] = -1;
 	file.open("AILXMI.DLL", ReadWrite);
 	if (file.seek(0x315d))
@@ -152,10 +152,10 @@ int Music::init(char *name, int port, int irq, int dma, int drq)
 	return 0;
 }
 
-int Music::play(int tune)
+int16 Music::play(int16 tune)
 {
-	static int result = 0;
-	int wanted;
+	static int16 result = 0;
+	int16 wanted;
 
 	if (!initialized)
 		return 0;
@@ -208,7 +208,7 @@ int Music::play(int tune)
 	return result;
 }
 
-int Music::resume(void)
+int16 Music::resume(void)
 {
 	if (!initialized)
 		return 0;
@@ -227,7 +227,7 @@ int Music::resume(void)
 	return 1;
 }
 
-int Music::pause(void)
+int16 Music::pause(void)
 {
 	if (!initialized)
 		return 0;
@@ -250,7 +250,7 @@ int Music::pause(void)
 
 void Music::stop(void)
 {
-	int wasStatus;
+	int16 wasStatus;
 
 	if (!initialized)
 		return;
@@ -308,9 +308,9 @@ void Music::stop(void)
 	}
 }
 
-int Music::xwait_for_eom(current_type *seq)
+int16 Music::xwait_for_eom(current_type *seq)
 {
-	static int measure;
+	static int16 measure;
 
 	if (seq->active != 1 || seq->handle < 0)
 		return 1234;
@@ -322,7 +322,7 @@ int Music::xwait_for_eom(current_type *seq)
 	return ref_meas != measure ? 1 : 2;
 }
 
-int Music::end_measure(current_type seq)
+int16 Music::end_measure(current_type seq)
 {
 	new_measure = SND_READ(1, XMI_measure_count(seq.handle));
 	if (old_measure == new_measure)
@@ -331,11 +331,11 @@ int Music::end_measure(current_type seq)
 	return 1;
 }
 
-int Music::do_normal(int key)
+int16 Music::do_normal(int16 key)
 {
 	char *form;
-	int line;
-	int next;
+	int16 line;
+	int16 next;
 
 	if (key_array[key].is_tune == 0)
 	{
@@ -421,11 +421,11 @@ int Music::do_normal(int key)
 	return 0;
 }
 
-int Music::init_AIL(long *tableSize)
+int16 Music::init_AIL(int32 *tableSize)
 {
 	drvr_desc *desc;
-	int i;
-	int j;
+	int16 i;
+	int16 j;
 
 	desc = (drvr_desc *)XMI_describe_driver();
 	if (desc->drvr_type != 4)
@@ -483,7 +483,7 @@ void MusicProcess::process(void)
 		Music::Music_Timer2();
 }
 
-void MusicProcess::interruptHandler(unsigned long, unsigned long)
+void MusicProcess::interruptHandler(uint32, uint32)
 {
 	if (Music::initialized)
 		Music::Music_Timer();
@@ -492,7 +492,7 @@ void MusicProcess::interruptHandler(unsigned long, unsigned long)
 void Music::music_hook(void)
 {
 	drvr_desc *desc;
-	int rate;
+	int16 rate;
 
 	desc = (drvr_desc *)XMI_describe_driver();
 	rate = desc->service_rate;
@@ -535,7 +535,7 @@ void Music::slow_stop(void)
 		XMI_set_relative_volume(current_other.handle, slow_stop_state >> 1, 0);
 }
 
-int Music::pushQueue(int tune)
+int16 Music::pushQueue(int16 tune)
 {
 	if (tune != play_queue && tune != current_tune)
 		return play(tune);
@@ -555,7 +555,7 @@ void Music::Music_Timer(void)
 // Switches to the next sequence once the playing one reaches the end of its measure.
 void Music::Music_Timer2(void)
 {
-	static int busy = 0;
+	static int16 busy = 0;
 	char *form;
 
 	if (busy == 1)
@@ -747,10 +747,10 @@ void Music::Music_Timer2(void)
 	busy = 0;
 }
 
-int Music::update_music(void)
+int16 Music::update_music(void)
 {
-	static int result = 0;
-	static int measureEnded;
+	static int16 result = 0;
+	static int16 measureEnded;
 	char *form;
 
 	if (!initialized)
@@ -894,11 +894,11 @@ void Music::deinit(void)
 
 void Music::reset(void)
 {
-	for (int i = 0; i < 255; i++)
+	for (int16 i = 0; i < 255; i++)
 		music_branch[i] = -1;
 }
 
-int Music::status(void)
+int16 Music::status(void)
 {
 	if (!initialized)
 		return -1;
@@ -918,7 +918,7 @@ int Music::status(void)
 	return current_tune;
 }
 
-void Music::volume(int level, int time)
+void Music::volume(int16 level, int16 time)
 {
 	if (level >= 0 && level <= 100)
 	{
@@ -930,12 +930,12 @@ void Music::volume(int level, int time)
 	}
 }
 
-void musicVolume(int level, int time)
+void musicVolume(int16 level, int16 time)
 {
 	Music::volume(level, time);
 }
 
-void musicPlay(int tune)
+void musicPlay(int16 tune)
 {
 	Music::play(tune);
 }
@@ -975,23 +975,23 @@ void musicReset(void)
 	Music::reset();
 }
 
-void stackPlay(int tune)
+void stackPlay(int16 tune)
 {
 	Music::pushQueue(tune);
 }
 
-void musicInit(char *name, int port, int irq, int dma, int drq)
+void musicInit(char *name, int16 port, int16 irq, int16 dma, int16 drq)
 {
 	Music::init(name, port, irq, dma, drq);
 }
 
 // Two buffers hold the last two files read, so a transition can reuse the one still playing.
-char *Music::Activate_Music_File(int tune)
+char *Music::Activate_Music_File(int16 tune)
 {
-	static int which = 0;
+	static int16 which = 0;
 	char *buffer = 0;
 	char *result = 0;
-	unsigned size;
+	uint16 size;
 
 	result = Music_Buffer[0];
 	if (result == 0)

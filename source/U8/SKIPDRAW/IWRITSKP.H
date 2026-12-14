@@ -1,5 +1,6 @@
 #ifndef IWRITSKP_H
 #define IWRITSKP_H
+#include "PORTCPP.H"
 
 class Vport;
 
@@ -12,18 +13,18 @@ public:
 	unsigned char *start;
 	short *rowOffset;
 	unsigned char *out;
-	unsigned x;
-	unsigned y;
-	unsigned width;
-	unsigned height;
+	uint16 x;
+	uint16 y;
+	uint16 width;
+	uint16 height;
 
 	FastSkipMaker(unsigned char *, short, short, short, short);
-	int skip_to(short, short);
-	int add_run(short, unsigned char *);
-	unsigned measure_run(short);
-	int add_skip(short);
-	unsigned measure_skip(short);
-	unsigned measure_skip_to(short, short);
+	int16 skip_to(short, short);
+	int16 add_run(short, unsigned char *);
+	uint16 measure_run(short);
+	int16 add_skip(short);
+	uint16 measure_skip(short);
+	uint16 measure_skip_to(short, short);
 };
 
 // Walks a rectangle of a Vport, finding runs of pixels that are not the
@@ -31,15 +32,15 @@ public:
 class ShapeScanner
 {
 public:
-	int left;
-	int top;
-	int right;
-	int bottom;
+	int16 left;
+	int16 top;
+	int16 right;
+	int16 bottom;
 	unsigned char *pos;
-	int lineSkip;
-	int x;
-	int y;
-	int runLength;
+	int16 lineSkip;
+	int16 x;
+	int16 y;
+	int16 runLength;
 	unsigned char skipColor;
 
 	ShapeScanner(Vport &, short, short, short, short, short);

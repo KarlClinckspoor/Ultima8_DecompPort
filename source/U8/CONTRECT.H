@@ -1,5 +1,6 @@
 #ifndef CONTRECT_H
 #define CONTRECT_H
+#include "PORTCPP.H"
 
 #include "CRECT.H"
 
@@ -7,8 +8,8 @@
 class ContGumpRect
 {
 public:
-	int x;
-	int y;
+	int16 x;
+	int16 y;
 	Point size;
 
 	ContGumpRect(void) {}
@@ -16,7 +17,7 @@ public:
 		{ this->x = x; this->y = y; size.f_00 = w; size.f_02 = h; }
 };
 
-long getCurrentTimerTick(void);
+int32 getCurrentTimerTick(void);
 
 extern ContGumpRect contGumpRect[20];
 

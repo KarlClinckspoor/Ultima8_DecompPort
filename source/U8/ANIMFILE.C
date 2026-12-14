@@ -13,7 +13,7 @@
 // Inline in the shared headers when this file was built.
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
-inline FileSpec::FileSpec(char *path, int attrib) { become(path, attrib); }
+inline FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
 
 char animationFile[] = "anim.dat";
 
@@ -27,8 +27,8 @@ AnimFile::AnimFile(char *name) : BaseFile(name, RWShareReadWrite)
 // Writes an empty table of shape offsets.
 void AnimFile::initialize(char *name)
 {
-	int i;
-	long zero = 0;
+	int16 i;
+	int32 zero = 0;
 
 	create(name, ReadWrite);
 	setFilename(name);
@@ -54,7 +54,7 @@ Boolean AnimFile::load(unsigned short shape, AnimSet anim, AnimStream *stream)
 // Appends the animation to the file; a null stream removes it.
 void AnimFile::save(unsigned short shape, AnimSet anim, AnimStream *stream)
 {
-	long offset;
+	int32 offset;
 	AnimHeader header;
 
 	if (!getAnimHeader(shape, &header))
@@ -77,15 +77,15 @@ void AnimFile::save(unsigned short shape, AnimSet anim, AnimStream *stream)
 }
 
 // Rewrites the file without its dead space and returns the new size.
-long AnimFile::optimize(void)
+int32 AnimFile::optimize(void)
 {
-	int shape;
-	int anim;
+	int16 shape;
+	int16 anim;
 	AnimFile temp;
 	AnimHeader header;
 	AnimStream stream;
-	long offset;
-	long newSize;
+	int32 offset;
+	int32 newSize;
 	FileSpec spec(animName, 0);
 
 	strcpy(spec.name, "anim_opt");
@@ -126,7 +126,7 @@ long AnimFile::optimize(void)
 
 Boolean AnimFile::getAnimHeader(unsigned short shape, AnimHeader *header)
 {
-	long offset;
+	int32 offset;
 
 	read((char *)&offset, 4, shape * 4);
 	if (offset)
@@ -139,7 +139,7 @@ Boolean AnimFile::getAnimHeader(unsigned short shape, AnimHeader *header)
 
 Boolean AnimFile::setAnimHeader(unsigned short shape, AnimHeader *header)
 {
-	long offset;
+	int32 offset;
 
 	read((char *)&offset, 4, shape * 4);
 	if (offset)
@@ -153,8 +153,8 @@ Boolean AnimFile::setAnimHeader(unsigned short shape, AnimHeader *header)
 // Appends an empty header for the shape and points its table entry at it.
 void AnimFile::createHeader(unsigned short shape)
 {
-	long offset = size();
-	long pos;
+	int32 offset = size();
+	int32 pos;
 	AnimHeader header;
 
 	pos = shape * 4;
@@ -164,8 +164,8 @@ void AnimFile::createHeader(unsigned short shape)
 
 void AnimFile::clearHeader(unsigned short shape)
 {
-	long zero = 0;
-	long pos = shape * 4;
+	int32 zero = 0;
+	int32 pos = shape * 4;
 
 	write((char *)&zero, 4, pos);
 }

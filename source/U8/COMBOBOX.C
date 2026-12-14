@@ -10,12 +10,12 @@
 #include "LISTBOX.H"
 #include "TEXTEDIT.H"
 
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
-inline int ListBoxGump::getSelected(void) { return selected; }
+inline int16 ListBoxGump::getSelected(void) { return selected; }
 
-ComboBox::ComboBox(unsigned char id, NewGump *parent, Rect r, int len) :
+ComboBox::ComboBox(unsigned char id, NewGump *parent, Rect r, int16 len) :
 	NewGump(NewGumpId(8, id), parent, EVENT_PRIVATE)
 {
 	rect = r;
@@ -48,8 +48,8 @@ void ComboBox::commandPrivate(Event &event)
 		{
 			if (!*list)
 				return;
-			int index = 0;
-			int cmp;
+			int16 index = 0;
+			int16 cmp;
 			while ((cmp = strnicmp(text, list[index], strlen(text))) != 0 && list[index + 1])
 				index++;
 			if (cmp)
@@ -65,7 +65,7 @@ void ComboBox::commandPrivate(Event &event)
 		}
 		else
 		{
-			int selected = listBox->getSelected();
+			int16 selected = listBox->getSelected();
 			strcpy(text, selected < 0 ? "" : list[selected]);
 			refresh();
 			send(Event(EVENT_PRIVATE, listBox->getSelected(), 0, 2, this, parent, 0));
@@ -74,14 +74,14 @@ void ComboBox::commandPrivate(Event &event)
 	case 5:
 		if (event.data == 2)
 		{
-			int selected = listBox->getSelected();
+			int16 selected = listBox->getSelected();
 			strcpy(text, selected < 0 ? "" : list[selected]);
 			refresh();
 			send(Event(EVENT_PRIVATE, listBox->getSelected(), 0, 2, this, parent, 0));
 		}
 		else
 		{
-			int selected = listBox->getSelected();
+			int16 selected = listBox->getSelected();
 			strcpy(text, selected < 0 ? "" : list[selected]);
 			textEdit->reset(1, 0);
 			refresh();
@@ -93,7 +93,7 @@ void ComboBox::commandPrivate(Event &event)
 
 char *ComboBox::getSelected(void)
 {
-	int selected = listBox->getSelected();
+	int16 selected = listBox->getSelected();
 	char *s = 0;
 	if (selected != -1)
 		s = list[listBox->getSelected()];

@@ -23,10 +23,10 @@ inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2);
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
-inline int ListBoxGump::getSelected(void) { return selected; }
+inline int16 ListBoxGump::getSelected(void) { return selected; }
 inline char *TextEditGump::getData(void) { return text; }
-inline FileSpec::FileSpec(char *path, int attrib) { become(path, attrib); }
-inline char *FileSpec::get(int full) { if (full) return fileSpec(drive, dir, name, ext); return fileSpec(0, 0, name, ext); }
+inline FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
+inline char *FileSpec::get(int16 full) { if (full) return fileSpec(drive, dir, name, ext); return fileSpec(0, 0, name, ext); }
 inline char *FileBox::getDesc(void) { return fileSpec; }
 inline NewGump *NewGumpList::hasType(unsigned char type) { NewGump *gump = 0; return hasType(type, gump); }
 
@@ -55,7 +55,7 @@ void FileBox::init(void)
 	spec.become(fileSpec, 0);
 	if (spec.name[0] == 0)
 		return;
-	int count = 1;
+	int16 count = 1;
 	while (spec.getNext())
 		count++;
 	if (!count)
@@ -86,7 +86,7 @@ void FileBox::unInit(void)
 	if (list)
 	{
 		char *name = list[0];
-		int i = 1;
+		int16 i = 1;
 		while (name)
 		{
 			delete name;
@@ -114,7 +114,7 @@ void FileBox::commandPrivate(Event &event)
 				return;
 			}
 		}
-		else if ((unsigned)event.x >= 0x80)
+		else if ((uint16)event.x >= 0x80)
 		{
 			NewGump::commandKeyboard(event);
 			return;
@@ -170,7 +170,7 @@ unsigned char DirectoryBox::setDir(char *path)
 	if (dirs)
 	{
 		char *name = dirs[0];
-		int i = 1;
+		int16 i = 1;
 		while (name)
 		{
 			delete name;
@@ -183,7 +183,7 @@ unsigned char DirectoryBox::setDir(char *path)
 	spec.become(spec.get(1), FA_DIREC);
 	if (spec.name[0] == 0)
 		return 0;
-	int count = 0;
+	int16 count = 0;
 	while (spec.getNext())
 		count++;
 	if (count)
@@ -220,7 +220,7 @@ void DirectoryBox::commandMouseLeft(Event &event)
 		FileSpec spec(fileBox->getDesc(), 0);
 		if (!strcmp(name, ".."))
 		{
-			int len = strlen(spec.dir) - 1;
+			int16 len = strlen(spec.dir) - 1;
 			if (!len)
 				return;
 			while (spec.dir[--len] != '\\' && len)
@@ -246,9 +246,9 @@ FileSelector::FileSelector(NewGumpId id, NewGump *parent, char *path, FileSpec *
 {
 	va_list ap;
 	char *name;
-	int i;
+	int16 i;
 	TextPushButton *button;
-	int y;
+	int16 y;
 	i = 0;
 	y = 90;
 	memset(names, 0, sizeof(names));
@@ -277,9 +277,9 @@ FileSelector::FileSelector(NewGumpId id, NewGump *parent, char *path, FileSpec *
 	button->moveto(3, 127);
 	button = new TextPushButton(2, this, "Cancel", GumpColorMap[5]);
 	button->moveto(41, 127);
-	unsigned saved;
+	uint16 saved;
 	_dos_getdrive(&saved);
-	for (int d = 1; d <= 26; d++)
+	for (int16 d = 1; d <= 26; d++)
 		if (!_chdrive(d))
 		{
 			driveNames[d - 1][0] = 'A' + d - 1;
@@ -292,7 +292,7 @@ FileSelector::FileSelector(NewGumpId id, NewGump *parent, char *path, FileSpec *
 
 FileSelector::~FileSelector(void)
 {
-	for (int i = 0; i < 6; i++)
+	for (int16 i = 0; i < 6; i++)
 		if (names[i])
 			delete names[i];
 }
@@ -307,7 +307,7 @@ void FileSelector::commandPrivate(Event &event)
 	unsigned char id = event.from->newGumpId.getInstance();
 	FileBox *fileBox = (FileBox *)newGumpList.hasType(8);
 	DirectoryBox *dirBox = (DirectoryBox *)newGumpList.hasInstance(4);
-	int changed = 0;
+	int16 changed = 0;
 	if (id >= 32)
 	{
 		fileBox->setWild(names[id - 32]);

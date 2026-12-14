@@ -15,7 +15,7 @@
 
 // Inline in the shared headers when this file was built.
 inline SimpleVirtualString::operator char *(void) { return string; }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
 inline void NewGump::commandKeyboard(Event &) {}
 
 // A raised bevelled box: light on the top and left, dark on the bottom and right.
@@ -59,7 +59,7 @@ void PanelGump::commandMouseLeft(Event &event)
 	DrgNewGump::commandMouseLeft(event);
 }
 
-void PanelGump::printf(int x, int y, char *format, ...)
+void PanelGump::printf(int16 x, int16 y, char *format, ...)
 {
 	va_list args;
 	char buffer[256];
@@ -67,6 +67,6 @@ void PanelGump::printf(int x, int y, char *format, ...)
 	{
 		FORMAT_WORKSTRING(format, args);
 		strcpy(buffer, WorkString);
-		font->printf(get_dx() + x, get_dy() + y, rect.width() - x, buffer);
+		font->printf(get_dx() + x, get_dy() + y, (int16)(rect.width() - x), buffer);
 	}
 }

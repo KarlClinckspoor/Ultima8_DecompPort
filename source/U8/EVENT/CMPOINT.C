@@ -10,10 +10,10 @@
 inline MouseButtonStatus::MouseButtonStatus(void) {}
 inline MouseEvent::MouseEvent(void) { _action = 0; }
 
-unsigned MousePointer::old_x = 0;
-unsigned MousePointer::old_y = 0;
+uint16 MousePointer::old_x = 0;
+uint16 MousePointer::old_y = 0;
 unsigned char MousePointer::visible = 0;
-unsigned MousePointer::catSP = 0;
+uint16 MousePointer::catSP = 0;
 CatState MousePointer::cat[5];
 
 MousePointer::MousePointer(void) :
@@ -22,7 +22,7 @@ MousePointer::MousePointer(void) :
 	visible = 0;
 	old_x = 0;
 	old_y = 0;
-	for (int i = 0; i < 5; i++)
+	for (int16 i = 0; i < 5; i++)
 		cat[i] = CAT_FREE;
 }
 

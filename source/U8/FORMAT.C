@@ -9,12 +9,12 @@
 
 inline SimpleVirtualString::SimpleVirtualString(short length) { string = 0; alloc(length); }
 inline SimpleVirtualString::~SimpleVirtualString(void) { free(); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
 inline CacheFont::~CacheFont(void) {}
 
 // Text markup: '~' breaks the line, '*' breaks the page, '%' indents.
 // Lines end in '\n', pages in '\xff'.
-enum FormatState
+enum FormatState ENUM16
 {
 	FORMAT_DONE,
 	FORMAT_COPY,
@@ -31,7 +31,7 @@ enum FormatState
 };
 
 // Lays text out over a cycle of page rectangles; returns the laid-out text.
-char *printFormat(char *text, int fontType, Rect *rects, int numRects)
+char *printFormat(char *text, int16 fontType, Rect *rects, int16 numRects)
 {
 	static SimpleVirtualString buffer(10240);
 	CacheFont font((FontType)fontType);
@@ -43,14 +43,14 @@ char *printFormat(char *text, int fontType, Rect *rects, int numRects)
 	char *stopDst;
 	char *quote;
 	char *end;
-	unsigned width;
-	unsigned height;
-	unsigned x;
-	unsigned y;
-	int charWidth;
-	int charHeight;
-	int rect;
-	int state;
+	uint16 width;
+	uint16 height;
+	uint16 x;
+	uint16 y;
+	int16 charWidth;
+	int16 charHeight;
+	int16 rect;
+	int16 state;
 
 	src = text;
 	dst = buffer.string;

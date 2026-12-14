@@ -16,11 +16,11 @@ SoundEffectFlex::SoundEffectFlex(char *name, OpenMode mode) :
 	FlexFile(name, mode, -1)
 {
 	offsets = NULL;
-	offsets = new long[totalIndexes];
+	offsets = new int32[totalIndexes];
 	if (offsets == NULL)
 		outOfMemory(__FILE__, 15);	// __LINE__
 	Index index;
-	for (int i = 1; i < totalIndexes; i++)
+	for (int16 i = 1; i < totalIndexes; i++)
 	{
 		offsets[i] = 0;
 		getIndex(i, index);
@@ -29,7 +29,7 @@ SoundEffectFlex::SoundEffectFlex(char *name, OpenMode mode) :
 			unsigned char header[32];
 			readRecord(i, header, 32, 0);
 			if (header[6] == 1 && header[7] == 0)
-				offsets[i] = *(unsigned long *)header + 32;
+				offsets[i] = *(uint32 *)header + 32;
 		}
 	}
 }
@@ -62,13 +62,13 @@ SpeechFlex::SpeechFlex(char *name, OpenMode mode) :
 
 	phrases = NULL;
 	phrases = new char *[numPhrases + 1];
-	int phrase = 0;
+	int16 phrase = 0;
 	i = 0;
 	char *copy = NULL;
 	while (i < index.size)
 	{
 		char buffer[256];
-		int length = 0;
+		int16 length = 0;
 		while (text[i] != 0)
 		{
 			buffer[length] = text[i];
@@ -86,9 +86,9 @@ SpeechFlex::SpeechFlex(char *name, OpenMode mode) :
 		}
 		buffer[length] = 0;
 		copy = new char[length + 1];
-		int n = phrase;
+		int16 n = phrase;
 		phrases[n] = copy;
-		int m = n;
+		int16 m = n;
 		strcpy(phrases[m], buffer);
 		phrase++;
 		i++;
@@ -101,7 +101,7 @@ SpeechFlex::~SpeechFlex(void)
 {
 	if (phrases)
 	{
-		for (int i = 0; i < numPhrases; i++)
+		for (int16 i = 0; i < numPhrases; i++)
 			if (phrases[i])
 			{
 				delete phrases[i];
@@ -113,10 +113,10 @@ SpeechFlex::~SpeechFlex(void)
 }
 
 // Number (from 1) of the phrase that name starts with, or 0.
-int SpeechFlex::search(char *name)
+int16 SpeechFlex::search(char *name)
 {
-	int i, j;
-	int found;
+	int16 i, j;
+	int16 found;
 
 	for (i = 0, found = 0; i < numPhrases; i++)
 	{

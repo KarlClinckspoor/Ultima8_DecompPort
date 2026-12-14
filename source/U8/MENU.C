@@ -11,7 +11,7 @@
 #include "SBUTTON.H"
 
 // Inline in the shared headers when this file was built.
-inline int NewGumpId::get(void) { return instance; }
+inline int16 NewGumpId::get(void) { return instance; }
 inline char MenuGump::getColor(void) { return color; }
 inline char *PureMenuItemGump::getText(void) { return text; }
 inline void PureMenuItemGump::setText(char *newText) { text = newText; }
@@ -62,7 +62,7 @@ PullDownGump &operator+(MenuItemGump &item, MenuLineGump &line)
 	return *pullDown;
 }
 
-PureMenuItemGump::PureMenuItemGump(char *itemText, int id, unsigned char enabled) :
+PureMenuItemGump::PureMenuItemGump(char *itemText, int16 id, unsigned char enabled) :
 	NewGump(NewGumpId(id), 0, 0x12)
 {
 	f_3c = enabled;
@@ -98,7 +98,7 @@ void PureMenuItemGump::commandMouseLeft(Event &event)
 	}
 	if (event.isRelease())
 	{
-		int picked = -1;
+		int16 picked = -1;
 		if (newGumpList.getHead())
 			send(Event(EVENT_PRIVATE, 0, 0, 2, newGumpList.getHead(), this, 0));
 		if (contains(event) && f_3d)
@@ -211,11 +211,11 @@ void PureMenuItemGump::addPullDown(PullDownGump *pullDown)
 		pullDown->moveto(rect.width() - f_38, 1);
 }
 
-MenuItemGump::MenuItemGump(char *text, int id, unsigned char enabled) :
+MenuItemGump::MenuItemGump(char *text, int16 id, unsigned char enabled) :
 	PureMenuItemGump(text, id, enabled)
 {
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	getDim(width, height);
 	rect = Rect(0, 0, width - 1, height - 1);
 	f_38 = 8;
@@ -234,15 +234,15 @@ void MenuItemGump::draw(short x, short y)
 	// An arrow on items that open a pull-down off a pull-down.
 	if (newGumpList.getHead() && !parent->newGumpId.get())
 	{
-		int right = x + rect.width() - 1;
-		int middle = y + (rect.height() >> 1);
-		for (int i = 3; i >= 0; i--)
+		int16 right = x + rect.width() - 1;
+		int16 middle = y + (rect.height() >> 1);
+		for (int16 i = 3; i >= 0; i--)
 			DrawLine(GlobalVport::global_ptr, right - i, middle - i, right - i, middle + i, GumpColorMap[0]);
 	}
 	GlobalFont::global_ptr->printf(x + f_3a - 1, y + rect.height() - 1, text);
 }
 
-void MenuItemGump::getDim(int &width, int &height)
+void MenuItemGump::getDim(int16 &width, int16 &height)
 {
 	GlobalFont::global_ptr->Font::dim(text, width, height);
 }
@@ -375,8 +375,8 @@ void PullDownGump::addMenuItem(PureMenuItemGump *item)
 {
 	if (!item)
 		return;
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	item->getDim(width, height);
 	width += rightMargin + leftMargin;
 	item->parent = this;
@@ -385,7 +385,7 @@ void PullDownGump::addMenuItem(PureMenuItemGump *item)
 	rect.f_06 += height;
 	if (rect.width() - 2 < item->rect.width())
 	{
-		int grow = item->rect.width() - (rect.width() - 2);
+		int16 grow = item->rect.width() - (rect.width() - 2);
 		rect.f_04 += grow;
 		NewGump *kid = 0;
 		while (newGumpList.traverse((DoubleLink *&)kid))
@@ -428,8 +428,8 @@ void MenuBarGump::addMenuItem(PureMenuItemGump *item)
 {
 	if (!item)
 		return;
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	GlobalFont::global_ptr->Font::dim(item->getText(), width, height);
 	width += rightMargin + leftMargin;
 	item->parent = this;
@@ -438,7 +438,7 @@ void MenuBarGump::addMenuItem(PureMenuItemGump *item)
 	rect.f_04 += item->rect.width();
 	if (rect.height() - 2 < item->rect.height())
 	{
-		int grow = item->rect.height() - (rect.height() - 2);
+		int16 grow = item->rect.height() - (rect.height() - 2);
 		rect.f_06 += grow;
 		NewGump *kid = 0;
 		while (newGumpList.traverse((DoubleLink *&)kid))
@@ -478,7 +478,7 @@ void MenuLineGump::draw(short x, short y)
 	DrawLine(GlobalVport::global_ptr, r.f_00, r.f_02, r.f_04, r.f_06, 0);
 }
 
-void MenuLineGump::getDim(int &width, int &height)
+void MenuLineGump::getDim(int16 &width, int16 &height)
 {
 	width = 0;
 	height = 1;

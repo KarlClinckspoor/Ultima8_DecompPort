@@ -95,22 +95,22 @@ void DownActivatorButton::draw(short x, short y)
 	DrawLine(GlobalVport::global_ptr, r.f_04, centre.f_02, centre.f_00, r.f_06, GumpColorMap[0]);
 }
 
-Thumb::Thumb(NewGump *parent, Rect r, unsigned char vertical, long resolution) :
+Thumb::Thumb(NewGump *parent, Rect r, unsigned char vertical, int32 resolution) :
 	NewGump(NewGumpId(0, 3), parent, 2)
 {
 	rect = r;
 	this->vertical = vertical;
 	thumb = 0;
 	dragging = 0;
-	int size = this->vertical ? rect.width() - 1 : rect.height() - 1;
+	int16 size = this->vertical ? rect.width() - 1 : rect.height() - 1;
 	thumbRect = Rect(0, 0, size, size);
 	setResolution(resolution);
 }
 
-void Thumb::setResolution(int steps)
+void Thumb::setResolution(int16 steps)
 {
-	long range = vertical ? rect.height() : rect.width();
-	int width = vertical ? thumbRect.height() : thumbRect.width();
+	int32 range = vertical ? rect.height() : rect.width();
+	int16 width = vertical ? thumbRect.height() : thumbRect.width();
 	range -= width;
 	if (steps)
 		steps--;
@@ -160,7 +160,7 @@ void Thumb::draw(short x, short y)
 
 void Thumb::commandMouseMovement(Event &event)
 {
-	long at;
+	int32 at;
 	if (vertical)
 		at = getRelY(event) - (thumbRect.height() >> 1);
 	else
@@ -169,8 +169,8 @@ void Thumb::commandMouseMovement(Event &event)
 		at = 0;
 	if (scale)
 	{
-		long t = (at << 16) / scale;
-		setThumb((unsigned)t);
+		int32 t = (at << 16) / scale;
+		setThumb((uint16)t);
 		refresh();
 	}
 }
@@ -193,7 +193,7 @@ void Thumb::commandMouseLeft(Event &event)
 	}
 }
 
-void Thumb::setThumb(long t)
+void Thumb::setThumb(int32 t)
 {
 	if (thumb == t)
 		return;
@@ -202,14 +202,14 @@ void Thumb::setThumb(long t)
 		thumb = 0;
 		return;
 	}
-	long range = vertical ? rect.height() : rect.width();
-	long width = vertical ? thumbRect.height() : thumbRect.width();
+	int32 range = vertical ? rect.height() : rect.width();
+	int32 width = vertical ? thumbRect.height() : thumbRect.width();
 	range -= width;
 	if (t > resolution)
 		t = resolution;
 	else if (t < 0)
 		t = 0;
-	int at = (t * scale) >> 16;
+	int16 at = (t * scale) >> 16;
 	if (at < 0)
 		at = 0;
 	if (at > range)
@@ -221,7 +221,7 @@ void Thumb::setThumb(long t)
 		thumbRect.moveto(at, rect.f_02);
 }
 
-ScrollBar::ScrollBar(unsigned char id, NewGump *parent, int length, int steps, short x, short y, unsigned char vertical, int width) :
+ScrollBar::ScrollBar(unsigned char id, NewGump *parent, int16 length, int16 steps, short x, short y, unsigned char vertical, int16 width) :
 	NewGump(NewGumpId(4, id), parent, EVENT_PRIVATE)
 {
 	rect = vertical ? Rect(0, 0, width - 1, length) : Rect(0, 0, length, width - 1);
@@ -264,17 +264,17 @@ void ScrollBar::commandPrivate(Event &event)
 	send(Event(EVENT_PRIVATE, pos->getThumb(), 0, 1, this, parent, 0));
 }
 
-void ScrollBar::setPos(int p)
+void ScrollBar::setPos(int16 p)
 {
 	pos->setThumb(p);
 }
 
-int ScrollBar::getPos(void)
+int16 ScrollBar::getPos(void)
 {
 	return pos->getThumb();
 }
 
-void ScrollBar::setRange(int range)
+void ScrollBar::setRange(int16 range)
 {
 	pos->setResolution(range);
 }

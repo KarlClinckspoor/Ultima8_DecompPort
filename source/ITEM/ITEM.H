@@ -1,5 +1,6 @@
 #ifndef ITEM_H
 #define ITEM_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "ANIMPRIM.H"
@@ -47,55 +48,55 @@ public:
 	Boolean isOffMap(void) { return getZ() == 0xfe; }
 	Boolean isFastOnly(void) { return (getStatus() & FAST_ONLY) ? TRUE : FALSE; }
 
-	int hurl(short, short, short, short);
+	int16 hurl(short, short, short, short);
 	void fall(void);
 	void getScreenXY(unsigned short &, unsigned short &);
-	int getX(void);
-	int getY(void);
-	int getGumpX(void);
-	int getGumpY(void);
+	int16 getX(void);
+	int16 getY(void);
+	int16 getGumpX(void);
+	int16 getGumpY(void);
 	void setGumpXY(short, short);
 	unsigned char getZ(void);
-	int getCX(void);
-	int getCY(void);
+	int16 getCX(void);
+	int16 getCY(void);
 	char getCZ(void);
 	void setX(unsigned short);
 	void setY(unsigned short);
 	void setZ(unsigned char);
 	WorldPoint getLoc(void);
-	int getNext(void);
-	int getWeight(void);
-	int getWeightIncludingContents(void);
-	int getVolume(void);
-	int getCapacity(void);
-	int getSurfaceWeight(void);
+	int16 getNext(void);
+	int16 getWeight(void);
+	int16 getWeightIncludingContents(void);
+	int16 getVolume(void);
+	int16 getCapacity(void);
+	int16 getSurfaceWeight(void);
 	void setNext(unsigned short);
-	int getType(void);
+	int16 getType(void);
 	void setType(unsigned short);
-	int getFrame(void);
+	int16 getFrame(void);
 	void setFrame(unsigned short);
 	void setNpcNum(short);
 	void setNpcArray(short);
-	int getNpcArray(void);
+	int16 getNpcArray(void);
 	void setMapArray(short);
-	int getMapArray(void);
-	int getQ(void);
-	int getQuality(void);
+	int16 getMapArray(void);
+	int16 getQ(void);
+	int16 getQuality(void);
 	void setQuality(short);
-	int getUnkEggType(void);
+	int16 getUnkEggType(void);
 	void setUnkEggType(short);
-	int getQuantity(void);
+	int16 getQuantity(void);
 	void setQuantity(short);
-	int getContents(void);
-	int getContainer(void);
-	int getRootContainer(void);
-	int getGlobNum(void);
-	void setGlobNum(unsigned);
-	void setQ(unsigned);
+	int16 getContents(void);
+	int16 getContainer(void);
+	int16 getRootContainer(void);
+	int16 getGlobNum(void);
+	void setGlobNum(uint16);
+	void setQ(uint16);
 	void setContents(unsigned short);
-	int getFamily(void);
+	int16 getFamily(void);
 	char getTypeFlag(short);
-	int getStatus(void);
+	int16 getStatus(void);
 	Boolean legal_create(Type, Frame, WorldPoint &);
 	Boolean legal_create(Type, Frame, unsigned short, unsigned short, unsigned short);
 	Boolean legal_create(Type, Frame, Referent, Quantity);
@@ -117,8 +118,8 @@ public:
 	void move(const WorldPoint &);
 	void move(char);
 	char getDirToCoords(unsigned short, unsigned short);
-	int getDirFromCoords(unsigned short, unsigned short);
-	int getDirFromItem(Referent);
+	int16 getDirFromCoords(unsigned short, unsigned short);
+	int16 getDirFromItem(Referent);
 	char getDirToItem(Referent);
 	void getFootpad(short &, short &, short &);
 	Boolean touches(Referent);
@@ -136,45 +137,45 @@ public:
 	void setStatus(short);
 	void orStatus(short);
 	void andStatus(short);
-	int look(void);
-	int use(void);
-	int hit(Referent, short);
-	int gotHit(Referent, short);
-	int anim(void);
-	int bark(char *);
+	int16 look(void);
+	int16 use(void);
+	int16 hit(Referent, short);
+	int16 gotHit(Referent, short);
+	int16 anim(void);
+	int16 bark(char *);
 	void grab(void);
-	int release(void);
-	int equip(void);
-	int unequip(void);
-	int cachein(void);
-	int combine(void);
-	int calledFromAnim(void);
-	int enterFastArea(void);
-	int leaveFastArea(void);
-	int cast(unsigned short);
-	int justMoved(void);
-	int animGetHit(unsigned short);
-	int guardianBark(int);
-	int AvatarStoleSomething(Referent);
-	Boolean findTarget(int, int);
-	void getSliderInput(int, int, int);
+	int16 release(void);
+	int16 equip(void);
+	int16 unequip(void);
+	int16 cachein(void);
+	int16 combine(void);
+	int16 calledFromAnim(void);
+	int16 enterFastArea(void);
+	int16 leaveFastArea(void);
+	int16 cast(unsigned short);
+	int16 justMoved(void);
+	int16 animGetHit(unsigned short);
+	int16 guardianBark(int16);
+	int16 AvatarStoleSomething(Referent);
+	Boolean findTarget(int16, int16);
+	void getSliderInput(int16, int16, int16);
 	void ask(unsigned short);
 	void openGump(short);
 	void closeGump(void);
 	Boolean isGumpOpen(void);
-	int getDamageType(void);
+	int16 getDamageType(void);
 	void receiveHit(Referent, char, short, unsigned short);
 	Boolean isExplosive(void);
 	Boolean isFixed(void);
-	int explode(void);
+	int16 explode(void);
 	Boolean canReach(Referent, short, const WorldPoint *, Boolean);
 	Boolean canReach(Referent, short);
 	void preload(void);
-	int getRange(Referent);
-	int getRange(Type, unsigned short, unsigned short);
-	int getQHi(void);
+	int16 getRange(Referent);
+	int16 getRange(Type, unsigned short, unsigned short);
+	int16 getQHi(void);
 	void setQHi(short);
-	int getQLo(void);
+	int16 getQLo(void);
 	void setQLo(short);
 	void shoot(WorldPoint &, short, short);
 };
@@ -211,7 +212,7 @@ public:
 class WaitForKeyGump : public NewGump
 {
 public:
-	unsigned f_34;
+	uint16 f_34;
 
 	WaitForKeyGump(unsigned short);
 	virtual void commandKeyboard(Event &);
@@ -240,8 +241,8 @@ class UnstunNpc : public Process
 public:
 	UnstunNpc(Referent);
 	virtual void process(void) { pop(0); }
-	virtual void pop(long);
-	virtual void fail(long);
+	virtual void pop(int32);
+	virtual void fail(int32);
 };
 
 class GetUp : public AnimPrimitive
@@ -263,8 +264,8 @@ void selectiveProcessKill(Referent);
 Boolean killAllButDeathAnim(Referent, Boolean, Boolean);
 void checkForVictoryMusic(void);
 
-extern unsigned dirToXOffset[8];
-extern unsigned dirToYOffset[8];
+extern uint16 dirToXOffset[8];
+extern uint16 dirToYOffset[8];
 extern char *AvatarDeathYell[3];
 
 #endif

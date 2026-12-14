@@ -13,9 +13,9 @@
 #include <stdint.h>
 
 typedef uint16_t USHORT;
-typedef unsigned long ULONG;      /* the game declares its 32-bit values unsigned long */
+typedef uint32_t ULONG;
 typedef uint16_t SEL;
-typedef unsigned long REALPTR;
+typedef uint32_t REALPTR;
 
 /* The registers of a real-mode interrupt or far call (DosRealIntr: U8\KERNEL.C reads DOS's
    InDOS address from es:bx). */

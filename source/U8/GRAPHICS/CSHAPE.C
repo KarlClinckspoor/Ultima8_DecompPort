@@ -17,10 +17,10 @@ inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y
 inline MemHandle::MemHandle(void) { f_00 = 0; f_04 = 0; f_05 = 0; }
 inline MemHandle::~MemHandle(void) { free(0); }
 inline char *MemHandle::get_ptr(void) { return (char *)f_00; }
-inline void MemHandle::init(char *p, unsigned char owned) { f_00 = (unsigned long)p; f_04 = owned; f_05 = 0; }
+inline void MemHandle::init(char *p, unsigned char owned) { f_00 = (PTRLONG)p; f_04 = owned; f_05 = 0; }
 inline void MemHandle::init(MemHandle &from) { init(from.get_ptr(), 0); }
 inline void MemHandle::take_ownership(MemHandle &from) { from.f_04 = 0; f_04 = 1; }
-inline int MemHandle::is_valid(void) { return f_00 != 0; }
+inline int16 MemHandle::is_valid(void) { return f_00 != 0; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline void GraphicPoint::set_position(short x, short y) { f_02 = x; f_04 = y; }
@@ -119,9 +119,9 @@ void Shape::init_background(void)
 {
 	if (shape.is_valid())
 	{
-		int width = GetMaxShapeWidth((void *)shape.f_00);
-		int depth = GetMaxShapeDepth((void *)shape.f_00);
-		int size = width * depth;
+		int16 width = GetMaxShapeWidth((void *)shape.f_00);
+		int16 depth = GetMaxShapeDepth((void *)shape.f_00);
+		int16 size = width * depth;
 		background.alloc(size, 0);
 		memset((void *)background.f_00, 0x0f, size);
 	}

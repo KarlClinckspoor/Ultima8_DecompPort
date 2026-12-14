@@ -15,15 +15,15 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline NewGumpId::NewGumpId(unsigned char type, unsigned char id) { instance = (type << 8) | id; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 
 void U8RightActivatorButton::draw(short x, short y)
 {
@@ -35,21 +35,21 @@ void U8LeftActivatorButton::draw(short x, short y)
 	GumpShape::draw(x, y);
 }
 
-U8Thumb::U8Thumb(NewGump *parent, Rect r, long resolution) :
+U8Thumb::U8Thumb(NewGump *parent, Rect r, int32 resolution) :
 	NewGump(NewGumpId(3), parent, 2), GumpShape(45)
 {
 	rect = r;
 	thumb = 0;
 	dragging = 0;
-	int size = rect.height() - 1;
+	int16 size = rect.height() - 1;
 	thumbRect = Rect(0, 0, size, size);
 	setResolution(resolution);
 }
 
-void U8Thumb::setResolution(int steps)
+void U8Thumb::setResolution(int16 steps)
 {
-	long range = rect.width();
-	int width = thumbRect.width();
+	int32 range = rect.width();
+	int16 width = thumbRect.width();
 	range -= width;
 	if (steps)
 		steps--;
@@ -73,13 +73,13 @@ void U8Thumb::draw(short x, short y)
 
 void U8Thumb::commandMouseMovement(Event &event)
 {
-	long x = getRelX(event) - (thumbRect.width() >> 1);
+	int32 x = getRelX(event) - (thumbRect.width() >> 1);
 	if (x < 0)
 		x = 0;
 	if (scale)
 	{
-		long t = (x << 16) / scale;
-		setThumb((unsigned)t);
+		int32 t = (x << 16) / scale;
+		setThumb((uint16)t);
 		send(Event(EVENT_PRIVATE, 0, 0, 1, this, parent, 0));
 	}
 }
@@ -102,7 +102,7 @@ void U8Thumb::commandMouseLeft(Event &event)
 	}
 }
 
-void U8Thumb::setThumb(long t)
+void U8Thumb::setThumb(int32 t)
 {
 	if (thumb == t)
 		return;
@@ -111,14 +111,14 @@ void U8Thumb::setThumb(long t)
 		thumb = 0;
 		return;
 	}
-	long range = rect.width();
-	long width = thumbRect.width();
+	int32 range = rect.width();
+	int32 width = thumbRect.width();
 	range -= width;
 	if (t > resolution)
 		t = resolution;
 	else if (t < 0)
 		t = 0;
-	int x = (t * scale) >> 16;
+	int16 x = (t * scale) >> 16;
 	if (x < 0)
 		x = 0;
 	if (x > range)
@@ -127,10 +127,10 @@ void U8Thumb::setThumb(long t)
 	thumbRect.moveto(x, rect.f_02);
 }
 
-U8ScrollBar::U8ScrollBar(unsigned char id, NewGump *parent, int length, int steps, short x, short y) :
+U8ScrollBar::U8ScrollBar(unsigned char id, NewGump *parent, int16 length, int16 steps, short x, short y) :
 	NewGump(NewGumpId(4, id), parent, EVENT_PRIVATE)
 {
-	int right = length;
+	int16 right = length;
 	rect = Rect(0, 0, length, 9);
 	U8RightActivatorButton *rightButton;
 	U8LeftActivatorButton *left;
@@ -162,17 +162,17 @@ void U8ScrollBar::commandPrivate(Event &event)
 	send(Event(EVENT_PRIVATE, pos->getThumb(), 0, 1, this, parent, 0));
 }
 
-void U8ScrollBar::setPos(int p)
+void U8ScrollBar::setPos(int16 p)
 {
 	pos->setThumb(p);
 }
 
-int U8ScrollBar::getPos(void)
+int16 U8ScrollBar::getPos(void)
 {
 	return pos->getThumb();
 }
 
-void U8ScrollBar::setRange(int range)
+void U8ScrollBar::setRange(int16 range)
 {
 	pos->setResolution(range);
 }

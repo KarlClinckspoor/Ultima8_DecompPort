@@ -11,7 +11,7 @@ struct timbre_header
 {
 	char patch;
 	char bank;
-	long offset;
+	int32 offset;
 };
 
 extern char far GTL_PREFIX[];
@@ -40,10 +40,10 @@ void Music::skip_to_eol(BaseFile *file)
 		file->read(&c, 1);
 }
 
-int Music::read_to_white(BaseFile *file, char *buffer)
+int16 Music::read_to_white(BaseFile *file, char *buffer)
 {
 	char c;
-	int count = 0;
+	int16 count = 0;
 
 	file->read(&c, 1);
 	while (c != '\r' && c != '\n' && c != ' ' && c != '\t' && c != -1)
@@ -57,17 +57,17 @@ int Music::read_to_white(BaseFile *file, char *buffer)
 }
 
 // Music_halt calls pass the shipped __LINE__ values as literals.
-int Music::load_timbres(file_info_type *files, int numFiles, unsigned char *form, unsigned char *)
+int16 Music::load_timbres(file_info_type *files, int16 numFiles, unsigned char *form, unsigned char *)
 {
 	char *cache;
 	char *timbre;
 	drvr_desc *desc;
-	int i;
-	int numSequences;
-	unsigned cacheSize;
-	unsigned bank;
-	unsigned patch;
-	unsigned request;
+	int16 i;
+	int16 numSequences;
+	uint16 cacheSize;
+	uint16 bank;
+	uint16 patch;
+	uint16 request;
 
 	numSequences = form[0x14];
 	desc = (drvr_desc *)XMI_describe_driver();
@@ -148,9 +148,9 @@ int Music::load_timbres(file_info_type *files, int numFiles, unsigned char *form
 	return 1;
 }
 
-int Music::first_section(file_info_type *files)
+int16 Music::first_section(file_info_type *files)
 {
-	int count;
+	int16 count;
 	char c;
 	char skip;
 	char word[80];
@@ -201,9 +201,9 @@ char *Music::second_section(void)
 {
 	char *buffer = 0;
 	char c;
-	long pos;
+	int32 pos;
 	char word[80];
-	int record;
+	int16 record;
 
 	skip_to_eol(&Music_Flex);
 	read_to_white(&Music_Flex, word);
@@ -221,7 +221,7 @@ char *Music::second_section(void)
 	return buffer;
 }
 
-int Music::third_section(void)
+int16 Music::third_section(void)
 {
 	char c;
 
@@ -243,13 +243,13 @@ int Music::third_section(void)
 	return 1;
 }
 
-int Music::do_data_line(BaseFile *file, int line, int (*table)[100])
+int16 Music::do_data_line(BaseFile *file, int16 line, int16 (*table)[100])
 {
 	char c;
 	char number[8];
-	int column;
-	int i;
-	int done;
+	int16 column;
+	int16 i;
+	int16 done;
 
 	column = 1;
 	if (table[line][0] != -1)
@@ -301,17 +301,17 @@ int Music::do_data_line(BaseFile *file, int line, int (*table)[100])
 	return 1;
 }
 
-int Music::fourth_section(file_info_type *files, int count)
+int16 Music::fourth_section(file_info_type *files, int16 count)
 {
 	char c;
-	int from;
-	int line;
+	int16 from;
+	int16 line;
 	char word[80];
 	char fromName[80];
 	char toName[80];
-	int i;
-	int to;
-	int tune;
+	int16 i;
+	int16 to;
+	int16 tune;
 
 	line = 0;
 	skip_to_eol(&Music_Flex);
@@ -352,15 +352,15 @@ int Music::fourth_section(file_info_type *files, int count)
 	return 1;
 }
 
-int Music::fifth_section(file_info_type *files, int count)
+int16 Music::fifth_section(file_info_type *files, int16 count)
 {
 	char c;
-	int line;
+	int16 line;
 	char word[80];
 	char name[80];
-	int i;
-	int found;
-	int file;
+	int16 i;
+	int16 found;
+	int16 file;
 
 	line = -1;
 	for (i = 0, found = 0; i < 256 && !found; i++)
@@ -471,10 +471,10 @@ char *Music::do_files(file_info_type *files, short *count, char *mode)
 	return transitions;
 }
 
-char *Music::load_global_timbre(unsigned bank, unsigned patch)
+char *Music::load_global_timbre(uint16 bank, uint16 patch)
 {
 	char *timbre;
-	int length;
+	int16 length;
 
 	Music_Flex.getIndex(0x103, Music_Index);
 	if (Music_Index.size == 0)
@@ -492,7 +492,7 @@ char *Music::load_global_timbre(unsigned bank, unsigned patch)
 	if (length == 0)
 		return 0;
 	timbre = (char *)farmalloc(length + 4);
-	*(int *)timbre = length;
+	*(int16 *)timbre = length;
 	Music_Flex.read(timbre + 2, length - 2);
 	return timbre;
 }

@@ -8,15 +8,15 @@
 
 // Inline in the shared headers when this file was built.
 inline MouseButtonStatus::MouseButtonStatus(void) {}
-inline MouseButtonStatus::MouseButtonStatus(int s) { status = s; }
+inline MouseButtonStatus::MouseButtonStatus(int16 s) { status = s; }
 inline MouseEvent::MouseEvent(void) { _action = MOUSE_MOVED; }
 inline MouseSelectEvent::MouseSelectEvent(void) { _type = NO_SELECT; }
 
 unsigned char MouseSelectChronicler::handedness = 0;
-int MouseSelectInspector::threshold;
+int16 MouseSelectInspector::threshold;
 MouseSelectEvent MouseSelectInspector::last_event;
 
-MouseSelectEvent::MouseSelectEvent(MouseSelectCommand command, MouseButton button, int x, int y)
+MouseSelectEvent::MouseSelectEvent(MouseSelectCommand command, MouseButton button, int16 x, int16 y)
 {
 	_type = command;
 	_button = button;
@@ -25,18 +25,18 @@ MouseSelectEvent::MouseSelectEvent(MouseSelectCommand command, MouseButton butto
 	_time = systemTimer->ticks;
 }
 
-MouseSelectChronicler::MouseSelectChronicler(MouseSelectEvent *buffer, int count) :
+MouseSelectChronicler::MouseSelectChronicler(MouseSelectEvent *buffer, int16 count) :
 	MouseEventChronicler(buffer, sizeof(MouseSelectEvent), count)
 {
 }
 
-MouseSelectChronicler::MouseSelectChronicler(void *buffer, int size, int count) :
+MouseSelectChronicler::MouseSelectChronicler(void *buffer, int16 size, int16 count) :
 	MouseEventChronicler(buffer, size, count)
 {
 }
 
 // Mouse driver callback: mask holds the int 33h event bits.
-void MouseSelectChronicler::handle(int mask, int buttons, int x, int y)
+void MouseSelectChronicler::handle(int16 mask, int16 buttons, int16 x, int16 y)
 {
 	MouseSelectEvent event;
 
@@ -72,8 +72,8 @@ void MouseSelectChronicler::handle(int mask, int buttons, int x, int y)
 
 void MouseSelectChronicler::check_button_swap(void *event)
 {
-	int button = ((MouseSelectEvent *)event)->_button;
-	int status = ((MouseSelectEvent *)event)->mouseButtonStatus.status;
+	int16 button = ((MouseSelectEvent *)event)->_button;
+	int16 status = ((MouseSelectEvent *)event)->mouseButtonStatus.status;
 
 	if (handedness) {
 		if (button == LEFT_BUTTON)
@@ -89,9 +89,9 @@ void MouseSelectChronicler::check_button_swap(void *event)
 
 // Turns the raw button events at the read position into one select event,
 // waiting up to threshold ticks to tell a click from a double click.
-unsigned char MouseSelectChronicler::read_event(void *p, int threshold)
+unsigned char MouseSelectChronicler::read_event(void *p, int16 threshold)
 {
-	unsigned long now = systemTimer->ticks;
+	uint32 now = systemTimer->ticks;
 	MouseSelectEvent *queued[4];
 
 	queued[0] = (MouseSelectEvent *)read;

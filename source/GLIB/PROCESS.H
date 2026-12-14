@@ -1,5 +1,6 @@
 #ifndef PROCESS_H
 #define PROCESS_H
+#include "PORTCPP.H"
 
 #include <stddef.h>
 #include "KERNEL.H"
@@ -38,25 +39,25 @@ class ProcessInterrupt;
 class Process
 {
 public:
-	unsigned pid;
-	unsigned ref;
+	uint16 pid;
+	uint16 ref;
 	ProcessType processType;
 	unsigned char priority;
 	unsigned char pad_09[1];
-	long result;
-	unsigned flags;
-	unsigned f_10;
-	unsigned allocations;
-	unsigned messageGroups;
+	int32 result;
+	uint16 flags;
+	uint16 f_10;
+	uint16 allocations;
+	uint16 messageGroups;
 	List dependList;
 	NotifyList notifyList;
 
 	Process(void);
 	virtual void process(void) = 0;
 	virtual ~Process(void) {}
-	virtual void pop(long);
-	virtual void fail(long);
-	virtual void receiveMessage(Message, unsigned short, long);
+	virtual void pop(int32);
+	virtual void fail(int32);
+	virtual void receiveMessage(Message, unsigned short, int32);
 	virtual void freeMemory(void);
 	virtual void load(BaseFile *);
 	virtual void save(BaseFile *);
@@ -86,23 +87,23 @@ public:
 	Process *then(Process *);
 	void cthen(Process *);
 	unsigned short push(unsigned short);
-	void sendMessage(Message, MessageAddress, MessageGroup, long);
-	void sendMessage(Message, unsigned short, long);
+	void sendMessage(Message, MessageAddress, MessageGroup, int32);
+	void sendMessage(Message, unsigned short, int32);
 	void setLinearProcess(void);
 	void clrLinearProcess(void);
 	void setDaemon(void);
 	void setLinearExecutor(void);
 	void clrLinearExecutor(void);
 	void setPhantom(void);
-	int allocate(unsigned long);
+	int16 allocate(uint32);
 	void deallocate(void *);
 	void callDestructor(void);
 
 	unsigned char getPriority(void) { return priority & 0x1f; }
-	void setPid(unsigned p) { pid = p; }
-	void setFlags(unsigned f) { flags = f; }
-	void setResult(long r) { result = r; }
-	long getResult(void) { return result; }
+	void setPid(uint16 p) { pid = p; }
+	void setFlags(uint16 f) { flags = f; }
+	void setResult(int32 r) { result = r; }
+	int32 getResult(void) { return result; }
 	unsigned char isSuspended(void) { return (flags & PROC_SUSPENDED) ? 1 : 0; }
 	unsigned char isDaemon(void) { return (flags & PROC_DAEMON) ? 1 : 0; }
 	unsigned char isOnIntHandler(void) { return (flags & PROC_INTHANDLER) ? 1 : 0; }
@@ -126,11 +127,11 @@ public:
 class ProcessInterrupt : public Process
 {
 public:
-	unsigned long intFlags;
+	uint32 intFlags;
 
 	ProcessInterrupt(void) { flags |= PROC_INTERRUPT; intFlags = 0; }
-	virtual unsigned char checkInterrupt(unsigned long, unsigned long &);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual unsigned char checkInterrupt(uint32, uint32 &);
+	virtual void interruptHandler(uint32, uint32);
 	void doNotNotifyOfDeath(unsigned short);
 	void notifyOfDeath(unsigned short);
 	void connectToIntHandler(void);
@@ -140,19 +141,19 @@ public:
 class ProcessRealTime : public ProcessInterrupt
 {
 public:
-	unsigned hertz;
-	unsigned long period;
-	unsigned long elapsed;
+	uint16 hertz;
+	uint32 period;
+	uint32 elapsed;
 
 	ProcessRealTime(void);
 	void setHertz(unsigned short);
-	void setPeriod(unsigned long);
+	void setPeriod(uint32);
 	void realTimeCycle(void);
 	void connectToRealTime(unsigned char);
 	void disconnectFromRealTime(void);
 	void setSafeInterrupt(void);
 	void clrSafeInterrupt(void);
-	void setIntFlags(unsigned long f) { intFlags = f; }
+	void setIntFlags(uint32 f) { intFlags = f; }
 };
 
 #endif

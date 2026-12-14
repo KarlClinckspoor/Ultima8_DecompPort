@@ -1,5 +1,6 @@
 #ifndef CLLIST_H
 #define CLLIST_H
+#include "PORTCPP.H"
 
 class Link;
 
@@ -17,8 +18,8 @@ public:
 	void insertAfter(Link *, Link *);
 	void remove(Link *, Link *);
 	void kill(void);
-	int traverse(Link *&);
-	long count(void);
+	int16 traverse(Link *&);
+	int32 count(void);
 };
 
 #endif

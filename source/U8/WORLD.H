@@ -1,5 +1,6 @@
 #ifndef WORLD_H
 #define WORLD_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "DISPATCH.H"
@@ -17,7 +18,7 @@ class InputWindowGump : public WindowGump
 {
 public:
 	InputWindowGump(NewGumpId id, Rect r, unsigned char shown) : WindowGump(id, 0, r, 0x1e, shown, 0) {}
-	unsigned char getInt(int &);
+	unsigned char getInt(int16 &);
 	unsigned char getString(char *);
 	unsigned char getChar(char &);
 };
@@ -29,11 +30,11 @@ public:
 	unsigned char f_40;
 	WorldPoint where;
 
-	CheatWindow(long);
+	CheatWindow(int32);
 	virtual void commandPrivate(Event &);
 	virtual void commandKeyboard(Event &);
 	virtual void draw(short, short);
-	int resetMenu(void);
+	int16 resetMenu(void);
 	void buildMenu(void);
 	void displayItemStats(void);
 };
@@ -41,7 +42,7 @@ public:
 class TestScreen : public InputWindowGump
 {
 public:
-	int language;
+	int16 language;
 	HardwareChecker hardwareChecker;
 
 	TestScreen(void);
@@ -62,18 +63,18 @@ public:
 	Point f_36;
 	unsigned char f_3a;
 	unsigned char pad_3b[4];
-	unsigned f_3f;
-	unsigned f_41;
+	uint16 f_3f;
+	uint16 f_41;
 	unsigned char f_43;
 	WorldPoint dragStart;
 	WorldPoint dragLast;
-	int f_4e;
-	unsigned long savedF1d;
+	int16 f_4e;
+	uint32 savedF1d;
 	TargetGump *targetGump;
 	BogusProcess *bogus;
 	Item *target;
 	Referent f_60;
-	unsigned flags;
+	uint16 flags;
 
 	World(void);
 	virtual void commandNoEvents(Event &);
@@ -90,12 +91,12 @@ public:
 	void startDragging(Event &);
 	void postDragItem(Event &);
 	void dragItem(Event &);
-	int getTarget(void);
-	int getTargetCoords(void);
+	int16 getTarget(void);
+	int16 getTargetCoords(void);
 };
 
 void targetCoords(void);
-int target(void);
+int16 target(void);
 void drawDiamond(unsigned short, unsigned short, unsigned char, short, short, short);
 void drawShadowRect(Item);
 void drawFootpadExtents(Item);

@@ -9,7 +9,7 @@ import argparse, os, subprocess, sys, tempfile
 from pathlib import Path
 import portmeasure as pm
 
-TESTS = {'memtest': ['u8sel.cpp', 'u8image.cpp', 'u8heap.cpp', 'pharlap.cpp']}
+TESTS = {'memtest': ['u8sel.cpp', 'u8image.cpp', 'u8heap.cpp', 'pharlap.cpp', 'u8format.cpp']}
 
 
 def main():
@@ -32,7 +32,10 @@ def main():
                 sys.exit(f'{name} does not build')
             # ASan's fake stack would put locals outside the stack that has _SS's selector
             env = dict(os.environ, ASAN_OPTIONS='detect_stack_use_after_return=0')
-            failed |= subprocess.run([str(exe)], env=env).returncode != 0
+            code = subprocess.run([str(exe)], env=env).returncode
+            if code < 0:
+                print(f'{name} crashed (signal {-code})')
+            failed |= code != 0
     sys.exit(failed)
 
 

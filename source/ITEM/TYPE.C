@@ -68,7 +68,7 @@ void TypeObject::loadTypes(void)
 	char name[80];
 	strcpy(name, fileSpec(0, StaticDir, typeFlagFileName, 0));
 	BaseFile file(name, (OpenMode)2);
-	file.read((char *)typeFlags, (long)NUM_TYPES * sizeof(TypeFlag), 0);
+	file.read((char *)typeFlags, (int32)NUM_TYPES * sizeof(TypeFlag), 0);
 }
 
 TypeFlag TypeObject::getTypeFlag(unsigned short type)
@@ -89,7 +89,7 @@ void TypeObject::loadTypeNames(void)
 	if ((typeNames = new char[(NUM_TYPES - 1) * TYPE_NAME_LEN]) == 0)
 		outOfMemory(__FILE__, 166);	// __LINE__ in the original file
 	BaseFile file(name, (OpenMode)2);
-	file.read(typeNames, (long)(NUM_TYPES - 1) * TYPE_NAME_LEN, TYPE_NAME_LEN);
+	file.read(typeNames, (int32)(NUM_TYPES - 1) * TYPE_NAME_LEN, TYPE_NAME_LEN);
 }
 
 char *TypeObject::getTypeName(short type)
@@ -97,7 +97,7 @@ char *TypeObject::getTypeName(short type)
 	return type ? typeNames + (type - 1) * TYPE_NAME_LEN : 0;
 }
 
-int getFamilyOfType(unsigned short type)
+int16 getFamilyOfType(unsigned short type)
 {
 	return GlobalTypes.typeFlags[type].family;
 }

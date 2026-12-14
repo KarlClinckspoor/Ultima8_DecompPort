@@ -1,5 +1,6 @@
 #ifndef COMBOBOX_H
 #define COMBOBOX_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 
@@ -17,7 +18,7 @@ public:
 	char *lastText;		// the text before editing, restored when no entry matches
 	char **list;
 
-	ComboBox(unsigned char, NewGump *, Rect, int);
+	ComboBox(unsigned char, NewGump *, Rect, int16);
 	virtual ~ComboBox(void);
 	virtual void commandPrivate(Event &);
 	virtual void init(void) = 0;

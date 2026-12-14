@@ -33,7 +33,7 @@ KillerTextEditGump::KillerTextEditGump(unsigned char id, NewGump *owner, char *b
 	rect = r;
 	font = new CacheFont((FontType)4);
 	line = col = 0;
-	for (int i = 0; i < 4; i++)
+	for (int16 i = 0; i < 4; i++)
 		if (backup[i * 26])
 		{
 			line = i;
@@ -55,7 +55,7 @@ KillerTextEditGump::~KillerTextEditGump(void)
 
 void KillerTextEditGump::clearText(void)
 {
-	for (int i = 0; i < 104; i++)
+	for (int16 i = 0; i < 104; i++)
 		text[i] = 0;
 }
 
@@ -64,9 +64,9 @@ void KillerTextEditGump::nullLine(short l)
 	nullToEnd(l, 0);
 }
 
-int KillerTextEditGump::getLen(short l)
+int16 KillerTextEditGump::getLen(short l)
 {
-	int len = 0;
+	int16 len = 0;
 	while (text[l * 26 + len])
 		len++;
 	return len;
@@ -75,7 +75,7 @@ int KillerTextEditGump::getLen(short l)
 // Pads line `l` with spaces out to column `c`.
 void KillerTextEditGump::insertTo(short l, short c)
 {
-	int len = getLen(l);
+	int16 len = getLen(l);
 	while (len < c)
 	{
 		text[l * 26 + len] = ' ';
@@ -84,9 +84,9 @@ void KillerTextEditGump::insertTo(short l, short c)
 	text[l * 26 + len] = 0;
 }
 
-int KillerTextEditGump::findLastSpace(short l)
+int16 KillerTextEditGump::findLastSpace(short l)
 {
-	int len = getLen(l);
+	int16 len = getLen(l);
 	if (!len)
 		return 0;
 	for (; len; len--)
@@ -100,10 +100,10 @@ int KillerTextEditGump::findLastSpace(short l)
 	return 0;
 }
 
-int KillerTextEditGump::findFirstSpace(short l)
+int16 KillerTextEditGump::findFirstSpace(short l)
 {
-	int i = 0;
-	int len = getLen(line);
+	int16 i = 0;
+	int16 len = getLen(line);
 	for (; i < len; i++)
 		if (text[l * 26 + i] == ' ')
 			for (i++; i; i++)
@@ -117,13 +117,13 @@ void KillerTextEditGump::output(char c)
 {
 	if (col >= 25)
 	{
-		int space = findLastSpace(line);
-		int j = 0;
+		int16 space = findLastSpace(line);
+		int16 j = 0;
 		if (space)
 		{
 			if (line == 3)
 				return;
-			int wrap = space;
+			int16 wrap = space;
 			space++;
 			if (c == ' ')
 			{
@@ -150,7 +150,7 @@ void KillerTextEditGump::deleteChar(short l, short c)
 {
 	if (c < 25)
 	{
-		int i;
+		int16 i;
 		for (i = col; i < 25; i++)
 			text[l * 26 + i] = text[l * 26 + i + 1];
 		text[l * 26 + i] = 0;
@@ -164,13 +164,13 @@ void KillerTextEditGump::printLine(short)
 
 void KillerTextEditGump::printText(void)
 {
-	for (int i = 0; i < 4; i++)
+	for (int16 i = 0; i < 4; i++)
 		printLine(i);
 }
 
 void KillerTextEditGump::nullToEnd(short l, short c)
 {
-	for (int i = c; i < 26; i++)
+	for (int16 i = c; i < 26; i++)
 		text[l * 26 + i] = 0;
 }
 
@@ -186,7 +186,7 @@ void KillerTextEditGump::commandMouseLeft(Event &event)
 
 void KillerTextEditGump::commandKeyboard(Event &event)
 {
-	int key = event.data;
+	int16 key = event.data;
 	switch (key)
 	{
 	case 27:
@@ -273,7 +273,7 @@ void KillerTextEditGump::commandKeyboard(Event &event)
 
 void KillerTextEditGump::draw(short x, short y)
 {
-	for (int i = 0; i < 4; i++)
+	for (int16 i = 0; i < 4; i++)
 		font->printf(x, y + 17 + i * 6, text + i * 26);
 	DrawRectangle(GlobalVport::global_ptr, x + col * 4, y + line * 6 + 16, x + col * 4 + 3, y + line * 6 + 20, GumpColorMap[0]);
 }

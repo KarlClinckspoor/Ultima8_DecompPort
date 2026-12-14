@@ -1,5 +1,6 @@
 #ifndef MAINMENU_H
 #define MAINMENU_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 #include "CRECT.H"
@@ -11,15 +12,15 @@ class Event;
 class MainMenu : public NewGump, public GumpShape
 {
 public:
-	int saving;
+	int16 saving;
 	unsigned char endGameSeen;
 	unsigned char quotesSeen;
 	unsigned char resume;		// go back to the game when closed
-	int mode;					// 0 menu, 1 and 2 save pages, 3 options
-	unsigned f_3f;
-	int slot;
-	int highlight;
-	int named;					// the avatar has a name
+	int16 mode;					// 0 menu, 1 and 2 save pages, 3 options
+	uint16 f_3f;
+	int16 slot;
+	int16 highlight;
+	int16 named;					// the avatar has a name
 	char saveNames[12][104];	// four lines of 26 per save
 
 	MainMenu(NewGump *, unsigned char);
@@ -44,9 +45,9 @@ public:
 class EnterName : public NewGump
 {
 public:
-	int x;
-	int y;
-	int len;
+	int16 x;
+	int16 y;
+	int16 len;
 	char *text;
 
 	EnterName(NewGump *, char *);
@@ -54,7 +55,7 @@ public:
 	virtual void draw(short, short);
 };
 
-long DispatchMainMenu(void);
+int32 DispatchMainMenu(void);
 
 extern char *HeaderFileName;
 extern char *optionNames[27];

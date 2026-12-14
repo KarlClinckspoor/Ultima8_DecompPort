@@ -62,6 +62,7 @@ struct MonsterRecord
 	unsigned char pad_08[3];
 	short defenseType;
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 #define MAX_NPCS	256
@@ -126,9 +127,9 @@ void Npc::uninit(void)
 
 void Npc::save(void)
 {
-	long length = 0x314d;
+	int32 length = 0x314d;
 	Index index;
-	long offset = 0;
+	int32 offset = 0;
 
 	npcFile->init(fileSpec(0, GamedatDir, NpcDataFileName, 0), ReadWrite, 1);
 	npcFile->getIndex(0, index);
@@ -151,9 +152,9 @@ unsigned char Npc::isBusy(void)
 	return Kernel::isProcessTypeActive(referent, (ProcessType)0xf0);
 }
 
-int Npc::doAnim(AnimSet animSet, short dir, short maxAnims, unsigned char stopOthers)
+int16 Npc::doAnim(AnimSet animSet, short dir, short maxAnims, unsigned char stopOthers)
 {
-	unsigned count;
+	uint16 count;
 	AnimPrimitive *anim = 0;
 	Referent npc = referent;
 
@@ -362,10 +363,10 @@ int Npc::doAnim(AnimSet animSet, short dir, short maxAnims, unsigned char stopOt
 	return 0;
 }
 
-int Npc::getNumTypes(Type type, unsigned short range)
+int16 Npc::getNumTypes(Type type, unsigned short range)
 {
 	AreaItemFinder finder;
-	int count = 0;
+	int16 count = 0;
 
 	finder.init(getX() - range, getY() - range, getX() + range, getY() + range, "$", 1);
 	while (finder.found())
@@ -396,7 +397,7 @@ void Npc::setTarget(Referent target)
 		traceGet((TraceLevel)50, "N %d, T %d no brain target.", referent, getType());
 }
 
-int Npc::getTarget(void)
+int16 Npc::getTarget(void)
 {
 	CombatBrain *brain;
 
@@ -408,10 +409,10 @@ int Npc::getTarget(void)
 	return 0;
 }
 
-int Npc::areEnemiesNear(void)
+int16 Npc::areEnemiesNear(void)
 {
 	AreaItemFinder finder;
-	int count = 0;
+	int16 count = 0;
 
 	finder.init(getX() - 0x800U, getY() - 0x800U, getX() + 0x800U, getY() + 0x800U, "$", 1);
 	while (finder.found())
@@ -471,7 +472,7 @@ void Npc::clrDead(void)
 	npcData[referent].dead = 0;
 }
 
-int Npc::pathfind(unsigned short x, unsigned short y, unsigned short z, unsigned short range)
+int16 Npc::pathfind(unsigned short x, unsigned short y, unsigned short z, unsigned short range)
 {
 	PathFinder *finder;
 
@@ -479,7 +480,7 @@ int Npc::pathfind(unsigned short x, unsigned short y, unsigned short z, unsigned
 	return finder->pid;
 }
 
-int Npc::pathfind(Referent item, unsigned short range)
+int16 Npc::pathfind(Referent item, unsigned short range)
 {
 	PathFinder *finder;
 
@@ -487,9 +488,9 @@ int Npc::pathfind(Referent item, unsigned short range)
 	return finder->pid;
 }
 
-int Npc::getNpcSlot(void)
+int16 Npc::getNpcSlot(void)
 {
-	for (int i = 1; i < MAX_NPCS; i++)
+	for (int16 i = 1; i < MAX_NPCS; i++)
 	{
 		if (!npcData[i].inUse)
 		{
@@ -678,7 +679,7 @@ void Npc::clrAnimLock(void)
 
 Boolean Npc::isBlocking(void)
 {
-	int animSet = getLastAnimSet();
+	int16 animSet = getLastAnimSet();
 	return animSet == ANIM_BLOCK_START || animSet == ANIM_BLOCK_END;
 }
 
@@ -729,8 +730,8 @@ Boolean Npc::create(Type type, Frame frame)
 
 void Npc::insertNpcData(void)
 {
-	int monster;
-	int frame = getFrame();
+	int16 monster;
+	int16 frame = getFrame();
 
 	memset(&npcData[referent], 0, sizeof(NpcData));
 	setFrame(frame);
@@ -806,16 +807,16 @@ void Npc::freeEquip(Referent item)
 {
 	Referent *equip = npcData[referent].equip;
 
-	for (int i = 0; i < 8; i++)
+	for (int16 i = 0; i < 8; i++)
 		if (equip[i] == item)
 			equip[i] = 0;
 }
 
-int Npc::findEquip(Referent item)
+int16 Npc::findEquip(Referent item)
 {
 	Referent *equip = npcData[referent].equip;
 
-	int i;
+	int16 i;
 	for (i = 0; i < 8; i++)
 		if (equip[i] == item)
 			break;
@@ -826,7 +827,7 @@ void Npc::clearEquip(void)
 {
 	Referent *equip = npcData[referent].equip;
 
-	for (int i = 0; i < 8; i++)
+	for (int16 i = 0; i < 8; i++)
 		equip[i] = 0;
 }
 
@@ -862,12 +863,12 @@ void Npc::teleport(unsigned short x, unsigned short y, unsigned char z, unsigned
 	}
 }
 
-int Npc::getMap(void)
+int16 Npc::getMap(void)
 {
 	return ItemData::mapNumArray[referent];
 }
 
-int Npc::setActivity(unsigned long activity)
+int16 Npc::setActivity(uint32 activity)
 {
 	unsigned short pid;
 
@@ -899,7 +900,7 @@ void Npc::cSetActivity(Activity activity)
 	}
 }
 
-int Npc::schedule(unsigned long time)
+int16 Npc::schedule(uint32 time)
 {
 	unsigned short pid;
 
@@ -919,7 +920,7 @@ unsigned char Npc::getDamageAmount(void)
 
 	if (isAvatar())
 	{
-		int str = getStr();
+		int16 str = getStr();
 
 		if (getLastAnimSet() == ANIM_KICK)
 		{
@@ -939,8 +940,8 @@ unsigned char Npc::getDamageAmount(void)
 
 			if (weapon.isValid())
 			{
-				int modifier = WeaponCache::getDamageModifier(weapon.getType());
-				int base = WeaponCache::getBaseDamage(weapon.getType());
+				int16 modifier = WeaponCache::getDamageModifier(weapon.getType());
+				int16 base = WeaponCache::getBaseDamage(weapon.getType());
 
 				str /= 5;
 				modifier = urandom(modifier + 1);
@@ -952,7 +953,7 @@ unsigned char Npc::getDamageAmount(void)
 	}
 	else
 	{
-		int monster = DataTable::getMonsterRecord(getType());
+		int16 monster = DataTable::getMonsterRecord(getType());
 		if (monster)
 			damage = rndRange(monsterRecord[monster].minDamage, monsterRecord[monster].maxDamage);
 		else
@@ -966,14 +967,14 @@ unsigned char Npc::getDamageAmount(void)
 
 unsigned char Npc::getArmorClass(void)
 {
-	int i;
-	unsigned j;
-	int k;
-	int monster;
+	int16 i;
+	uint16 j;
+	int16 k;
+	int16 monster;
 	Referent equip;
 	Type type;
 	Item armour;
-	unsigned index;
+	uint16 index;
 	char ac = 0;
 
 	if (isAvatar())
@@ -1072,7 +1073,7 @@ unsigned char Npc::getArmorClass(void)
 char Npc::getAttackingDex(void)
 {
 	Item weapon = getEquip(5);
-	int dex = getDex();
+	int16 dex = getDex();
 
 	if (weapon.isValid())
 		dex += WeaponCache::getDexAttackBonus(weapon.getType());
@@ -1082,7 +1083,7 @@ char Npc::getAttackingDex(void)
 char Npc::getDefendingDex(void)
 {
 	Item weapon = getEquip(5);
-	int dex = getDex();
+	int16 dex = getDex();
 
 	if (isBlocking())
 		dex += getDex() / 5;
@@ -1091,10 +1092,10 @@ char Npc::getDefendingDex(void)
 	return dex;
 }
 
-int Npc::getDefenseType(void)
+int16 Npc::getDefenseType(void)
 {
-	int monster;
-	int defense = 0;
+	int16 monster;
+	int16 defense = 0;
 
 	if (isAvatar())
 	{
@@ -1111,7 +1112,7 @@ int Npc::getDefenseType(void)
 	return defense;
 }
 
-int Npc::setInCombat(void)
+int16 Npc::setInCombat(void)
 {
 	unsigned short pid = 0;
 
@@ -1123,7 +1124,7 @@ int Npc::setInCombat(void)
 	else
 	{
 		Kernel::killProcess(referent, (ProcessType)6, PriorityClass(0x21));
-		int spell = cast(0);
+		int16 spell = cast(0);
 		CombatBrain *brain = new CombatBrain(referent, 0);
 		pid = brain->pid;
 		if (spell)
@@ -1187,10 +1188,10 @@ void Npc::callForHelp(void)
 
 unsigned char avatarSettingCombat = 0;
 
-int Avatar::setInCombat(void)
+int16 Avatar::setInCombat(void)
 {
 	avatarSettingCombat = TRUE;
-	int pid = Npc::setInCombat();
+	int16 pid = Npc::setInCombat();
 	avatarSettingCombat = FALSE;
 
 	playCombatMusic(98);
@@ -1223,7 +1224,7 @@ void ClrAvatarInCombat(void)
 	avatar.clrInCombat();
 }
 
-int IsAvatarInCombat(void)
+int16 IsAvatarInCombat(void)
 {
 	return avatar.isInCombat();
 }
@@ -1240,17 +1241,17 @@ void Npc::setInt(char intelligence) { npcData[referent].intelligence = intellige
 void Npc::setHp(unsigned char hp) { npcData[referent].hp = hp; }
 void Npc::setMana(short mana) { npcData[referent].mana = mana; }
 
-int getName(void)
+int16 getName(void)
 {
 	return Yamm::flimFlam(avatar.name);
 }
 
-int getSex(void)
+int16 getSex(void)
 {
 	return avatar.sex;
 }
 
-int getAvatarInStasis(void)
+int16 getAvatarInStasis(void)
 {
 	return avatar.inStasis;
 }
@@ -1267,7 +1268,7 @@ unsigned char Npc::getDir(void)
 	return npcData[referent].dir;
 }
 
-int Npc::getLastAnimSet(void)
+int16 Npc::getLastAnimSet(void)
 {
 	return npcData[referent].lastAnimSet;
 }
@@ -1316,7 +1317,7 @@ void Avatar::accumulateStrength(short points)
 		{
 			strengthPoints = 0;
 			npcData[referent].str++;
-			playSFX(0x36, 250);
+			playSFX(0x36, (int16)250);
 		}
 	}
 }
@@ -1330,7 +1331,7 @@ void Avatar::accumulateIntelligence(short points)
 		{
 			intelligencePoints = 0;
 			npcData[referent].intelligence++;
-			playSFX(0x36, 250);
+			playSFX(0x36, (int16)250);
 		}
 	}
 }
@@ -1344,7 +1345,7 @@ void Avatar::accumulateDexterity(short points)
 		{
 			dexterityPoints = 0;
 			npcData[referent].dex++;
-			playSFX(0x36, 250);
+			playSFX(0x36, (int16)250);
 		}
 	}
 }
@@ -1459,7 +1460,7 @@ char avatarDotMusic(void)
 	return avatar.music;
 }
 
-int avatarDotGetLanguage(void)
+int16 avatarDotGetLanguage(void)
 {
 	return avatar.getLanguageChar();
 }

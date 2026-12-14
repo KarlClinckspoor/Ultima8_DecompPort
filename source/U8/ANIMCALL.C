@@ -23,11 +23,12 @@ struct MonsterRecord
 	unsigned char wealth;
 	unsigned char pad_01[12];
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 
 // Makes a new item, popping it into a container if one is given.
-int createItem(unsigned short type, unsigned short frame, unsigned short container)
+int16 createItem(unsigned short type, unsigned short frame, unsigned short container)
 {
 	Item item;
 
@@ -45,8 +46,8 @@ int createItem(unsigned short type, unsigned short frame, unsigned short contain
 void generalAnimCall(unsigned short victim)
 {
 	Npc npc(victim);
-	int animSet = npc.getLastAnimSet();
-	int type = npc.getType();
+	int16 animSet = npc.getLastAnimSet();
+	int16 type = npc.getType();
 	unsigned char handled = 0;
 
 	switch (type)
@@ -74,9 +75,9 @@ void generalAnimCall(unsigned short victim)
 		handled = 1;
 		if (npc.getLastAnimSet() == 7)
 		{
-			if ((unsigned)npc.getNumTypes(413, 1536) < 6)
+			if ((uint16)npc.getNumTypes(413, 1536) < 6)
 			{
-				int pid;
+				int16 pid;
 				CombatBrain *brain;
 				Npc ghost(0);
 				char dir = npc.getDir();
@@ -91,10 +92,10 @@ void generalAnimCall(unsigned short victim)
 				}
 			}
 		}
-		else if (npc.getMap() != 54 && (unsigned)npc.getNumTypes(142, 2048) < 3)
+		else if (npc.getMap() != 54 && (uint16)npc.getNumTypes(142, 2048) < 3)
 		{
-			unsigned tries;
-			int x, y;
+			uint16 tries;
+			int16 x, y;
 			unsigned char z = npc.getZ();
 
 			for (tries = 0; tries < 5; tries++)
@@ -123,7 +124,7 @@ void generalAnimCall(unsigned short victim)
 	// Footsteps, by the floor under the npc.
 	if (handled == FALSE && npc.isNpc() && (victim != 1 || avatar.f_36))
 	{
-		int sound;
+		int16 sound;
 		SurfaceItemFinder floor(victim, "$", 1, 2);
 		unsigned char volume;
 
@@ -176,13 +177,13 @@ void deathAnimCall(unsigned short victim)
 	Npc npc(victim);
 	Type type = npc.getType();
 	Item item;
-	int drops = 0;
-	int record;
-	unsigned wealth;
-	unsigned count;
-	unsigned i;
-	unsigned j;
-	int width, depth, frames;
+	int16 drops = 0;
+	int16 record;
+	uint16 wealth;
+	uint16 count;
+	uint16 i;
+	uint16 j;
+	int16 width, depth, frames;
 
 	if (npc.isFastOnly())
 		npc.destroyContents();
@@ -192,8 +193,8 @@ void deathAnimCall(unsigned short victim)
 	case 509:
 		for (i = 0; i < 5; i++)
 		{
-			int w, d, f;
-			int x, y, z;
+			int16 w, d, f;
+			int16 x, y, z;
 
 			shapeHandler->getInfo(458, w, d, f);
 			x = rndRange(-4, 2);
@@ -294,7 +295,7 @@ void deathAnimCall(unsigned short victim)
 	if (drops & 0x10)
 	{
 		// Pairs of type and percent chance, ending at type 0.
-		unsigned table[15] = {
+		uint16 table[15] = {
 			540, 7, 541, 5, 542, 3, 420, 2, 419, 1, 418, 15, 417, 9, 0
 		};
 
@@ -438,7 +439,7 @@ void ItemDestroyer::process(void)
 }
 
 // Takes the item made by the process we waited on.
-void ItemDestroyer::interruptHandler(unsigned long event, unsigned long pid)
+void ItemDestroyer::interruptHandler(uint32 event, uint32 pid)
 {
 	switch (event)
 	{
@@ -503,10 +504,10 @@ void hitAnimCall(unsigned short victim, unsigned short attacker)
 {
 	Npc npc(victim);
 	Npc hitter(attacker);
-	int type = npc.getType();
+	int16 type = npc.getType();
 	Item weapon;
-	int sound;
-	int volume = 100;
+	int16 sound;
+	int16 volume = 100;
 
 	switch (type)
 	{
@@ -525,7 +526,7 @@ void hitAnimCall(unsigned short victim, unsigned short attacker)
 			case 816:
 				if (hitter.isNpc() && hitter.isDead())
 				{
-					int thunder[3] = { 0x5b, 0x5e, 0x60 };
+					int16 thunder[3] = { 0x5b, 0x5e, 0x60 };
 					sound = thunder[random(3)];
 					LightningBolt();
 					volume = 250;
@@ -534,9 +535,9 @@ void hitAnimCall(unsigned short victim, unsigned short attacker)
 			case 817:
 				{
 					char dir = npc.getDir();
-					int x = npc.getX();
+					int16 x = npc.getX();
 					x += x8add[dir] * 96;
-					int y = npc.getY();
+					int16 y = npc.getY();
 					y += y8add[dir] * 96;
 					unsigned char z = npc.getZ();
 
@@ -546,7 +547,7 @@ void hitAnimCall(unsigned short victim, unsigned short attacker)
 						ItemCreator *creator;
 						Wait *wait;
 						ItemDestroyer *destroyer1, *destroyer2;
-						int sounds[2] = { 0x21, 0x65 };
+						int16 sounds[2] = { 0x21, 0x65 };
 
 						sound = sounds[random(2)];
 						timer = new RoundTimer(3, 0);

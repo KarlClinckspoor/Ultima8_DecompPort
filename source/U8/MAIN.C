@@ -16,9 +16,9 @@
 #include "KERNEL.H"
 #include "MAIN.H"
 
-unsigned cheatcheck1 = 0;
-unsigned long cheatcheck2 = 0;
-unsigned long cheatcheck3 = 0;
+uint16 cheatcheck1 = 0;
+uint32 cheatcheck2 = 0;
+uint32 cheatcheck3 = 0;
 
 char DateOfBuild[] = __DATE__;
 char TimeOfBuild[] = __TIME__;
@@ -29,7 +29,7 @@ char EndgameVersion[] = "    ";
 char SpeechVersion[] = "    ";
 char Flavor[] = "Game  ";
 
-unsigned _stklen = 0x8000;
+uint16 _stklen = 0x8000;
 
 unsigned char gameLoopCounter[1] = {0};
 unsigned char inGameMode = TRUE;
@@ -64,8 +64,8 @@ void displayHelp(void)
 
 void performCheatCheck(char *s)
 {
-	unsigned long sum, product;
-	unsigned mixed, key3, key2, key1, i;
+	uint32 sum, product;
+	uint16 mixed, key3, key2, key1, i;
 
 	if (cheatcheck1) return;
 
@@ -93,15 +93,15 @@ void performCheatCheck(char *s)
 	cheatcheck3 = product;
 }
 
-void parseCommandLine(int argc, char **argv, CommandLineOptions &options)
+void parseCommandLine(int16 argc, char **argv, CommandLineOptions &options)
 {
-	int i;
+	int16 i;
 
 	options.recordMode = 0;
 
 	for (i = 1; i < argc; i++)
 	{
-		for (int arg = 0; arg < 11; arg++)
+		for (int16 arg = 0; arg < 11; arg++)
 		{
 			if (stricmp(argv[i], validArgs[arg]) == 0)
 			{
@@ -180,7 +180,7 @@ char *patchPaths[] =
 void checkForPatchFiles(void)
 {
 	FileSpec files;
-	int i = 0;
+	int16 i = 0;
 
 	while (patchPaths[i])
 	{
@@ -208,7 +208,7 @@ void checkForPatchFiles(void)
 
 }
 
-void main(int argc, char **argv)
+void main(int16 argc, char **argv)
 {
 
 	Spanky::init();

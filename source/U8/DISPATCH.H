@@ -1,5 +1,6 @@
 #ifndef DISPATCH_H
 #define DISPATCH_H
+#include "PORTCPP.H"
 
 #include "..\UI\NEWGUMP.H"
 #include "CMPOINT.H"
@@ -23,19 +24,19 @@ class VGAMouseSelectInspector;
 // One event as kept in the record/playback file.
 struct RecordedEvent
 {
-	int type;
-	int x;
-	int y;
-	long data;
-	unsigned buttons;
-	unsigned long gameloop;
-	unsigned long ticks;
+	int16 type;
+	int16 x;
+	int16 y;
+	int32 data;
+	uint16 buttons;
+	uint32 gameloop;
+	uint32 ticks;
 };
 
 class Dispatcher
 {
 public:
-	Dispatcher(int);
+	Dispatcher(int16);
 	~Dispatcher(void);
 	void uninit(void);
 	void poll(void);
@@ -53,7 +54,7 @@ public:
 	void clrExclusive(void);
 	void pushBase(NewGump *);
 	void popBase(void);
-	NewGump *findGump(NewGumpId *, int);
+	NewGump *findGump(NewGumpId *, int16);
 	void suspend(void);
 	void resume(void);
 	unsigned char getNextRecordedEvent(Event &);
@@ -62,13 +63,13 @@ public:
 	void switchHandedness(void);
 	NewGump *getBase(void);
 	static unsigned char active;
-	static unsigned long gameloop;
-	static int reader;
-	static int writer;
-	static int futureReader;
-	static int futureWriter;
-	static int baseSP;
-	static int mode;
+	static uint32 gameloop;
+	static int16 reader;
+	static int16 writer;
+	static int16 futureReader;
+	static int16 futureWriter;
+	static int16 baseSP;
+	static int16 mode;
 	static MouseSelectChronicler *theChronicler;
 	static VGAMouseSelectInspector *theInspector;
 	static Tracker *theTracker;
@@ -78,7 +79,7 @@ public:
 	static Event *futureEventBuffer;
 	static Event *event;
 	static RecordedEvent *dispatcherMemory;
-	static long eventCounter;
+	static int32 eventCounter;
 	static NewGump *exclusive;
 	static NewGump *suspended;
 	static NewGump **base;
@@ -88,9 +89,9 @@ public:
 class UncleErnie : public NewGump
 {
 public:
-	long *result;
+	int32 *result;
 
-	UncleErnie(long *);
+	UncleErnie(int32 *);
 	virtual void commandPrivate(Event &);
 };
 
@@ -102,7 +103,7 @@ public:
 	Event *oldEvent;
 	unsigned char pad_08[4];
 
-	TightDispatcher(NewGump *, long *);
+	TightDispatcher(NewGump *, int32 *);
 	~TightDispatcher(void);
 	void run(void);
 };
@@ -119,36 +120,36 @@ public:
 	char status;
 
 	MouseButtonStatus(void);
-	MouseButtonStatus(int);
+	MouseButtonStatus(int16);
 };
 
 class MouseEvent
 {
 public:
-	unsigned _action;
-	unsigned _button;
-	int _x;
-	unsigned _y;
+	uint16 _action;
+	uint16 _button;
+	int16 _x;
+	uint16 _y;
 	MouseButtonStatus mouseButtonStatus;
-	unsigned extraStatus;
+	uint16 extraStatus;
 
 	MouseEvent(void);
-	int get_y(void);
+	int16 get_y(void);
 	MouseButtonStatus get_button_status(void);
-	unsigned getExtraStatus(void);
-	int get_button(void);
+	uint16 getExtraStatus(void);
+	int16 get_button(void);
 };
 
 class MouseSelectEvent : public MouseEvent
 {
 public:
-	unsigned _type;
-	unsigned long _time;
+	uint16 _type;
+	uint32 _time;
 
-	MouseSelectEvent(MouseSelectCommand, MouseButton, int, int);
+	MouseSelectEvent(MouseSelectCommand, MouseButton, int16, int16);
 	MouseSelectEvent(void);
 	unsigned char is_valid(void);
-	int get_type(void);
+	int16 get_type(void);
 };
 
 // Mouse coordinates arrive doubled horizontally; get_x halves them for 320 wide.
@@ -156,11 +157,11 @@ class VGAMouseSelectEvent : public MouseSelectEvent
 {
 public:
 	VGAMouseSelectEvent(void);
-	int get_x(void);
+	int16 get_x(void);
 };
 
-int keyWaiting(void);
-long Dispatch(NewGump *);
+int16 keyWaiting(void);
+int32 Dispatch(NewGump *);
 
 extern Dispatcher *dispatcher;
 extern AccurateTimer *atimer;

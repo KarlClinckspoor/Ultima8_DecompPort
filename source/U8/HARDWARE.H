@@ -1,10 +1,11 @@
 #ifndef HARDWARE_H
 #define HARDWARE_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "PROCMON.H"
 
-enum CPU
+enum CPU ENUM16
 {
 	CPU_0,
 	CPU_8086 = 0,
@@ -16,17 +17,17 @@ enum CPU
 class HardwareChecker
 {
 public:
-	long minDiskSpace;
-	long minMemory;
-	long minLargestFragment;
+	int32 minDiskSpace;
+	int32 minMemory;
+	int32 minLargestFragment;
 	unsigned char pad_0c[2];
 	CPU minCpu;
 
-	HardwareChecker(long, long, long, CPU);
-	long getHardDriveSpace(int);
-	long getTotalMemory(void);
-	long getLargestMemoryFragment(void);
-	int getCpu(void);
+	HardwareChecker(int32, int32, int32, CPU);
+	int32 getHardDriveSpace(int16);
+	int32 getTotalMemory(void);
+	int32 getLargestMemoryFragment(void);
+	int16 getCpu(void);
 	unsigned char mouseInstalled(void);
 	unsigned char verifyAll(unsigned char);
 };

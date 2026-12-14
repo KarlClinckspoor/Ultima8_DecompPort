@@ -1,5 +1,6 @@
 #ifndef CVPORT_H
 #define CVPORT_H
+#include "PORTCPP.H"
 
 #include "CDESC.H"
 #include "CRECT.H"
@@ -9,7 +10,7 @@
 class Vport
 {
 public:
-	unsigned seg;
+	uint16 seg;
 	GraphicYtable graphicYtable;
 	Rect rect;
 	unsigned char f_0f;
@@ -17,7 +18,7 @@ public:
 
 	Vport(void);
 	~Vport(void);
-	unsigned char alloc(int);
+	unsigned char alloc(int16);
 	void map_to_screen(unsigned char);
 	unsigned char init_ytable(unsigned short);
 	void free(void);
@@ -29,7 +30,7 @@ public:
 	void fill(short, short, short, short, unsigned char);
 	void copy_to(Vport *, short, short, Rect);
 	void slam(Vport *);
-	int getSeg(void);
+	int16 getSeg(void);
 	GraphicYtable *getYTable(void);
 	Rect *getRect(void);
 };
@@ -47,9 +48,9 @@ extern "C" void ClearViewport(Vport *, unsigned char);
 extern "C" void DrawBox(Vport *, short, short, short, short, unsigned char);
 extern "C" void DrawRectangle(Vport *, short, short, short, short, unsigned char);
 extern "C" void DrawLine(Vport *, short, short, short, short, unsigned char);
-extern "C" void SlamScreen(unsigned, void *);
+extern "C" void SlamScreen(uint16, void *);
 
-extern unsigned VgaScreenDescriptor;
+extern uint16 VgaScreenDescriptor;
 extern unsigned char SegmentInterval[2];
 
 #endif

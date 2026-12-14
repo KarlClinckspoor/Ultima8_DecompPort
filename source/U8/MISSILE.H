@@ -1,5 +1,6 @@
 #ifndef MISSILE_H
 #define MISSILE_H
+#include "PORTCPP.H"
 
 class WorldPoint;
 
@@ -7,12 +8,12 @@ class WorldPoint;
 class MissileTracker
 {
 public:
-	int gravity;
-	int range;
-	int maxRange;
-	unsigned speedX;
-	unsigned speedY;
-	int speedZ;
+	int16 gravity;
+	int16 range;
+	int16 maxRange;
+	uint16 speedX;
+	uint16 speedY;
+	int16 speedZ;
 	unsigned char inRange;
 
 	MissileTracker(WorldPoint, WorldPoint, short, short);

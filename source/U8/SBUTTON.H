@@ -1,5 +1,6 @@
 #ifndef SBUTTON_H
 #define SBUTTON_H
+#include "PORTCPP.H"
 
 #include "BUTTON.H"
 
@@ -11,15 +12,15 @@ class Rect;
 class GumpShape
 {
 public:
-	unsigned _frame;
-	unsigned shape;
+	uint16 _frame;
+	uint16 shape;
 
-	GumpShape(int);
+	GumpShape(int16);
 	Rect get_rect(void);
-	void draw(int, int);
+	void draw(int16, int16);
 	void *get(void);
-	void set_frame(int);
-	unsigned char collide(int, int);
+	void set_frame(int16);
+	unsigned char collide(int16, int16);
 	static void setDrawer(GumpShapeDrawer *d) { drawer = d; }
 	static GumpShapeDrawer *drawer;
 };
@@ -27,31 +28,31 @@ public:
 class ShapePushButton : public PushButton, public GumpShape
 {
 public:
-	ShapePushButton(unsigned char, NewGump *, int);
+	ShapePushButton(unsigned char, NewGump *, int16);
 	virtual void draw(short, short);
 	virtual void select(void);
 	virtual void unselect(void);
-	int set_frame(int);
+	int16 set_frame(int16);
 };
 
 class ShapeCycleButton : public CycleButton, public GumpShape
 {
 public:
-	ShapeCycleButton(unsigned char, NewGump *, int);
+	ShapeCycleButton(unsigned char, NewGump *, int16);
 	virtual void draw(short, short);
 	virtual void select(void);
 	virtual void unselect(void);
-	int set_frame(int);
+	int16 set_frame(int16);
 };
 
 class ShapeActivatorButton : public ActivatorButton, public GumpShape
 {
 public:
-	ShapeActivatorButton(unsigned char, NewGump *, int);
+	ShapeActivatorButton(unsigned char, NewGump *, int16);
 	virtual void draw(short, short);
 	virtual void select(void);
 	virtual void unselect(void);
-	int set_frame(int);
+	int16 set_frame(int16);
 };
 
 #endif

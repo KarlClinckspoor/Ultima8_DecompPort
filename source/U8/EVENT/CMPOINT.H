@@ -1,16 +1,17 @@
 #ifndef CMPOINT_H
 #define CMPOINT_H
+#include "PORTCPP.H"
 
 #include "CMOUSE.H"
 
 // Whether the mouse interrupt may draw the pointer.
-enum CatState
+enum CatState ENUM16
 {
 	CAT_BUSY,
 	CAT_FREE
 };
 
-enum MouseButton
+enum MouseButton ENUM16
 {
 	NO_BUTTON,
 	LEFT_BUTTON,
@@ -18,7 +19,7 @@ enum MouseButton
 	BOTH_BUTTONS
 };
 
-enum MouseSelectCommand
+enum MouseSelectCommand ENUM16
 {
 	NO_SELECT,
 	SELECT_CLICK,
@@ -33,10 +34,10 @@ public:
 	MousePointer(void);
 	static void pushCat(CatState);
 	static void popCat(void);
-	static unsigned old_x;
-	static unsigned old_y;
+	static uint16 old_x;
+	static uint16 old_y;
 	static unsigned char visible;
-	static unsigned catSP;
+	static uint16 catSP;
 	static CatState cat[5];
 };
 

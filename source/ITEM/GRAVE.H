@@ -1,5 +1,6 @@
 #ifndef GRAVE_H
 #define GRAVE_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 #include "IRGUMP.H"
@@ -16,10 +17,10 @@ class GraveGump : public ItemRelativeGump, public GumpShape
 public:
 	FontType fontType;
 	char *text;
-	unsigned offset;		// start of the line on show
-	int lineCount;
-	unsigned textLength;
-	int graveShape;
+	uint16 offset;		// start of the line on show
+	int16 lineCount;
+	uint16 textLength;
+	int16 graveShape;
 	Rect f_68;
 	unsigned char mouseDown;
 
@@ -36,13 +37,13 @@ public:
 class Grave : public Item
 {
 public:
-	unsigned read(short, char *);
+	uint16 read(short, char *);
 };
 
 class Plaque : public Item
 {
 public:
-	unsigned read(short, char *);
+	uint16 read(short, char *);
 };
 
 #endif

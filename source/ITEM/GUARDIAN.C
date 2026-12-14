@@ -28,13 +28,13 @@ unsigned char WorldPoint::operator==(WorldPoint &p)
 #define GUARDIAN_BARK_EVENT	0x15
 
 // Runs the Avatar's guardian bark usecode one time in three.
-int guardianBark(int num)
+int16 guardianBark(int16 num)
 {
 	unsigned short pid;
 	if (urandom(3) > 0)
 		return 0;
 	Item avatar(1);
-	long arg = num;
+	int32 arg = num;
 	if (spawnUnk(&avatar, 1L << GUARDIAN_BARK_EVENT, GUARDIAN_BARK_EVENT, pid, arg))
 		return pid;
 	return 0;

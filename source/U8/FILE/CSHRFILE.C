@@ -24,13 +24,13 @@ void SharedFile::open(const char *name, OpenMode mode)
 }
 
 // DOS lock region; TRUE on success.
-unsigned char SharedFile::lock(long start, long length)
+unsigned char SharedFile::lock(int32 start, int32 length)
 {
-	unsigned startHigh = start >> 16;
-	unsigned startLow = start;
-	unsigned lengthHigh = length >> 16;
-	unsigned lengthLow = length;
-	int file = handle;
+	uint16 startHigh = start >> 16;
+	uint16 startLow = start;
+	uint16 lengthHigh = length >> 16;
+	uint16 lengthLow = length;
+	int16 file = handle;
 	unsigned char locked;
 
 	_AH = 0x5c;
@@ -45,13 +45,13 @@ unsigned char SharedFile::lock(long start, long length)
 	return locked;
 }
 
-unsigned char SharedFile::unlock(long start, long length)
+unsigned char SharedFile::unlock(int32 start, int32 length)
 {
-	unsigned startHigh = start >> 16;
-	unsigned startLow = start;
-	unsigned lengthHigh = length >> 16;
-	unsigned lengthLow = length;
-	int file = handle;
+	uint16 startHigh = start >> 16;
+	uint16 startLow = start;
+	uint16 lengthHigh = length >> 16;
+	uint16 lengthLow = length;
+	int16 file = handle;
 	unsigned char unlocked;
 
 	_AH = 0x5c;
@@ -66,12 +66,12 @@ unsigned char SharedFile::unlock(long start, long length)
 	return unlocked;
 }
 
-long SharedFile::read(char *buffer, long count, long pos)
+int32 SharedFile::read(char *buffer, int32 count, int32 pos)
 {
 	return BaseFile::read(buffer, count, pos);
 }
 
-long SharedFile::write(char *buffer, long count, long pos)
+int32 SharedFile::write(char *buffer, int32 count, int32 pos)
 {
 	return BaseFile::write(buffer, count, pos);
 }
@@ -99,13 +99,13 @@ QuickExclusiveSharedFile::~QuickExclusiveSharedFile(void)
 	unlock(0, 1);
 }
 
-RecordLock::RecordLock(SharedFile *lockFile, long lockLength, long lockOffset, int lockTries)
+RecordLock::RecordLock(SharedFile *lockFile, int32 lockLength, int32 lockOffset, int16 lockTries)
 {
 	file = lockFile;
 	offset = lockOffset;
 	length = lockLength;
 	tries = lockTries;
-	int i = 0;
+	int16 i = 0;
 	while (!file->lock(offset, length))
 	{
 		if (tries == i)
@@ -116,7 +116,7 @@ RecordLock::RecordLock(SharedFile *lockFile, long lockLength, long lockOffset, i
 
 RecordLock::~RecordLock(void)
 {
-	int i = 0;
+	int16 i = 0;
 	while (!file->unlock(offset, length))
 	{
 		if (tries == i)

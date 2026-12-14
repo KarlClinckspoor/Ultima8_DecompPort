@@ -13,12 +13,12 @@
 #include "SELMNGR.H"
 #include "CPROTMEM.H"
 
-extern "C" void superMemCopy(unsigned long dest, unsigned long src, unsigned long count);
+extern "C" void superMemCopy(uint32 dest, uint32 src, uint32 count);
 
 #define MIN_BLOCK 16L
 #define PAGE_SIZE 0x1000L
 
-unsigned FRAGMENT_0_PERCENTAGE = 45;
+uint16 FRAGMENT_0_PERCENTAGE = 45;
 unsigned char ProtMemoryManager::initialized = 0;
 unsigned char ProtMemoryManager::fromLargest = 0;
 unsigned char ProtMemoryManager::failedLastRequest = 0;
@@ -36,7 +36,7 @@ void *malloc(size_t size)
 	return ProtMemoryManager::allocate(size, 0, 1);
 }
 
-void far *farmalloc(unsigned long size)
+void far *farmalloc(uint32 size)
 {
 	if (!ProtMemoryManager::initialized)
 		ProtMemoryManager::initialize();
@@ -57,12 +57,12 @@ void free(void *block)
 	ProtMemoryManager::free(block, 0);
 }
 
-int heapcheck(void)
+int16 heapcheck(void)
 {
 	return _HEAPOK;
 }
 
-int farheapcheck(void)
+int16 farheapcheck(void)
 {
 	return _HEAPOK;
 }
@@ -82,9 +82,9 @@ void FreeDescriptor::setIndex(unsigned short index)
 	indexLow = index & 0xFF;
 }
 
-unsigned long FreeBlock::getNext(void)
+uint32 FreeBlock::getNext(void)
 {
-	unsigned long a;
+	uint32 a;
 
 	a = LocalDescriptorTable::getDesc(FP_SEG(this))->getBase();
 	a += size + 1;
@@ -92,12 +92,12 @@ unsigned long FreeBlock::getNext(void)
 }
 
 // First fit; returns the linear address of the data, or 0.
-unsigned long Fragment::allocate(unsigned long size, unsigned short tag)
+uint32 Fragment::allocate(uint32 size, unsigned short tag)
 {
 	FreeBlock *head;
-	unsigned long cur;
+	uint32 cur;
 	FreeBlock *b;
-	unsigned long avail;
+	uint32 avail;
 
 	if (size > 0x100000L && (size & 0xFFF)) {
 		size &= 0xFFFFF000L;
@@ -119,7 +119,7 @@ unsigned long Fragment::allocate(unsigned long size, unsigned short tag)
 			next->setPrev(b->prev);
 			used++;
 			if (avail - size >= MIN_BLOCK) {
-				unsigned long rest = cur + size;
+				uint32 rest = cur + size;
 				FreeBlock *after = (FreeBlock *)makePtr(cur + b->getLength());
 				after->setPrevBlock(rest);
 				FreeBlock *r = (FreeBlock *)makePtr(rest);
@@ -147,12 +147,12 @@ unsigned long Fragment::allocate(unsigned long size, unsigned short tag)
 // Frees the block behind selector block, merging it with free neighbours.
 void Fragment::free(void *block, unsigned short tag)
 {
-	unsigned long addr = LocalDescriptorTable::getDesc(FP_SEG(block))->getBase() - BLOCK_HEADER;
+	uint32 addr = LocalDescriptorTable::getDesc(FP_SEG(block))->getBase() - BLOCK_HEADER;
 	FreeBlock *used = (FreeBlock *)makePtr(addr);
 	FreeBlock *b = used;
-	unsigned long prevAddr = used->prevBlock;
+	uint32 prevAddr = used->prevBlock;
 	FreeBlock *prevBlk = (FreeBlock *)makePtr(prevAddr);
-	unsigned long nextAddr = addr + used->getSize();
+	uint32 nextAddr = addr + used->getSize();
 	FreeBlock *nextBlk = (FreeBlock *)makePtr(nextAddr);
 
 	if (used->tag != tag)
@@ -174,7 +174,7 @@ void Fragment::free(void *block, unsigned short tag)
 	} else {
 		freeBlocks++;
 		this->used--;
-		unsigned long size = used->getSize();
+		uint32 size = used->getSize();
 		if (nextBlk->isFree() && !nextBlk->isEnd()) {
 			b->setFreeLength(nextBlk->size + size + 1);
 			FreeBlock *p = (FreeBlock *)makePtr(nextBlk->prev);
@@ -201,13 +201,13 @@ void Fragment::garbageCollect(void)
 {
 	FreeBlock *head;
 	FreeBlock *f;
-	unsigned long src;
-	unsigned long dest;
-	unsigned long prev;
-	unsigned long step;
+	uint32 src;
+	uint32 dest;
+	uint32 prev;
+	uint32 step;
 	FreeBlock *b;
-	unsigned long freed;
-	unsigned long len;
+	uint32 freed;
+	uint32 len;
 
 	head = (FreeBlock *)makePtr(start);
 	dest = src = head->getNext();
@@ -259,9 +259,9 @@ void Fragment::garbageCollect(void)
 }
 
 // Walks the free list both ways and the blocks both ways, halting on a broken link.
-void Fragment::verify(char *, int)
+void Fragment::verify(char *, int16)
 {
-	unsigned long addr;
+	uint32 addr;
 	FreeBlock *b;
 	unsigned short blocks = freeBlocks + used;
 	unsigned short i;
@@ -301,11 +301,11 @@ void Fragment::verify(char *, int)
 		halt(__FILE__, 874);	// __LINE__
 }
 
-void Fragment::getMemStatus(unsigned long &total, unsigned long &largest)
+void Fragment::getMemStatus(uint32 &total, uint32 &largest)
 {
-	unsigned long size;
+	uint32 size;
 	FreeBlock *head;
-	unsigned long cur;
+	uint32 cur;
 	FreeBlock *b;
 
 	total = largest = 0;
@@ -325,7 +325,7 @@ void Fragment::getMemStatus(unsigned long &total, unsigned long &largest)
 	}
 }
 
-void ProtMemoryManager::verify(char *file, int line)
+void ProtMemoryManager::verify(char *file, int16 line)
 {
 	unsigned short i;
 
@@ -334,13 +334,13 @@ void ProtMemoryManager::verify(char *file, int line)
 }
 
 // Tries each fragment, then twice more after collecting garbage.
-void *ProtMemoryManager::allocate(unsigned long size, unsigned short tag, unsigned char anyFragment)
+void *ProtMemoryManager::allocate(uint32 size, unsigned short tag, unsigned char anyFragment)
 {
-	int last;
-	int step;
-	int pass;
+	int16 last;
+	int16 step;
+	int16 pass;
 	unsigned short sel;
-	int i;
+	int16 i;
 
 	if (size == 0) {
 		failedLastRequest = 1;
@@ -377,7 +377,7 @@ void *ProtMemoryManager::allocate(unsigned long size, unsigned short tag, unsign
 			step = 1;
 		}
 		for (; fromLargest ? i <= last : i >= 0; i += step) {
-			unsigned long addr = fragments[i].allocate(size, tag);
+			uint32 addr = fragments[i].allocate(size, tag);
 
 			if (addr) {
 				SelectorManager::setupDescriptor(sel, addr, size);
@@ -405,7 +405,7 @@ void ProtMemoryManager::garbageCollect(unsigned char level)
 void ProtMemoryManager::free(void *block, unsigned short tag)
 {
 	Desc *desc;
-	unsigned long base;
+	uint32 base;
 	unsigned short i;
 
 	if (FP_OFF(block) != 0)
@@ -433,20 +433,20 @@ void ProtMemoryManager::allocateFragments(void)
 	unsigned short realPara;
 	unsigned short extraSel;
 	unsigned short extraPara;
-	unsigned long realSize = 0x16000L;
-	unsigned long realExtra = 0;
-	long size;
-	long smaller;
+	uint32 realSize = 0x16000L;
+	uint32 realExtra = 0;
+	int32 size;
+	int32 smaller;
 	Fragment *frag;
 	unsigned char got;
 	unsigned char canShrink;
-	unsigned long total;
-	unsigned long addr;
-	unsigned long lastFail;
-	unsigned long frag0Size;
-	long nextSize;
-	unsigned long first;
-	unsigned long last;
+	uint32 total;
+	uint32 addr;
+	uint32 lastFail;
+	uint32 frag0Size;
+	int32 nextSize;
+	uint32 first;
+	uint32 last;
 	FreeBlock *head;
 	FreeBlock *firstBlk;
 	FreeBlock *endBlk;
@@ -462,7 +462,7 @@ void ProtMemoryManager::allocateFragments(void)
 
 	// Find the total by grabbing the largest blocks the extender will give.
 	{
-		unsigned long blocks[MAX_FRAGMENTS];
+		uint32 blocks[MAX_FRAGMENTS];
 		unsigned short i;
 
 		canShrink = 1;
@@ -594,18 +594,18 @@ void ProtMemoryManager::freeFragments(void)
 		DosFreeLinMem(fragments[i].start);
 }
 
-void ProtMemoryManager::getMemStatus(short i, unsigned long &total, unsigned long &largest)
+void ProtMemoryManager::getMemStatus(short i, uint32 &total, uint32 &largest)
 {
 	if (i >= numFragments)
 		halt(__FILE__, 1579);	// __LINE__
 	fragments[i].getMemStatus(total, largest);
 }
 
-void ProtMemoryManager::getMemStatus(unsigned long &total, unsigned long &largest, unsigned short &selectors)
+void ProtMemoryManager::getMemStatus(uint32 &total, uint32 &largest, unsigned short &selectors)
 {
 	unsigned short i;
-	unsigned long fragTotal;
-	unsigned long fragLargest;
+	uint32 fragTotal;
+	uint32 fragLargest;
 
 	total = largest = 0;
 	for (i = 0; i < numFragments; i++) {
@@ -628,7 +628,7 @@ void pascal CLEANUP(unsigned short)
 // Reads the -dNN (dynamic memory percentage) option straight from the PSP.
 void ProtMemoryManager::initialize(void)
 {
-	int i = 0;
+	int16 i = 0;
 	unsigned short psp;
 	char *cmd;
 	char number[4];
@@ -645,8 +645,8 @@ void ProtMemoryManager::initialize(void)
 		else if (cmd[3] == '-')
 			i = 3;
 		if (i && (*(cmd + i + 1) == 'd' || *(cmd + i + 1) == 'D')) {
-			long digits = *(long *)(cmd + i + 2);
-			*(long *)number = digits;
+			int32 digits = *(int32 *)(cmd + i + 2);
+			*(int32 *)number = digits;
 			number[3] = 0;
 			FRAGMENT_0_PERCENTAGE = 100 - atol(number);
 			printf("\n\r");

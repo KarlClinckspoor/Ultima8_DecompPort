@@ -26,7 +26,7 @@ Process::Process(void)
 	setPriority(Kernel::currentPriority);
 	Kernel::spawn(this);
 	if (Kernel::processing) {
-		unsigned current = Kernel::getCurrentProcess();
+		uint16 current = Kernel::getCurrentProcess();
 		if (current) {
 			Process *parent = Kernel::getProcess(current);
 			if (parent->isF10_2())
@@ -55,7 +55,7 @@ void Process::operator delete(void *p)
 
 void Process::setRef(unsigned short newRef)
 {
-	unsigned oldRef = ref;
+	uint16 oldRef = ref;
 	ProcessType type;
 
 	ref = newRef;
@@ -159,10 +159,10 @@ void Process::checkDependencies(unsigned short deadPid)
 	Process *p;
 	ProcessInterrupt *pi;
 	unsigned short i;
-	unsigned member;
-	unsigned a, b;
+	uint16 member;
+	uint16 a, b;
 	PidEntry entry;
-	unsigned myPid = pid;
+	uint16 myPid = pid;
 	FRAME_STACK(0x400);
 
 	if (deadPid) {
@@ -229,7 +229,7 @@ void Process::checkDependencies(unsigned short deadPid)
 #ifdef __TURBOC__
 void Process::makeDependencyList(...)
 {
-	int size;
+	int16 size;
 
 	asm {
 		mov bx, bp
@@ -448,26 +448,26 @@ unsigned short Process::push(unsigned short child)
 	return child;
 }
 
-void Process::pop(long value)
+void Process::pop(int32 value)
 {
 	flags &= ~PROC_FAILED;
 	result = value;
 	terminate();
 }
 
-void Process::fail(long value)
+void Process::fail(int32 value)
 {
 	flags |= PROC_FAILED;
 	result = value;
 	terminate();
 }
 
-void Process::sendMessage(Message message, MessageAddress address, MessageGroup group, long data)
+void Process::sendMessage(Message message, MessageAddress address, MessageGroup group, int32 data)
 {
 	Kernel::sendMessage(message, address, group, pid, data);
 }
 
-void Process::sendMessage(Message message, unsigned short to, long data)
+void Process::sendMessage(Message message, unsigned short to, int32 data)
 {
 	Process *p = Kernel::getProcess(to);
 	if (p->acceptsMessages())
@@ -546,7 +546,7 @@ void Process::save(BaseFile *file)
 	notifyList.save(file);
 }
 
-int Process::allocate(unsigned long size)
+int16 Process::allocate(uint32 size)
 {
 	void *p;
 
@@ -556,6 +556,7 @@ int Process::allocate(unsigned long size)
 		return FP_OFF(p);
 	}
 	halt(__FILE__, 1101);	// __LINE__
+	HOST_UNREACHED(0)
 }
 
 void Process::deallocate(void *p)
@@ -616,7 +617,7 @@ void ProcessRealTime::setHertz(unsigned short hz)
 	Kernel::realTimeOn();
 }
 
-void ProcessRealTime::setPeriod(unsigned long microseconds)
+void ProcessRealTime::setPeriod(uint32 microseconds)
 {
 	Kernel::realTimeOff();
 	hertz = 1000000L / microseconds;
@@ -628,7 +629,7 @@ void ProcessRealTime::setPeriod(unsigned long microseconds)
 
 void ProcessRealTime::realTimeCycle(void)
 {
-	unsigned long t = elapsed;
+	uint32 t = elapsed;
 
 	t += Kernel::pitPeriod;
 	if (t < period) {

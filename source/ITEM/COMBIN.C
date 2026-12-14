@@ -15,7 +15,7 @@ Boolean Combinable::combine(Referent otherReferent)
 {
 	Combinable other(otherReferent);
 
-	int family = GlobalTypes.typeFlags[getType()].family;
+	int16 family = GlobalTypes.typeFlags[getType()].family;
 	if (getType() == ItemData::typeArray[other.referent] &&
 		(family == QUAN_FAMILY || family == REAGENT_FAMILY))
 	{
@@ -24,8 +24,8 @@ Boolean Combinable::combine(Referent otherReferent)
 
 		if (family == REAGENT_FAMILY)
 		{
-			int otherFrame = other.getFrame();
-			int frame = getFrame();
+			int16 otherFrame = other.getFrame();
+			int16 frame = getFrame();
 
 			switch (getType())
 			{
@@ -62,7 +62,7 @@ Boolean Combinable::combine(Referent otherReferent)
 				return FALSE;
 			}
 		}
-		int total = getQuantity() + other.getQuantity();
+		int16 total = getQuantity() + other.getQuantity();
 		if (total <= MAX_QUANTITY)
 		{
 			setQuantity(total);

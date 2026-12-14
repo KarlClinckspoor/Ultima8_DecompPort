@@ -11,10 +11,10 @@
 #include "CAFONT.H"
 
 FlexShapeHandler *CacheFont::theFontHandler = 0;
-unsigned CacheFont::xSpacingArray[16] = {0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-unsigned CacheFont::ySpacingArray[16] = {0xffff, 1, 1, 0, 0, 0xffff, 0xffff, 0xffff, 0xffff, 0, 0, 0, 0, 0, 0, 0};
+uint16 CacheFont::xSpacingArray[16] = {0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+uint16 CacheFont::ySpacingArray[16] = {0xffff, 1, 1, 0, 0, 0xffff, 0xffff, 0xffff, 0xffff, 0, 0, 0, 0, 0, 0, 0};
 
-int CacheFont::getBaseLine(void)
+int16 CacheFont::getBaseLine(void)
 {
 	short width, height, xOffset, yOffset;
 	char *shape = theFontHandler->get(shapeNum);
@@ -22,12 +22,12 @@ int CacheFont::getBaseLine(void)
 	return yOffset;
 }
 
-void CacheFont::drawChar(int x, int y, unsigned char c)
+void CacheFont::drawChar(int16 x, int16 y, unsigned char c)
 {
 	SkipDraw(GlobalVport::global_ptr, x, y, GetShapeAddress(theFontHandler->get(shapeNum), c));
 }
 
-int CacheFont::height(char c)
+int16 CacheFont::height(char c)
 {
 	short width, height, xOffset, yOffset;
 	char *shape = theFontHandler->get(shapeNum);
@@ -35,7 +35,7 @@ int CacheFont::height(char c)
 	return height + ySpacing;
 }
 
-int CacheFont::width(char c)
+int16 CacheFont::width(char c)
 {
 	short width, height, xOffset, yOffset;
 	char *shape = theFontHandler->get(shapeNum);
@@ -43,7 +43,7 @@ int CacheFont::width(char c)
 	return width + xSpacing;
 }
 
-void CacheFont::dim(char c, int &w, int &h)
+void CacheFont::dim(char c, int16 &w, int16 &h)
 {
 	short width, height, xOffset, yOffset;
 	char *shape = theFontHandler->get(shapeNum);
@@ -86,17 +86,17 @@ inline CacheFont::~CacheFont(void)
 {
 }
 
-inline int CacheFont::height(char *text)
+inline int16 CacheFont::height(char *text)
 {
 	return Font::height(text);
 }
 
-inline int CacheFont::width(char *text)
+inline int16 CacheFont::width(char *text)
 {
 	return Font::width(text);
 }
 
-inline void CacheFont::dim(char *text, int &width, int &height)
+inline void CacheFont::dim(char *text, int16 &width, int16 &height)
 {
 	Font::dim(text, width, height);
 }

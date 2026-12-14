@@ -8,7 +8,7 @@
 #include "CEXIT.H"
 #include "CDESC.H"
 
-static int nextReserved = 0;
+static int16 nextReserved = 0;
 static Desc *ldt;
 static unsigned short reserved[RESERVED_SELECTORS];
 
@@ -20,7 +20,7 @@ unsigned short getLDT(void)
 
 void initReservedSelectors(void)
 {
-	int i;
+	int16 i;
 
 	GlobalDescriptorTable::initialize();
 	LocalDescriptorTable::initialize();
@@ -31,7 +31,7 @@ void initReservedSelectors(void)
 }
 
 // Points the next reserved selector at a linear address.
-void *makePtr(unsigned long linear)
+void *makePtr(uint32 linear)
 {
 	unsigned short sel;
 
@@ -61,7 +61,7 @@ void *makePtr(unsigned long linear)
 
 HoldPointers::HoldPointers(void)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < RESERVED_SELECTORS; i++)
 		base[i] = LocalDescriptorTable::getDesc(reserved[i])->getBase();
@@ -69,8 +69,8 @@ HoldPointers::HoldPointers(void)
 
 HoldPointers::~HoldPointers(void)
 {
-	int i;
-	unsigned long b;
+	int16 i;
+	uint32 b;
 
 	for (i = 0; i < RESERVED_SELECTORS; i++) {
 		b = base[i];
@@ -80,10 +80,10 @@ HoldPointers::~HoldPointers(void)
 	}
 }
 
-unsigned long GlobalDescriptorTable::limit;
+uint32 GlobalDescriptorTable::limit;
 unsigned short GlobalDescriptorTable::mappedSelector;
 Desc *GlobalDescriptorTable::table;
-unsigned long LocalDescriptorTable::limit;
+uint32 LocalDescriptorTable::limit;
 unsigned short LocalDescriptorTable::mappedSelector;
 Desc *LocalDescriptorTable::table;
 
@@ -91,7 +91,7 @@ void LocalDescriptorTable::initialize(void)
 {
 	unsigned short sel;
 	Desc *desc;
-	unsigned long base;
+	uint32 base;
 
 	sel = getLDT();
 	desc = &GlobalDescriptorTable::table[sel >> 3];
@@ -106,28 +106,28 @@ void GlobalDescriptorTable::initialize(void)
 {
 	unsigned short gdtr[3];
 	unsigned short *p;
-	unsigned long base;
+	uint32 base;
 
 	p = gdtr;
 	asm {
 		les bx, p
 		sgdt es:[bx]
 	}
-	base = ((unsigned long)gdtr[2] << 16) + gdtr[1];
+	base = ((uint32)gdtr[2] << 16) + gdtr[1];
 	if (DosMapLinSeg(base, gdtr[0] + 1, &mappedSelector))
 		Fatal("%s %d", __FILE__, 141);	// __LINE__
 	table = (Desc *)MK_FP(mappedSelector, 0);
 	limit = gdtr[0];
 }
 
-long Desc::getBase(void)
+int32 Desc::getBase(void)
 {
 	_DH = baseHigh;
 	_DL = baseMid;
 	_AX = baseLow;
 }
 
-void Desc::setLimit(unsigned long l)
+void Desc::setLimit(uint32 l)
 {
 	limit = l;
 	limitHigh &= 0xF0;

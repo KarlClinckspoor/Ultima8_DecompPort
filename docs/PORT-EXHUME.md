@@ -77,9 +77,8 @@ Borland's library and the Phar Lap API.
 1. The submodule and this measurement. *Done.*
 2. Make `source/` compile for the host, each change the original tokens under Borland
    (`portable.h`'s way, through `source/`'s own `hookgame.h`), with `build.py`'s gate after each
-   module: types and widths first, then far pointers, registers and the C++ rules. *Done for
-   compiling* (below); the widths and layout pass of Exhume's "Writing for both builds" is still
-   to do, with the link.
+   module: types and widths first, then far pointers, registers and the C++ rules. *Done*
+   (steps 2 and 5 below), but for the integer audit's findings.
 3. The replay DOS build: hooks at every input in `source/` (keys, mouse, timer, file times, disk
    free, the music driver's read-backs), Exhume's `replay.c` linked in, and the first sessions
    recorded in DOSBox-X from a new game.
@@ -124,8 +123,8 @@ What it took:
   as parameters.
 
 Still open before the link: Exhume's C runtime declares its functions with C linkage and has no
-`extern "C"` for C++ callers, so the link needs that settled; the widths pass (`unsigned` and
-`int` are 16 bits in DOS); and the host warnings, which `portmeasure.py` does not count yet.
+`extern "C"` for C++ callers, so the link needs that settled (*done, step 4*); the widths pass
+(`unsigned` and `int` are 16 bits in DOS) and the host warnings (*done, step 5*).
 
 
 ## Step 3: the replay build (in progress, 2026-12-11)
@@ -169,7 +168,7 @@ run on it, as the rest of the link is missing.
   The heap is larger instead: 8 MB for the cache, 64 MB for the rest.
 - **`free` goes to the game's heap too**: the kernel frees with it what it made with `new`.
 - **Not decided yet:** objects are larger on a 64-bit host, so a pool that the game addresses with 16-bit
-  offsets (`DLIST.C`) may pass 64 KB. That belongs to the widths and layout pass.
+  offsets (`DLIST.C`) may pass 64 KB.
 - **Not done:** interrupt 8's handler is kept (`u8_int_handler`), but nothing calls it yet; the runtime's
   timer has to count `u8RpClock`, as the replay build's does. Nothing calls `u8_run_exit_list` at exit yet.
 
@@ -179,3 +178,34 @@ they need no game files.
 **Compilers.** `clang++` for the host: `sudo apt install clang`. For the others, `mingw-w64` or Zig's clang
 (`uv tool install ziglang`, then `python-zig c++ -target aarch64-macos` or `x86_64-windows-gnu`). The layer
 compiles for both; it has run on Linux only.
+
+## Step 5: widths and layout (2026-12-14)
+
+Every `int`, `unsigned` and `long` of the game, locals and parameters too, is now `int16`, `uint16`, `int32`
+or `uint32` (`source/U8/PORTCPP.H`; the same types to Borland). `python3 tools/widths.py` did it, 4841 places
+in 309 files, and `--check` lists any that come back. A line whose comment says "host int" is left alone.
+
+What the types alone do not settle has a macro in `PORTCPP.H`, the original tokens to Borland:
+
+| Macro | For |
+| --- | --- |
+| `FAR_LONG`, `FAR_PTR`, `FAR_STORE` | a pointer that usecode keeps in 32 bits: selector and offset on the host, so the low word of a string's pointer is still its handle |
+| `PTRLONG` | an unsigned long that holds a pointer and is never saved (`MemHandle`, `mapNames`) |
+| `ENUM16` | enums of 16 bits |
+| `VA_SMALL`, `VA_BEGIN` | 16-bit arguments of variadic functions |
+| `HOST_RETURN`, `HOST_UNREACHED` | a function that ends with no return: what DOS left in AX, read from the disassembly, or 0 where no caller reads it |
+| `POP_BOTH`, `PUT_NEXT` | expressions whose order C++ leaves open, in the order of Borland's code |
+| `SIZE_IS` | the size of a structure that the game reads from a file or a save, checked by both compilers |
+
+- **`portmeasure.py` is stricter**: warnings that mean a lost or made-up value are errors (`STRICT`). All 172
+  sources pass.
+- **Search loops** (usecode 0x70 to 0x73) keep their finder on the usecode stack, which saves hold, and drop it
+  by its DOS size. The host stores it in the same number of bytes, with the kind of search where DOS had the
+  virtual table's address. Not settled: a save from DOS made in the middle of a search loop has that address there.
+- **`printf` and `scanf`** go through `port/u8format.cpp`, which reads Borland's sizes (`%ld` is 32 bits).
+- **Intrinsics**: usecode opcode 0x0F calls `port_intrinsic(number, arguments, bytes)`. It is not written yet.
+
+**The integer audit.** Borland computes in 16 bits and compares an unsigned value with a signed one as unsigned;
+the host does both in 32 bits, signed. `python3 tools/intaudit.py` (Exhume's, taught C++) lists every expression
+where that can change the result: 544 when it was first run. Most cannot happen with the game's values. They are
+still to be gone through.

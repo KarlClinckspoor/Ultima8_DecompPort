@@ -13,7 +13,7 @@
 // Inline in the shared header when this file was built.
 inline SimpleVirtualString::operator char *(void) { return string; }
 
-int traceLevel;
+int16 traceLevel;
 
 void halt(char *file, short line)
 {

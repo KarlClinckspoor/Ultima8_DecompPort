@@ -35,6 +35,7 @@ KEYWORDS = ['far', 'near', 'huge', 'cdecl', 'pascal', 'interrupt', '_export', '_
 DOS_ONLY = 'port: dos-only'
 ALIASES = {r'sys\stat.h': 'stat.h'}
 CATEGORIES = [
+    ('strict warnings', r'\[-Werror'),
     ('registers and inline assembly', r"\b_(AX|BX|CX|DX|AL|AH|BL|BH|CL|CH|DL|DH|ES|DS|SI|DI|BP|SP|FLAGS)\b|\basm\b|__emit__|geninterrupt|expected 'volatile', 'inline'"),
     ('far pointers and segments', r'MK_FP|FP_SEG|FP_OFF|\b_seg\b|segment|selector'),
     ('Phar Lap API', r"\b(Dos[A-Z]\w*|REGS_BINT|PIHANDLER|PRIHANDLER|SEL|ULONG|USHORT|_dos_\w+|PHAR\w*)\b"),
@@ -97,9 +98,23 @@ def host_flags(incs, prelude):
            x for d in incs for x in ('-iquote', str(d))]
 
 
+# Warnings that are errors here, with every other one off: a value that a 64-bit host loses or makes
+# up. A pointer out of a 32-bit integer, a function that ends with no return, a comparison that the
+# host's 32-bit int decides always the same way (len == -1), a va_arg of a promoted type.
+STRICT = ['int-to-pointer-cast', 'int-to-void-pointer-cast', 'return-type', 'tautological-constant-out-of-range-compare',
+          'varargs', 'non-pod-varargs', 'sizeof-pointer-memaccess', 'shift-count-overflow',
+          'shift-count-negative', 'unsequenced', 'constant-conversion']
+
+
+def strict(flags):
+    """FLAGS with the STRICT warnings as errors (clang's -w would silence them too)."""
+    i = flags.index('-w')
+    return flags[:i] + ['-Wno-everything'] + [f'-Werror={w}' for w in STRICT] + flags[i + 1:]
+
+
 def compile_one(cxx, incs, prelude, f):
     cmd = [cxx, '-fsyntax-only', '-ferror-limit=0', '-fno-color-diagnostics', '-fno-caret-diagnostics'] \
-        + host_flags(incs, prelude) + [str(f)]
+        + strict(host_flags(incs, prelude)) + [str(f)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     errs = []
     for line in r.stderr.splitlines():

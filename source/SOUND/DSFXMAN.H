@@ -1,5 +1,6 @@
 #ifndef DSFXMAN_H
 #define DSFXMAN_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 
@@ -13,7 +14,7 @@ class SpeechFlex;
 // A sound that follows an item: its volume falls with the item's distance.
 struct Speaker
 {
-	long handle;
+	int32 handle;
 	unsigned short item;
 	short maxVolume;
 };
@@ -29,9 +30,9 @@ public:
 	virtual ~SpeakerManager(void);
 	virtual void freeMemory(void);
 	virtual void postLoad(void);
-	void add(long, unsigned short, short);
-	void remove(int, unsigned short);
-	void remove(long);
+	void add(int32, unsigned short, short);
+	void remove(int16, unsigned short);
+	void remove(int32);
 	void flush(void);
 };
 
@@ -42,7 +43,7 @@ public:
 	SoundTimerIITheSequel(void);
 	virtual void process(void);
 	virtual ~SoundTimerIITheSequel(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	void start(void);
 	void stop(void);
 };
@@ -54,7 +55,7 @@ public:
 	SoundTimer(void);
 	virtual void process(void);
 	virtual ~SoundTimer(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	void start(void);
 	void stop(void);
 };
@@ -63,57 +64,57 @@ public:
 class SoundCard
 {
 public:
-	int type;
-	int port;
-	int irq;
-	int dma;
+	int16 type;
+	int16 port;
+	int16 irq;
+	int16 dma;
 
 	SoundCard(void) { type = port = irq = 0; dma = -1; }
 };
 
 unsigned char sample_load(short, DAD *&);
-void sample_load_chunk(short, char *, int, long);
-void sample_report(long, short);
-int GetVolumeByDistance(unsigned short, short);
-void checkFlush(int);
-long ActualSamplePlay(int, unsigned short, unsigned char, unsigned char, int);
-long ActualSamplePlayAmbient(int, unsigned short, unsigned char, unsigned char, int);
-void soundInit(int, int, int);
+void sample_load_chunk(short, char *, int16, int32);
+void sample_report(int32, short);
+int16 GetVolumeByDistance(unsigned short, short);
+void checkFlush(int16);
+int32 ActualSamplePlay(int16, unsigned short, unsigned char, unsigned char, int16);
+int32 ActualSamplePlayAmbient(int16, unsigned short, unsigned char, unsigned char, int16);
+void soundInit(int16, int16, int16);
 void soundDeInit(void);
 unsigned char playSpeech(short, char *);
-void playSFX(int);
-void playSFX(int, unsigned char);
-void singlePlay(int);
-void playSFX(int, int);
-void playSFX(int, int, unsigned short);
-void playAmbientSFX(int);
-void playAmbientSFX(int, int);
-void playAmbientSFX(int, int, unsigned short);
-void stopSFX(int, unsigned short);
-void stopSFX(int);
-void discardSFX(int);
-void setVolumeSFX(int, int);
-void rewindSFX(int);
-unsigned char isSFXPlaying(int);
-void getSoundStuff(int &, int &, int &, int &, int &, int &, int &, int &, unsigned char &, unsigned char &, char *, char *);
+void playSFX(int16);
+void playSFX(int16, unsigned char);
+void singlePlay(int16);
+void playSFX(int16, int16);
+void playSFX(int16, int16, unsigned short);
+void playAmbientSFX(int16);
+void playAmbientSFX(int16, int16);
+void playAmbientSFX(int16, int16, unsigned short);
+void stopSFX(int16, unsigned short);
+void stopSFX(int16);
+void discardSFX(int16);
+void setVolumeSFX(int16, int16);
+void rewindSFX(int16);
+unsigned char isSFXPlaying(int16);
+void getSoundStuff(int16 &, int16 &, int16 &, int16 &, int16 &, int16 &, int16 &, int16 &, unsigned char &, unsigned char &, char *, char *);
 void playCombatMusic(char);
 void playMusic(char);
 void restoreMusic(void);
-void changePitchSFX(int, int);
+void changePitchSFX(int16, int16);
 
 extern SoundEffectFlex *SFXfile;
 extern SpeechFlex *speechFile;
-extern int *voices;
+extern int16 *voices;
 extern char currentLanguage;
 extern SoundTimer *TheSoundTimer;
 extern SoundTimerIITheSequel *TheSoundTimerII;
 extern SpeakerManager *SpkrMgr;
 extern char *soundDir;
 extern char *soundFileName;
-extern unsigned discards[10];
-extern unsigned speechEnded;
+extern uint16 discards[10];
+extern uint16 speechEnded;
 extern char *speechQueue;
-extern unsigned speechIndex;
+extern uint16 speechIndex;
 extern char *decompressionBuffer;
 extern unsigned char speaking;
 extern char *soundNames[4];

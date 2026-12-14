@@ -9,7 +9,7 @@
 // Keeps a poll in progress pointing at the right entry when a pid leaves the list.
 void IntList::removeFromList(unsigned short pid)
 {
-	int index = List::removeFromList(pid);
+	int16 index = List::removeFromList(pid);
 
 	if (isAllocated())
 	{

@@ -1,12 +1,13 @@
 #ifndef ANIMCACH_H
 #define ANIMCACH_H
+#include "PORTCPP.H"
 
 #include "ASTREAM.H"
 
 class AnimNode;
 
 // Animation numbers within a shape's anim.dat entry.
-enum AnimSet
+enum AnimSet ENUM16
 {
 	ANIM_WALK = 0,
 	ANIM_RUN = 1,
@@ -63,8 +64,8 @@ public:
 	AnimStream *streams[64];
 
 	void clear(void);
-	unsigned char hasStream(int anim) { return streams[anim] != 0; }
-	void setStream(int anim, AnimStream *stream) { streams[anim] = stream; }
+	unsigned char hasStream(int16 anim) { return streams[anim] != 0; }
+	void setStream(int16 anim, AnimStream *stream) { streams[anim] = stream; }
 };
 
 // Keeps the animations of the last few shapes used; slot 0 holds shape 1, the Avatar.
@@ -74,8 +75,8 @@ public:
 	static void init(void);
 	static void uninit(void);
 	static void free(short);
-	static int getSlot(unsigned short);
-	static int load(unsigned short);
+	static int16 getSlot(unsigned short);
+	static int16 load(unsigned short);
 	static AnimCacheHeader *getHeader(unsigned short);
 	static void getNode(unsigned short, AnimSet, char, short, AnimNode *);
 	static AnimStreamHeader getAnimStreamHeader(unsigned short, AnimSet);
@@ -87,7 +88,7 @@ public:
 	static char marker;
 	static AnimCacheHeader *animHeader;
 	static AnimFile file;
-	static int typeArray[10];
+	static int16 typeArray[10];
 };
 
 #endif

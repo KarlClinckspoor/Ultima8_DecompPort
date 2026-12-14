@@ -1,5 +1,6 @@
 #ifndef ANIMCALL_H
 #define ANIMCALL_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "MLIST.H"
@@ -8,10 +9,10 @@
 class ItemCreator : public ProcessInterrupt
 {
 public:
-	unsigned type;
-	unsigned frame;
-	unsigned x;
-	unsigned y;
+	uint16 type;
+	uint16 frame;
+	uint16 x;
+	uint16 y;
 	unsigned char z;
 
 	ItemCreator(unsigned short, unsigned short, unsigned short, unsigned short, unsigned short, unsigned char);
@@ -25,18 +26,18 @@ public:
 
 	ItemDestroyer(unsigned short);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 };
 
 // Makes an item at a spot and runs its frames to the last one.
 class FutureAnim : public ProcessInterrupt
 {
 public:
-	unsigned firstFrame;
-	unsigned lastFrame;
-	unsigned type;
-	unsigned x;
-	unsigned y;
+	uint16 firstFrame;
+	uint16 lastFrame;
+	uint16 type;
+	uint16 x;
+	uint16 y;
 	unsigned char z;
 	unsigned char started;
 
@@ -44,7 +45,7 @@ public:
 	virtual void process(void);
 };
 
-int createItem(unsigned short, unsigned short, unsigned short);
+int16 createItem(unsigned short, unsigned short, unsigned short);
 void generalAnimCall(unsigned short);
 void deathAnimCall(unsigned short);
 void hitAnimCall(unsigned short, unsigned short);

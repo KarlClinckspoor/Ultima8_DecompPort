@@ -1,5 +1,6 @@
 #ifndef ANIMCLAS_H
 #define ANIMCLAS_H
+#include "PORTCPP.H"
 
 #include "ANIMPRIM.H"
 
@@ -7,9 +8,9 @@
 class StandingLeap : public AnimPrimitive
 {
 public:
-	int totalDist;		// ground covered by all the frames together
-	int zDiff;
-	int jumpFrames;
+	int16 totalDist;		// ground covered by all the frames together
+	int16 zDiff;
+	int16 jumpFrames;
 	WorldPoint target;
 	WorldPoint start;
 

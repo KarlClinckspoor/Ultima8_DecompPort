@@ -1,27 +1,28 @@
 #ifndef CMEMHNDP_H
 #define CMEMHNDP_H
+#include "PORTCPP.H"
 
 class MemHandle
 {
 public:
-	unsigned long f_00;
+	PTRLONG f_00;
 	unsigned char f_04;
-	unsigned long f_05;
+	uint32 f_05;
 
 	MemHandle(void);
 	MemHandle(char *);
-	MemHandle(unsigned long, unsigned char);
+	MemHandle(uint32, unsigned char);
 	~MemHandle(void);
-	void alloc(unsigned long, unsigned char);
-	void alloc(unsigned long, unsigned char, short);
-	void alloc(unsigned long, unsigned char, char *);
+	void alloc(uint32, unsigned char);
+	void alloc(uint32, unsigned char, short);
+	void alloc(uint32, unsigned char, char *);
 	void free(short);
 	void copy(MemHandle &);
 	char *get_ptr(void);
 	void init(char *, unsigned char);
 	void init(MemHandle &);
 	void take_ownership(MemHandle &);
-	int is_valid(void);
+	int16 is_valid(void);
 };
 
 #endif

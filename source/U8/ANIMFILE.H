@@ -1,5 +1,6 @@
 #ifndef ANIMFILE_H
 #define ANIMFILE_H
+#include "PORTCPP.H"
 
 #include "ANIMCACH.H"
 #include "CFILE.H"
@@ -19,7 +20,7 @@ public:
 	void initialize(char *);
 	Boolean load(unsigned short, AnimSet, AnimStream *);
 	void save(unsigned short, AnimSet, AnimStream *);
-	long optimize(void);
+	int32 optimize(void);
 	Boolean getAnimHeader(unsigned short, AnimHeader *);
 	Boolean setAnimHeader(unsigned short, AnimHeader *);
 	void createHeader(unsigned short);

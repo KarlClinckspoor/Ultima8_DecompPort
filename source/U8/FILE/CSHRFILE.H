@@ -1,5 +1,6 @@
 #ifndef CSHRFILE_H
 #define CSHRFILE_H
+#include "PORTCPP.H"
 
 #include "CFILE.H"
 
@@ -10,10 +11,10 @@ public:
 	SharedFile(void);
 	SharedFile(const char *);
 	void open(const char *, OpenMode);
-	unsigned char lock(long, long);
-	unsigned char unlock(long, long);
-	virtual long read(char *, long, long = -1);
-	virtual long write(char *, long, long = -1);
+	unsigned char lock(int32, int32);
+	unsigned char unlock(int32, int32);
+	virtual int32 read(char *, int32, int32 = -1);
+	virtual int32 write(char *, int32, int32 = -1);
 };
 
 // Opens a shared file and holds its first byte locked while it is open.
@@ -29,11 +30,11 @@ class RecordLock
 {
 public:
 	SharedFile *file;
-	long offset;
-	long length;
-	int tries;
+	int32 offset;
+	int32 length;
+	int16 tries;
 
-	RecordLock(SharedFile *, long, long, int);
+	RecordLock(SharedFile *, int32, int32, int16);
 	~RecordLock(void);
 };
 

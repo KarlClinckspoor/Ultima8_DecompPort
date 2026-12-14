@@ -19,13 +19,13 @@ BiosTimer::BiosTimer(void)
 	setDaemon();
 }
 
-void BiosTimer::setTimerVector(unsigned long real, PIHANDLER prot)
+void BiosTimer::setTimerVector(uint32 real, PIHANDLER prot)
 {
 	realVector = real;
 	protVector = prot;
 }
 
-void BiosTimer::interruptHandler(unsigned long, unsigned long)
+void BiosTimer::interruptHandler(uint32, uint32)
 {
 	DosRealFarCall(realVector, 0, 0, -1, 0);
 }

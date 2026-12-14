@@ -28,7 +28,7 @@ void HeadShaker::postLoad(void)
 	headShaker = this;
 }
 
-void HeadShaker::interruptHandler(unsigned long event, unsigned long)
+void HeadShaker::interruptHandler(uint32 event, uint32)
 {
 	if (!inGameMode)
 		return;
@@ -37,7 +37,7 @@ void HeadShaker::interruptHandler(unsigned long event, unsigned long)
 	case 2:
 		if (++seconds >= wait)
 		{
-			int last, first, second;
+			int16 last, first, second;
 
 			wait = rndRange(4, 8);
 			if (!avatar.isBusy() && !avatar.isInCombat() && !avatar.inStasis && !avatar.isDead())
