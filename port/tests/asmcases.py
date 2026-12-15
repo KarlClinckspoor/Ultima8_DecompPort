@@ -2,7 +2,7 @@
 of a random.Random that makes one Case. Sizes and corners stay what a caller can pass: the originals
 do not check them all, and count through 65536 where DOS would have faulted."""
 import struct
-from asmtest import Case, L, Linear, P, S, Vport, W
+from asmtest import Case, L, Linear, Obj, P, S, Vport, W
 
 SCREEN = 320 * 200
 
@@ -229,6 +229,144 @@ def palette(count):
     return make
 
 
+# The members of the game's objects and variables the stand-ins and cases use, as DOS lays them out:
+# (offset, size) in an object, (variable, offset) in DGROUP.
+DOS_FIELDS = {
+    'AreaItemFinder.referent': (0, 2), 'AreaItemFinder.vptr': (2, 2),
+    'AreaItemFinder.left': (0x26, 2), 'AreaItemFinder.top': (0x28, 2), 'AreaItemFinder.right': (0x2A, 2),
+    'AreaItemFinder.bottom': (0x2C, 2), 'AreaItemFinder.curX': (0x2E, 2), 'AreaItemFinder.curY': (0x30, 2),
+    'GlobalTypes.typeFlags': ('GlobalTypes', 4),
+}
+
+# A class with a vtable: one of its virtual functions, and that function's offset in the table.
+DOS_VTABLES = {'AreaItemFinder': ('AreaItemFinder::inArea', 4)}
+
+
+def mix(*v):
+    """A number from numbers, the same on both sides."""
+    h = 0x9E3779B9
+    for x in v:
+        h = (h ^ x) * 0x01000193 & 0xFFFFFFFF
+    return h ^ h >> 15
+
+
+def next_list(side, finder):
+    """The finder's next region: curX counts them and curY is how many there are."""
+    n = side.get(finder, 'AreaItemFinder.curX') + 1
+    side.set(finder, 'AreaItemFinder.curX', n)
+    side.set(finder, 'AreaItemFinder.referent', 0 if n >= side.get(finder, 'AreaItemFinder.curY') else 1 + mix(n) % 499)
+    return 0
+
+
+# Routines of other modules, as their callers see them: the kinds of their arguments ('ptr', 'w', 'b',
+# or 'word@' for the word a pointer points at) and what they do, given the side (asmtest's Dos or Host)
+# and the arguments.
+CALLS = {
+    'CollisionBuffer::surfaceFlags': (['word@'], lambda side, w: mix(w, 1) & 0x3F),
+    'CollisionBuffer::volumeFlags': (['word@'], lambda side, w: mix(w, 2) & 0x7F),
+    'MotionTracker::collision': (['ptr', 'w', 'w', 'w', 'w', 'b'], lambda side, *a: 0),
+    'AreaItemFinder::gotoNextList': (['ptr'], next_list),
+    'ItemFinder::meetsSearchCriteria': (['ptr'], lambda side, f: mix(side.get(f, 'AreaItemFinder.referent')) % 3 == 0),
+}
+
+ITEMS = 500
+
+
+def items(rng, near=None):
+    """ItemData's arrays for ITEMS items, in one block, and the variables that point at them. NEAR, an x
+    and y, puts the items around it. next links only to higher numbers, so a list ends."""
+    data = bytearray(0x6000)
+    for i in range(ITEMS):
+        x, y = (rng.randint(c - 300, c + 300) & 0xFFFF for c in near) if near else (rng.randrange(65536), rng.randrange(65536))
+        struct.pack_into('<HH', data, 4 * i, x, y)
+        data[0x1000 + i] = rng.randrange(256)
+        struct.pack_into('<H', data, 0x2000 + 2 * i, rng.randrange(2048))
+        struct.pack_into('<H', data, 0x3000 + 2 * i, rng.randrange(65536))
+        struct.pack_into('<H', data, 0x4000 + 2 * i, 0 if rng.random() < 0.1 or i == ITEMS - 1 else rng.randint(i + 1, ITEMS - 1))
+    xs = bytearray(0x1000)
+    ys = bytearray(0x1000)
+    for i in range(ITEMS):
+        xs[2 * i:2 * i + 2], ys[2 * i:2 * i + 2] = data[4 * i:4 * i + 2], data[4 * i + 2:4 * i + 4]
+    data[0:0x1000], data[0x5000:0x6000] = xs, ys
+    variables = {'ItemData::xArray': P('items', 0), 'ItemData::yArray': P('items', 0x5000), 'ItemData::zArray': P('items', 0x1000),
+                 'ItemData::typeArray': P('items', 0x2000), 'ItemData::statusArray': P('items', 0x3000),
+                 'ItemData::nextArray': P('items', 0x4000)}
+    return bytes(data), variables
+
+
+def area(rng):
+    left, top = rng.randrange(65536), rng.randrange(65536)
+    return dict(left=left, top=top, right=edge(rng, 0, 65535, left, left + 300), bottom=edge(rng, 0, 65535, top, top + 300))
+
+
+def on_edges(rng, data, box):
+    """Puts some items on the area's edges, or one beside them."""
+    for i in rng.sample(range(ITEMS), 60):
+        x = rng.choice([box['left'], box['right'], rng.randrange(65536)]) + rng.choice([-1, 0, 0, 1]) & 0xFFFF
+        y = rng.choice([box['top'], box['bottom'], rng.randrange(65536)]) + rng.choice([-1, 0, 0, 1]) & 0xFFFF
+        struct.pack_into('<H', data, 2 * i, x)
+        struct.pack_into('<H', data, 0x5000 + 2 * i, y)
+    return bytes(data)
+
+
+def in_area(rng):
+    box = area(rng)
+    data, variables = items(rng, (box['left'], box['top']))
+    data = on_edges(rng, bytearray(data), box)
+    return Case([Obj('AreaItemFinder', 'finder', 64, referent=rng.randrange(ITEMS), **box)], {'items': data, 'finder': bytes(256)},
+                'b', variables)
+
+
+def find_next(rng):
+    box = area(rng)
+    data, variables = items(rng, (box['left'], box['top']))
+    finder = Obj('AreaItemFinder', 'finder', 64, referent=rng.choice([0, rng.randrange(ITEMS)]), curX=0, curY=rng.randrange(6), **box)
+    return Case([finder], {'items': data, 'finder': bytes(256)}, None, variables)
+
+
+def motion(rng):
+    """A move near an item, its type flags random. A third of the moves end inside the item's box and a
+    third on its top, so that the faces and the surface are reached; the rest pass anywhere near."""
+    data, variables = items(rng)
+    types = bytearray(rng.randbytes(2048 * 8))
+    item = rng.randrange(ITEMS)
+    x, = struct.unpack_from('<H', data, 2 * item)
+    y, = struct.unpack_from('<H', data, 0x5000 + 2 * item)
+    z = data[0x1000 + item]
+    kind, = struct.unpack_from('<H', data, 0x2000 + 2 * item)
+    flags = types[8 * kind:8 * kind + 4]
+    xf, yf, zf = (flags[2] >> 4) * 32, (flags[3] & 15) * 32, (flags[3] >> 4) * 8
+    if struct.unpack_from('<H', data, 0x3000 + 2 * item)[0] & 0x20:
+        xf, yf = yf, xf
+    inside = lambda c, size: (c - rng.randint(0, max(size - 1, 0))) & 0xFFFF
+    move = [rng.choice([0, rng.randint(-64, 64)]) for _ in 'xyz']
+    how = rng.randrange(3)
+    support = rng.choice([0, 1])
+    if how == 0:
+        to = (inside(x, xf), inside(y, yf), (z + rng.randint(0, max(zf - 1, 0))) & 0xFF)
+    elif how == 1:
+        gap = rng.choice([0, 0, 1, 2, rng.randrange(20)])
+        to = (inside(x, xf), inside(y, yf), (z + zf + gap) & 0xFF)
+        support = 1
+    else:
+        near = lambda c, d: (c + rng.randint(-d, d)) & 0xFFFF
+        to = (near(x, 150), near(y, 150), near(z, 40) & 0xFF)
+    frm = ((to[0] - move[0]) & 0xFFFF, (to[1] - move[1]) & 0xFFFF, (to[2] - move[2]) & 0xFF)
+    mflags = struct.pack('<3h', *move) + struct.pack('<HHB', *frm) + struct.pack('<HHB', *to) + bytes(
+        [support] + [rng.choice([0, 1]) for _ in range(4)])
+    tracker = bytearray(rng.randbytes(64))
+    struct.pack_into('<2H3h', tracker, 0, rng.randrange(65536), rng.randrange(65536), rng.randint(1, 256), rng.randint(1, 256),
+                     rng.randint(1, 100))
+    floor = rng.choice([0, rng.randint(0, 40), rng.randint(-5, 300)])
+    if how == 1 and rng.random() < 0.5:
+        floor = gap + rng.choice([-1, 0, 0, 1])
+    struct.pack_into('<h', tracker, 0x1C, floor)
+    variables['GlobalTypes.typeFlags'] = P('types')
+    return Case([P('tracker', 16), W(item), P('flags', 16)],
+                {'items': data, 'types': bytes(types), 'tracker': bytes(16) + bytes(tracker), 'flags': bytes(16) + mflags},
+                None, variables)
+
+
 CASES = {
     'SkipDraw': drawer(0), 'FlipSkipDraw': drawer(0, flip=True),
     'SkipTransformDraw': drawer(1), 'FlipSkipTransformDraw': drawer(1, flip=True),
@@ -248,6 +386,7 @@ CASES = {
     **{f'CacheNodePtr::{n}': cache(result='w') for n in ('getHandle', 'getSizeDiff', 'getType')},
     'CacheNodePtr::setSize': cache('size'), 'CacheNodePtr::setType': cache('word'), 'CacheNodePtr::setSizeDiff': cache('byte'),
     'CacheNodePtr::setHandle': cache('word'), 'CacheNodePtr::shiftFreeBlock': cache('shift'),
+    'AreaItemFinder::inArea': in_area, 'AreaItemFinder::findNext': find_next, 'MotionTracker::check': motion,
     'RandInt': seeded(), 'Ultima5Random': seeded('a', 'b'), 'PseudoRandom': seeded('n'), 'GetRandomSeed': seeded(result='l'),
     'GETCOLORBANKRGB': palette(True), 'SETCOLORBANKRGB': palette(True), 'SETCOLORRGB': palette(False),
     'MoveScreenDownLeft': scroll('x', 'y'), 'MoveScreenDownRight': scroll('x', 'y'),

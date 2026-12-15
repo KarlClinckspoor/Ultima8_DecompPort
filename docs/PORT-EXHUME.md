@@ -232,9 +232,14 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | --- | --- | --- |
 | The shape drawers, `COLLIDE`, boxes, lines and pixels, viewport copies, screen scrolls (24 modules) | 24 | the same as the original: 9,000 random cases each, and with the undefined-behaviour sanitizer |
 | `CACHENOD`, `RANDINT`, `GETRGB`, `SETRGB` (port accesses compared too) | 32 | the same |
-| `AREAFIND`, `MOTCHECK`, `DLASM`, `VIEWFILE`, `CALLDTOR`, the DOS files, the interrupt flag, the sound card | 31 names | not done; the first three call other modules, which the test cannot follow yet |
+| `AREAFIND`, `MOTCHECK` (calls to other modules compared too) | 3 | the same |
+| `DLASM`, `VIEWFILE`, `CALLDTOR`, the DOS files, the interrupt flag, the sound card | 28 names | not done |
 
-A routine that calls DOS or does arithmetic on selectors cannot be run this way. Two things it showed:
+A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
+records what it was given and answers the same to both; the two records are compared. An object with a vtable
+is made by its own constructor on the host and given the game's vtable in DOS, and compared member by member,
+as the two lay it out differently. A routine that calls DOS or does arithmetic on selectors cannot be run this
+way. Two things it showed:
 
 - **`SDFDXF.ASM` loses its stack** on an uncompressed, translucent, mirrored frame that no side cuts: DOS
   crashed. The C++ stops with a message there, and the test leaves that input out.
