@@ -40,7 +40,7 @@ SndMgr::~SndMgr(void)
 	SoundSystemActive = 0;
 	if (samples)
 	{
-		for (int i = 0; i < 256; i++)
+		for (int16 i = 0; i < 256; i++)
 		{
 			if (samples[i].dad)
 			{
@@ -147,7 +147,7 @@ void SndMgr::stop_channel(short channel)
 
 void SndMgr::discard(short sample)
 {
-	int i;
+	int16 i;
 
 	if (samples == 0)
 	{
@@ -188,7 +188,7 @@ void SndMgr::discard(short sample)
 	}
 }
 
-long SndMgr::play(short sample, short priority, short volume, int pitch)
+int32 SndMgr::play(short sample, short priority, short volume, int16 pitch)
 {
 	if (samples[sample].users == 0)
 	{
@@ -200,7 +200,7 @@ long SndMgr::play(short sample, short priority, short volume, int pitch)
 		return 0;
 	}
 	INTS_SAVE_OFF;
-	int channel = get_channel(sample, priority);
+	int16 channel = get_channel(sample, priority);
 	if (channel == -1)
 	{
 		INTS_RESTORE;
@@ -242,9 +242,9 @@ long SndMgr::play(short sample, short priority, short volume, int pitch)
 	return channels[channel].handle;
 }
 
-void SndMgr::rewind(long handle)
+void SndMgr::rewind(int32 handle)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -257,9 +257,9 @@ void SndMgr::rewind(long handle)
 	}
 }
 
-void SndMgr::stop(long handle)
+void SndMgr::stop(int32 handle)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -270,14 +270,14 @@ void SndMgr::stop(long handle)
 	}
 }
 
-long SndMgr::play_ambient(short sample, short priority, short volume, int pitch)
+int32 SndMgr::play_ambient(short sample, short priority, short volume, int16 pitch)
 {
 	if (samples[sample].users == 0)
 	{
 		return 0;
 	}
 	INTS_SAVE_OFF;
-	int channel = get_channel(sample, priority);
+	int16 channel = get_channel(sample, priority);
 	if (channel == -1)
 	{
 		INTS_RESTORE;
@@ -300,9 +300,9 @@ long SndMgr::play_ambient(short sample, short priority, short volume, int pitch)
 	return channels[channel].handle;
 }
 
-void SndMgr::release_ambient(long handle)
+void SndMgr::release_ambient(int32 handle)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -329,9 +329,9 @@ void SndMgr::release_ambient(long handle)
 	}
 }
 
-void SndMgr::stop_ambient(long handle)
+void SndMgr::stop_ambient(int32 handle)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -354,9 +354,9 @@ void SndMgr::stop_ambient(long handle)
 	}
 }
 
-int SndMgr::get_sample_number(long handle)
+int16 SndMgr::get_sample_number(int32 handle)
 {
-	for (int i = 0; i < NUM_CHANNELS; i++)
+	for (int16 i = 0; i < NUM_CHANNELS; i++)
 	{
 		if (channels[i].handle == handle)
 		{
@@ -366,9 +366,9 @@ int SndMgr::get_sample_number(long handle)
 	return -1;
 }
 
-long SndMgr::get_sample_handle(short sample)
+int32 SndMgr::get_sample_handle(short sample)
 {
-	for (int i = 0; i < NUM_CHANNELS; i++)
+	for (int16 i = 0; i < NUM_CHANNELS; i++)
 	{
 		if (channels[i].sample == sample)
 		{
@@ -380,7 +380,7 @@ long SndMgr::get_sample_handle(short sample)
 
 void SndMgr::stop_all(void)
 {
-	int i;
+	int16 i;
 
 	INTS_SAVE_OFF;
 	for (i = 0; i < NUM_CHANNELS; i++)
@@ -408,7 +408,7 @@ void SndMgr::flush(void)
 	stop_all();
 	setmem(suspended, maxSuspended * sizeof(SoundChannel), 0);
 	setmem(channels, sizeof(channels), 0);
-	for (int i = 0; i < sampleCount; i++)
+	for (int16 i = 0; i < sampleCount; i++)
 	{
 		if (samples[i].users)
 		{
@@ -423,9 +423,9 @@ void SndMgr::flush(void)
 	}
 }
 
-void SndMgr::set_volume(long handle, short volume)
+void SndMgr::set_volume(int32 handle, short volume)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -446,9 +446,9 @@ void SndMgr::set_volume(long handle, short volume)
 	}
 }
 
-void SndMgr::set_pitch(long &handle, short rate)
+void SndMgr::set_pitch(int32 &handle, short rate)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -469,9 +469,9 @@ void SndMgr::set_pitch(long &handle, short rate)
 	}
 }
 
-void SndMgr::change_pitch(long &handle, int delta)
+void SndMgr::change_pitch(int32 &handle, int16 delta)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < NUM_CHANNELS && channels[i].handle != handle; i++)
 		;
@@ -496,7 +496,7 @@ void SndMgr::change_pitch(long &handle, int delta)
 // The one thing the mixer takes from the card: which half of the DMA buffer it is playing, 0 or 80h
 // (SBDAC.ASM's DAC_update, with the position read). Everything else, the end of a sound with it,
 // follows from the mixer, which the timer's work runs at the pumps (HOOKGAME.H).
-extern "C" unsigned far u8RpCardHalf(unsigned position)
+extern "C" uint16 far u8RpCardHalf(uint16 position)
 {
 	return SND_READ(0, position & 0x80);
 }
@@ -510,7 +510,7 @@ void SndMgr::update(void)
 // Gives free channels back to suspended ambient sounds.
 void SndMgr::update_ambient(void)
 {
-	int i = 0;
+	int16 i = 0;
 
 	while (activeChannels < NUM_CHANNELS && numSuspended > 0)
 	{
@@ -529,7 +529,7 @@ void SndMgr::update_ambient(void)
 // Loads the next chunk of each streamed sample into the buffer not playing.
 void SndMgr::update_huge_samples(void)
 {
-	int i;
+	int16 i;
 	char *buffer;
 
 	for (i = 0; i < NUM_CHANNELS; i++)
@@ -562,9 +562,9 @@ void SndMgr::update_huge_samples(void)
 
 // Finds a free channel, or takes the one with the lowest priority if it is
 // not above the new sound's.
-int SndMgr::get_channel(short sample, short priority)
+int16 SndMgr::get_channel(short sample, short priority)
 {
-	int i;
+	int16 i;
 
 	if (activeChannels < NUM_CHANNELS)
 	{
@@ -582,7 +582,7 @@ int SndMgr::get_channel(short sample, short priority)
 	else
 	{
 		i = 0;
-		for (int j = 1; j < NUM_CHANNELS; j++)
+		for (int16 j = 1; j < NUM_CHANNELS; j++)
 		{
 			if (channels[j].priority < channels[i].priority)
 			{
@@ -615,7 +615,7 @@ int SndMgr::get_channel(short sample, short priority)
 
 void SndMgr::suspend_ambient(short channel)
 {
-	int i;
+	int16 i;
 
 	if (numSuspended == maxSuspended)
 	{
@@ -635,7 +635,7 @@ void SndMgr::suspend_ambient(short channel)
 
 void SndMgr::resume_ambient(short channel)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < maxSuspended && !suspended[i].handle; i++)
 		;
@@ -655,7 +655,7 @@ void SndMgr::resume_ambient(short channel)
 }
 
 // Called by the driver when a channel finishes its buffer.
-extern "C" void digital_call_back(int channel)
+extern "C" void digital_call_back(int16 channel)
 {
 	if (SoundManager->channels[channel].streamed)
 	{

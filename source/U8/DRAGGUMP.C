@@ -17,14 +17,14 @@
 // Inline in the shared headers when this file was built.
 inline Rect::Rect(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline void NewGump::popVisibility(void) { visibilityStack >>= 2; }
 inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
 inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
 inline Vport::~Vport(void) { free(); }
 inline Rect *Vport::getRect(void) { return &rect; }
-inline void MemHandle::init(char *p, unsigned char owned) { f_00 = (unsigned long)p; f_04 = owned; f_05 = 0; }
+inline void MemHandle::init(char *p, unsigned char owned) { f_00 = (PTRLONG)p; f_04 = owned; f_05 = 0; }
 inline MemHandle::MemHandle(void) { init(0, 0); }
 inline MemHandle::~MemHandle(void) { free(0); }
 inline char *MemHandle::get_ptr(void) { return (char *)f_00; }
@@ -33,19 +33,21 @@ inline void BaseCamera::setNeedSlam(void) { needSlam = 1; }
 // A one-frame shape built in memory: the header, then the frame table.
 struct DragShapeHeader
 {
-	int width;
-	int height;
-	int frames;
-	long offset;
-	int size;
+	int16 width;
+	int16 height;
+	int16 frames;
+	int32 offset;
+	int16 size;
 };
+SIZE_IS(DragShapeHeader, 12);
 
 struct DragFrameHeader
 {
-	int f_00;
-	int f_02;
-	long f_04;
+	int16 f_00;
+	int16 f_02;
+	int32 f_04;
 };
+SIZE_IS(DragFrameHeader, 8);
 
 DrgNewGump::DrgNewGump(NewGumpId id, NewGump *parent) :
 	NewGump(id, parent, 2)
@@ -90,13 +92,13 @@ void DrgNewGump::commandMouseLeft(Event &event)
 			CurrentVport current(&vport);
 			refresh(0, 0, *vport.getRect());
 			pushVisibility(3);
-			unsigned size = EstimateFastWriteSkip(vport, rect.f_00, rect.f_02, rect.f_04, rect.f_06, GumpColorMap[7]);
-			if (size == -1)
+			uint16 size = EstimateFastWriteSkip(vport, rect.f_00, rect.f_02, rect.f_04, rect.f_06, GumpColorMap[7]);
+			if (size == 0xffff)
 				halt(__FILE__, 128);	// __LINE__ in the original file
-			int headerSize = 20;
-			mem.alloc(size + headerSize, 2);
-			int written = FastWriteSkip(vport, rect.f_00, rect.f_02, rect.f_04, rect.f_06, 0, 0, (unsigned char *)mem.get_ptr() + headerSize, GumpColorMap[7]);
-			if (size < written)
+			int16 headerSize = 20;
+			mem.alloc((uint16)(size + headerSize), 2);
+			int16 written = FastWriteSkip(vport, rect.f_00, rect.f_02, rect.f_04, rect.f_06, 0, 0, (unsigned char *)mem.get_ptr() + headerSize, GumpColorMap[7]);
+			if (size < (uint16)written)
 				halt(__FILE__, 141);	// __LINE__ in the original file
 			DragShapeHeader *header = (DragShapeHeader *)mem.get_ptr();
 			header->width = rect.width();
@@ -133,8 +135,8 @@ void DrgNewGump::commandMouseMovement(Event &event)
 {
 	if (dragging)
 	{
-		int dx = event.x - lastX;
-		int dy = event.y - lastY;
+		int16 dx = event.x - lastX;
+		int16 dy = event.y - lastY;
 		dragShape->move(dx, dy);
 		rect.moverel(dx, dy);
 		BaseCamera::setNeedSlam();

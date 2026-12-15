@@ -6,9 +6,9 @@
 #include "IWRITSKP.H"
 
 // Skips to (newX, newY), writing the skips and row offsets on the way.
-int FastSkipMaker::skip_to(short newX, short newY)
+int16 FastSkipMaker::skip_to(short newX, short newY)
 {
-	int size = 0;
+	int16 size = 0;
 	if (y < newY)
 	{
 		if (x < width)
@@ -20,7 +20,7 @@ int FastSkipMaker::skip_to(short newX, short newY)
 		{
 			if (y + 1 < height)
 			{
-				*rowOffset++ = out - (unsigned char *)rowOffset;
+				PUT_NEXT(rowOffset, out - (unsigned char *)rowOffset);
 			}
 			y++;
 			if (newY - y == 1)
@@ -39,13 +39,13 @@ int FastSkipMaker::skip_to(short newX, short newY)
 }
 
 // Size of the skip table FastWriteSkip would build, at most 0xFFFF.
-unsigned EstimateFastWriteSkip(Vport &vport, short x1, short y1, short x2, short y2, short skipColor)
+uint16 EstimateFastWriteSkip(Vport &vport, short x1, short y1, short x2, short y2, short skipColor)
 {
-	int width = x2 - x1 + 1;
-	int height = y2 - y1 + 1;
+	int16 width = x2 - x1 + 1;
+	int16 height = y2 - y1 + 1;
 	ShapeScanner scanner(vport, x1, y1, x2, y2, skipColor);
 	FastSkipMaker maker(0, width, height, 0, 0);
-	long size = height * 2 + 10L;
+	int32 size = height * 2 + 10L;
 
 	while (scanner.find_segment())
 	{
@@ -61,11 +61,11 @@ unsigned EstimateFastWriteSkip(Vport &vport, short x1, short y1, short x2, short
 }
 
 // Builds the skip table of a Vport rectangle into buffer; returns its size.
-int FastWriteSkip(Vport &vport, short x1, short y1, short x2, short y2,
+int16 FastWriteSkip(Vport &vport, short x1, short y1, short x2, short y2,
 	short hotX, short hotY, unsigned char *buffer, short skipColor)
 {
-	int width = x2 - x1 + 1;
-	int height = y2 - y1 + 1;
+	int16 width = x2 - x1 + 1;
+	int16 height = y2 - y1 + 1;
 	ShapeScanner scanner(vport, x1, y1, x2, y2, skipColor);
 	FastSkipMaker maker(buffer, width, height, hotX - x1, hotY - y1);
 

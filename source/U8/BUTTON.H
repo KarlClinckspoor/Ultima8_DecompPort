@@ -1,5 +1,6 @@
 #ifndef BUTTON_H
 #define BUTTON_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 
@@ -19,7 +20,7 @@ public:
 	virtual void draw(short, short) = 0;
 	virtual void select(void) = 0;
 	virtual void unselect(void) = 0;
-	static unsigned selecting;
+	static uint16 selecting;
 };
 
 class PushButton : public RawButton
@@ -32,8 +33,8 @@ public:
 class CycleButton : public RawButton
 {
 public:
-	int _frame;
-	int f_37;
+	int16 _frame;
+	int16 f_37;
 
 	CycleButton(unsigned char, NewGump *);
 };

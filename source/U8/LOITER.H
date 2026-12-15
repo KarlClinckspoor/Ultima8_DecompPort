@@ -1,5 +1,6 @@
 #ifndef LOITER_H
 #define LOITER_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "MLIST.H"
@@ -8,11 +9,11 @@
 class Loiter : public ProcessInterrupt
 {
 public:
-	int count;
+	int16 count;
 
 	Loiter(unsigned short, short);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 };
 
 #endif

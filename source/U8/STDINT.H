@@ -1,5 +1,6 @@
 #ifndef STDINT_H
 #define STDINT_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "MLIST.H"
@@ -17,8 +18,8 @@ class IntList : public List
 {
 public:
 	unsigned char changed;	// a pid was removed during the poll
-	unsigned current;
-	unsigned last;
+	uint16 current;
+	uint16 last;
 
 	void removeFromList(unsigned short);
 };

@@ -1,5 +1,6 @@
 #ifndef BASECAM_H
 #define BASECAM_H
+#include "PORTCPP.H"
 
 #include "DRAGGUMP.H"
 
@@ -25,7 +26,7 @@ public:
 	PanelGump(NewGumpId, NewGump *, Rect, unsigned char);
 	virtual void commandMouseLeft(Event &);
 	virtual void draw(short, short);
-	void printf(int, int, char *, ...);
+	void printf(int16, int16, char *, ...);
 };
 
 class BaseCamera

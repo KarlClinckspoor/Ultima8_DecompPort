@@ -8,15 +8,15 @@
 
 SearchCriteria::SearchCriteria(short command, ...)
 {
-	int pos = 1;
-	int c;
-	int value;
-	int i;
-	int len;
+	int16 pos = 1;
+	int16 c;
+	int16 value;
+	int16 i;
+	int16 len;
 	va_list ap;
 
-	va_start(ap, command);
-	for (c = command; c != '$'; c = va_arg(ap, int))
+	VA_BEGIN(ap, command);
+	for (c = command; c != '$'; c = VA_SMALL(int16, ap))
 	{
 		len = cmdlen(c);
 		if (len + pos < 31)
@@ -24,7 +24,7 @@ SearchCriteria::SearchCriteria(short command, ...)
 			data[pos++] = c;
 			for (i = 1; i < len; i += 2)
 			{
-				value = va_arg(ap, int);
+				value = VA_SMALL(int16, ap);
 				data[pos++] = value & 0xff;
 				data[pos++] = value >> 8;
 			}
@@ -36,7 +36,7 @@ SearchCriteria::SearchCriteria(short command, ...)
 	data[0] = pos;
 }
 
-int SearchCriteria::cmdlen(short c)
+int16 SearchCriteria::cmdlen(short c)
 {
 	if (c == '%')
 		return 3;
@@ -49,8 +49,8 @@ int SearchCriteria::cmdlen(short c)
 
 void SearchCriteria::operator+=(SearchCriteria other)
 {
-	int len = data[0];
-	int otherLen = other.data[0];
+	int16 len = data[0];
+	int16 otherLen = other.data[0];
 	data[0] = len + otherLen - 1;
 	memcpy(&data[len], &other.data[1], otherLen);
 }

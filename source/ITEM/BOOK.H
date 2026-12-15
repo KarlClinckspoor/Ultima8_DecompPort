@@ -1,5 +1,6 @@
 #ifndef BOOK_H
 #define BOOK_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 #include "IRGUMP.H"
@@ -16,10 +17,10 @@ class BookGump : public ItemRelativeGump, public GumpShape
 public:
 	FontType fontType;
 	char *text;
-	unsigned offset;		// start of the page on show
+	uint16 offset;		// start of the page on show
 	unsigned char f_62;
-	unsigned textLength;
-	int isScroll;
+	uint16 textLength;
+	int16 isScroll;
 	Rect f_67;
 	unsigned char mouseDown;
 
@@ -36,13 +37,13 @@ public:
 class Book : public Item
 {
 public:
-	unsigned read(char *);
+	uint16 read(char *);
 };
 
 class Scroll : public Item
 {
 public:
-	unsigned read(char *);
+	uint16 read(char *);
 };
 
 extern Rect bookrect;

@@ -24,16 +24,16 @@ public:
 };
 
 // The map region holding (x, y).
-inline void worldToRegion(unsigned short x, unsigned short y, int &rx, int &ry)
+inline void worldToRegion(unsigned short x, unsigned short y, int16 &rx, int16 &ry)
 {
 	rx = x >> REGION_SHIFT;
 	ry = y >> REGION_SHIFT;
 }
 
-// A criteria string may start with its own length, flagged by len == -1.
+// A criteria string may start with its own length, flagged by len == 0xffff.
 ItemFinder::ItemFinder(Referent start, char *s, unsigned short len)
 {
-	if (len == -1)
+	if (len == 0xffff)
 		len = *s++;
 	first = start;
 	memmove(criteria, s, len);
@@ -66,13 +66,13 @@ unsigned char ItemFinder::meetsSearchCriteria(void)
 	Boolean match;
 	Boolean overflow = FALSE;
 	Boolean underflow = FALSE;
-	int i;
-	int c;
-	int sp = 0;
-	int pc = 0;
-	int value;
+	int16 i;
+	int16 c;
+	int16 sp = 0;
+	int16 pc = 0;
+	int16 value;
 	unsigned short *list;
-	int stack[STACK_SIZE];
+	int16 stack[STACK_SIZE];
 
 	do
 	{
@@ -264,7 +264,7 @@ unsigned char ItemFinder::meetsSearchCriteria(void)
 
 RegionItemFinder::RegionItemFinder(unsigned short x, unsigned short y, char *s, unsigned short len)
 {
-	if (len == -1)
+	if (len == 0xffff)
 		len = *s++;
 	gotoRegion(x, y);
 	memmove(criteria, s, len);
@@ -273,8 +273,8 @@ RegionItemFinder::RegionItemFinder(unsigned short x, unsigned short y, char *s, 
 
 void RegionItemFinder::gotoRegion(unsigned short x, unsigned short y)
 {
-	int rx;
-	int ry;
+	int16 rx;
+	int16 ry;
 
 	worldToRegion(x, y, rx, ry);
 	first = ItemCache::regionStartHash[rx][ry];
@@ -283,7 +283,7 @@ void RegionItemFinder::gotoRegion(unsigned short x, unsigned short y)
 void AreaItemFinder::init(unsigned short x1, unsigned short y1, unsigned short x2, unsigned short y2,
 	char *s, unsigned short len)
 {
-	if (len == -1)
+	if (len == 0xffff)
 		len = *s++;
 	if ((short)x1 < 0)
 		x1 = 0;
@@ -355,14 +355,14 @@ void RecursiveAreaItemFinder::findNext(void)
 
 Boolean RecursiveAreaItemFinder::inArea(void)
 {
-	unsigned x = getX();
-	unsigned y = getY();
+	uint16 x = getX();
+	uint16 y = getY();
 	return left <= x && right >= x && top <= y && bottom >= y;
 }
 
 void ContainerItemFinder::init(Referent container, char *s, unsigned short len)
 {
-	if (len == -1)
+	if (len == 0xffff)
 		len = *s++;
 	first = Item(container).getContents();
 	memmove(criteria, s, len);
@@ -371,7 +371,7 @@ void ContainerItemFinder::init(Referent container, char *s, unsigned short len)
 
 void RecursiveContainerItemFinder::init(Referent top, char *s, unsigned short len)
 {
-	if (len == -1)
+	if (len == 0xffff)
 		len = *s++;
 	container = top;
 	first = Item(top).getContents();
@@ -399,11 +399,11 @@ void RecursiveContainerItemFinder::findNext(void)
 // Finds the items touching the top or bottom face of a surface.
 void SurfaceItemFinder::init(Referent r, char *s, unsigned short len, unsigned char what)
 {
-	int left;
-	int top;
-	int xd;
-	int yd;
-	int zd;
+	int16 left;
+	int16 top;
+	int16 xd;
+	int16 yd;
+	int16 zd;
 
 	surface = r;
 	this->what = what;
@@ -431,25 +431,25 @@ Boolean SurfaceItemFinder::inArea(void)
 {
 	if (found() && surface != referent && AreaItemFinder::inArea())
 	{
-		int xd;
-		int yd;
-		int zd;
+		int16 xd;
+		int16 yd;
+		int16 zd;
 		TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 		xd = flags.xSize * 32;
 		yd = flags.ySize * 32;
 		zd = flags.zSize * 8;
 		zd == 0 && !flags.fixed ? zd = 1 : 0;
 		if ((what & SURFACE_ON) && ItemData::zArray[referent] == z &&
-			ItemData::xArray[referent] - xd + 1 <= x &&
-			ItemData::yArray[referent] - yd + 1 <= y)
+			(uint16)(ItemData::xArray[referent] - xd + 1) <= x &&
+			(uint16)(ItemData::yArray[referent] - yd + 1) <= y)
 		{
 			where = SURFACE_ON;
 			return TRUE;
 		}
 		if ((what & SURFACE_UNDER) &&
-			FoundItem(surface).getZ() == ItemData::zArray[referent] + zd &&
-			ItemData::xArray[referent] - xd + 1 <= x &&
-			ItemData::yArray[referent] - yd + 1 <= y)
+			FoundItem(surface).getZ() == (int16)(ItemData::zArray[referent] + zd) &&
+			(uint16)(ItemData::xArray[referent] - xd + 1) <= x &&
+			(uint16)(ItemData::yArray[referent] - yd + 1) <= y)
 		{
 			where = SURFACE_UNDER;
 			return TRUE;

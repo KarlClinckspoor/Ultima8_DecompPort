@@ -1,5 +1,6 @@
 #ifndef EGG_H
 #define EGG_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "ITEM.H"
@@ -18,14 +19,14 @@ public:
 class TeleporterProcess : public Process
 {
 public:
-	unsigned destMap;
-	unsigned destEgg;
+	uint16 destMap;
+	uint16 destEgg;
 
 	TeleporterProcess(unsigned short);
-	TeleporterProcess(short, int, unsigned char);
+	TeleporterProcess(short, int16, unsigned char);
 	virtual void process(void);
 	void go(unsigned char);
-	static int dontFire;
+	static int16 dontFire;
 };
 
 class Egg : public Item
@@ -33,13 +34,13 @@ class Egg : public Item
 public:
 	Egg(Referent r) { referent = r; }
 
-	int getEggXRange(void);
-	int getEggYRange(void);
+	int16 getEggXRange(void);
+	int16 getEggYRange(void);
 	void setEggXRange(unsigned short);
 	void setEggYRange(unsigned short);
-	int getEggId(void);
+	int16 getEggId(void);
 	void setEggId(unsigned short);
-	int hatch(void);
+	int16 hatch(void);
 };
 
 // Hatches an egg when the avatar walks into its range.
@@ -53,6 +54,6 @@ public:
 	static unsigned char eggOutlineVisible;
 };
 
-int teleportToEgg(short, int, unsigned char);
+int16 teleportToEgg(short, int16, unsigned char);
 
 #endif

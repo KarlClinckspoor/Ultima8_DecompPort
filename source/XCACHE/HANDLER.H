@@ -1,5 +1,6 @@
 #ifndef HANDLER_H
 #define HANDLER_H
+#include "PORTCPP.H"
 
 #include "CACHE.H"
 
@@ -14,13 +15,13 @@ public:
 
 	CacheHandler(CacheNodeType t) { type = t; }
 	~CacheHandler(void);
-	virtual void notifyMoved(unsigned long) {}
-	virtual void cacheOut(unsigned long, unsigned) {}
-	virtual unsigned char verify(unsigned long) { return 1; }
+	virtual void notifyMoved(uint32) {}
+	virtual void cacheOut(uint32, uint16) {}
+	virtual unsigned char verify(uint32) { return 1; }
 	static void init(void);
-	static int reserve(int);
-	static unsigned long *handles;
-	static int numHandles;
+	static int16 reserve(int16);
+	static uint32 *handles;
+	static int16 numHandles;
 };
 
 void initCacheHandler(void);

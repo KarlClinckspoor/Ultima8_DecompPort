@@ -37,7 +37,7 @@ void RestoreMusicProcess::process(void)
 	pop(0);
 }
 
-void RestoreMusicProcess::fail(long result)
+void RestoreMusicProcess::fail(int32 result)
 {
 	restoreMusic();
 	Process::fail(result);

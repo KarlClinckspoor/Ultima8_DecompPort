@@ -23,16 +23,16 @@
 #define INTERRUPT_GATE 6
 #define CALL_GATE 4
 
-unsigned long *Spanky::csIpPtrArray = 0;
-unsigned long *Spanky::csIpPtrRetrievalArray = 0;
+uint32 *Spanky::csIpPtrArray = 0;
+uint32 *Spanky::csIpPtrRetrievalArray = 0;
 unsigned short Spanky::numCsIpPtrs = 0;
 unsigned short Spanky::numCsIpRetrievalPtrs = 0;
 unsigned short Spanky::currentCsIpRetrievalPtr = 0;
 unsigned char Spanky::csIpPtrOverflow = 0;
 unsigned char Spanky::csIpPtrRetrievalOverflow = 0;
 unsigned char Spanky::profiling = 0;
-unsigned long *Spanky::profilePtr = 0;
-long Spanky::nextProfileSlot = 0;
+uint32 *Spanky::profilePtr = 0;
+int32 Spanky::nextProfileSlot = 0;
 unsigned char Spanky::profilerInitialized = 0;
 unsigned char Spanky::intercepting = 0;
 unsigned char Spanky::initialized = 0;
@@ -43,8 +43,8 @@ void *Spanky::patchPointer;
 unsigned short Spanky::setRegsCodeSeg;
 unsigned short Spanky::setRegsOrigCodeOff;
 unsigned short Spanky::setRegsNewCodeOff;
-unsigned long Spanky::originalIdtAddress;
-unsigned long Spanky::newIdtAddress;
+uint32 Spanky::originalIdtAddress;
+uint32 Spanky::newIdtAddress;
 void (*setOrigIdtrCallGate)(void);
 void (*setNewIdtrCallGate)(void);
 
@@ -78,7 +78,7 @@ void uninitSpanky(void)
 void Spanky::init(void)
 {
 	Descriptor gate;
-	int i;
+	int16 i;
 	Descriptor *newIdt;
 	unsigned short newIdtPara;
 	unsigned short origPara;
@@ -105,8 +105,8 @@ void Spanky::init(void)
 	interceptorBuffer = (Descriptor *)MK_FP(interceptorSel, 0);
 	if (interceptorBuffer == 0)
 		halt(__FILE__, 151);	// __LINE__
-	csIpPtrArray = (unsigned long *)new char[CSIP_BUFFER_SIZE];
-	csIpPtrRetrievalArray = (unsigned long *)new char[CSIP_BUFFER_SIZE];
+	csIpPtrArray = (uint32 *)new char[CSIP_BUFFER_SIZE];
+	csIpPtrRetrievalArray = (uint32 *)new char[CSIP_BUFFER_SIZE];
 	if (csIpPtrArray == 0 || csIpPtrRetrievalArray == 0)
 		halt(__FILE__, 161);	// __LINE__
 	getIntJumpTable();
@@ -157,7 +157,7 @@ void Spanky::init(void)
 void Spanky::initIdtGate(void)
 {
 	Descriptor d;
-	unsigned long gatePtr;
+	uint32 gatePtr;
 	FullSelector sel;
 
 	getSetRegsCodeInfo();
@@ -189,7 +189,7 @@ void Spanky::initIdtGate(void)
 
 void Spanky::uninit(void)
 {
-	int i;
+	int16 i;
 
 	if (initialized) {
 		asm pushf
@@ -252,7 +252,7 @@ unsigned char Spanky::isIntact(void)
 {
 	FILE *f;
 	unsigned char intact = 1;
-	int i;
+	int16 i;
 
 	f = fopen("interupt.dat", "w+b");
 	if (f == 0)
@@ -293,7 +293,7 @@ void Spanky::bufferProfileData(void)
 		halt(__FILE__, 509);	// __LINE__
 }
 
-long Spanky::getNextCsIp(void)
+int32 Spanky::getNextCsIp(void)
 {
 	if (numCsIpRetrievalPtrs) {
 		numCsIpRetrievalPtrs--;
@@ -302,7 +302,7 @@ long Spanky::getNextCsIp(void)
 	halt(__FILE__, 521);	// __LINE__
 }
 
-void Spanky::setOriginalIdtAddress(unsigned long address)
+void Spanky::setOriginalIdtAddress(uint32 address)
 {
 	originalIdtAddress = address;
 }
@@ -320,7 +320,7 @@ void Spanky::checkProfiler(void)
 		bufferProfileData();
 		if (!profilerInitialized) {
 			stack = MK_FP(_SS, 0);
-			profilePtr[nextProfileSlot] = (unsigned long)stack;
+			profilePtr[nextProfileSlot] = (uint32)stack;
 			nextProfileSlot++;
 			profilerInitialized = 1;
 		}
@@ -340,8 +340,8 @@ void Spanky::checkProfiler(void)
 void Spanky::toggleProfiler(void)
 {
 	if (profiling) {
-		unsigned long csIp;
-		long slot;
+		uint32 csIp;
+		int32 slot;
 		BaseFile file;
 		char line[82];
 
@@ -359,7 +359,7 @@ void Spanky::toggleProfiler(void)
 		nextProfileSlot = 0;
 		profilerInitialized = 0;
 		if (profilePtr == 0) {
-			profilePtr = (unsigned long *)farmalloc(PROFILE_SLOTS * 4L);
+			profilePtr = (uint32 *)farmalloc(PROFILE_SLOTS * 4L);
 			if (profilePtr == 0)
 				halt(__FILE__, 624);	// __LINE__
 		}

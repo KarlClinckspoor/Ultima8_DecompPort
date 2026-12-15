@@ -1,8 +1,9 @@
 #ifndef CFILE_H
 #define CFILE_H
+#include "PORTCPP.H"
 
 // DOS open modes: access in the low nibble, sharing in the high one.
-enum OpenMode
+enum OpenMode ENUM16
 {
 	ReadOnly = 0x00,
 	WriteOnly = 0x01,
@@ -21,7 +22,7 @@ enum OpenMode
 	RWShareReadWrite = 0x42
 };
 
-enum SeekMode
+enum SeekMode ENUM16
 {
 	FromStart,
 	FromCurrent,
@@ -44,15 +45,15 @@ class BaseFile
 {
 public:
 	char filename[80];
-	int handle;
+	int16 handle;
 	OpenMode mode;
 
 	BaseFile(void);
 	BaseFile(const char *, OpenMode);
 	~BaseFile(void);
-	virtual long read(char *, long, long = -1);
-	virtual long write(char *, long, long = -1);
-	virtual void fileError(int, char * = 0, int = -1);
+	virtual int32 read(char *, int32, int32 = -1);
+	virtual int32 write(char *, int32, int32 = -1);
+	virtual void fileError(int16, char * = 0, int16 = -1);
 	void clear(void);
 	void open(const char *, OpenMode);
 	unsigned char eof(void);
@@ -62,35 +63,35 @@ public:
 	void openAppend(const char *, OpenMode);
 	void create(const char *, OpenMode);
 	void close(void);
-	long seek(long, SeekMode = FromStart);
-	int readString(char *, short, long = -1);
-	long size(void);
-	long getTime(void);
+	int32 seek(int32, SeekMode = FromStart);
+	int16 readString(char *, short, int32 = -1);
+	int32 size(void);
+	int32 getTime(void);
 	char readable(void);
 	char writeable(void);
 	char executable(void);
-	int flush(void);
-	long tell(void);
-	void relocate(long, long, long, BaseFile * = 0);
-	void setSize(long);
+	int16 flush(void);
+	int32 tell(void);
+	void relocate(int32, int32, int32, BaseFile * = 0);
+	void setSize(int32);
 	void setFilename(char *);
 	unsigned char is_valid(void);
 };
 
-int TranslateMode(OpenMode);
+int16 TranslateMode(OpenMode);
 
 extern char *FileModeName[16];
 
 // DOS file routines; each sets fileerr to the DOS error, or 0.
 extern "C" {
-int SafeOpenFile(const char *, int);
-int SafeCreateFile(const char *, int);
-int CloseFile(int);
-long ReadFile(int, long, long, void *);
-char WriteFile(int, long, long, void *);
-long SeekFile(int, long, int);
+int16 SafeOpenFile(const char *, int16);
+int16 SafeCreateFile(const char *, int16);
+int16 CloseFile(int16);
+int32 ReadFile(int16, int32, int32, void *);
+char WriteFile(int16, int32, int32, void *);
+int32 SeekFile(int16, int32, int16);
 unsigned char file_exists(const char *);
-extern int fileerr;
+extern int16 fileerr;
 }
 
 #endif

@@ -1,5 +1,6 @@
 #ifndef COLBUF_H
 #define COLBUF_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 #include "ITEMDATA.H"
@@ -29,12 +30,12 @@ public:
 class CollisionBuffer
 {
 public:
-	static int volumeFlags(TypeFlag &);
-	static int surfaceFlags(TypeFlag &);
-	static int get(unsigned short, unsigned short, unsigned char);
-	static int getCell(short, short, short);
-	static int scanAreaCell(short, short, short, short, short, short);
-	static int scanArea(unsigned short, unsigned short, unsigned short, unsigned short, unsigned char, unsigned char);
+	static int16 volumeFlags(TypeFlag &);
+	static int16 surfaceFlags(TypeFlag &);
+	static int16 get(unsigned short, unsigned short, unsigned char);
+	static int16 getCell(short, short, short);
+	static int16 scanAreaCell(short, short, short, short, short, short);
+	static int16 scanArea(unsigned short, unsigned short, unsigned short, unsigned short, unsigned char, unsigned char);
 	static Boolean isSupported(Referent);
 };
 

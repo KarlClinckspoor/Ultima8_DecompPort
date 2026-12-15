@@ -1,5 +1,6 @@
 #ifndef BARK_H
 #define BARK_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "CAFONT.H"
@@ -24,12 +25,12 @@ class BarkGump : public ItemRelativeGump
 public:
 	FontType fontType;
 	char *text;
-	int rectIndex;		// slot taken in rects, or -1
-	unsigned offset;	// start of the page shown, or -1 before the first
+	int16 rectIndex;		// slot taken in rects, or -1
+	uint16 offset;	// start of the page shown, or -1 before the first
 	unsigned char f_60;
-	unsigned screenX;		// where the item is on screen
-	unsigned screenY;
-	unsigned textLength;
+	uint16 screenX;		// where the item is on screen
+	uint16 screenY;
+	uint16 textLength;
 	Rect itemRect;		// the item's own shape on screen
 
 	BarkGump(NewGump *, unsigned short, char *, unsigned char, unsigned short);
@@ -44,7 +45,7 @@ public:
 	void nextPage(void);
 	static void load(BaseFile *);
 	static void save(BaseFile *);
-	static int numBarks;
+	static int16 numBarks;
 	static Rect rects[30];
 };
 

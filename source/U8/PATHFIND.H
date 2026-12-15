@@ -1,5 +1,6 @@
 #ifndef PATHFIND_H
 #define PATHFIND_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "TYPE.H"
@@ -16,19 +17,19 @@ public:
 	unsigned char sweeping;
 	unsigned char sweepLeft;
 	unsigned char targetSolid;
-	int bestDist;
-	int closeEnough;
-	unsigned maxSteps;
-	unsigned steps;
+	int16 bestDist;
+	int16 closeEnough;
+	uint16 maxSteps;
+	uint16 steps;
 	unsigned char testOnly;	// plan the path without animating
 	unsigned char arrived;
-	unsigned target;
+	uint16 target;
 
 	PathFinder(unsigned short, unsigned short, WorldPoint, unsigned short, unsigned char);
 	PathFinder(unsigned short, unsigned short, unsigned short, unsigned char);
 	virtual void process(void);
-	virtual void pop(long);
-	virtual void fail(long);
+	virtual void pop(int32);
+	virtual void fail(int32);
 	void end(void);
 	char getLegalDir(WorldPoint *);
 };

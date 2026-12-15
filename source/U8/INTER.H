@@ -1,5 +1,6 @@
 #ifndef INTER_H
 #define INTER_H
+#include "PORTCPP.H"
 
 // A usecode process's stack; it grows down from the top of the buffer.
 class Data
@@ -8,30 +9,30 @@ public:
 	char buffer[200];
 	char *sp;
 	char *top;
-	unsigned bp;
+	uint16 bp;
 
 	Data(char *, unsigned short);
 	void operator=(Data &);
-	void makeFrame(int);
+	void makeFrame(int16);
 
-	int popWord(void) { int v = *(int *)sp; sp += 2; return v; }
-	long popLong(void) { long v = *(long *)sp; sp += 4; return v; }
+	int16 popWord(void) { int16 v = *(int16 *)sp; sp += 2; return v; }
+	int32 popLong(void) { int32 v = *(int32 *)sp; sp += 4; return v; }
 	void pushByte(char v) { *(sp -= 1) = v; }
-	void pushWord(int v) { *(int *)(sp -= 2) = v; }
-	void pushLong(long v) { *(long *)(sp -= 4) = v; }
-	void pushPtr(char *p) { *(char **)(sp -= 4) = p; }
-	void reserve(int size) { sp -= size; }
-	char *stackPtr(int offset) { return sp + offset; }
-	int stackWord(int offset) { return *(int *)(sp + offset); }
+	void pushWord(int16 v) { *(int16 *)(sp -= 2) = v; }
+	void pushLong(int32 v) { *(int32 *)(sp -= 4) = v; }
+	void pushPtr(char *p) { FAR_STORE(sp -= 4, p); }
+	void reserve(int16 size) { sp -= size; }
+	char *stackPtr(int16 offset) { return sp + offset; }
+	int16 stackWord(int16 offset) { return *(int16 *)(sp + offset); }
 
 	// Locals live at negative offsets from bp, arguments at positive ones.
-	char *localPtr(int offset) { return (char *)this + bp + offset; }
-	char localByte(int offset) { return ((char *)this + bp)[offset]; }
-	int localWord(int offset) { return *(int *)((char *)this + bp + offset); }
-	long localLong(int offset) { return *(long *)((char *)this + bp + offset); }
-	void setLocalByte(int offset, char v) { ((char *)this + bp)[offset] = v; }
-	void setLocalWord(int offset, int v) { *(int *)((char *)this + bp + offset) = v; }
-	void setLocalLong(int offset, long v) { *(long *)((char *)this + bp + offset) = v; }
+	char *localPtr(int16 offset) { return (char *)this + bp + offset; }
+	char localByte(int16 offset) { return ((char *)this + bp)[offset]; }
+	int16 localWord(int16 offset) { return *(int16 *)((char *)this + bp + offset); }
+	int32 localLong(int16 offset) { return *(int32 *)((char *)this + bp + offset); }
+	void setLocalByte(int16 offset, char v) { ((char *)this + bp)[offset] = v; }
+	void setLocalWord(int16 offset, int16 v) { *(int16 *)((char *)this + bp + offset) = v; }
+	void setLocalLong(int16 offset, int32 v) { *(int32 *)((char *)this + bp + offset) = v; }
 };
 
 class Debugger;
@@ -51,16 +52,16 @@ public:
 		suspended = 0;
 		process = owner;
 	}
-	void jump(long);
-	void jumpFar(long);
-	int interpret(long &);
+	void jump(int32);
+	void jumpFar(int32);
+	int16 interpret(int32 &);
 };
 
 // One word of a dependency list: a pid or a DEP_ operator.
 class ProcessSel
 {
 public:
-	unsigned pid;
+	uint16 pid;
 
 	ProcessSel(void);
 	ProcessSel(unsigned short p) { pid = p; }
@@ -68,11 +69,15 @@ public:
 	unsigned char isProcess(void) { return !isOperator(); }
 };
 
-int numToStr(unsigned short);
-long strToNum(char *);
+int16 numToStr(unsigned short);
+int32 strToNum(char *);
 void *resolve(unsigned short);
+#ifndef __TURBOC__
+// Calls intrinsic number with the DOS argument bytes at args; its result as DX:AX.
+int32 port_intrinsic(uint16 number, char *args, int16 argBytes);
+#endif
 
 extern Debugger *debugger;
-extern unsigned unkDebug;
+extern uint16 unkDebug;
 
 #endif

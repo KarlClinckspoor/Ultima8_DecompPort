@@ -26,17 +26,17 @@ inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline Index::Index(void) { size = 0; offset = 0; }
 
-void main(int, char **);
+void main(int16, char **);
 
 Overload *RoutineIndex::overloadTable = 0;
-long RoutineIndex::unkMemoryUsed = 0;
-long RoutineIndex::maxUnkMemory = 0x19000L;
+int32 RoutineIndex::unkMemoryUsed = 0;
+int32 RoutineIndex::maxUnkMemory = 0x19000L;
 FastFlex *usecodeFile = 0;
 unsigned char failedInit = 0;
 unsigned char unkInitted = 0;
 UnitIndex RoutineIndex::unitIndex[MAX_UNITS];
 void **cTable;
-unsigned numCFunctions;
+uint16 numCFunctions;
 
 // Turns a C prototype from the link map ("name(int, char far*)") into the
 // name the usecode file uses for it.  Returns 0 if the line has no name.
@@ -150,8 +150,8 @@ unsigned char mangleName(char *mangled, char *name)
 // Replaces each "$type$" in a mangled name with "i".
 void enumMangle(char *out, const char *in)
 {
-	int i = 0;
-	int j = 0;
+	int16 i = 0;
+	int16 j = 0;
 
 	while (in[i])
 	{
@@ -179,12 +179,13 @@ void enumMangle(char *out, const char *in)
 // Builds cTable, the address of every C function usecode can call.  The
 // addresses come from the link map when it is newer than the cached table
 // (unkcoff.dat), whose last entry is the address of main.
+#ifdef __TURBOC__
 void initCFunctions(void)
 {
-	unsigned mainSeg;
+	uint16 mainSeg;
 	unsigned char useCache;
-	int delta;
-	unsigned i;
+	int16 delta;
+	uint16 i;
 	FileSpec coffSpec(0, UsecodeDir, "unkcoff", ".dat");
 	FileSpec symSpec(0, UsecodeDir, "unkcsym", ".dat");
 	FileSpec mapSpec(0, 0, "u8", ".map");
@@ -195,10 +196,10 @@ void initCFunctions(void)
 		if (mapSpec.isYounger(symSpec) || symSpec.isYounger(coffSpec))
 		{
 			FILE *map;
-			unsigned long size;
+			uint32 size;
 			char *symbols;
 			char line[200];
-			unsigned j;
+			uint16 j;
 
 			map = fopen(mapSpec, "rb");
 			if (map == 0)
@@ -224,7 +225,7 @@ void initCFunctions(void)
 			{
 				char *name;
 				unsigned char found;
-				unsigned n;
+				uint16 n;
 				char *sym;
 				char mangled[256];
 
@@ -244,8 +245,8 @@ void initCFunctions(void)
 					{
 						if (!strcmp(sym, WorkString.string) || !strcmp(sym, mangled))
 						{
-							unsigned seg;
-							unsigned off;
+							uint16 seg;
+							uint16 off;
 
 							line[5] = 0;
 							line[10] = 0;
@@ -290,7 +291,7 @@ void initCFunctions(void)
 	if (useCache)
 	{
 		BaseFile coffFile(coffSpec, ReadWrite);
-		unsigned size = coffFile.size();
+		uint16 size = coffFile.size();
 
 		numCFunctions = size / 4;
 		cTable = new void *[numCFunctions];
@@ -303,12 +304,18 @@ void initCFunctions(void)
 	delta = (FP_SEG(main) >> 3) - mainSeg;
 	for (i = 0; i < numCFunctions; i++)
 	{
-		unsigned seg = (FP_SEG(cTable[i]) + delta) << 3;
-		unsigned sel = seg | 7;
+		uint16 seg = (FP_SEG(cTable[i]) + delta) << 3;
+		uint16 sel = seg | 7;
 
 		cTable[i] = MK_FP(sel, FP_OFF(cTable[i]));
 	}
 }
+#else
+// The port calls them by number (port_intrinsic) and has no addresses to look up.
+void initCFunctions(void)
+{
+}
+#endif
 
 // Opens the usecode file for the avatar's language.
 void initUnk(void)
@@ -335,10 +342,10 @@ void reloadUnk(void)
 }
 
 // Starts the item's usecode for an event, if its unit handles that event.
-unsigned char spawnUnk(Item *item, unsigned long event, unsigned short number, unsigned short &pid, unsigned long arg)
+unsigned char spawnUnk(Item *item, uint32 event, unsigned short number, unsigned short &pid, uint32 arg)
 {
 	UnkProcess *process;
-	unsigned unit;
+	uint16 unit;
 
 	if (failedInit)
 		return 0;
@@ -361,7 +368,7 @@ unsigned char spawnUnk(Item *item, unsigned long event, unsigned short number, u
 	return 0;
 }
 
-UnkProcess::UnkProcess(unsigned long *dest, void *thisPtr, unsigned short size, unsigned short unitNumber, unsigned short entry, unsigned char isOffset, char *args, int argSize) :
+UnkProcess::UnkProcess(uint32 *dest, void *thisPtr, unsigned short size, unsigned short unitNumber, unsigned short entry, unsigned char isOffset, char *args, int16 argSize) :
 	routine((char *)thisPtr, size, RoutineIndex::getCode(unitNumber, entry, isOffset, -1), this)
 {
 	Kernel::setIdString(pid, RoutineIndex::overloadTable[unitNumber].name);
@@ -375,7 +382,7 @@ UnkProcess::UnkProcess(unsigned long *dest, void *thisPtr, unsigned short size, 
 	if (args)
 	{
 		char *thisSp = routine.sp;
-		unsigned length = argSize;
+		uint16 length = argSize;
 
 		routine.sp -= length;
 		memcpy(routine.sp, args, argSize);
@@ -383,7 +390,7 @@ UnkProcess::UnkProcess(unsigned long *dest, void *thisPtr, unsigned short size, 
 		{
 			char *p = thisSp;
 
-			*(long *)(routine.sp -= 4) = (long)p;
+			*(int32 *)(routine.sp -= 4) = FAR_LONG(p);
 			thisOffset = routine.sp - routine.buffer;
 		}
 	}
@@ -396,7 +403,7 @@ UnkProcess::UnkProcess(unsigned long *dest, void *thisPtr, unsigned short size, 
 
 void UnkProcess::process(void)
 {
-	int status;
+	int16 status;
 
 	running = 1;
 	status = routine.interpret(result);
@@ -433,7 +440,7 @@ void UnkProcess::freeMemory(void)
 
 void UnkProcess::save(BaseFile *file)
 {
-	unsigned offset;
+	uint16 offset;
 
 	Process::save(file);
 	file->write((char *)&thisOffset, 2);
@@ -446,8 +453,8 @@ void UnkProcess::save(BaseFile *file)
 
 void UnkProcess::load(BaseFile *file)
 {
-	int spOffset;
-	unsigned offset;
+	int16 spOffset;
+	uint16 offset;
 
 	Process::load(file);
 	spOffset = routine.sp - routine.buffer;
@@ -460,7 +467,7 @@ void UnkProcess::load(BaseFile *file)
 	}
 	resultDest = 0;
 	if (thisOffset)
-		*(char **)&routine.buffer[thisOffset] = &routine.buffer[200 - thisSize];
+		*(int32 *)&routine.buffer[thisOffset] = FAR_LONG(&routine.buffer[200 - thisSize]);
 	routine.sp = &routine.buffer[spOffset];
 	routine.top = &routine.buffer[200];
 	file->read((char *)&offset, 2);
@@ -476,8 +483,8 @@ RoutineIndex::RoutineIndex(void)
 // Returns the unit's cache entry, or 0 with slot set to a free entry.
 UnitIndex *RoutineIndex::findUnit(unsigned short unit, UnitIndex *&slot)
 {
-	unsigned i;
-	int unused = -1;
+	uint16 i;
+	int16 unused = -1;
 	UnitIndex *index = unitIndex;
 
 	for (i = 0; i < MAX_UNITS; i++, index++)
@@ -505,11 +512,11 @@ UnitIndex *RoutineIndex::findUnit(unsigned short unit, UnitIndex *&slot)
 	return 0;
 }
 
-int RoutineIndex::getNumFree(void)
+int16 RoutineIndex::getNumFree(void)
 {
-	int count = 0;
+	int16 count = 0;
 	UnitIndex *index = unitIndex;
-	unsigned i;
+	uint16 i;
 
 	for (i = 0; i < MAX_UNITS; i++, index++)
 		if (index->unit == 0 || index->useCount == 0)
@@ -519,7 +526,7 @@ int RoutineIndex::getNumFree(void)
 
 RoutineIndex::~RoutineIndex(void)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < MAX_UNITS; i++)
 		if (unitIndex[i].code)
@@ -528,7 +535,7 @@ RoutineIndex::~RoutineIndex(void)
 
 // The code of a unit's routine: entry is an offset into the unit when
 // isOffset is set, else an event number.
-char *RoutineIndex::getCode(unsigned short unit, unsigned short entry, unsigned char isOffset, long offset)
+char *RoutineIndex::getCode(unsigned short unit, unsigned short entry, unsigned char isOffset, int32 offset)
 {
 	UnitIndex *slot = 0;
 	UnitIndex *index;
@@ -538,7 +545,7 @@ char *RoutineIndex::getCode(unsigned short unit, unsigned short entry, unsigned 
 	if (index == 0)
 	{
 		UnitFile file;
-		unsigned size = file.getSize(unit);
+		uint16 size = file.getSize(unit);
 
 		while (unkMemoryUsed + size > maxUnkMemory && cacheOut(-1))
 			;
@@ -553,10 +560,10 @@ char *RoutineIndex::getCode(unsigned short unit, unsigned short entry, unsigned 
 	if (isOffset)
 		code += entry;
 	else
-		code += ((long *)index->code)[entry];
+		code += ((int32 *)index->code)[entry];
 
 	if (offset != -1)
-		code += (unsigned)offset;
+		code += (uint16)offset;
 	return code;
 }
 
@@ -572,9 +579,9 @@ void RoutineIndex::markUnused(unsigned short unit)
 }
 
 // Frees a unit's cached code; -1 picks the last unused one.
-unsigned char RoutineIndex::cacheOut(int which)
+unsigned char RoutineIndex::cacheOut(int16 which)
 {
-	int i;
+	int16 i;
 
 	if (which == -1)
 	{

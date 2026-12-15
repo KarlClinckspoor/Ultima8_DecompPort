@@ -1,5 +1,6 @@
 #ifndef CACHE_H
 #define CACHE_H
+#include "PORTCPP.H"
 
 #include "CDESC.H"
 
@@ -12,7 +13,7 @@
 
 class CacheHandler;
 
-enum CacheNodeType
+enum CacheNodeType ENUM16
 {
 	CacheNodeType_0
 };
@@ -21,32 +22,33 @@ enum CacheNodeType
 struct CacheNode
 {
 	CacheNodeType type;
-	unsigned handle;
-	long size;
+	uint16 handle;
+	int32 size;
 	unsigned char sizeDiff;
-	long sum;
-	long next;
-	long prev;
-	long less;
-	long more;
+	int32 sum;
+	int32 next;
+	int32 prev;
+	int32 less;
+	int32 more;
 };
+SIZE_IS(CacheNode, 29);
 
 class CacheNodePtr
 {
 public:
-	unsigned long offset;
+	uint32 offset;
 
 	CacheNodePtr(void) {}
-	CacheNodePtr(unsigned long o) { offset = o; }
-	static void *getPtr(unsigned long o) { return makePtr(base + o); }
+	CacheNodePtr(uint32 o) { offset = o; }
+	static void *getPtr(uint32 o) { return makePtr(base + o); }
 	void free(void) { deallocate(*this); }
-	unsigned char isFree(void) { return getHandle() == FREE_HANDLE; }
-	unsigned char isAllocated(void) { return getHandle() < FREE_HANDLE; }
-	unsigned char isDummy(void) { return getHandle() == 0xffff; }
+	unsigned char isFree(void) { return (uint16)getHandle() == FREE_HANDLE; }
+	unsigned char isAllocated(void) { return (uint16)getHandle() < FREE_HANDLE; }
+	unsigned char isDummy(void) { return (uint16)getHandle() == 0xffff; }
 
 	void freeSpaceToBlockMru(void);
 	void makeMru(void);
-	int unlinkFromMruThread(void);
+	int16 unlinkFromMruThread(void);
 	void unlinkFromBlockThread(void);
 	void blockThreadInsertAfter(CacheNodePtr);
 	void mruThreadReplace(CacheNodePtr);
@@ -55,47 +57,47 @@ public:
 	void reset(CacheNodePtr);
 	void shiftUpSet(CacheNodePtr);
 	static void setDummyNodes(void);
-	long getSum(void);
-	long getSize(void);
-	long getLess(void);
-	long getMore(void);
-	long getNext(void);
-	long getPrev(void);
-	int getHandle(void);
-	unsigned getSizeDiff(void);
-	int getType(void);
-	void setSize(long);
-	void setSum(long);
+	int32 getSum(void);
+	int32 getSize(void);
+	int32 getLess(void);
+	int32 getMore(void);
+	int32 getNext(void);
+	int32 getPrev(void);
+	int16 getHandle(void);
+	uint16 getSizeDiff(void);
+	int16 getType(void);
+	void setSize(int32);
+	void setSum(int32);
 	void setNext(CacheNodePtr);
 	void setPrev(CacheNodePtr);
 	void setType(CacheNodeType);
 	void setSizeDiff(unsigned char);
-	void setHandle(unsigned);
-	void *shiftUpAsm(long);
-	void shiftFreeBlock(long);
-	static void initCache(long);
+	void setHandle(uint16);
+	void *shiftUpAsm(int32);
+	void shiftFreeBlock(int32);
+	static void initCache(int32);
 	static void uninitCache(void);
 	static void allocateCache(void);
 	static void attach(CacheHandler *, CacheNodeType);
 	static void detach(CacheNodeType);
 	static void createDummyNodes(void);
-	static CacheNodePtr findSpace(long);
-	static long allocate(long, unsigned, CacheNodeType);
+	static CacheNodePtr findSpace(int32);
+	static int32 allocate(int32, uint16, CacheNodeType);
 	static void findLargestFreeNode(void);
-	static long deallocate(CacheNodePtr);
-	static void externalDeallocate(unsigned long);
-	static void release(long);
-	static void garbageCollect(long);
+	static int32 deallocate(CacheNodePtr);
+	static void externalDeallocate(uint32);
+	static void release(int32);
+	static void garbageCollect(int32);
 	void merge(void);
-	void shiftUp(long);
+	void shiftUp(int32);
 	void shiftUpToFreeBlock(void);
-	static int deallocateLru(CacheNodeType);
+	static int16 deallocateLru(CacheNodeType);
 	static void verifyFailed(unsigned short, char *, unsigned short);
 	static void verify(char *, unsigned short);
 	static void dumpCache(unsigned char);
 	void dump(void);
 	static void profileCache(void);
-	static int getPercentFull(void);
+	static int16 getPercentFull(void);
 	static void save(char *);
 	static void load(char *);
 	static void *memBase;
@@ -103,29 +105,29 @@ public:
 	static CacheNodePtr blockRoot;
 	static CacheNodePtr freeRoot;
 	static CacheNodePtr largestFreeNode;
-	static long totalBytes;
-	static long freeBytes;
-	static unsigned totalBlocks;
-	static unsigned totalAllocatedBlocks;
-	static unsigned totalFreeBlocks;
-	static long largestFreeBytes;
-	static long allocatedBytes;
-	static long slop;
-	static unsigned garbageCount;
-	static unsigned long base;
-	static unsigned numHandlers;
+	static int32 totalBytes;
+	static int32 freeBytes;
+	static uint16 totalBlocks;
+	static uint16 totalAllocatedBlocks;
+	static uint16 totalFreeBlocks;
+	static int32 largestFreeBytes;
+	static int32 allocatedBytes;
+	static int32 slop;
+	static uint16 garbageCount;
+	static uint32 base;
+	static uint16 numHandlers;
 	static unsigned char hasUninit;
-	static unsigned initialized;
+	static uint16 initialized;
 	static CacheHandler *handlers[7];
 };
 
-void initCache(long);
+void initCache(int32);
 void pascal UNINITCACHE(unsigned short);
 void uninitCache(void);
 void verifyCache(char *, short);
 void profileCache(void);
 void dump(void);
 
-extern unsigned haltOnFail;
+extern uint16 haltOnFail;
 
 #endif

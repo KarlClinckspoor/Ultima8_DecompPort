@@ -18,17 +18,17 @@ public:
 inline Item itemOf(Referent r) { return ZItem(r); }
 
 // The world corner of region (rx, ry).
-inline void regionOrigin(int rx, int ry, int &x, int &y)
+inline void regionOrigin(int16 rx, int16 ry, int16 &x, int16 &y)
 {
 	x = rx << 9;
 	y = ry << 9;
 }
 
 // How far a height shifts an item along x and y on screen.
-inline int zToXY(unsigned char z) { return z * 4; }
+inline int16 zToXY(unsigned char z) { return z * 4; }
 
 // A shape's size in world units.
-inline void footprint(TypeFlag &type, int &xd, int &yd, int &zd)
+inline void footprint(TypeFlag &type, int16 &xd, int16 &yd, int16 &zd)
 {
 	xd = type.xSize * 32;
 	yd = type.ySize * 32;
@@ -67,17 +67,17 @@ void Zbuffer::init(void)
 
 void Zbuffer::make(void)
 {
-	int i, j, rx, ry;
+	int16 i, j, rx, ry;
 	Referent r;
-	int xd, yd, zd, left, top, right, bottom;
-	int originX, originY;
+	int16 xd, yd, zd, left, top, right, bottom;
+	int16 originX, originY;
 	unsigned char z, roof;
 	Item item;
 	TypeFlag type;
-	unsigned h = ItemCache::regionsIn.minSum + 7;
-	unsigned v = ItemCache::regionsIn.minDiff + 3;
-	int rx0 = ((h + v) >> 1) - 4;
-	int ry0 = ((h - v) >> 1) - 4;
+	uint16 h = ItemCache::regionsIn.minSum + 7;
+	uint16 v = ItemCache::regionsIn.minDiff + 3;
+	int16 rx0 = ((uint16)(h + v) >> 1) - 4;
+	int16 ry0 = ((uint16)(h - v) >> 1) - 4;
 	init();
 	roof = Camera::roof();
 	regionOrigin(rx0, ry0, originX, originY);
@@ -96,26 +96,26 @@ void Zbuffer::make(void)
 					if (type.fixed && type.occl && ((!Camera::disableDrawBit && type.draw) || ItemData::zArray[item.referent] < roof))
 					{
 						footprint(type, xd, yd, zd);
-						int lift = zToXY(ItemData::zArray[item.referent]);
-						unsigned x = ItemData::xArray[item.referent] - originX - lift;
-						unsigned y = ItemData::yArray[item.referent] - originY - lift;
+						int16 lift = zToXY(ItemData::zArray[item.referent]);
+						uint16 x = ItemData::xArray[item.referent] - originX - lift;
+						uint16 y = ItemData::yArray[item.referent] - originY - lift;
 						z = ItemData::zArray[item.referent];
-						int x1 = x - zd * 4;
-						int y1 = y - zd * 4;
-						left = ((x1 - xd) >> 5) + 1;
+						int16 x1 = x - zd * 4;
+						int16 y1 = y - zd * 4;
+						left = ((int16)(x1 - xd) >> 5) + 1;
 						if (left < 0)
 							left = 0;
-						top = ((y1 - yd) >> 5) + 1;
+						top = ((int16)(y1 - yd) >> 5) + 1;
 						if (top < 0)
 							top = 0;
-						right = ((x1 + 1) >> 5) - 1;
+						right = ((int16)(x1 + 1) >> 5) - 1;
 						if (right >= ZBUFFER_SIZE)
 							right = ZBUFFER_SIZE - 1;
-						bottom = ((y1 + 1) >> 5) - 1;
+						bottom = ((int16)(y1 + 1) >> 5) - 1;
 						if (bottom >= ZBUFFER_SIZE)
 							bottom = ZBUFFER_SIZE - 1;
-						for (int cx = left; cx <= right; cx++)
-							for (int cy = top; cy <= bottom; cy++)
+						for (int16 cx = left; cx <= right; cx++)
+							for (int16 cy = top; cy <= bottom; cy++)
 								if (buffer[cx][cy] < z)
 									buffer[cx][cy] = z;
 					}
@@ -127,30 +127,30 @@ void Zbuffer::make(void)
 
 unsigned char Zbuffer::isHidden(Referent r)
 {
-	int xd, yd, zd, left, top, right, bottom;
+	int16 xd, yd, zd, left, top, right, bottom;
 	TypeFlag type;
-	int originX, originY;
-	unsigned x, y;
-	int x1, y1;
+	int16 originX, originY;
+	uint16 x, y;
+	int16 x1, y1;
 	unsigned char z, hidden;
-	unsigned h = ItemCache::regionsIn.minSum + 7;
-	unsigned v = ItemCache::regionsIn.minDiff + 3;
-	int rx0 = ((h + v) >> 1) - 4;
-	int ry0 = ((h - v) >> 1) - 4;
+	uint16 h = ItemCache::regionsIn.minSum + 7;
+	uint16 v = ItemCache::regionsIn.minDiff + 3;
+	int16 rx0 = ((uint16)(h + v) >> 1) - 4;
+	int16 ry0 = ((uint16)(h - v) >> 1) - 4;
 	ZItem item(r);
 	regionOrigin(rx0, ry0, originX, originY);
 	type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 	footprint(type, xd, yd, zd);
-	int lift = zToXY(ItemData::zArray[item.referent]);
+	int16 lift = zToXY(ItemData::zArray[item.referent]);
 	x = ItemData::xArray[item.referent] - originX - lift;
 	y = ItemData::yArray[item.referent] - originY - lift;
 	z = ItemData::zArray[item.referent];
 	x1 = x - zd * 4;
 	y1 = y - zd * 4;
-	left = (x1 - xd + 1) >> 5;
+	left = (int16)(x1 - xd + 1) >> 5;
 	if (left < 0)
 		left = 0;
-	top = (y1 - yd + 1) >> 5;
+	top = (int16)(y1 - yd + 1) >> 5;
 	if (top < 0)
 		top = 0;
 	right = x >> 5;
@@ -160,9 +160,9 @@ unsigned char Zbuffer::isHidden(Referent r)
 	if (bottom >= ZBUFFER_SIZE)
 		bottom = ZBUFFER_SIZE - 1;
 	hidden = left <= right && top <= bottom;
-	for (int cx = left; cx <= right; cx++)
+	for (int16 cx = left; cx <= right; cx++)
 	{
-		for (int cy = top; cy <= bottom; cy++)
+		for (int16 cy = top; cy <= bottom; cy++)
 		{
 			if (buffer[cx][cy] <= z)
 			{

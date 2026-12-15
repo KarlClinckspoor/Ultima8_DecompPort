@@ -1,5 +1,6 @@
 #ifndef DRAGGUMP_H
 #define DRAGGUMP_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 
@@ -12,15 +13,15 @@ class DrgNewGump : public NewGump
 {
 public:
 	Shape *dragShape;	// the gump's image while it is dragged
-	unsigned dragging;
-	int lastX;
-	int lastY;
+	uint16 dragging;
+	int16 lastX;
+	int16 lastY;
 
 	DrgNewGump(NewGumpId, NewGump *);
 	virtual ~DrgNewGump(void);
 	virtual void commandMouseLeft(Event &);
 	virtual void commandMouseMovement(Event &);
-	virtual void draw(int, int) {}
+	virtual void draw(int16, int16) {}
 };
 
 #endif

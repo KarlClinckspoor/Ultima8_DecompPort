@@ -1,5 +1,6 @@
 #ifndef CPROTMEM_H
 #define CPROTMEM_H
+#include "PORTCPP.H"
 
 #include <alloc.h>
 
@@ -23,42 +24,42 @@ public:
 class FreeBlock
 {
 public:
-	unsigned long size;
-	unsigned long prevBlock;	// block before this one in memory
+	uint32 size;
+	uint32 prevBlock;	// block before this one in memory
 	union {
-		unsigned long prev;	// free list links, free blocks only
+		uint32 prev;	// free list links, free blocks only
 		unsigned short tag;	// owner, used blocks only
 	};
-	unsigned long next;
+	uint32 next;
 
-	unsigned long getNext(void);
-	unsigned long getLength(void) { return size + 1; }
+	uint32 getNext(void);
+	uint32 getLength(void) { return size + 1; }
 	unsigned char isFree(void) { return size & 1; }
 	unsigned char isEnd(void) { return size == 0xFFFFFFFFL; }
-	unsigned long getSize(void) { return size & 0x0FFFFFFFL; }
-	void setSize(unsigned long s) { size = (size & 0xF0000000L) | s; }
-	void setFreeLength(unsigned long len) { size = len - 1; }
+	uint32 getSize(void) { return size & 0x0FFFFFFFL; }
+	void setSize(uint32 s) { size = (size & 0xF0000000L) | s; }
+	void setFreeLength(uint32 len) { size = len - 1; }
 	void setTag(unsigned short t) { tag = t; }
-	void setPrevBlock(unsigned long p) { prevBlock = p; }
-	void setPrev(unsigned long p) { prev = p; }
-	void setNext(unsigned long n) { next = n; }
+	void setPrevBlock(uint32 p) { prevBlock = p; }
+	void setPrev(uint32 p) { prev = p; }
+	void setNext(uint32 n) { next = n; }
 };
 
 // One range of linear memory with its own free list.
 class Fragment
 {
 public:
-	unsigned long start;	// list head block
-	unsigned long length;
+	uint32 start;	// list head block
+	uint32 length;
 	unsigned short used;
 	unsigned short freeBlocks;
 
-	unsigned long allocate(unsigned long, unsigned short);
+	uint32 allocate(uint32, unsigned short);
 	void free(void *, unsigned short);
 	void garbageCollect(void);
-	void verify(char *, int);
-	void getMemStatus(unsigned long &, unsigned long &);
-	unsigned char contains(unsigned long a) { return start <= a && start + length >= a; }
+	void verify(char *, int16);
+	void getMemStatus(uint32 &, uint32 &);
+	unsigned char contains(uint32 a) { return start <= a && start + length >= a; }
 };
 
 #define MAX_FRAGMENTS 10
@@ -66,14 +67,14 @@ public:
 class ProtMemoryManager
 {
 public:
-	static void verify(char *, int);
-	static void *allocate(unsigned long, unsigned short, unsigned char);
+	static void verify(char *, int16);
+	static void *allocate(uint32, unsigned short, unsigned char);
 	static void garbageCollect(unsigned char);
 	static void free(void *, unsigned short);
 	static void allocateFragments(void);
 	static void freeFragments(void);
-	static void getMemStatus(short, unsigned long &, unsigned long &);
-	static void getMemStatus(unsigned long &, unsigned long &, unsigned short &);
+	static void getMemStatus(short, uint32 &, uint32 &);
+	static void getMemStatus(uint32 &, uint32 &, unsigned short &);
 	static void initialize(void);
 	static unsigned char initialized;
 	static unsigned char fromLargest;
@@ -84,7 +85,7 @@ public:
 
 void pascal CLEANUP(unsigned short);
 
-extern unsigned FRAGMENT_0_PERCENTAGE;
+extern uint16 FRAGMENT_0_PERCENTAGE;
 extern unsigned char newAddress1[4];
 extern unsigned char newAddress2[4];
 extern unsigned char reserved[1];

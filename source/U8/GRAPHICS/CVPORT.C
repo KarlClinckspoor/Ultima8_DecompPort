@@ -8,20 +8,20 @@
 
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 inline Rect *Vport::getRect(void) { return &rect; }
 inline void GraphicYtable::setType(unsigned char type) { f_04 = type; }
 
-unsigned VgaScreenDescriptor;
+uint16 VgaScreenDescriptor;
 unsigned char SegmentInterval[2];
 
-unsigned char Vport::alloc(int keepYtable)
+unsigned char Vport::alloc(int16 keepYtable)
 {
 	char *mem = 0;
-	unsigned w = rect.width();
-	unsigned h = rect.height();
-	unsigned long size = h * w + 2;
+	uint16 w = rect.width();
+	uint16 h = rect.height();
+	uint32 size = (uint16)(h * w + 2);
 
 	if ((mem = new char[size]) != 0)
 	{
@@ -60,7 +60,7 @@ unsigned char Vport::init_ytable(unsigned short start)
 {
 	unsigned short *oldIndex = graphicYtable.index;
 	Desc *desc = LocalDescriptorTable::getDesc(seg);
-	long base = desc->getBase();
+	int32 base = desc->getBase();
 
 	if (base & 3)
 		start += 2;
@@ -130,14 +130,14 @@ void Vport::copy_to(Vport *dst, short x, short y, Rect r)
 		r.clip(rect);
 
 	Rect dr = *dst->getRect();
-	int rows = r.height();
+	int16 rows = r.height();
 	char *src = (char *)MK_FP(seg, *graphicYtable.index) + r.f_02 * rect.width() + r.f_00;
 	char *to = (char *)MK_FP(dst->seg, *dst->graphicYtable.index) + y * dr.width() + x;
-	int srcStride = rect.width();
-	int dstStride = dr.width();
-	int cols = r.width();
-	int skip;
-	int i;
+	int16 srcStride = rect.width();
+	int16 dstStride = dr.width();
+	int16 cols = r.width();
+	int16 skip;
+	int16 i;
 
 	skip = dr.f_02 - y;
 	if (skip > 0)

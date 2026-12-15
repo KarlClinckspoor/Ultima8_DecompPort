@@ -1,5 +1,6 @@
 #ifndef FLEXHAND_H
 #define FLEXHAND_H
+#include "PORTCPP.H"
 
 #include "..\POLIB\INC\FLEX.H"
 #include "HANDLER.H"
@@ -7,12 +8,12 @@
 class FlexShapeHandler : public CacheHandler
 {
 public:
-	unsigned startHandle;
+	uint16 startHandle;
 	FlexFile *flexFile;
 
-	FlexShapeHandler(int, CacheNodeType, const char *);
+	FlexShapeHandler(int16, CacheNodeType, const char *);
 	~FlexShapeHandler(void);
-	char *get(unsigned);
+	char *get(uint16);
 };
 
 #endif

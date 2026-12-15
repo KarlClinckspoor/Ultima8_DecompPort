@@ -15,13 +15,13 @@ inline Index::Index(void) { size = 0; offset = 0; }
 
 char *UnitFile::load(char *name)
 {
-	long magic, size, count;
+	int32 magic, size, count;
 
 	open(fileSpec(0, UsecodeDir, name, ".uni"), (OpenMode)2);
 	read((char *)&magic, 4);
 	read((char *)&size, 4);
 	read((char *)&count, 4);
-	unsigned length = size - UNIT_HEADER;
+	uint16 length = size - UNIT_HEADER;
 	char *data = new char[length];
 	if (data == 0)
 		outOfMemory(__FILE__, 81);	// __LINE__
@@ -29,7 +29,7 @@ char *UnitFile::load(char *name)
 	return data;
 }
 
-char *UnitFile::load(unsigned unit)
+char *UnitFile::load(uint16 unit)
 {
 	Index index;
 	usecodeFile->getIndex(unit + 2, index);
@@ -42,7 +42,7 @@ char *UnitFile::load(unsigned unit)
 	return data;
 }
 
-int UnitFile::getSize(unsigned unit)
+int16 UnitFile::getSize(uint16 unit)
 {
 	Index index;
 	usecodeFile->getIndex(unit + 2, index);

@@ -1,17 +1,18 @@
 #ifndef BALLS_H
 #define BALLS_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "MLIST.H"
 
 // Ball frame; frames 1 and 4 explode on contact.
-enum BallType
+enum BallType ENUM16
 {
 	BallType_0
 };
 
 // Bit 1: the ball moves in z; bit 2: it trails child balls.
-enum BallVariety
+enum BallVariety ENUM16
 {
 	BallVariety_0
 };
@@ -36,12 +37,12 @@ public:
 	unsigned short *children;
 	char maxSpeed;
 	BallType type;
-	int numChildren;
+	int16 numChildren;
 
 	Ball(BallVariety, unsigned short, char);
 	virtual void process(void);
 	unsigned char init(BallType, unsigned short, unsigned short, unsigned short);
-	int cantMove(void);
+	int16 cantMove(void);
 	void generateChild(void);
 	void reflect(void);
 	void addSpeed(void);

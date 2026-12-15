@@ -1,5 +1,6 @@
 #ifndef GLOB_H
 #define GLOB_H
+#include "PORTCPP.H"
 
 #include "..\POLIB\INC\FLEX.H"
 #include "..\XCACHE\HANDLER.H"
@@ -27,6 +28,7 @@ public:
 	unsigned char mapNum;
 	unsigned short next_object;
 };
+SIZE_IS(OneItem, 16);
 
 // Loads globs (prefabricated groups of items) into the cache and turns
 // them into real items in the map.
@@ -35,17 +37,17 @@ class GlobExpander : public CacheHandler
 public:
 	GlobExpander(void);
 	~GlobExpander(void);
-	virtual void cacheOut(unsigned long, unsigned);
-	long getSizeFromDisk(unsigned short);
+	virtual void cacheOut(uint32, uint16);
+	int32 getSizeFromDisk(unsigned short);
 	void *get(unsigned short);
 	void expand(Item, unsigned char);
-	int expand(unsigned short, unsigned short, unsigned short, unsigned char, unsigned char);
-	void preload(int);
+	int16 expand(unsigned short, unsigned short, unsigned short, unsigned char, unsigned char);
+	void preload(int16);
 	void flushGlob(unsigned short);
-	int countItems(int);
+	int16 countItems(int16);
 	static GlobFile *globFile;
-	static unsigned startHandle;
-	static unsigned globsIn[MAX_GLOBS_IN];	// glob loaded in each handle
+	static uint16 startHandle;
+	static uint16 globsIn[MAX_GLOBS_IN];	// glob loaded in each handle
 };
 
 void initGlobExpander(void);

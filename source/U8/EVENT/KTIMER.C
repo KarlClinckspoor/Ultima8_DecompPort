@@ -5,7 +5,7 @@
 #include "KTIMER.H"
 
 // Inline in the shared headers when this file was built.
-inline void nameProcess(unsigned pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
+inline void nameProcess(uint16 pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
 
 AilTimer *ailTimer = 0;
 
@@ -21,7 +21,7 @@ AilTimer::AilTimer(void)
 	setDaemon();
 }
 
-void AilTimer::interruptHandler(unsigned long, unsigned long)
+void AilTimer::interruptHandler(uint32, uint32)
 {
 	API_timer();
 }
@@ -37,11 +37,11 @@ void unhook_timer_process(void)
 }
 
 // Called from assembly, so keeps every register.
-void set_PIT_period(int period)
+void set_PIT_period(int16 period)
 {
 	asm pusha;
 	asm push es;
-	ailTimer->setPeriod((unsigned)period);
+	ailTimer->setPeriod((uint16)period);
 	asm pop es;
 	asm popa;
 }

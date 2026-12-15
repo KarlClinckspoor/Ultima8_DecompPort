@@ -6,10 +6,10 @@
 #include "APPDEBUG.H"
 
 // Counts free DOS file handles by opening one file until it fails.
-int howManyFreeHandles(void)
+int16 howManyFreeHandles(void)
 {
-	int i, count = 0;
-	int handles[100];
+	int16 i, count = 0;
+	int16 handles[100];
 
 	for (i = 0; i < 100; i++)
 	{

@@ -9,9 +9,9 @@
 // Driver event bits for the three button presses.
 #define BUTTON_PRESSES	0x2A
 
-int Tracker::head = 0;
+int16 Tracker::head = 0;
 char *Tracker::area_file[10];
-int Tracker::area_line[10];
+int16 Tracker::area_line[10];
 
 Tracker::Tracker(void) :
 	MouseHandler(BUTTON_PRESSES)
@@ -19,7 +19,7 @@ Tracker::Tracker(void) :
 	head = 0;
 }
 
-void Tracker::set_area(char *file, int line)
+void Tracker::set_area(char *file, int16 line)
 {
 	if (++head >= 10)
 		head = 0;
@@ -30,9 +30,9 @@ void Tracker::set_area(char *file, int line)
 // Lists the remembered places, newest first.
 void Tracker::report_area(void)
 {
-	int n;
+	int16 n;
 	char number[10];
-	int i;
+	int16 i;
 
 	charGen.writeString(0, 0, "- Most Recent -");
 	for (i = 0; i < 10; i++)
@@ -45,12 +45,12 @@ void Tracker::report_area(void)
 	charGen.writeString(0, i * 14 + 14, "- Least Recent -");
 }
 
-void Tracker::handle(int, int buttons, int x, int y)
+void Tracker::handle(int16, int16 buttons, int16 x, int16 y)
 {
 	handleTracker(x, y, buttons);
 }
 
-void SetArea(char *file, int line)
+void SetArea(char *file, int16 line)
 {
 	Tracker::set_area(file, line);
 }

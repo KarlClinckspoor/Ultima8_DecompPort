@@ -1,5 +1,6 @@
 #ifndef PROCMON_H
 #define PROCMON_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 
@@ -7,13 +8,13 @@
 class ProcessMonitor : public ProcessRealTime
 {
 public:
-	unsigned frames;
-	unsigned fps;
-	unsigned ticks;
+	uint16 frames;
+	uint16 fps;
+	uint16 ticks;
 
 	ProcessMonitor(void);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	void turnOn(void);
 	void turnOff(void);
 };

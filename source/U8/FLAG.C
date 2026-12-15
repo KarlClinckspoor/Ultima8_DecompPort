@@ -14,27 +14,27 @@
 // Inline in the shared headers when this file was built.
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
-inline FileSpec::FileSpec(char *path, int attrib) { become(path, attrib); }
+inline FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
 
 char *flagFileName = "flag.dat";
 char *GlobalFlag::flagSym = 0;
-int GlobalFlag::flagSymSize = 0;
+int16 GlobalFlag::flagSymSize = 0;
 char *GlobalFlag::bits;
 
-int GlobalFlag::get(int index, int size)
+int16 GlobalFlag::get(int16 index, int16 size)
 {
-	long word = *(long *)(bits + (index >> 3));
-	long mask = ((1 << size) - 1) << (index & 7);
-	long value = (word & mask) >> (index & 7);
+	int32 word = *(int32 *)(bits + (index >> 3));
+	int32 mask = (int16)(((1 << size) - 1) << (index & 7));
+	int32 value = (word & mask) >> (index & 7);
 	return value;
 }
 
-void GlobalFlag::set(int index, int size, int value)
+void GlobalFlag::set(int16 index, int16 size, int16 value)
 {
-	long *word = (long *)(bits + (index >> 3));
-	long mask = ~(((1 << size) - 1) << (index & 7));
+	int32 *word = (int32 *)(bits + (index >> 3));
+	int32 mask = (int16)(~(((1 << size) - 1) << (index & 7)));
 	*word &= mask;
-	*word |= value << (index & 7);
+	*word |= (int16)(value << (index & 7));
 }
 
 void GlobalFlag::destroy(void)
@@ -93,22 +93,22 @@ void GlobalFlag::save(char *dir)
 }
 
 // flagsym.dat holds, per flag, its name and two words: bit index and width.
-char GlobalFlag::findFlag(char *name, int &index, int &size)
+char GlobalFlag::findFlag(char *name, int16 &index, int16 &size)
 {
 	char found = 0;
 
 	if (flagSym)
 	{
 		char *p = flagSym;
-		for (unsigned pos = 0; pos < flagSymSize; )
+		for (uint16 pos = 0; pos < (uint16)flagSymSize; )
 		{
-			int len = strlen(p) + 1;
+			int16 len = strlen(p) + 1;
 			char *sym = p;
 			p += len;
 			if (!strcmp(sym, name))
 			{
-				index = ((int *)p)[0];
-				size = ((int *)p)[1];
+				index = ((int16 *)p)[0];
+				size = ((int16 *)p)[1];
 				found = 1;
 				break;
 			}

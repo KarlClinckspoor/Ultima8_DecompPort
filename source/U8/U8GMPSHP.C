@@ -18,7 +18,7 @@ inline Rect::Rect(void) {}
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 
-extern "C" int Collision(void *, Point, Point);
+extern "C" int16 Collision(void *, Point, Point);
 
 FlexShapeHandler *U8GumpShapeDrawer::theGumpShapeHandler = 0;
 Rect *U8GumpShapeDrawer::rects;
@@ -39,17 +39,17 @@ U8GumpShapeDrawer::U8GumpShapeDrawer(void)
 		outOfMemory(__FILE__, 86);	// __LINE__ in the original file
 }
 
-void U8GumpShapeDrawer::draw(int x, int y, int shape, int frame)
+void U8GumpShapeDrawer::draw(int16 x, int16 y, int16 shape, int16 frame)
 {
 	SkipDraw(GlobalVport::global_ptr, x, y, GetShapeAddress(get(shape), frame));
 }
 
-unsigned char U8GumpShapeDrawer::collide(short x, short y, int shape, short frame)
+unsigned char U8GumpShapeDrawer::collide(short x, short y, int16 shape, short frame)
 {
 	return Collision(GetShapeAddress(get(shape), frame), Point(0, 0), Point(x, y));
 }
 
-Rect U8GumpShapeDrawer::get_rect(int shape, int frame)
+Rect U8GumpShapeDrawer::get_rect(int16 shape, int16 frame)
 {
 	Rect rect;
 	short xOffset, yOffset;

@@ -23,8 +23,8 @@ inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline SharedFile::SharedFile(void) {}
 inline FlexFile::FlexFile(void) {}
-inline int Vport::getSeg(void) { return seg; }
-inline int GraphicYtable::getindex(short y) { return index[y]; }
+inline int16 Vport::getSeg(void) { return seg; }
+inline int16 GraphicYtable::getindex(short y) { return index[y]; }
 inline GraphicYtable *Vport::getYTable(void) { return &graphicYtable; }
 inline Point::Point(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { f_00 = x1; f_02 = y1; f_04 = x2; f_06 = y2; }
@@ -42,14 +42,14 @@ inline void Vport::slam(Vport *v)
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 
 // Linear address of the selector behind a pointer.
-inline unsigned long selectorBase(void *p)
+inline uint32 selectorBase(void *p)
 {
 	return LocalDescriptorTable::table[FP_SEG(p) >> 3].getBase();
 }
 
-unsigned invisible = 0;
-long totalBytes = 0;
-unsigned typeNumber;
+uint16 invisible = 0;
+int32 totalBytes = 0;
+uint16 typeNumber;
 char escapeBytes[5];
 unsigned char isEscapeByte[256];
 unsigned char *outputFrameBuffer;
@@ -72,22 +72,22 @@ void checkKey(void)
 // the same place in ref instead.
 void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vport *ref)
 {
-	int col;
-	int row;
-	int left;
-	int top;
-	int right;
-	int bottom;
-	int xoff;
-	int count;
-	int color;
-	int flags;
+	int16 col;
+	int16 row;
+	int16 left;
+	int16 top;
+	int16 right;
+	int16 bottom;
+	int16 xoff;
+	int16 count;
+	int16 color;
+	int16 flags;
 	unsigned char *src;
 	short *header;
-	unsigned refSeg;
-	unsigned destSeg;
-	unsigned refOff;
-	unsigned destOff;
+	uint16 refSeg;
+	uint16 destSeg;
+	uint16 refOff;
+	uint16 destOff;
 
 	src = data + sizeof(SkipHeader);
 	header = (short *)data;
@@ -109,8 +109,8 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 	if (flags & SKIP_RLE)
 		for (row = top; row <= bottom; row++)
 		{
-			unsigned destRow;
-			unsigned refRow;
+			uint16 destRow;
+			uint16 refRow;
 			unsigned char *dest;
 			unsigned char *refp;
 			char n;
@@ -131,7 +131,7 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 				{
 					count >>= 1;
 					color = *src++;
-					*(unsigned *)&dest = destRow + col;
+					*(uint16 *)&dest = destRow + col;
 					col += count;
 					while (count--)
 						*dest++ = color;
@@ -140,7 +140,7 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 				count >>= 1;
 				while (count--)
 				{
-					*(unsigned *)&dest = destRow + col;
+					*(uint16 *)&dest = destRow + col;
 					n = isEscapeByte[*src];
 					if (n)
 					{
@@ -149,7 +149,7 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 							n = *++src;
 							count--;
 						}
-						*(unsigned *)&refp = refRow + col;
+						*(uint16 *)&refp = refRow + col;
 						col += n;
 						while (n--)
 							*dest++ = *refp++;
@@ -166,8 +166,8 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 	else
 		for (row = top; row <= bottom; row++)
 		{
-			unsigned destRow;
-			unsigned refRow;
+			uint16 destRow;
+			uint16 refRow;
 			unsigned char *dest;
 			unsigned char *refp;
 			char n;
@@ -186,7 +186,7 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 				count = *src++;
 				while (count--)
 				{
-					*(unsigned *)&dest = destRow + col;
+					*(uint16 *)&dest = destRow + col;
 					n = isEscapeByte[*src];
 					if (n)
 					{
@@ -195,7 +195,7 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 							n = *++src;
 							count--;
 						}
-						*(unsigned *)&refp = refRow + col;
+						*(uint16 *)&refp = refRow + col;
 						col += n;
 						while (n--)
 							*dest++ = *refp++;
@@ -211,11 +211,11 @@ void reconstruct_skipdraw(Vport *vp, short x, short y, unsigned char *data, Vpor
 		}
 }
 
-unsigned char *SkipShape::getFrame(int frame)
+unsigned char *SkipShape::getFrame(int16 frame)
 {
-	unsigned long base = selectorBase(this) + FP_OFF(this);
-	long offset = frames[frame].offset & 0x7fffffffL;
-	unsigned long address = base + offset;
+	uint32 base = selectorBase(this) + FP_OFF(this);
+	int32 offset = frames[frame].offset & 0x7fffffffL;
+	uint32 address = base + offset;
 	unsigned char *p = (unsigned char *)makePtr(address);
 	return p;
 }
@@ -263,7 +263,7 @@ void ZackFile::dumpIt(void)
 	}
 }
 
-void ZackFile::seek(long pos, SeekMode mode)
+void ZackFile::seek(int32 pos, SeekMode mode)
 {
 	if (buffering)
 		halt(__FILE__, 360);	// __LINE__
@@ -271,20 +271,21 @@ void ZackFile::seek(long pos, SeekMode mode)
 		BaseFile::seek(pos, mode);
 }
 
-long ZackFile::tell(void)
+int32 ZackFile::tell(void)
 {
 	return BaseFile::tell() + (buffering ? used : 0);
 }
 
-long ZackFile::read(char *data, long count, long pos)
+int32 ZackFile::read(char *data, int32 count, int32 pos)
 {
 	if (buffering)
 		halt(__FILE__, 373);	// __LINE__
 	else
 		return BaseFile::read(data, count, pos);
+	HOST_UNREACHED(0)
 }
 
-long ZackFile::write(char *data, long count, long pos)
+int32 ZackFile::write(char *data, int32 count, int32 pos)
 {
 	if (buffering)
 	{
@@ -295,6 +296,7 @@ long ZackFile::write(char *data, long count, long pos)
 	}
 	else
 		return BaseFile::write(data, count, pos);
+	HOST_RETURN(count)	// no caller reads it while buffering
 }
 
 void ZackFile::create(char *name, short count)
@@ -308,17 +310,17 @@ void decompressShape(char *data, ZackFile &file, Vport &front, Vport &back, Vpor
 {
 	Vport *cur;
 	Vport *prev;
-	int i;
+	int16 i;
 	SkipShape *shape;
-	int frameCount;
-	int maxWidth;
-	int maxHeight;
-	int maxXoff;
-	int maxYoff;
-	int frame;
-	int originX;
-	int originY;
-	long start;
+	int16 frameCount;
+	int16 maxWidth;
+	int16 maxHeight;
+	int16 maxXoff;
+	int16 maxYoff;
+	int16 frame;
+	int16 originX;
+	int16 originY;
+	int32 start;
 	SkipHeader *first;
 
 	front.clear(0xff);
@@ -355,7 +357,7 @@ void decompressShape(char *data, ZackFile &file, Vport &front, Vport &back, Vpor
 		originY - first->yoff,
 		originX - first->xoff + first->width - 1,
 		originY - first->yoff + first->height - 1);
-	int size = WriteSkip(*cur, rect.f_00, rect.f_02, rect.f_04, rect.f_06,
+	int16 size = WriteSkip(*cur, rect.f_00, rect.f_02, rect.f_04, rect.f_06,
 		originX, originY, outputFrameBuffer, 0xff, 1);
 	file.write((char *)shape, shape->frameCount * sizeof(FrameIndex) + 6, start);
 	file.startBuffering();
@@ -368,14 +370,14 @@ void decompressShape(char *data, ZackFile &file, Vport &front, Vport &back, Vpor
 		header.unknown = 0;
 		file.write((char *)&header, sizeof(header));
 	}
-	file.write((char *)outputFrameBuffer, (unsigned)size);
+	file.write((char *)outputFrameBuffer, (uint16)size);
 	shape->frames[0].length = size + 8;
 	frameCount = shape->frameCount;
 	for (frame = 1; frame < frameCount; frame++)
 	{
 		if ((frame & 31) == 0)
 		{
-			long percent = file.tell() * 100 / totalBytes;
+			int32 percent = file.tell() * 100 / totalBytes;
 			trace(TRACE_ALWAYS, "\r%03ld%%", percent);
 		}
 		prev->clear(0xff);
@@ -387,7 +389,7 @@ void decompressShape(char *data, ZackFile &file, Vport &front, Vport &back, Vpor
 			originY - h->yoff + yshift,
 			originX - h->xoff + xshift + h->width - 1,
 			originY - h->yoff + yshift + h->height - 1);
-		int size = WriteSkip(*prev, rect.f_00, rect.f_02, rect.f_04, rect.f_06,
+		int16 size = WriteSkip(*prev, rect.f_00, rect.f_02, rect.f_04, rect.f_06,
 			originX, originY, outputFrameBuffer, 0xff, 1);
 		if (invisible == 0)
 		{
@@ -400,7 +402,7 @@ void decompressShape(char *data, ZackFile &file, Vport &front, Vport &back, Vpor
 		header.frame = frame;
 		header.unknown = 0;
 		file.write((char *)&header, sizeof(header));
-		file.write((char *)outputFrameBuffer, (unsigned)size);
+		file.write((char *)outputFrameBuffer, (uint16)size);
 		h = (SkipHeader *)shape->getFrame(frame);
 		shape->frames[frame].length = size + 8;
 		Vport *swap = cur;
@@ -419,7 +421,7 @@ void deskip(char *source, char *dest, char *)
 	Index *indexes;
 	Index *newIndexes;
 	char *shape;
-	int i;
+	int16 i;
 
 	invisible = 1;
 	if (FileExists(source) && FileExists(dest))
@@ -430,7 +432,7 @@ void deskip(char *source, char *dest, char *)
 			"Une installation partielle a \202t\202 d\202c\202l\202e. Veuillez reinstaller.\r\n"
 			"Unvollst\204ndige Installation entdeckt. Bitte installieren Sie erneut.\r\n");
 		musicSlowStop();
-		Exit(0);
+		Exit((int16)0);
 	}
 	FlexFile in(source, ReadWrite, -1);
 	if (!in.is_valid())
@@ -461,8 +463,8 @@ void deskip(char *source, char *dest, char *)
 		checkKey();
 		if (indexes[i].size)
 		{
-			long start;
-			long end;
+			int32 start;
+			int32 end;
 
 			in.readRecord(i, shape, indexes[i].size);
 			out.seek(out.size());

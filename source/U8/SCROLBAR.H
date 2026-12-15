@@ -1,5 +1,6 @@
 #ifndef SCROLBAR_H
 #define SCROLBAR_H
+#include "PORTCPP.H"
 
 #include "BUTTON.H"
 #include "CRECT.H"
@@ -11,22 +12,22 @@ class Event;
 class Thumb : public NewGump
 {
 public:
-	long resolution;
+	int32 resolution;
 	unsigned char vertical;
 	unsigned char dragging;
 	Rect thumbRect;
-	long thumb;
-	long scale;			// pixels per step, 16.16 fixed point
+	int32 thumb;
+	int32 scale;			// pixels per step, 16.16 fixed point
 
-	Thumb(NewGump *, Rect, unsigned char, long);
+	Thumb(NewGump *, Rect, unsigned char, int32);
 	virtual void commandMouseLeft(Event &);
 	virtual void commandMouseMovement(Event &);
 	virtual void draw(short, short);
-	virtual void setThumb(long);
-	virtual long getThumb(void) { return thumb; }
-	virtual void setResolution(int);
-	virtual void incThumb(int step) { setThumb(thumb + step); }
-	virtual void decThumb(int step) { setThumb(thumb - step); }
+	virtual void setThumb(int32);
+	virtual int32 getThumb(void) { return thumb; }
+	virtual void setResolution(int16);
+	virtual void incThumb(int16 step) { setThumb(thumb + step); }
+	virtual void decThumb(int16 step) { setThumb(thumb - step); }
 };
 
 class ScrollBar : public NewGump
@@ -34,17 +35,17 @@ class ScrollBar : public NewGump
 public:
 	Thumb *pos;
 
-	ScrollBar(unsigned char, NewGump *, int, int, short, short, unsigned char, int);
+	ScrollBar(unsigned char, NewGump *, int16, int16, short, short, unsigned char, int16);
 	virtual void commandPrivate(Event &);
-	virtual void setPos(int);
-	virtual int getPos(void);
-	virtual void setRange(int);
+	virtual void setPos(int16);
+	virtual int16 getPos(void);
+	virtual void setRange(int16);
 };
 
 class DrawMyselfActivatorButton : public ActivatorButton
 {
 public:
-	unsigned pressed;
+	uint16 pressed;
 	unsigned char color;
 
 	DrawMyselfActivatorButton(unsigned char id, NewGump *parent, Rect r, unsigned char color) :

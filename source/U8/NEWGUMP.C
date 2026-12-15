@@ -15,17 +15,17 @@
 
 inline DoubleLinkedList::DoubleLinkedList(void) { head = 0; tail = 0; }
 inline DoubleLink::DoubleLink(DoubleLink *next, DoubleLink *prev) { this->next = next; this->prev = prev; }
-inline int NewGump::visibility(void) { return visibilityStack & 3; }
+inline int16 NewGump::visibility(void) { return visibilityStack & 3; }
 inline void NewGump::detach(NewGump *kid) { newGumpList.detach(kid); }
-inline unsigned char NewGumpId::check(void) { return !(instance ^ ~f_02); }
+inline unsigned char NewGumpId::check(void) { return !(instance ^ (uint16)~f_02); }
 
 NewGump nullGump(0, 0, 0);
 NewGump *NewGump::prevMouseMoveGump = 0;
 unsigned char NewGump::drew = 0;
-int NewGump::gumpCount = 0;
-int NewGump::maxGumpCount = 0;
+int16 NewGump::gumpCount = 0;
+int16 NewGump::maxGumpCount = 0;
 
-Event::Event(EventType t, int ex, int ey, long d, NewGump *f, NewGump *dest, void *e)
+Event::Event(EventType t, int16 ex, int16 ey, int32 d, NewGump *f, NewGump *dest, void *e)
 {
 	type = t;
 	x = ex;
@@ -38,17 +38,17 @@ Event::Event(EventType t, int ex, int ey, long d, NewGump *f, NewGump *dest, voi
 
 unsigned char Event::isSingle(void)
 {
-	return (int)data == 1;
+	return (int16)data == 1;
 }
 
 unsigned char Event::isDouble(void)
 {
-	return (int)data == 2;
+	return (int16)data == 2;
 }
 
 unsigned char Event::isRelease(void)
 {
-	return (int)data == 3;
+	return (int16)data == 3;
 }
 
 NewGumpList::NewGumpList(void)
@@ -106,9 +106,9 @@ unsigned char NewGumpList::remove(NewGump *gump)
 	return 0;
 }
 
-NewGump *NewGumpList::operator[](int index)
+NewGump *NewGumpList::operator[](int16 index)
 {
-	int i = -1;
+	int16 i = -1;
 	NewGump *kid = 0;
 	while (traverse((DoubleLink *&)kid) && i != index)
 		i++;
@@ -147,7 +147,7 @@ NewGump *NewGumpList::hasGump(unsigned char type, unsigned char instance)
 	return kid;
 }
 
-NewGump::NewGump(NewGumpId id, NewGump *parent, long flags) :
+NewGump::NewGump(NewGumpId id, NewGump *parent, int32 flags) :
 	DoubleLink(0, 0), newGumpId(0)
 {
 	newGumpId = id;
@@ -232,8 +232,8 @@ void NewGump::refresh(short dx, short dy, Rect clip)
 
 void NewGump::refresh(void)
 {
-	int dx = parent ? parent->get_dx() : 0;
-	int dy = parent ? parent->get_dy() : 0;
+	int16 dx = parent ? parent->get_dx() : 0;
+	int16 dy = parent ? parent->get_dy() : 0;
 	Rect r;
 	r = rect;
 	r.moverel(dx, dy);
@@ -263,7 +263,7 @@ NewGump *NewGump::findTargetedGump(Event event)
 	return this;
 }
 
-unsigned char NewGump::caresAbout(Event &event, NewGump *&target, int mode)
+unsigned char NewGump::caresAbout(Event &event, NewGump *&target, int16 mode)
 {
 	unsigned char cares;
 	unsigned char hit = collide(event) || (event.type & 0xe0);
@@ -305,7 +305,7 @@ unsigned char NewGump::contains(Event &event)
 	return rect.contains(event.x, event.y);
 }
 
-void NewGump::pushVisibility(int visibility)
+void NewGump::pushVisibility(int16 visibility)
 {
 	if (!visibilityStack)
 		visibilityStack = visibility;
@@ -327,26 +327,26 @@ unsigned char NewGump::kidnap(NewGump *kid, NewGump *from)
 	return 0;
 }
 
-int NewGump::get_dx(void)
+int16 NewGump::get_dx(void)
 {
 	if (!parent)
 		return rect.f_00;
 	return rect.f_00 + parent->get_dx();
 }
 
-int NewGump::get_dy(void)
+int16 NewGump::get_dy(void)
 {
 	if (!parent)
 		return rect.f_02;
 	return rect.f_02 + parent->get_dy();
 }
 
-int NewGump::getRelX(Event &event)
+int16 NewGump::getRelX(Event &event)
 {
 	return event.x - rect.f_00;
 }
 
-int NewGump::getRelY(Event &event)
+int16 NewGump::getRelY(Event &event)
 {
 	return event.y - rect.f_02;
 }
@@ -405,30 +405,30 @@ void NewGump::command(Event &event)
 #ifdef __TURBOC__
 void NewGump::registerHotKeys(...)
 {
-	int total;
-	int oldCount = 0;
-	int newCount = 0;
+	int16 total;
+	int16 oldCount = 0;
+	int16 newCount = 0;
 	// The keys follow this on the stack: saved BP, return address, this.
 	va_list args = (va_list)MK_FP(_SS, _BP + 10);
 #else
 // The port reads the keys through va_arg, up to the 0 that ends them, where DOS read its own
 // stack frame.
-void NewGump::registerHotKeys(int first, ...)
+void NewGump::registerHotKeys(int16 first, ...)
 {
-	int total;
-	int oldCount = 0;
-	int newCount = 0;
-	int words[256];
+	int16 total;
+	int16 oldCount = 0;
+	int16 newCount = 0;
+	int16 words[256];
 	va_list ap;
-	va_start(ap, first);
+	VA_BEGIN(ap, first);
 	words[0] = first;
-	for (int k = 0; words[k] && k < 255; )
-		words[++k] = va_arg(ap, int);
+	for (int16 k = 0; words[k] && k < 255; )
+		words[++k] = VA_SMALL(int16, ap);
 	words[255] = 0;
 	va_end(ap);
-	int *args = words;
+	int16 *args = words;
 #endif
-	while (((int *)args)[newCount])
+	while (((int16 *)args)[newCount])
 		newCount++;
 	if (newCount == 0)
 	{
@@ -442,20 +442,20 @@ void NewGump::registerHotKeys(int first, ...)
 	}
 	if (hotKeys)
 	{
-		int *key = hotKeys;
+		int16 *key = hotKeys;
 		while (*key++)
 			oldCount++;
 	}
 	total = newCount + oldCount + 1;
-	int *keys = new int[total];
+	int16 *keys = new int16[total];
 	if (!keys)
 		outOfMemory(__FILE__, 1169);	// __LINE__
 	if (hotKeys)
 	{
-		memcpy(keys, hotKeys, oldCount * sizeof(int));
+		memcpy(keys, hotKeys, oldCount * sizeof(int16));
 		delete hotKeys;
 	}
-	memcpy(keys + oldCount, args, (newCount + 1) * sizeof(int));
+	memcpy(keys + oldCount, args, (newCount + 1) * sizeof(int16));
 	hotKeys = keys;
 	f_1d |= 0x20;
 }
@@ -465,7 +465,7 @@ unsigned char NewGump::searchHotKeys(Event &event)
 {
 	if (!hotKeys)
 		return 0;
-	int *key = hotKeys;
+	int16 *key = hotKeys;
 	if (*key == -1)
 		return 1;
 	while (*key)
@@ -525,7 +525,7 @@ void NewGump::killMyself(void)
 	parent->detach(this);
 }
 
-void NewGump::check(char *file, int line)
+void NewGump::check(char *file, int16 line)
 {
 	if (!newGumpId.check())
 		halt("Bad NewGumpId [%04X] at %s, %d", newGumpId.get(), file, line);

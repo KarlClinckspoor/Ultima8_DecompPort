@@ -1,5 +1,6 @@
 #ifndef COMBATBR_H
 #define COMBATBR_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "MLIST.H"
@@ -7,7 +8,7 @@
 class TypeChanger : public Process
 {
 public:
-	unsigned newType;
+	uint16 newType;
 
 	TypeChanger(unsigned short, unsigned short);
 	virtual void process(void);
@@ -17,20 +18,20 @@ class WaitForVictim : public ProcessInterrupt
 {
 public:
 	unsigned char victimFound;	// set when the wait runs out
-	unsigned range;
-	unsigned waitPid;
+	uint16 range;
+	uint16 waitPid;
 
 	WaitForVictim(unsigned short, short);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 };
 
 class CombatBrain : public ProcessInterrupt
 {
 public:
-	unsigned target;
-	unsigned fixedTarget;
-	unsigned shiftWaitPid;	// a hidden changeling waits on it before coming out
+	uint16 target;
+	uint16 fixedTarget;
+	uint16 shiftWaitPid;	// a hidden changeling waits on it before coming out
 	unsigned char f_34;
 	unsigned char f_35;
 	unsigned char f_36;
@@ -38,8 +39,8 @@ public:
 
 	CombatBrain(unsigned short, unsigned short);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
-	int getTarget(void);
+	virtual void interruptHandler(uint32, uint32);
+	int16 getTarget(void);
 	void setTarget(unsigned short);
 	void lockTarget(unsigned short);
 	unsigned char selectTarget(short);
@@ -55,8 +56,8 @@ public:
 class DataTable
 {
 public:
-	static int getNumMonsterRecords(void);
-	static int getMonsterRecord(unsigned short);
+	static int16 getNumMonsterRecords(void);
+	static int16 getMonsterRecord(unsigned short);
 	static unsigned short monsterTypes[31];
 	static unsigned char data[416];
 };

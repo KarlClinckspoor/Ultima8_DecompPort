@@ -70,7 +70,7 @@ void RefStorage::set(StorageData *data)
 void RefStorage::invalidate(unsigned short item)
 {
 	StorageData *data;
-	int i;
+	int16 i;
 
 	for (i = 0; i < size; i++) {
 		data = list[i];
@@ -94,7 +94,7 @@ void RefStorage::invalidate(unsigned short item)
 
 void RefStorage::execute(void)
 {
-	int i;
+	int16 i;
 	StorageData *data;
 
 	for (i = 0; i < size; i++) {

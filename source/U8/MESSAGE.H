@@ -1,5 +1,6 @@
 #ifndef MESSAGE_H
 #define MESSAGE_H
+#include "PORTCPP.H"
 
 #include "BASECAM.H"
 
@@ -11,8 +12,8 @@ class MessageGump : public PanelGump
 {
 public:
 	char *text;
-	int textHeight;
-	int textWidth;
+	int16 textHeight;
+	int16 textWidth;
 
 	MessageGump(NewGumpId, NewGump *, char *, unsigned char);
 	virtual void commandPrivate(Event &);

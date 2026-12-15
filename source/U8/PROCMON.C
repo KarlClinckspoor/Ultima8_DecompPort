@@ -23,7 +23,7 @@ ProcessMonitor::ProcessMonitor(void)
 
 void ProcessMonitor::process(void)
 {
-	unsigned long total, largest, shapeMemory;
+	uint32 total, largest, shapeMemory;
 	unsigned short selectors;
 	Timer *timer = (Timer *)Kernel::findValidProcess(0, (ProcessType)0x201);
 
@@ -42,7 +42,7 @@ void ProcessMonitor::process(void)
 	frames++;
 }
 
-void ProcessMonitor::interruptHandler(unsigned long event, unsigned long)
+void ProcessMonitor::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{

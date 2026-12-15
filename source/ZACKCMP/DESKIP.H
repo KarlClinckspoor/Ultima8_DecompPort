@@ -1,5 +1,6 @@
 #ifndef DESKIP_H
 #define DESKIP_H
+#include "PORTCPP.H"
 
 #include "..\POLIB\INC\FLEX.H"
 #include "CFILE.H"
@@ -10,9 +11,10 @@ class Vport;
 // frame already rebuilt by decompressShape.
 struct FrameIndex
 {
-	long offset;
+	int32 offset;
 	short length;
 };
+SIZE_IS(FrameIndex, 6);
 
 // A shape record: a header, then one FrameIndex per frame.
 class SkipShape
@@ -23,7 +25,7 @@ public:
 	short frameCount;
 	FrameIndex frames[1];
 
-	unsigned char *getFrame(int);
+	unsigned char *getFrame(int16);
 };
 
 // A frame's skip table header; the row data follows.
@@ -41,7 +43,7 @@ struct FrameOwner
 {
 	short shape;
 	short frame;
-	long unknown;
+	int32 unknown;
 };
 
 // A flex file whose writes can be gathered in a large memory buffer.
@@ -49,20 +51,20 @@ class ZackFile : public FlexFile
 {
 public:
 	char *buffer;
-	long bufferSize;
-	long used;
-	int buffering;
-	unsigned long bufferBase;	// linear address of buffer
+	int32 bufferSize;
+	int32 used;
+	int16 buffering;
+	uint32 bufferBase;	// linear address of buffer
 
 	ZackFile(void);
-	virtual long read(char *, long, long = -1);
-	virtual long write(char *, long, long = -1);
+	virtual int32 read(char *, int32, int32 = -1);
+	virtual int32 write(char *, int32, int32 = -1);
 	virtual ~ZackFile(void);
 	void startBuffering(void);
 	void stopBuffering(void);
 	void dumpIt(void);
-	void seek(long, SeekMode = FromStart);
-	long tell(void);
+	void seek(int32, SeekMode = FromStart);
+	int32 tell(void);
 	void create(char *, short);
 };
 
@@ -73,9 +75,9 @@ void reconstruct_skipdraw(Vport *, short, short, unsigned char *, Vport *);
 void decompressShape(char *, ZackFile &, Vport &, Vport &, Vport &);
 void deskip(char *, char *, char *);
 
-extern unsigned invisible;
-extern long totalBytes;
-extern unsigned typeNumber;
+extern uint16 invisible;
+extern int32 totalBytes;
+extern uint16 typeNumber;
 extern char escapeBytes[5];
 extern unsigned char isEscapeByte[256];
 extern unsigned char *outputFrameBuffer;

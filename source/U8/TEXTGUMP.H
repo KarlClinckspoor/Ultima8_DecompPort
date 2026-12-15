@@ -1,5 +1,6 @@
 #ifndef TEXTGUMP_H
 #define TEXTGUMP_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 #include "MENU.H"
@@ -19,8 +20,8 @@ class WindowGump;
 class WindowGump : public NewGump
 {
 public:
-	int cursorX;
-	int cursorY;
+	int16 cursorX;
+	int16 cursorY;
 	char color;
 	WindowFrame *frame;
 	unsigned char shown;	// text mode switched on
@@ -33,7 +34,7 @@ public:
 	void print(char);
 	void deactivate(void);
 	void activate(void);
-	void moveCursor(int, int);
+	void moveCursor(int16, int16);
 	void setColor(char);
 };
 
@@ -50,13 +51,13 @@ public:
 class Scroller : public WindowGump
 {
 public:
-	int scrollX;
-	int scrollY;
-	int maxX;
-	int maxY;
+	int16 scrollX;
+	int16 scrollY;
+	int16 maxX;
+	int16 maxY;
 
 	Scroller(NewGumpId, NewGump *, Rect, char, WindowFrame *);
-	int isVis(short, short);
+	int16 isVis(short, short);
 	virtual void draw(short, short) = 0;
 };
 
@@ -65,15 +66,15 @@ class TextMenuLineGump : public PureMenuItemGump
 public:
 	TextMenuLineGump(void);
 	virtual void draw(short, short);
-	virtual void getDim(int &, int &);
+	virtual void getDim(int16 &, int16 &);
 };
 
 class TextMenuItemGump : public PureMenuItemGump
 {
 public:
-	TextMenuItemGump(char *, int, unsigned char);
+	TextMenuItemGump(char *, int16, unsigned char);
 	virtual void draw(short, short);
-	virtual void getDim(int &, int &);
+	virtual void getDim(int16 &, int16 &);
 };
 
 class TextCheckMenuItemGump : public TextMenuItemGump
@@ -82,7 +83,7 @@ public:
 	unsigned char *checked;
 
 	TextCheckMenuItemGump(void) : TextMenuItemGump(0, 0, 0) {}
-	TextCheckMenuItemGump(char *text, int id, unsigned char enabled, unsigned char *flag) : TextMenuItemGump(text, id, enabled) { checked = flag; }
+	TextCheckMenuItemGump(char *text, int16 id, unsigned char enabled, unsigned char *flag) : TextMenuItemGump(text, id, enabled) { checked = flag; }
 	virtual void commandMouseLeft(Event &);
 	virtual void draw(short, short);
 	virtual void addPullDown(PullDownGump *, unsigned char);

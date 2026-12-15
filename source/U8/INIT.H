@@ -1,10 +1,11 @@
 #ifndef INIT_H
 #define INIT_H
+#include "PORTCPP.H"
 
 class CommandLineOptions;
 class LargeGameSystem;
 
-enum Language
+enum Language ENUM16
 {
 	Language_0,
 	ENGLISH = 0,
@@ -15,12 +16,12 @@ enum Language
 class CommandLineOptions
 {
 public:
-	int recordMode;		// 1 record, 2 playback
-	int test;
+	int16 recordMode;		// 1 record, 2 playback
+	int16 test;
 	Language language;	// -1 keeps the saved one
-	int demo;
-	int f_08;
-	long cacheSize;
+	int16 demo;
+	int16 f_08;
+	int32 cacheSize;
 
 	CommandLineOptions(void)
 	{
@@ -53,8 +54,8 @@ public:
 };
 
 void pascal UNINITFILEHANDLEEXTENDER(unsigned short);
-int controlBreakHandler(void);
-void initDispatcher(int);
+int16 controlBreakHandler(void);
+void initDispatcher(int16);
 void uninitDispatcher(void);
 void initWorldGump(void);
 void initLanguage(Language);
@@ -65,14 +66,14 @@ void initSystem(CommandLineOptions);
 void load(short);
 void save(short);
 
-extern int sport;
-extern int sirq;
-extern int sdrq;
-extern int sdma;
-extern int mport;
-extern int mirq;
-extern int mdrq;
-extern int mdma;
+extern int16 sport;
+extern int16 sirq;
+extern int16 sdrq;
+extern int16 sdma;
+extern int16 mport;
+extern int16 mirq;
+extern int16 mdrq;
+extern int16 mdma;
 extern char *ExeName;
 extern char *lines;
 extern unsigned char doneIniting;
@@ -80,7 +81,7 @@ extern unsigned char demoing;
 extern unsigned char musicOn;
 extern unsigned char soundOn;
 extern LargeGameSystem *theSystem;
-extern unsigned _openfd[40];
+extern uint16 _openfd[40];
 extern FileHandleExtender fileHandleExtender;
 extern unsigned char old0[4];
 

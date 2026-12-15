@@ -31,7 +31,7 @@
 #include "ANIM.H"
 
 extern "C" void *profilePtr = 0;
-extern "C" unsigned long nextProfileSlot = 0;
+extern "C" uint32 nextProfileSlot = 0;
 char targetedJump = 0;		// the next jump aims at avysDropZone
 static Profiler *profiler = 0;
 WorldPoint avysDropZone;
@@ -83,7 +83,7 @@ void f2key(void)
 // Debug: sets the Avatar's dexterity, strength and intelligence.
 void f3key(void)
 {
-	int value;
+	int16 value;
 
 	gotoxy(1, 23);
 	printf("Enter dex (0-25):  ");
@@ -193,7 +193,7 @@ void jumpAvatar(char dir, char type, Point *point)
 			Boolean climbed = 0;
 			if (type == 1 || ((type == 2 || type == 3) && !avatar.getAirWalkEnabled()))
 			{
-				int height;
+				int16 height;
 				WorldPoint to;
 				AnimPrimitive *climb;
 				Process *waiter;
@@ -242,9 +242,9 @@ void jumpAvatar(char dir, char type, Point *point)
 						WorldPoint dest(x, y, z);
 						if (!onItem)
 							target.referent = 0;
-						int dx = abs(dest.x - avatar.getX());
-						int dy = abs(dest.y - avatar.getY());
-						int dist = max(dx, dy) >> 5;
+						int16 dx = abs((int16)(dest.x - avatar.getX()));
+						int16 dy = abs((int16)(dest.y - avatar.getY()));
+						int16 dist = max(dx, dy) >> 5;
 						Boolean reachable = avatar.getStr() >= dist && target.isValid() &&
 							GlobalTypes.getTypeFlag(ItemData::typeArray[target.referent]).land;
 						if (!reachable)
@@ -327,13 +327,13 @@ AvatarSwingToggler::AvatarSwingToggler(unsigned short npc)
 	Npc::npcData[avatar.referent].swinging = 1;
 }
 
-void AvatarSwingToggler::pop(long value)
+void AvatarSwingToggler::pop(int32 value)
 {
 	Npc::npcData[avatar.referent].swinging = 0;
 	Process::pop(value);
 }
 
-void AvatarSwingToggler::fail(long value)
+void AvatarSwingToggler::fail(int32 value)
 {
 	Npc::npcData[avatar.referent].swinging = 0;
 	Process::fail(value);
@@ -360,7 +360,7 @@ void avatarSwing(unsigned char second)
 		}
 		if (avatar.doAnim(second ? ANIM_ATTACK : ANIM_KICK, 8, 3, 0))
 		{
-			int dex = avatar.getDex();
+			int16 dex = avatar.getDex();
 			Wait *wait;
 			avatar.doAnim(ANIM_COMBAT_STAND, 8, 10000, 0);
 			AccumulateStrength(rndRange(1, 2));
@@ -449,8 +449,8 @@ void ctrlF5Key(void)
 // Debug: creates a monster by number.
 void shiftF1Key(void)
 {
-	int choice;
-	unsigned monsters[18] = {142, 411, 119, 120, 83, 96, 214, 509, 413, 357, 574, 807, 806, 707, 76, 808, 824, 377};
+	int16 choice;
+	uint16 monsters[18] = {142, 411, 119, 120, 83, 96, 214, 509, 413, 357, 574, 807, 806, 707, 76, 808, 824, 377};
 
 	charGen.makeString(0, 140, "0=Ghoul 1=Ghost 2=Skeleton 3=Torax 4=Troll 5=Demon 6=Golem 7=Seeker 8=GHead ");
 	charGen.makeString(0, 152, "9=Troodle 10=Guard 11=Spider 12=Rat 13=Peasant 14=Kith 15=InvisiMan");
@@ -466,9 +466,9 @@ void shiftF1Key(void)
 // Debug: drops one of each weapon around the Avatar.
 void shiftF2Key(void)
 {
-	unsigned _ss *weapon;
-	int tries;
-	unsigned weapons[16] = {540, 541, 542, 420, 419, 418, 417, 815, 822, 816, 821, 820, 819, 818, 817, 0};
+	uint16 _ss *weapon;
+	int16 tries;
+	uint16 weapons[16] = {540, 541, 542, 420, 419, 418, 417, 815, 822, 816, 821, 820, 819, 818, 817, 0};
 
 	for (weapon = weapons; *weapon; weapon++)
 		for (tries = 0; tries < 10; tries++)
@@ -479,16 +479,16 @@ void shiftF2Key(void)
 // Debug: drops bombs and the like around the Avatar.
 void shiftF3Key(void)
 {
-	int tries;
-	unsigned bombs[7] = {579, 0, 579, 4, 750, 0, 0xffff};
-	int i;
-	int j;
+	int16 tries;
+	uint16 bombs[7] = {579, 0, 579, 4, 750, 0, 0xffff};
+	int16 i;
+	int16 j;
 
 	for (i = 0; bombs[i] != 0xffff; i += 2)
 		for (tries = 0; tries < 10; tries++)
 			if (createItem(bombs[i], bombs[i + 1], avatar.getX() + rndRange(-300, 300), avatar.getY() + rndRange(-300, 300), avatar.getZ()))
 				break;
-	unsigned more[5] = {592, 0, 592, 4, 0xffff};
+	uint16 more[5] = {592, 0, 592, 4, 0xffff};
 	for (j = 0; more[j] != 0xffff; j += 2)
 		for (tries = 0; tries < 10; tries++)
 			if (createItem(more[j], more[j + 1], avatar.getX() + rndRange(-300, 300), avatar.getY() + rndRange(-300, 300), avatar.getZ()))
@@ -516,14 +516,14 @@ void shiftF4Key(void)
 // Debug: drops every second frame of each armor around the Avatar.
 void shiftF5Key(void)
 {
-	int i;
-	int tries;
-	int frame;
-	unsigned shape;
-	int frames;
-	int width;
-	int height;
-	unsigned armors[13] = {539, 532, 531, 523, 530, 841, 64, 842, 844, 845, 843, 823, 0xffff};
+	int16 i;
+	int16 tries;
+	int16 frame;
+	uint16 shape;
+	int16 frames;
+	int16 width;
+	int16 height;
+	uint16 armors[13] = {539, 532, 531, 523, 530, 841, 64, 842, 844, 845, 843, 823, 0xffff};
 
 	for (i = 0; armors[i] != 0xffff; i++)
 	{
@@ -575,7 +575,7 @@ void altF5Key(void)
 // Clicking both buttons 16 times in the top left corner with Ctrl-Alt-Shift held toggles cheating.
 void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 {
-	static int count = 0;
+	static int16 count = 0;
 	unsigned char shift;
 	unsigned char keys = 0x0e;
 
@@ -593,7 +593,7 @@ void handleTracker(unsigned short x, unsigned short y, unsigned short buttons)
 			if ((buttons & 3) == 3 && ++count == 16)
 			{
 				count = 0;
-				playSFX(218, 100);
+				playSFX(218, (int16)100);
 				avatar.canCheat = !avatar.canCheat;
 			}
 		}
@@ -625,13 +625,13 @@ unsigned char turnToFace(unsigned short ref, char dir, char newDir, unsigned cha
 	Npc npc(ref);
 	Boolean clockwise;
 	Boolean combat = npc.isInCombat() ? 1 : 0;
-	int d;
-	int steps;
+	int16 d;
+	int16 steps;
 	char left = (dir - 1) & 7;
 	char right = (dir + 1) & 7;
-	int stand = combat ? ANIM_COMBAT_STAND : ANIM_STAND;
-	int lastAnim = npc.getLastAnimSet();
-	int turn;
+	int16 stand = combat ? ANIM_COMBAT_STAND : ANIM_STAND;
+	int16 lastAnim = npc.getLastAnimSet();
+	int16 turn;
 
 	if (newDir != dir && (force || (newDir != left && newDir != right)))
 	{

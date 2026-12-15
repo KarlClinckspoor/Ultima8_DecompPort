@@ -1,5 +1,6 @@
 #ifndef WAIT_H
 #define WAIT_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 
@@ -7,7 +8,7 @@
 class RoundTimer : public Process
 {
 public:
-	unsigned count;
+	uint16 count;
 
 	RoundTimer(unsigned short, unsigned short);
 	virtual void process(void) { if (--count == 0) pop(0); }
@@ -17,12 +18,12 @@ public:
 class Wait : public ProcessRealTime
 {
 public:
-	unsigned count;
-	unsigned ticks;
+	uint16 count;
+	uint16 ticks;
 
 	Wait(unsigned short, unsigned short);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	virtual void restart(void);
 	virtual void timerDone(void) { pop(0); }
 	void start(void);
@@ -33,7 +34,7 @@ class FailWait : public Wait
 {
 public:
 	FailWait(unsigned short t, unsigned short r) : Wait(t, r) {}
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 };
 
 // Counts seconds and tenths while running.
@@ -41,12 +42,12 @@ class Timer : public ProcessRealTime
 {
 public:
 	unsigned char running;
-	unsigned seconds;
-	unsigned tenths;
+	uint16 seconds;
+	uint16 tenths;
 
 	Timer(void);
 	virtual void process(void) {}
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	void stop(void);
 	void start(void);
 };
@@ -55,15 +56,15 @@ class AccurateTimer : public ProcessRealTime
 {
 public:
 	unsigned char timing;
-	unsigned long ticks;
+	uint32 ticks;
 
-	AccurateTimer(int);
+	AccurateTimer(int16);
 	virtual void process(void) {}
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 	void stop(void);
 	void start(void);
 	unsigned char isTiming(void);
-	unsigned getTicks(void);
+	uint16 getTicks(void);
 };
 
 #endif

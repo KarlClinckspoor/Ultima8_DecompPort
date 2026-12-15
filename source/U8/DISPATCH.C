@@ -19,27 +19,27 @@
 // Inline in the shared headers when this file was built.
 inline MouseButtonStatus::MouseButtonStatus(void) {}
 inline MouseEvent::MouseEvent(void) { _action = MOUSE_MOVED; }
-inline int MouseEvent::get_y(void) { return _y; }
+inline int16 MouseEvent::get_y(void) { return _y; }
 inline MouseButtonStatus MouseEvent::get_button_status(void) { return mouseButtonStatus; }
-inline unsigned MouseEvent::getExtraStatus(void) { return extraStatus; }
-inline int MouseEvent::get_button(void) { return _button; }
+inline uint16 MouseEvent::getExtraStatus(void) { return extraStatus; }
+inline int16 MouseEvent::get_button(void) { return _button; }
 inline MouseSelectEvent::MouseSelectEvent(void) { _type = NO_SELECT; }
 inline unsigned char MouseSelectEvent::is_valid(void) { return _type != NO_SELECT; }
-inline int MouseSelectEvent::get_type(void) { return _type; }
+inline int16 MouseSelectEvent::get_type(void) { return _type; }
 inline VGAMouseSelectEvent::VGAMouseSelectEvent(void) {}
-inline int VGAMouseSelectEvent::get_x(void) { return _x >> 1; }
-inline MouseSelectInspector::MouseSelectInspector(int t) { threshold = t; }
+inline int16 VGAMouseSelectEvent::get_x(void) { return _x >> 1; }
+inline MouseSelectInspector::MouseSelectInspector(int16 t) { threshold = t; }
 inline VGAMouseSelectEvent *VGAMouseSelectInspector::get_last_event(void) { return (VGAMouseSelectEvent *)&MouseSelectInspector::last_event; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline unsigned char AccurateTimer::isTiming(void) { return timing; }
-inline unsigned AccurateTimer::getTicks(void) { return ticks; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
-inline int NewGumpId::operator==(NewGumpId id) { return instance == id.instance; }
+inline uint16 AccurateTimer::getTicks(void) { return ticks; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline int16 NewGumpId::operator==(NewGumpId id) { return instance == id.instance; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
 inline void NewGump::attach(NewGump *gump) { newGumpList.attach(gump); }
 inline NewGump *Dispatcher::getBase(void) { return base[baseSP]; }
-inline UncleErnie::UncleErnie(long *r) : NewGump(NewGumpId(0), 0, EVENT_PRIVATE)
+inline UncleErnie::UncleErnie(int32 *r) : NewGump(NewGumpId(0), 0, EVENT_PRIVATE)
 {
 	result = r;
 	rect.set(0, 0, 319, 199);
@@ -59,13 +59,13 @@ inline UncleErnie::UncleErnie(long *r) : NewGump(NewGumpId(0), 0, EVENT_PRIVATE)
 
 Dispatcher *dispatcher = 0;
 unsigned char Dispatcher::active = 0;
-unsigned long Dispatcher::gameloop = 0;
-int Dispatcher::reader = 0;
-int Dispatcher::writer = 0;
-int Dispatcher::futureReader = 0;
-int Dispatcher::futureWriter = 0;
-int Dispatcher::baseSP = -1;
-int Dispatcher::mode = NOT_RECORDING;
+uint32 Dispatcher::gameloop = 0;
+int16 Dispatcher::reader = 0;
+int16 Dispatcher::writer = 0;
+int16 Dispatcher::futureReader = 0;
+int16 Dispatcher::futureWriter = 0;
+int16 Dispatcher::baseSP = -1;
+int16 Dispatcher::mode = NOT_RECORDING;
 MouseSelectChronicler *Dispatcher::theChronicler = 0;
 VGAMouseSelectInspector *Dispatcher::theInspector = 0;
 Tracker *Dispatcher::theTracker = 0;
@@ -75,14 +75,14 @@ Event *Dispatcher::eventBuffer = 0;
 Event *Dispatcher::futureEventBuffer = 0;
 Event *Dispatcher::event = 0;
 RecordedEvent *Dispatcher::dispatcherMemory = 0;
-long Dispatcher::eventCounter = 0;
+int32 Dispatcher::eventCounter = 0;
 NewGump *Dispatcher::exclusive = 0;
 NewGump *Dispatcher::suspended = 0;
 NewGump **Dispatcher::base = 0;
 AccurateTimer *atimer = 0;
 char *eventFileDesc = "events.dat";
 
-Dispatcher::Dispatcher(int recordMode)
+Dispatcher::Dispatcher(int16 recordMode)
 {
 	if (!active)
 	{
@@ -97,7 +97,7 @@ Dispatcher::Dispatcher(int recordMode)
 		eventBuffer = new Event[EVENT_BUFFER_SIZE];
 		futureEventBuffer = new Event[EVENT_BUFFER_SIZE];
 		base = new NewGump *[BASE_STACK_SIZE];
-		for (int i = 0; i < BASE_STACK_SIZE; i++)
+		for (int16 i = 0; i < BASE_STACK_SIZE; i++)
 			base[i] = 0;
 		if (!theChronicler || !theInspector || !theTracker || !event || !mouseEventBuffer ||
 			!eventBuffer || !futureEventBuffer || !base)
@@ -160,7 +160,7 @@ void Dispatcher::uninit(void)
 }
 
 // Nonzero when a key is waiting in the BIOS buffer.
-int keyWaiting(void)
+int16 keyWaiting(void)
 {
 #ifdef __TURBOC__
 	asm mov ah, 1
@@ -180,14 +180,14 @@ done:
 // handed to the handlers as the driver's event hook, NEWHOOK.ASM's mouseHook, did from its
 // interrupt: the events as int 33h's mask has them (1 moved, 2 and 4 left down and up, 8 and 10h
 // right down and up), the last handler first, each that wants one of them.
-int u8RpMouseX = 0, u8RpMouseY = 0, u8RpButtons = 0;
-static int rpLastX = -1, rpLastY = -1, rpLastButtons = 0;
+int u8RpMouseX = 0, u8RpMouseY = 0, u8RpButtons = 0;	// host int: Exhume's hooks
+static int16 rpLastX = -1, rpLastY = -1, rpLastButtons = 0;
 
 static void rpMouse(void)
 {
-	int buttons;
-	int events = 0;
-	int i;
+	int16 buttons;
+	int16 events = 0;
+	int16 i;
 	MouseHandler *h;
 
 	MOUSE();
@@ -223,9 +223,9 @@ static void rpMouse(void)
 // position and buttons. And two stand-ins RPGAME.H names: the key state (Ultima 8 keeps none) and
 // the joystick (it has none).
 extern "C" unsigned char u8RpKeyState[1] = {0};
-extern "C" int u8RpJoy[4] = {0, 0, 0, 0};
+extern "C" int16 u8RpJoy[4] = {0, 0, 0, 0};
 
-extern "C" unsigned u8RpKeyRead(void)
+extern "C" uint16 u8RpKeyRead(void)
 {
 	if (!keyWaiting())
 		return 0;
@@ -234,14 +234,14 @@ extern "C" unsigned u8RpKeyRead(void)
 	return _AX;
 }
 
-extern "C" unsigned u8RpShiftRead(void)
+extern "C" uint16 u8RpShiftRead(void)
 {
 	_AH = 2;
 	geninterrupt(0x16);
 	return _AL;
 }
 
-extern "C" unsigned u8RpDayOfWeek(void)
+extern "C" uint16 u8RpDayOfWeek(void)
 {
 	_AX = 0x2A00;
 	geninterrupt(0x21);
@@ -261,9 +261,9 @@ extern "C" void u8RpMouseRead(void)
 void Dispatcher::poll(void)
 {
 	unsigned char sent = 0;
-	long key;
+	int32 key;
 #ifdef HOOKED
-	unsigned read;
+	uint16 read;
 
 	rpMouse();
 #endif
@@ -354,7 +354,7 @@ void Dispatcher::translateMouse(VGAMouseSelectEvent &m, Event *e)
 		e->y >>= 3;
 	}
 	e->f_0e = m.get_button_status().status;
-	e->data = (unsigned long)m.getExtraStatus() << 16;
+	e->data = (uint32)m.getExtraStatus() << 16;
 	if (m.get_type() == SELECT_MOVE)
 	{
 		e->type = 8;
@@ -480,7 +480,7 @@ void Dispatcher::badEvent(NewGump *, const Event &)
 
 void Dispatcher::refresh(Rect r)
 {
-	for (int i = 0; i <= baseSP; i++)
+	for (int16 i = 0; i <= baseSP; i++)
 		if (base[i])
 			base[i]->refresh(0, 0, r);
 }
@@ -533,14 +533,14 @@ void Dispatcher::popBase(void)
 
 // Finds the gump whose id path starts at a base gump: id[0] names the
 // base, id[1..depth] each next child down.
-NewGump *Dispatcher::findGump(NewGumpId *id, int depth)
+NewGump *Dispatcher::findGump(NewGumpId *id, int16 depth)
 {
-	for (int i = 0; i <= baseSP; i++)
+	for (int16 i = 0; i <= baseSP; i++)
 	{
 		if (base[i]->newGumpId == *id)
 		{
 			NewGump *found = base[i];
-			for (int j = 1; j <= depth; j++)
+			for (int16 j = 1; j <= depth; j++)
 			{
 				found = found->newGumpList.hasGump(id[j].getType(), id[j].getInstance());
 				if (!found)
@@ -576,11 +576,11 @@ void Dispatcher::resume(void)
 
 unsigned char Dispatcher::getNextRecordedEvent(Event &e)
 {
-	static long loaded = 0;
-	static long fileSize = 0;
+	static int32 loaded = 0;
+	static int32 fileSize = 0;
 	static unsigned char opened = 0;
-	unsigned long when;
-	unsigned long ticks;
+	uint32 when;
+	uint32 ticks;
 
 	if (opened == 0)
 	{
@@ -661,7 +661,7 @@ void UncleErnie::commandPrivate(Event &e)
 	*result = e.data;
 }
 
-TightDispatcher::TightDispatcher(NewGump *gump, long *result)
+TightDispatcher::TightDispatcher(NewGump *gump, int32 *result)
 {
 	if (!gump)
 		return;
@@ -704,9 +704,9 @@ void TightDispatcher::run(void)
 	}
 }
 
-long Dispatch(NewGump *gump)
+int32 Dispatch(NewGump *gump)
 {
-	long result;
+	int32 result;
 
 	if (!gump)
 		return 0;

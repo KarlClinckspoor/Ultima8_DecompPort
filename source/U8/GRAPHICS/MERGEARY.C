@@ -4,17 +4,17 @@
 #include "CDESC.H"
 
 // Fades dest toward src one step per call, Bresenham style.
-int init = 1;
+int16 init = 1;
 char *error;
 char *delta;
 char *vector;
-int major;
-int iterations;
+int16 major;
+int16 iterations;
 
-int pascal MERGEBYTEARRAY(char *dest, char *src, short count)
+int16 pascal MERGEBYTEARRAY(char *dest, char *src, short count)
 {
-	int i;
-	int d;
+	int16 i;
+	int16 d;
 
 	if (init) {
 		error = new char[count];

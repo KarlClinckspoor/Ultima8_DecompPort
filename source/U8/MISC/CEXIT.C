@@ -27,7 +27,7 @@ void ExitSystem::exit(void)
 		system->exit_code();
 }
 
-void Exit(int code)
+void Exit(int16 code)
 {
 	ExitSystem::exit();
 	SimpleExitSystem::exit();

@@ -10,27 +10,27 @@
 // Inline in YAMM.H when this file was built.
 inline void *Yamm::resolve(unsigned short pos) { return buffer + pos; }
 inline void Yamm::setPid(unsigned short pos, unsigned short pid) { ((YammBlock *)resolve(pos) - 1)->pid = pid; }
-inline YammList::YammList(unsigned short l, unsigned short s, int str) { list = l; size = s; isString = str; }
+inline YammList::YammList(unsigned short l, unsigned short s, int16 str) { list = l; size = s; isString = str; }
 inline unsigned char YammBlock::isFree(void) { return (size & 0x8000) ? 1 : 0; }
-inline unsigned YammBlock::getSize(void) { return size & 0x7fff; }
+inline uint16 YammBlock::getSize(void) { return size & 0x7fff; }
 inline void YammBlock::setFree(void) { size |= 0x8000; pid = 0; }
 inline void YammBlock::setUsed(void) { size &= 0x7fff; }
-inline void YammBlock::grow(unsigned n) { size += n; }
-inline void YammBlock::setSize(unsigned n) { size = n; }
+inline void YammBlock::grow(uint16 n) { size += n; }
+inline void YammBlock::setSize(uint16 n) { size = n; }
 
-unsigned Yamm::numBlocks;
+uint16 Yamm::numBlocks;
 char *Yamm::buffer;
 YammBlock *Yamm::head;
-unsigned Yamm::currentUnkPid;
+uint16 Yamm::currentUnkPid;
 
-int initYamm(void)
+int16 initYamm(void)
 {
 	Yamm::currentUnkPid = 0;
 	Yamm::buffer = new char[YAMM_SIZE];
 	if (Yamm::buffer == 0)
 		outOfMemory(__FILE__, 41);	// __LINE__
 	memset(Yamm::buffer, 0, YAMM_SIZE);
-	unsigned tail = 9;
+	uint16 tail = 9;
 	YammBlock *last = (YammBlock *)Yamm::resolve(tail);
 	Yamm::head = (YammBlock *)Yamm::resolve(1);
 	Yamm::head->prev = Yamm::head->next = tail;
@@ -42,6 +42,7 @@ int initYamm(void)
 	last->setFree();
 	last->pid = 0;
 	Yamm::numBlocks = 2;
+	HOST_RETURN(0)	// no caller reads it
 }
 
 void uninitYamm(void)
@@ -53,29 +54,29 @@ void uninitYamm(void)
 }
 
 // Allocates a copy of the string; returns its handle.
-int Yamm::flimFlam(char *s)
+int16 Yamm::flimFlam(char *s)
 {
-	unsigned len = strlen(s) + 1;
-	int pos = flimFlam(len);
+	uint16 len = strlen(s) + 1;
+	int16 pos = flimFlam(len);
 	if (pos)
 		strcpy((char *)resolve(pos), s);
 	return pos;
 }
 
 // First-fit allocation; returns the handle.
-int Yamm::flimFlam(unsigned short n)
+int16 Yamm::flimFlam(unsigned short n)
 {
-	unsigned pos;
+	uint16 pos;
 	YammBlock *block;
 	for (pos = head->next; pos != 1; pos = block->next) {
 		block = (YammBlock *)resolve(pos);
-		unsigned size = block->getSize();
+		uint16 size = block->getSize();
 		if (block->isFree() && size >= n) {
-			unsigned extra = size - n;
-			unsigned slack = 0;
+			uint16 extra = size - n;
+			uint16 slack = 0;
 			if (extra > 8) {
 				YammBlock *next = (YammBlock *)resolve(block->next);
-				unsigned splitPos = pos + n + 8;
+				uint16 splitPos = pos + n + 8;
 				YammBlock *split = (YammBlock *)resolve(splitPos);
 				split->next = block->next;
 				split->prev = pos;
@@ -98,7 +99,7 @@ int Yamm::flimFlam(unsigned short n)
 // Frees every block owned by the process.
 void Yamm::clean(unsigned short pid)
 {
-	unsigned pos;
+	uint16 pos;
 	YammBlock *block;
 	for (pos = head->next; pos != 1; pos = block->next) {
 		block = (YammBlock *)resolve(pos);
@@ -136,8 +137,8 @@ void Yamm::scram(unsigned short pos)
 void Yamm::heyMan(void)
 {
 	trace(TRACE_ALWAYS, "pos  next prev free size pid\r\n");
-	unsigned pos = 1;
-	for (unsigned i = 0; i < numBlocks; i++) {
+	uint16 pos = 1;
+	for (uint16 i = 0; i < numBlocks; i++) {
 		YammBlock *block = (YammBlock *)resolve(pos);
 		trace(TRACE_ALWAYS, "%04X %04X %04X %04X %04X %04X\r\n", pos, block->next, block->prev,
 			block->isFree(), block->getSize(), block->pid);
@@ -155,8 +156,8 @@ void Yamm::shazamm(char *file, unsigned short line)
 {
 	YammBlock *forward = head;
 	YammBlock *back = head;
-	unsigned long total = 0;
-	for (unsigned i = 0; i < numBlocks; i++) {
+	uint32 total = 0;
+	for (uint16 i = 0; i < numBlocks; i++) {
 		forward = (YammBlock *)resolve(forward->next);
 		back = (YammBlock *)resolve(back->prev);
 		total += forward->getSize() + forward->getSize() + 16;
@@ -187,10 +188,10 @@ void Yamm::save(BaseFile &file)
 
 void YammList::kill(void)
 {
-	unsigned pos = list;
+	uint16 pos = list;
 	while (pos) {
 		YammNode *node = (YammNode *)Yamm::resolve(pos);
-		unsigned next = node->next;
+		uint16 next = node->next;
 		if (isString)
 			Yamm::scram(node->data);
 		Yamm::scram(pos);
@@ -208,7 +209,7 @@ unsigned char YammList::traverse(unsigned short &pos)
 	return pos == 0 ? 0 : 1;
 }
 
-unsigned YammList::operator=(YammList &other)
+uint16 YammList::operator=(YammList &other)
 {
 	kill();
 	unsigned short pos = 0;
@@ -216,14 +217,14 @@ unsigned YammList::operator=(YammList &other)
 	size = other.size;
 	isString = other.isString;
 	while (other.traverse(pos)) {
-		unsigned copy = Yamm::flimFlam(size + 2);
+		uint16 copy = Yamm::flimFlam(size + 2);
 		YammNode *node = (YammNode *)Yamm::resolve(copy);
 		YammNode *from = (YammNode *)Yamm::resolve(pos);
 		node->next = 0;
 		if (isString) {
 			char *s = (char *)Yamm::resolve(from->data);
-			unsigned len = strlen(s) + 1;
-			unsigned str = Yamm::flimFlam(len);
+			uint16 len = strlen(s) + 1;
+			uint16 str = Yamm::flimFlam(len);
 			if (str == 0)
 				halt(__FILE__, 306);	// __LINE__
 			memcpy(Yamm::resolve(str), s, len);
@@ -239,28 +240,28 @@ unsigned YammList::operator=(YammList &other)
 	return list;
 }
 
-void *YammList::operator[](int index)
+void *YammList::operator[](int16 index)
 {
 	unsigned short pos = 0;
-	int i = 0;
+	int16 i = 0;
 	while (i++ <= index)
 		if (!traverse(pos))
 			return 0;
 	if (isString)
-		return Yamm::resolve(*(unsigned *)Yamm::resolve(pos + 2));
+		return Yamm::resolve(*(uint16 *)Yamm::resolve(pos + 2));
 	return Yamm::resolve(pos + 2);
 }
 
 char *YammList::resolveString(unsigned short pos)
 {
-	return (char *)Yamm::resolve(*(unsigned *)Yamm::resolve(pos + 2));
+	return (char *)Yamm::resolve(*(uint16 *)Yamm::resolve(pos + 2));
 }
 
 // Appends a node.
 void YammList::operator+=(unsigned short node)
 {
 	unsigned short pos = 0;
-	unsigned last = 0;
+	uint16 last = 0;
 	while (traverse(pos))
 		last = pos;
 	if (last)
@@ -272,17 +273,17 @@ void YammList::operator+=(unsigned short node)
 // Appends copies of the other list's elements not already here.
 void YammList::operator^=(unsigned short otherList)
 {
-	unsigned *node;
+	uint16 *node;
 	char *s;
-	unsigned len;
-	unsigned copy;
+	uint16 len;
+	uint16 copy;
 	YammList other(otherList, size, isString);
 	unsigned short pos = 0;
 	while (other.traverse(pos)) {
 		unsigned short mine = 0;
-		unsigned *a = (unsigned *)Yamm::resolve(pos + 2);
+		uint16 *a = (uint16 *)Yamm::resolve(pos + 2);
 		while (traverse(mine)) {
-			unsigned *b = (unsigned *)Yamm::resolve(mine + 2);
+			uint16 *b = (uint16 *)Yamm::resolve(mine + 2);
 			if (isString) {
 				char *s1 = (char *)Yamm::resolve(*a);
 				char *s2 = (char *)Yamm::resolve(*b);
@@ -292,12 +293,12 @@ void YammList::operator^=(unsigned short otherList)
 				goto next;
 		}
 		copy = Yamm::flimFlam(size + 2);
-		node = (unsigned *)Yamm::resolve(copy);
+		node = (uint16 *)Yamm::resolve(copy);
 		*node++ = 0;
 		if (isString) {
 			s = (char *)Yamm::resolve(*a);
 			len = strlen(s) + 1;
-			unsigned str = Yamm::flimFlam(len);
+			uint16 str = Yamm::flimFlam(len);
 			memcpy(Yamm::resolve(str), s, len);
 			*node = str;
 		} else
@@ -314,12 +315,12 @@ void YammList::operator-=(unsigned short otherList)
 	unsigned short pos = 0;
 	while (other.traverse(pos)) {
 		unsigned short mine = 0;
-		unsigned *a = (unsigned *)Yamm::resolve(pos + 2);
+		uint16 *a = (uint16 *)Yamm::resolve(pos + 2);
 		unsigned char found = 0;
-		unsigned *prev = 0;
-		unsigned *b;
+		uint16 *prev = 0;
+		uint16 *b;
 		while (traverse(mine)) {
-			b = (unsigned *)Yamm::resolve(mine + 2);
+			b = (uint16 *)Yamm::resolve(mine + 2);
 			if (isString) {
 				char *s1 = (char *)Yamm::resolve(*a);
 				char *s2 = (char *)Yamm::resolve(*b);
@@ -349,10 +350,10 @@ void YammList::operator-=(unsigned short otherList)
 	}
 }
 
-int YammList::in(char *element)
+int16 YammList::in(char *element)
 {
 	if (isString)
-		element = (char *)Yamm::resolve(*(unsigned *)element);
+		element = (char *)Yamm::resolve(*(uint16 *)element);
 	unsigned short pos = 0;
 	while (traverse(pos)) {
 		if (isString && strcmp(resolveString(pos), element) == 0)
@@ -363,10 +364,10 @@ int YammList::in(char *element)
 	return 0;
 }
 
-void YammList::setElement(int index, char *element)
+void YammList::setElement(int16 index, char *element)
 {
 	unsigned short pos = 0;
-	int i = 0;
+	int16 i = 0;
 	while (i++ < index)
 		if (!traverse(pos))
 			return;
@@ -382,7 +383,7 @@ void YammList::changePid(unsigned short pid)
 	unsigned short pos = 0;
 	while (traverse(pos)) {
 		if (isString)
-			Yamm::setPid(*(unsigned *)Yamm::resolve(pos + 2), pid);
+			Yamm::setPid(*(uint16 *)Yamm::resolve(pos + 2), pid);
 		Yamm::setPid(pos, pid);
 	}
 }
@@ -392,7 +393,7 @@ void printYammLongList(unsigned short list)
 	YammList l(list, 4, 0);
 	unsigned short pos = 0;
 	while (l.traverse(pos))
-		trace((TraceLevel)50, "%ld\r\n", *(long *)Yamm::resolve(pos + 2));
+		trace((TraceLevel)50, "%ld\r\n", *(int32 *)Yamm::resolve(pos + 2));
 }
 
 void printYammIntList(unsigned short list)
@@ -400,7 +401,7 @@ void printYammIntList(unsigned short list)
 	YammList l(list, 2, 0);
 	unsigned short pos = 0;
 	while (l.traverse(pos))
-		trace((TraceLevel)50, "%d\r\n", *(long *)Yamm::resolve(pos + 2));
+		trace((TraceLevel)50, "%d\r\n", *(int32 *)Yamm::resolve(pos + 2));
 }
 
 void printYammStringList(unsigned short list)

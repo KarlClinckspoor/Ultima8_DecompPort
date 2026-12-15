@@ -7,7 +7,7 @@
 #include "MAIN.H"
 #include "STATREST.H"
 
-inline void Avatar::setEffectiveStr(int s) { effectiveStr = s; }
+inline void Avatar::setEffectiveStr(int16 s) { effectiveStr = s; }
 
 StatRestorer::StatRestorer(void)
 {
@@ -24,7 +24,7 @@ StatRestorer::StatRestorer(void)
 // Once a second: mana every 20 seconds; hit points and hunger every 35.
 void StatRestorer::process(void)
 {
-	int value;
+	int16 value;
 	unsigned char current, max;
 
 	if (!inGameMode)
@@ -42,7 +42,7 @@ void StatRestorer::process(void)
 		max = avatar.getStr();
 		if (current < max * 2)
 			avatar.setHp(current + 1);
-		int hunger = avatar.effectiveStr;
+		int16 hunger = avatar.effectiveStr;
 		if (hunger < 200)
 			avatar.setEffectiveStr(hunger + 1);
 		ticks = 0;
@@ -51,7 +51,7 @@ void StatRestorer::process(void)
 	intFlags |= 2;
 }
 
-void StatRestorer::interruptHandler(unsigned long event, unsigned long)
+void StatRestorer::interruptHandler(uint32 event, uint32)
 {
 	if (!inGameMode)
 		return;
@@ -68,13 +68,13 @@ void StatRestorer::interruptHandler(unsigned long event, unsigned long)
 // Eating lowers the hunger counter and heals a quarter of the drop as hit points.
 void FeedAvatar(short amount)
 {
-	int hunger = avatar.effectiveStr;
+	int16 hunger = avatar.effectiveStr;
 
 	if (hunger == 0)
 		return;
 	if (amount > hunger)
 		amount = hunger;
-	int heal = (hunger >> 2) - ((hunger - amount) >> 2);
+	int16 heal = (hunger >> 2) - ((int16)(hunger - amount) >> 2);
 	unsigned char str = avatar.getStr();
 	if (heal && avatar.getHp() < str * 2)
 	{
@@ -92,7 +92,7 @@ char Avatar::getEffectiveStr(void)
 	return getStr();
 }
 
-inline void Process::receiveMessage(Message, unsigned short, long)
+inline void Process::receiveMessage(Message, unsigned short, int32)
 {
 }
 
@@ -100,7 +100,7 @@ inline void Process::postLoad(void)
 {
 }
 
-inline unsigned char ProcessInterrupt::checkInterrupt(unsigned long, unsigned long &)
+inline unsigned char ProcessInterrupt::checkInterrupt(uint32, uint32 &)
 {
 	return 0;
 }

@@ -1,5 +1,6 @@
 #ifndef GRAVITY_H
 #define GRAVITY_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "ANIMPRIM.H"
@@ -33,12 +34,12 @@ public:
 class GravityTracker : public Process
 {
 public:
-	int vx;
-	int vy;
-	int vz;
-	int gravity;
+	int16 vx;
+	int16 vy;
+	int16 vz;
+	int16 gravity;
 	unsigned char sliding;
-	int lifetime;			// ticks left, or 0 for no limit
+	int16 lifetime;			// ticks left, or 0 for no limit
 	unsigned char grabbed;	// caught hold of a ledge
 	WorldPoint *dest;		// set when only testing the throw
 
@@ -56,7 +57,7 @@ public:
 class GravityTrackerCling : public GravityTracker
 {
 public:
-	unsigned hitItem;
+	uint16 hitItem;
 
 	GravityTrackerCling(unsigned short npc, short vx, short vy, short vz, short gravity) :
 		GravityTracker(npc, vx, vy, vz, gravity, 200, 0) { hitItem = 0; }
@@ -69,7 +70,7 @@ public:
 class Climb : public AnimPrimitive
 {
 public:
-	Climb(unsigned short npc, int height, char dir, WorldPoint *dest = 0) :
+	Climb(unsigned short npc, int16 height, char dir, WorldPoint *dest = 0) :
 		AnimPrimitive(npc, (AnimSet)(height + 17), dir, dest, 0, 0) {}
 };
 

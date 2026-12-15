@@ -1,11 +1,12 @@
 #ifndef SYSTEM_H
 #define SYSTEM_H
+#include "PORTCPP.H"
 
 class SimpleVirtualString
 {
 public:
 	char *string;
-	int size;
+	int16 size;
 
 	SimpleVirtualString(void);
 	SimpleVirtualString(short);
@@ -18,7 +19,7 @@ public:
 	char *operator+=(const char *);
 	void swap(SimpleVirtualString &);
 	char *assemble(const char *, ...);
-	int operator--(void);
+	int16 operator--(void);
 	operator char *(void);
 };
 

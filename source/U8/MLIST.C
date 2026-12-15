@@ -10,12 +10,12 @@
 // Builds the list from DEP_END-terminated words. With an owner, the list is
 // what it waits on: each pid gets linked both ways.
 #ifdef __TURBOC__
-int List::constructList(unsigned short owner, ...)
+int16 List::constructList(unsigned short owner, ...)
 {
-	unsigned i;
-	unsigned n;
+	uint16 i;
+	uint16 n;
 	PidEntry entry;
-	unsigned *args;
+	uint16 *args;
 	Process *member;
 	Process *ownerProcess;
 
@@ -42,27 +42,27 @@ found:
 #else
 // The port reads the words through va_arg where DOS scanned its own stack frame for DEP_END:
 // n counts the words with the DEP_END, as the scan's count does.
-int List::constructList(unsigned short owner, ...)
+int16 List::constructList(unsigned short owner, ...)
 {
 	va_list ap;
-	va_start(ap, owner);
-	int r = constructListV(owner, ap);
+	VA_BEGIN(ap, owner);
+	int16 r = constructListV(owner, ap);
 	va_end(ap);
 	return r;
 }
 
-int List::constructListV(unsigned short owner, va_list ap)
+int16 List::constructListV(unsigned short owner, va_list ap)
 {
-	unsigned i;
-	unsigned n;
+	uint16 i;
+	uint16 n;
 	PidEntry entry;
-	unsigned *args;
+	uint16 *args;
 	Process *member;
 	Process *ownerProcess;
-	unsigned words[0x400];
+	uint16 words[0x400];
 
 	for (n = 0; n < 0x400; ) {
-		words[n] = (unsigned short)va_arg(ap, int);
+		words[n] = VA_SMALL(unsigned short, ap);
 		if (words[n++] == DEP_END)
 			break;
 	}
@@ -74,7 +74,7 @@ int List::constructListV(unsigned short owner, va_list ap)
 		ownerProcess = Kernel::getProcess(owner);
 	if (data)
 		delete data;
-	data = new unsigned[n];
+	data = new uint16[n];
 	if (data == 0)
 		halt(__FILE__, 110);	// __LINE__
 	for (i = 0; i < n; i++) {
@@ -112,10 +112,10 @@ List::~List(void)
 		clear();
 }
 
-int List::addToList(unsigned short value)
+int16 List::addToList(unsigned short value)
 {
-	unsigned n;
-	unsigned i;
+	uint16 n;
+	uint16 i;
 
 	if (isAllocated()) {
 		n = count;
@@ -126,11 +126,11 @@ int List::addToList(unsigned short value)
 	return appendToList(value);
 }
 
-int List::appendToList(unsigned short value)
+int16 List::appendToList(unsigned short value)
 {
-	unsigned *newData;
-	unsigned i;
-	unsigned n;
+	uint16 *newData;
+	uint16 i;
+	uint16 n;
 
 	if (isAllocated()) {
 		n = count;
@@ -155,7 +155,7 @@ int List::appendToList(unsigned short value)
 					}
 			}
 		}
-		newData = new unsigned[n + 1];
+		newData = new uint16[n + 1];
 		if (!newData)
 			halt(__FILE__, 258);	// __LINE__
 		n--;
@@ -173,14 +173,14 @@ int List::appendToList(unsigned short value)
 }
 
 // Returns the index the value had.
-int List::removeFromList(unsigned short value)
+int16 List::removeFromList(unsigned short value)
 {
-	unsigned n;
-	unsigned remaining;
-	unsigned i;
-	unsigned found;
-	unsigned *newData;
-	unsigned k;
+	uint16 n;
+	uint16 remaining;
+	uint16 i;
+	uint16 found;
+	uint16 *newData;
+	uint16 k;
 
 	if (isAllocated()) {
 		n = count;
@@ -191,7 +191,7 @@ int List::removeFromList(unsigned short value)
 			clear();
 			return 0;
 		}
-		newData = new unsigned[remaining];
+		newData = new uint16[remaining];
 		if (!newData)
 			halt(__FILE__, 322);	// __LINE__
 		for (i = 0, k = 0; i < n; i++)
@@ -205,9 +205,10 @@ int List::removeFromList(unsigned short value)
 		return found;
 	}
 	halt(__FILE__, 345);	// __LINE__
+	HOST_UNREACHED(0)
 }
 
-unsigned List::getMember(unsigned short index)
+uint16 List::getMember(unsigned short index)
 {
 	if (count <= index)
 		halt(__FILE__, 352);	// __LINE__
@@ -221,9 +222,9 @@ void List::setMember(unsigned short index, unsigned short value)
 	data[index] = value;
 }
 
-int List::isInList(unsigned short value)
+int16 List::isInList(unsigned short value)
 {
-	unsigned i;
+	uint16 i;
 
 	if (isAllocated())
 		for (i = 0; i < count; i++)
@@ -234,7 +235,7 @@ int List::isInList(unsigned short value)
 
 PidEntry List::isPidInList(unsigned short pid)
 {
-	unsigned i;
+	uint16 i;
 	PidEntry entry;
 
 	if (isAllocated())
@@ -248,7 +249,7 @@ PidEntry List::isPidInList(unsigned short pid)
 
 PidEntry List::isPidInList(unsigned short pid, unsigned short &index)
 {
-	unsigned i;
+	uint16 i;
 	PidEntry entry;
 
 	if (isAllocated())
@@ -266,7 +267,7 @@ void List::setListSize(unsigned short size)
 {
 	if (isAllocated())
 		halt(__FILE__, 444);	// __LINE__
-	data = new unsigned[size];
+	data = new uint16[size];
 	count = size;
 	if (data == 0)
 		halt(__FILE__, 450);	// __LINE__
@@ -274,7 +275,7 @@ void List::setListSize(unsigned short size)
 
 void List::load(BaseFile *file)
 {
-	unsigned n = count;
+	uint16 n = count;
 
 	if (isAllocated()) {
 		// The saved pointer is stale.

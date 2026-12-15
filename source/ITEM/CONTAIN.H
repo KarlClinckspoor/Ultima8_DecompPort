@@ -1,5 +1,6 @@
 #ifndef CONTAIN_H
 #define CONTAIN_H
+#include "PORTCPP.H"
 
 #include "ITEM.H"
 
@@ -12,15 +13,15 @@ public:
 	Boolean can_hold(Referent);
 	Boolean can_hold(unsigned short, short);
 	Boolean tooHeavy(short);
-	int findItem(short, short);
+	int16 findItem(short, short);
 	void removeContents(void);
 	void destroyContents(void);
-	int getContentsWeight(void);
-	int getTotalContentsVolume(void);
-	int getContentsVolume(void);
-	int countItems(void);
+	int16 getContentsWeight(void);
+	int16 getTotalContentsVolume(void);
+	int16 getContentsVolume(void);
+	int16 countItems(void);
 };
 
-extern unsigned dragWeightHack;
+extern uint16 dragWeightHack;
 
 #endif

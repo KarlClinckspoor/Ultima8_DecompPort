@@ -96,7 +96,7 @@ void PathFinder::process(void)
 		return;
 	if (npc.isBusy())
 	{
-		int count = Kernel::getNumProcesses(ref, (ProcessType)0xf0);
+		int16 count = Kernel::getNumProcesses(ref, (ProcessType)0xf0);
 		AnimStreamHeader header;
 		if (count == 1)
 		{
@@ -192,13 +192,13 @@ void PathFinder::end(void)
 	}
 }
 
-void PathFinder::pop(long value)
+void PathFinder::pop(int32 value)
 {
 	end();
 	Process::pop(value);
 }
 
-void PathFinder::fail(long value)
+void PathFinder::fail(int32 value)
 {
 	end();
 	Process::fail(value);
@@ -208,9 +208,9 @@ void PathFinder::fail(long value)
 // -1 when close enough to the goal, 8 when every direction is blocked.
 char PathFinder::getLegalDir(WorldPoint *pt)
 {
-	int i;
-	int d;
-	int start;
+	int16 i;
+	int16 d;
+	int16 start;
 	Npc npc(ref);
 	char goalDir;
 	WorldPoint test;

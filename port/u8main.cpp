@@ -3,11 +3,13 @@
    u8_void_main; this is the int main the runtime calls, and it ends as the void main ends in DOS,
    with 0. */
 #include "portgame.h"
+#include "u8sel.h"
 
 void u8_void_main(int argc, char **argv);
 
 extern "C" int PORT_GAME_MAIN(int argc, char *argv[])
 {
+	u8_game_thread();
 	u8_void_main(argc, argv);
 	return 0;
 }

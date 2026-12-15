@@ -1,5 +1,6 @@
 #ifndef UPROCESS_H
 #define UPROCESS_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "INTER.H"
@@ -12,16 +13,16 @@ class Item;
 class UnkProcess : public Process
 {
 public:
-	unsigned unit;
+	uint16 unit;
 	Routine routine;
-	unsigned long *resultDest;	// receives the result when the routine returns
-	unsigned thisOffset;		// stack offset of the pushed this pointer
+	uint32 *resultDest;	// receives the result when the routine returns
+	uint16 thisOffset;		// stack offset of the pushed this pointer
 	unsigned char thisSize;
 	unsigned char finished;
 	unsigned char running;
 	char *killed;			// set while running when the process is freed
 
-	UnkProcess(unsigned long *, void *, unsigned short, unsigned short, unsigned short, unsigned char, char *, int);
+	UnkProcess(uint32 *, void *, unsigned short, unsigned short, unsigned short, unsigned char, char *, int16);
 	virtual void process(void);
 	virtual void freeMemory(void);
 	virtual void load(BaseFile *);
@@ -32,18 +33,19 @@ public:
 class Overload
 {
 public:
-	unsigned long events;	// bit n set: the unit handles event n
+	uint32 events;	// bit n set: the unit handles event n
 	char name[9];
 };
+SIZE_IS(Overload, 13);
 
 // A unit's code, loaded on demand and cached.
 class UnitIndex
 {
 public:
-	unsigned unit;
+	uint16 unit;
 	char *code;
-	unsigned useCount;
-	unsigned size;
+	uint16 useCount;
+	uint16 size;
 };
 
 #define MAX_UNITS	30
@@ -54,13 +56,13 @@ public:
 	RoutineIndex(void);
 	~RoutineIndex(void);
 	static UnitIndex *findUnit(unsigned short, UnitIndex *&);
-	static int getNumFree(void);
-	static char *getCode(unsigned short, unsigned short, unsigned char, long);
+	static int16 getNumFree(void);
+	static char *getCode(unsigned short, unsigned short, unsigned char, int32);
 	static void markUnused(unsigned short);
-	static unsigned char cacheOut(int);
+	static unsigned char cacheOut(int16);
 	static Overload *overloadTable;
-	static long unkMemoryUsed;
-	static long maxUnkMemory;
+	static int32 unkMemoryUsed;
+	static int32 maxUnkMemory;
 	static UnitIndex unitIndex[MAX_UNITS];
 };
 
@@ -69,7 +71,7 @@ void enumMangle(char *, const char *);
 void initCFunctions(void);
 void initUnk(void);
 void reloadUnk(void);
-unsigned char spawnUnk(Item *, unsigned long, unsigned short, unsigned short &, unsigned long);
+unsigned char spawnUnk(Item *, uint32, unsigned short, unsigned short &, uint32);
 void resetRef(unsigned short, unsigned short);
 void setRef(unsigned short, unsigned short, unsigned short);
 
@@ -77,6 +79,6 @@ extern FastFlex *usecodeFile;
 extern unsigned char failedInit;
 extern unsigned char unkInitted;
 extern void **cTable;
-extern unsigned numCFunctions;
+extern uint16 numCFunctions;
 
 #endif

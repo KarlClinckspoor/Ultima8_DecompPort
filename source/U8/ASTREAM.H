@@ -1,5 +1,6 @@
 #ifndef ASTREAM_H
 #define ASTREAM_H
+#include "PORTCPP.H"
 
 class AnimNode;
 
@@ -7,19 +8,19 @@ class AnimNode;
 class AnimStreamHeader
 {
 public:
-	unsigned frames : 8;
-	unsigned twoStep : 1;
-	unsigned attack : 1;
-	unsigned looping : 1;
-	unsigned unstoppable : 1;
-	unsigned looping2 : 1;
-	unsigned flag20 : 1;
-	unsigned flag40 : 1;
-	unsigned hanging : 1;
-	unsigned repeat : 4;
-	unsigned unk4 : 6;
-	unsigned unk10 : 5;
-	unsigned destroyActor : 1;
+	uint16 frames : 8;
+	uint16 twoStep : 1;
+	uint16 attack : 1;
+	uint16 looping : 1;
+	uint16 unstoppable : 1;
+	uint16 looping2 : 1;
+	uint16 flag20 : 1;
+	uint16 flag40 : 1;
+	uint16 hanging : 1;
+	uint16 repeat : 4;
+	uint16 unk4 : 6;
+	uint16 unk10 : 5;
+	uint16 destroyActor : 1;
 
 	AnimStreamHeader(void);
 	unsigned char getFrames(void) { return frames; }

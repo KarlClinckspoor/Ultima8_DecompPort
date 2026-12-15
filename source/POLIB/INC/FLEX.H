@@ -1,5 +1,6 @@
 #ifndef FLEX_H
 #define FLEX_H
+#include "PORTCPP.H"
 
 #include "CFILE.H"
 #include "CSHRFILE.H"
@@ -10,35 +11,36 @@ class FlexHeader;
 class Index
 {
 public:
-	long offset;
-	long size;
+	int32 offset;
+	int32 size;
 
 	Index(void);
-	int operator==(Index &);
-	int isEmpty(void);
+	int16 operator==(Index &);
+	int16 isEmpty(void);
 };
+SIZE_IS(Index, 8);
 
 // An archive of numbered records: a FlexHeader, an Index table, then the data.
 class FlexFile : public SharedFile
 {
 public:
-	int totalIndexes;
+	int16 totalIndexes;
 
 	FlexFile(void);
 	FlexFile(char *, OpenMode, short);
 	virtual void init(char *, OpenMode, short);
 	virtual void getIndex(short, Index &);
 	virtual void setIndex(short, Index &);
-	virtual void readRecord(short, void *, long = -1, long = 0);
-	virtual void writeRecord(short, void *, long, long = 0, unsigned char = 1);
+	virtual void readRecord(short, void *, int32 = -1, int32 = 0);
+	virtual void writeRecord(short, void *, int32, int32 = 0, unsigned char = 1);
 	virtual void setLabel(char *);
 	virtual void getLabel(char *);
 	virtual void setHeader(FlexHeader *);
 	virtual void getHeader(FlexHeader *);
-	virtual void relocate(short, long = -1);
-	virtual void changeRecordLen(short, Index &, long);
-	virtual long getChecksum(void);
-	virtual int verifyChecksum(long * = 0);
+	virtual void relocate(short, int32 = -1);
+	virtual void changeRecordLen(short, Index &, int32);
+	virtual int32 getChecksum(void);
+	virtual int16 verifyChecksum(int32 * = 0);
 	void create(char *, short);
 	void seekRecord(short);
 	void resetTotalIndexes(void);
@@ -51,14 +53,15 @@ class FlexHeader
 public:
 	char label[82];
 	unsigned char pad_52[2];
-	long totalIndexes;
-	long version;
-	long fileSize;
-	long checksum;
+	int32 totalIndexes;
+	int32 version;
+	int32 fileSize;
+	int32 checksum;
 	unsigned char pad_64[28];
 
 	FlexHeader(void);
 };
+SIZE_IS(FlexHeader, 128);
 
 // FlexFile::fileError codes
 #define FLEX_MISSING	0x2001

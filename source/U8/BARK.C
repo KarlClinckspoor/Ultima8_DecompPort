@@ -31,9 +31,9 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
 inline CacheFont::~CacheFont(void) {}
@@ -41,17 +41,17 @@ inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
 inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
 inline Vport::~Vport(void) { free(); }
 inline SimpleVirtualString::operator char *(void) { return string; }
-inline YammList::YammList(unsigned short l, unsigned short s, int str) { list = l; size = s; isString = str; }
+inline YammList::YammList(unsigned short l, unsigned short s, int16 str) { list = l; size = s; isString = str; }
 
-int BarkGump::numBarks = 0;
+int16 BarkGump::numBarks = 0;
 char StringHeader[3] = " @";
 Process *barkTest = 0;
 Rect BarkGump::rects[30];
 
 void DorkProcess::process(void)
 {
-	int count = 0;
-	int i;
+	int16 count = 0;
+	int16 i;
 
 	if (BarkGump::numBarks)
 	{
@@ -119,10 +119,10 @@ BarkGump::BarkGump(NewGump *parent, unsigned short referent, char *message, unsi
 		strcpy(text, message);
 	}
 	Item item(referent);
-	int width;
-	int height;
-	int xOffset;
-	int yOffset;
+	int16 width;
+	int16 height;
+	int16 xOffset;
+	int16 yOffset;
 	shapeHandler->getDim(item.getType(), item.getFrame(), width, height, xOffset, yOffset);
 	item.getScreenXY((unsigned short &)screenX, (unsigned short &)screenY);
 	itemRect = Rect(screenX - xOffset, screenY - yOffset, screenX - xOffset + width, screenY - yOffset + height);
@@ -161,25 +161,25 @@ BarkGump::~BarkGump(void)
 // Tries every place on screen and keeps the free one nearest the item.
 void BarkGump::findPlace(void)
 {
-	int width = rect.width();
-	int height = rect.height();
-	int maxX = 320 - width;
-	int maxY = 200 - height;
-	int bestX = 0;
-	int bestY = 0;
-	unsigned best = 0xffff;
+	int16 width = rect.width();
+	int16 height = rect.height();
+	int16 maxX = 320 - width;
+	int16 maxY = 200 - height;
+	int16 bestX = 0;
+	int16 bestY = 0;
+	uint16 best = 0xffff;
 	Boolean free = 1;
-	int x;
+	int16 x;
 
 	for (x = 0; x < maxX; x += 8)
 	{
-		for (int y = 0; y < maxY; y += 8)
+		for (int16 y = 0; y < maxY; y += 8)
 		{
-			unsigned score = abs(screenX - (x + (width >> 1)));
-			score += abs(screenY - (y + (height >> 1)));
+			uint16 score = abs((int16)(screenX - (x + (width >> 1))));
+			score += abs((int16)(screenY - (y + (height >> 1))));
 			rect.moveto(x, y);
 			Rect *r = rects;
-			for (int i = 0; i < numBarks; i++, r++)
+			for (int16 i = 0; i < numBarks; i++, r++)
 			{
 				if (rect.intersects(*r))
 				{
@@ -200,7 +200,7 @@ void BarkGump::findPlace(void)
 	}
 	rect.moveto(bestX, bestY);
 	rectIndex = -1;
-	for (int i = 0; i < 30; i++)
+	for (int16 i = 0; i < 30; i++)
 	{
 		if (!rects[i].f_00 && !rects[i].f_02 && !rects[i].f_04 && !rects[i].f_06)
 		{
@@ -213,8 +213,8 @@ void BarkGump::findPlace(void)
 		halt(__FILE__, 305);	// __LINE__
 	if (rectIndex < 0)
 		halt(__FILE__, 312);	// __LINE__
-	int itemX = Item(item).getX();
-	int itemY = Item(item).getY();
+	int16 itemX = Item(item).getX();
+	int16 itemY = Item(item).getY();
 	short sx;
 	short sy;
 	WorldToScreenCoords(itemX, itemY, sx, sy);
@@ -248,7 +248,7 @@ void BarkGump::nextPage(void)
 {
 	if (!text)
 		return;
-	if (offset == -1)
+	if (offset == 0xffff)
 		offset = 0;
 	else
 	{
@@ -296,8 +296,8 @@ void BarkGump::commandMouseLeft(Event &event)
 		if (f_4e)
 		{
 			Wait *wait = (Wait *)Kernel::getProcess(f_4e);
-			unsigned count = wait->count;
-			if (delay * 30 - 12 < count)
+			uint16 count = wait->count;
+			if ((uint16)(delay * 30 - 12) < count)
 				return;
 		}
 		nextPage();
@@ -350,7 +350,7 @@ InputElementGump::InputElementGump(NewGump *parent, char *message, Rect *previou
 	strcpy(text, message);
 	rect.moveto(0, 0);
 	CacheFont font((FontType)0);
-	int indent = font.Font::width(StringHeader) + 2;
+	int16 indent = font.Font::width(StringHeader) + 2;
 	while (*message == ' ')
 		message++;
 	font.Font::dim(message, rect.f_04, rect.f_06);
@@ -383,7 +383,7 @@ void InputElementGump::draw(short x, short y)
 	vport.rect.clip(GlobalVport::global_ptr->rect);
 	CurrentVport current(&vport);
 	font.printf(x, y + font.getBaseLine(), StringHeader);
-	int indent = font.Font::width(StringHeader) + 2;
+	int16 indent = font.Font::width(StringHeader) + 2;
 	char *s = text;
 	while (*s == ' ')
 		s++;
@@ -394,7 +394,7 @@ void InputElementGump::commandMouseLeft(Event &event)
 {
 	if (!event.isRelease())
 	{
-		unsigned keyword = Yamm::flimFlam(text);
+		uint16 keyword = Yamm::flimFlam(text);
 		if (!keyword)
 			halt(__FILE__, 594);	// __LINE__
 		send(Event(EVENT_PRIVATE, 0, 0, keyword, this, parent, 0));
@@ -412,14 +412,14 @@ InputGump::InputGump(unsigned short npc, unsigned short answers) :
 	CacheFont font((FontType)6);
 	unsigned short index = 0;
 	char *s;
-	int indent = font.Font::width(StringHeader) + 2;
-	unsigned widest = 192;
+	int16 indent = font.Font::width(StringHeader) + 2;
+	uint16 widest = 192;
 	while (list.traverse(index))
 	{
 		s = list.resolveString(index);
 		while (*s == ' ')
 			s++;
-		unsigned w = font.Font::width(s) + indent;
+		uint16 w = font.Font::width(s) + indent;
 		if (w > widest)
 			widest = w;
 	}
@@ -448,7 +448,7 @@ InputGump::InputGump(unsigned short npc, unsigned short answers) :
 void InputGump::commandPrivate(Event &event)
 {
 	Process *notifier = Kernel::getProcess(f_4e);
-	long answer = event.data;
+	int32 answer = event.data;
 	notifier->result = answer;
 	ItemRelativeGump::killMyself();
 }

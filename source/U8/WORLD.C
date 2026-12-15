@@ -70,10 +70,10 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
 inline void NewGump::popVisibility(void) { visibilityStack >>= 2; }
-inline FileSpec::FileSpec(char *path, int attrib) { become(path, attrib); }
+inline FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 
@@ -88,8 +88,8 @@ public:
 };
 
 // The mouse pointer's direction as a world direction, and its distance from the centre.
-inline int mouseDir(void) { return (U8MousePointer::getDir() - 1) & 7; }
-inline int mouseErection(void) { return U8MousePointer::erection; }
+inline int16 mouseDir(void) { return (U8MousePointer::getDir() - 1) & 7; }
+inline int16 mouseErection(void) { return U8MousePointer::erection; }
 inline Item itemOf(Referent r) { return Item(r); }
 inline void Item::pop(const WorldPoint &p) { pop(p.x, p.y, p.z); }
 
@@ -126,7 +126,7 @@ char *port[3] = {"Port", "Port", "Anschlu\341"};
 char *sfx[3] = {"SFX", "Effets Son", "Soundeffekte"};
 unsigned char Line25[26] = {196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 196, 0};
 
-CheatWindow::CheatWindow(long data) :
+CheatWindow::CheatWindow(int32 data) :
 	InputWindowGump(NewGumpId(0), Rect(0, 0, 79, 49), 0)
 {
 	avatar.cheater = 1;
@@ -163,11 +163,11 @@ CheatWindow::CheatWindow(long data) :
 // getInt's read of the keyboard through DOS, which no other stream holds: the number typed with bit
 // 16 set, or 0 for an empty line. RECORDED evaluates this in a replay too, where nobody types, so
 // there (replay.c replays when REPLAY.IN exists) it reads nothing.
-static unsigned long typedInt(void)
+static uint32 typedInt(void)
 {
 	char buffer[256];
-	int value = 0;
-	int skip;
+	int16 value = 0;
+	int16 skip;
 
 #ifdef REPLAY
 	if (access("REPLAY.IN", 0) == 0)
@@ -178,18 +178,18 @@ static unsigned long typedInt(void)
 	buffer[strlen(buffer) - 1] = 0;
 	skip = buffer[1] == 'x' || buffer[1] == 'X' ? 2 : 0;
 	sscanf(buffer + skip, skip ? "%x" : "%d", &value);
-	return 0x10000L | (unsigned)value;
+	return 0x10000L | (uint16)value;
 }
 #endif
 
-unsigned char InputWindowGump::getInt(int &value)
+unsigned char InputWindowGump::getInt(int16 &value)
 {
 #ifdef HOOKED
-	unsigned long typed = RECORDED(RV_TYPED_INT, typedInt());
+	uint32 typed = RECORDED(RV_TYPED_INT, typedInt());
 
 	if (!typed)
 		return 0;
-	value = (int)typed;
+	value = (int16)typed;
 	return 1;
 #else
 	char *format;
@@ -197,7 +197,7 @@ unsigned char InputWindowGump::getInt(int &value)
 	if (strlen(gets(buffer)) == 1)
 		return 0;
 	buffer[strlen(buffer) - 1] = 0;
-	int skip = 0;
+	int16 skip = 0;
 	if (buffer[1] == 'x' || buffer[1] == 'X')
 	{
 		format = "%x";
@@ -226,7 +226,7 @@ unsigned char InputWindowGump::getChar(char &c)
 	return c != '\r';
 }
 
-int CheatWindow::resetMenu(void)
+int16 CheatWindow::resetMenu(void)
 {
 	NewGump *menuBar;
 	NewGump *found = 0;
@@ -234,6 +234,7 @@ int CheatWindow::resetMenu(void)
 	menuBar = newGumpList.hasType(3, found);
 	menuItem = (PureMenuItemGump *)((MenuGump *)menuBar)->findMenuItem(NewGumpId(0x12));
 	menuItem->f_3c = f_3e.isValid() && GlobalTypes.getTypeFlag(f_3e.getType()).family == QUAL_FAMILY;
+	HOST_RETURN(0)	// no caller reads it
 }
 
 void CheatWindow::buildMenu(void)
@@ -262,7 +263,7 @@ void CheatWindow::buildMenu(void)
 
 void CheatWindow::commandPrivate(Event &event)
 {
-	int map, npcNum;
+	int16 map, npcNum;
 	switch (event.x)
 	{
 	case 5:
@@ -316,7 +317,7 @@ void CheatWindow::commandPrivate(Event &event)
 			Camera::move_to(Item(npcNum).getX(), Item(npcNum).getY(), Item(npcNum).getZ(), CheatNpc(npcNum).getMap());
 		send(Event((EventType)0x10, 5, 0, 0, this, this));
 		break;
-	int x, y, z, m, egg, mapNum;
+	int16 x, y, z, m, egg, mapNum;
 	case 7:
 		gotoxy(1, 34);
 		print("Enter X---->");
@@ -369,7 +370,7 @@ void CheatWindow::commandPrivate(Event &event)
 		{
 			char buffer[80];
 			FileSpec spec(fileSpec(0, UsecodeDir, "flagsym.dat", 0), 0);
-			int bitNumber, numBits, value;
+			int16 bitNumber, numBits, value;
 			gotoxy(1, 34);
 			if (!spec.exists())
 			{
@@ -381,8 +382,8 @@ void CheatWindow::commandPrivate(Event &event)
 				break;
 			if (GlobalFlag::findFlag(buffer, bitNumber, numBits))
 			{
-				int max = 1 << (numBits - 1);
-				int old = GlobalFlag::get(bitNumber, numBits);
+				int16 max = 1 << (numBits - 1);
+				int16 old = GlobalFlag::get(bitNumber, numBits);
 				gotoxy(1, 35);
 				printf("Old Value: (%d)   [0x%04x]", old, old);
 				gotoxy(1, 36);
@@ -425,7 +426,7 @@ void CheatWindow::commandPrivate(Event &event)
 		refresh();
 		break;
 	}
-	for (int i = 0; i < 4; i++)
+	for (int16 i = 0; i < 4; i++)
 	{
 		gotoxy(1, i + 34);
 		print("%45s", " ");
@@ -513,7 +514,7 @@ void CheatWindow::commandKeyboard(Event &event)
 
 void CheatWindow::draw(short x, short y)
 {
-	unsigned long total, largest;
+	uint32 total, largest;
 	unsigned short selectors;
 	WindowGump::draw(x, y);
 	clear();
@@ -581,8 +582,8 @@ void CheatWindow::displayItemStats(void)
 		gotoxy(1, 13);
 		print("Type Flags:");
 		color = 0x1e;
-		int value, n, j;
-		int i;
+		int16 value, n, j;
+		int16 i;
 		for (i = 0; i < 5; i++)
 		{
 			for (j = 0; j < 3; j++)
@@ -631,7 +632,7 @@ void CheatWindow::displayItemStats(void)
 			printf("(%5d)  [%04x]", f_3e.getQuantity(), f_3e.getQuantity());
 			break;
 		}
-		int status = f_3e.getStatus();
+		int16 status = f_3e.getStatus();
 		color = 0x1f;
 		gotoxy(1, 25);
 		print("Item Flags:");
@@ -641,8 +642,8 @@ void CheatWindow::displayItemStats(void)
 			for (j = 0; j < 4; j++)
 			{
 				gotoxy(j * 15 + 1, i + 26);
-				int bit = i + j * 4;
-				int set = (status & (1 << bit)) ? 1 : 0;
+				int16 bit = i + j * 4;
+				int16 set = (status & (1 << bit)) ? 1 : 0;
 				print("%10s%1d", ItemStatDesc[bit], set);
 			}
 		}
@@ -669,12 +670,12 @@ TestScreen::TestScreen(void) :
 
 void TestScreen::commandPrivate(Event &event)
 {
-	int i, j;
+	int16 i, j;
 	gotoxy(5, 16);
 	switch (event.x)
 	{
 	case 1:
-		Exit(0);
+		Exit((int16)0);
 	case 7:
 		theBaseCamera->graphicVideoMode();
 		killMyself();
@@ -735,7 +736,7 @@ void TestScreen::commandPrivate(Event &event)
 			else
 			{
 				FlexFile flex(files[i], ReadOnly, -1);
-				long checksum;
+				int32 checksum;
 				char ok = flex.verifyChecksum(&checksum);
 				print("%s (%08lx)", ok ? passed[language] : failed[language], checksum);
 			}
@@ -768,7 +769,7 @@ void TestScreen::commandPrivate(Event &event)
 			break;
 		}
 		BaseFile text(path, ReadWrite);
-		int line = 0;
+		int16 line = 0;
 		while (!text.eof())
 		{
 			gotoxy(5, line++ + 16);
@@ -799,7 +800,7 @@ void TestScreen::commandPrivate(Event &event)
 
 void TestScreen::draw(short, short)
 {
-	int sport, sirq, sdrq, sdma, mport, mirq, mdrq, mdma;
+	int16 sport, sirq, sdrq, sdma, mport, mirq, mdrq, mdma;
 	char sname[50];
 	char mname[50];
 	language = avatar.language;
@@ -869,7 +870,7 @@ void World::shutdown(void)
 void World::saveAndExit(void)
 {
 	musicSlowStop();
-	Exit(0);
+	Exit((int16)0);
 }
 
 void World::commandPrivate(Event &event)
@@ -919,7 +920,7 @@ void World::commandKeyboard(Event &event)
 	{
 	case 0x16:
 		{
-			unsigned long total, largest;
+			uint32 total, largest;
 			unsigned short selectors;
 			char message[256];
 			ProtMemoryManager::getMemStatus(total, largest, selectors);
@@ -980,7 +981,7 @@ void World::commandKeyboard(Event &event)
 		return;
 	case '[':
 		{
-			static int npcNum = 0;
+			static int16 npcNum = 0;
 			if (npcNum > 23)
 				npcNum = 0;
 			new Scheduler(npcNum++);
@@ -1053,7 +1054,7 @@ void World::commandKeyboard(Event &event)
 		}
 		return;
 	case 0x123:
-		int hand;
+		int16 hand;
 		dispatcher->switchHandedness();
 		hand = dispatcher->isMouseRightHanded() ? 0 : 3;
 		Kernel::resetRef(avatar.referent, (ProcessType)0x200);
@@ -1242,7 +1243,7 @@ void World::commandMouseLeft(Event &event)
 				jumpAvatar(mouseDir(), mouseErection(), &p);
 				return;
 			}
-			int last = avatar.getLastAnimSet();
+			int16 last = avatar.getLastAnimSet();
 			if (last == 1 || last == 10)
 				avatar.doAnim((AnimSet)10, 8, 1, 0);
 			return;
@@ -1403,8 +1404,8 @@ void World::commandNoEvents(Event &event)
 		return;
 	if (flags & 1)
 	{
-		int erection = mouseErection();
-		int dir = mouseDir();
+		int16 erection = mouseErection();
+		int16 dir = mouseDir();
 		if (!avatar.isBusy())
 		{
 			if (avatar.isInCombat())
@@ -1436,7 +1437,7 @@ void World::commandNoEvents(Event &event)
 					avatar.doAnim((AnimSet)0, dir, 0, 0);
 				else if (erection == 3)
 				{
-					int last = avatar.getLastAnimSet();
+					int16 last = avatar.getLastAnimSet();
 					if (last == 1 || last == 10 || last == 0)
 						avatar.doAnim((AnimSet)1, dir, 0, 0);
 					else
@@ -1553,7 +1554,7 @@ void World::startDragging(Event &event)
 
 void World::postDragItem(Event &)
 {
-	int dx, dy, dir;
+	int16 dx, dy, dir;
 	Item item, dragged;
 	TypeFlag flag;
 	Boolean noRoom = FALSE;
@@ -1561,7 +1562,7 @@ void World::postDragItem(Event &)
 	Boolean owned = FALSE;
 	WorldPoint origLoc;
 	Referent origContainer;
-	int gumpX, gumpY;
+	int16 gumpX, gumpY;
 	Referent combineWith = 0;
 	if (flags & 2)
 	{
@@ -1585,18 +1586,18 @@ void World::postDragItem(Event &)
 			flag = GlobalTypes.typeFlags[item.getType()];
 			if ((flag.family == QUAN_FAMILY || flag.family == REAGENT_FAMILY) && item.getQuantity() > 1)
 			{
-				int amount = item.getQuantity();
+				int16 amount = item.getQuantity();
 				if (dragged.getStatus() & CONTAINED)
 				{
 					Container box(dragged.getContainer());
 					if (item.getContainer() != box.referent)
 					{
-						int room = box.getCapacity() - box.getContentsVolume();
-						int fit;
+						int16 room = box.getCapacity() - box.getContentsVolume();
+						int16 fit;
 						if (flag.family == QUAN_FAMILY)
-							fit = room * 100 / flag.volume;
+							fit = (int16)(room * 100) / flag.volume;
 						else
-							fit = room * 10 / flag.volume;
+							fit = (int16)(room * 10) / flag.volume;
 						if (fit < amount)
 							amount = fit;
 						if (box.isInNpc())
@@ -1606,7 +1607,7 @@ void World::postDragItem(Event &)
 								npc = Npc(npc.getContainer());
 							room = npc.getStr() * 40 - Container(npc.referent).getContentsWeight();
 							if (flag.family == QUAN_FAMILY)
-								fit = room * 10 / flag.weight;
+								fit = (int16)(room * 10) / flag.weight;
 							else
 								fit = room / flag.weight;
 							if (fit < amount)
@@ -1635,7 +1636,7 @@ void World::postDragItem(Event &)
 				item.setGumpXY(dragged.getGumpX(), dragged.getGumpY());
 				if (dragged.getStatus() & 0x200)
 				{
-					int slot = avatar.findEquip(dragged.referent);
+					int16 slot = avatar.findEquip(dragged.referent);
 					if (slot < 8)
 					{
 						avatar.unEquip(slot);
@@ -1651,16 +1652,16 @@ void World::postDragItem(Event &)
 			dragged.destroy();
 			if (!(item.getStatus() & CONTAINED) && avatar.getRange(item.referent) > 0x80)
 			{
-				dx = abs(dragStart.x - dragLast.x);
-				dy = abs(dragStart.y - dragLast.y);
+				dx = abs((int16)(dragStart.x - dragLast.x));
+				dy = abs((int16)(dragStart.y - dragLast.y));
 				if (dx > dy)
 					dir = dragLast.x > dragStart.x ? 2 : 6;
 				else
 					dir = dragLast.y > dragStart.y ? 4 : 0;
-				int dex = avatar.getDex();
+				int16 dex = avatar.getDex();
 				if (dex < 30)
 				{
-					int spread = (30 - dex) * 4;
+					int16 spread = (30 - dex) * 4;
 					dragLast.x += urandom(spread);
 					dragLast.x -= urandom(spread);
 					dragLast.y += urandom(spread);
@@ -1708,7 +1709,7 @@ void World::postDragItem(Event &)
 					noRoom = TRUE;
 				else
 				{
-					for (int slot = 0; slot < 6; slot++)
+					for (int16 slot = 0; slot < 6; slot++)
 					{
 						if (slot + 1 == itemFlag.equipType)
 						{
@@ -1796,7 +1797,7 @@ void World::dragItem(Event &event)
 		Event probe((EventType)2, event.x, event.y);
 		NewGump *gump = Dispatcher::base[Dispatcher::baseSP]->findTargetedGump(probe);
 		avatar.unEquip(7);
-		int mode;
+		int16 mode;
 		if (gump && gump->newGumpId.getType() == 0x90)
 		{
 			mode = 0x28;
@@ -1823,12 +1824,12 @@ void World::dragItem(Event &event)
 			if (avatar.getRange(editorItem.dragged.getType(), dragLast.x, dragLast.y) > 0x80)
 			{
 				Item dragged = editorItem.dragged;
-				int dx, dy, ax, ay, az, ix, iy, iz;
+				int16 dx, dy, ax, ay, az, ix, iy, iz;
 				TypeFlag avatarFlag, itemFlag;
 				mode = 0x22;
 				dragStart = avatar.getLoc();
-				dx = abs(dragStart.x - dragLast.x);
-				dy = abs(dragStart.y - dragLast.y);
+				dx = abs((int16)(dragStart.x - dragLast.x));
+				dy = abs((int16)(dragStart.y - dragLast.y));
 				avatarFlag = GlobalTypes.typeFlags[avatar.getType()];
 				avatarFlag.getWorldSize(ax, ay, az);
 				itemFlag = GlobalTypes.typeFlags[dragged.getType()];
@@ -1839,7 +1840,7 @@ void World::dragItem(Event &event)
 						dragStart.x += ix;
 					else
 						dragStart.x -= ax;
-					dragStart.y += (iy - ay) >> 1;
+					dragStart.y += (int16)(iy - ay) >> 1;
 				}
 				else
 				{
@@ -1847,7 +1848,7 @@ void World::dragItem(Event &event)
 						dragStart.y += iy;
 					else
 						dragStart.y -= ay;
-					dragStart.x += (ix - ax) >> 1;
+					dragStart.x += (int16)(ix - ax) >> 1;
 				}
 				dragStart.z += az >> 1;
 				editorItem.dragged.push();
@@ -1915,7 +1916,7 @@ void World::dragItem(Event &event)
 	}
 }
 
-int World::getTarget(void)
+int16 World::getTarget(void)
 {
 	if (target)
 		return 0;
@@ -1927,7 +1928,7 @@ int World::getTarget(void)
 	return bogus->pid;
 }
 
-int World::getTargetCoords(void)
+int16 World::getTargetCoords(void)
 {
 	trace((TraceLevel)50, "Why is this here?");
 	if (targetGump)
@@ -1944,7 +1945,7 @@ void targetCoords(void)
 	((World *)Dispatcher::base[Dispatcher::baseSP])->getTargetCoords();
 }
 
-int target(void)
+int16 target(void)
 {
 	if (inGameMode)
 		return ((World *)Dispatcher::base[Dispatcher::baseSP])->getTarget();

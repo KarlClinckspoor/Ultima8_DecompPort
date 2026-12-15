@@ -96,7 +96,7 @@ void LinkedList::kill(void)
 	head = tail = 0;
 }
 
-int LinkedList::traverse(Link *&link)
+int16 LinkedList::traverse(Link *&link)
 {
 	if (!head && !link)
 		return 0;
@@ -107,9 +107,9 @@ int LinkedList::traverse(Link *&link)
 	return link != 0;
 }
 
-long LinkedList::count(void)
+int32 LinkedList::count(void)
 {
-	long n = 0;
+	int32 n = 0;
 	Link *link;
 
 	for (link = head; link; link = link->next)

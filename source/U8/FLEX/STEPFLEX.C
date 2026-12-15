@@ -11,12 +11,12 @@
 
 // Inline in the shared headers when this file was built.
 inline Index::Index(void) { size = 0; offset = 0; }
-inline int Index::isEmpty(void) { return size == 0; }
+inline int16 Index::isEmpty(void) { return size == 0; }
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline SharedFile::SharedFile(void) {}
 inline FlexFile::FlexFile(void) {}
-inline FileSpec::FileSpec(char *path, int attrib) { become(path, attrib); }
+inline FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
 
 // fresh: throw away changes left in an old temporary file.
 StepFlexFile::StepFlexFile(char *name, short count, unsigned char fresh) :
@@ -44,7 +44,7 @@ void StepFlexFile::init(char *name, OpenMode, short count)
 }
 
 // TRUE if the record has been changed since the last commit.
-int StepFlexFile::tempIsLater(short record)
+int16 StepFlexFile::tempIsLater(short record)
 {
 	Index index;
 
@@ -62,7 +62,7 @@ void StepFlexFile::commit(void)
 	if (FileExists(newName))
 		unlink(newName);
 	FlexFile newFile(newName, ReadWrite, totalIndexes);
-	for (int i = 0; i < totalIndexes; i++)
+	for (int16 i = 0; i < totalIndexes; i++)
 		if (tempIsLater(i))
 			flexFile.copy(i, &newFile, -1);
 		else
@@ -103,7 +103,7 @@ void StepFlexFile::setIndex(short record, Index &index)
 	flexFile.setIndex(record, index);
 }
 
-void StepFlexFile::readRecord(short record, void *buffer, long length, long offset)
+void StepFlexFile::readRecord(short record, void *buffer, int32 length, int32 offset)
 {
 	if (tempIsLater(record))
 		flexFile.readRecord(record, buffer, length, offset);
@@ -112,7 +112,7 @@ void StepFlexFile::readRecord(short record, void *buffer, long length, long offs
 }
 
 // A partial write first moves the record's index into the temporary file.
-void StepFlexFile::writeRecord(short record, void *buffer, long length, long offset, unsigned char resize)
+void StepFlexFile::writeRecord(short record, void *buffer, int32 length, int32 offset, unsigned char resize)
 {
 	if (!resize && !tempIsLater(record))
 	{
@@ -124,7 +124,7 @@ void StepFlexFile::writeRecord(short record, void *buffer, long length, long off
 	flexFile.writeRecord(record, buffer, length, offset, resize);
 }
 
-void StepFlexFile::relocate(short record, long offset)
+void StepFlexFile::relocate(short record, int32 offset)
 {
 	if (!tempIsLater(record))
 		copy(record, &flexFile, -1);
@@ -138,7 +138,7 @@ void StepFlexFile::relocate(short record, long offset)
 	}
 }
 
-void StepFlexFile::changeRecordLen(short record, Index &index, long length)
+void StepFlexFile::changeRecordLen(short record, Index &index, int32 length)
 {
 	if (!tempIsLater(record))
 		copy(record, &flexFile, -1);

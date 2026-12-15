@@ -8,17 +8,17 @@
 #include "U8GMPSHP.H"
 
 // Inline in the shared headers when this file was built.
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 inline void *GumpShape::get(void) { return drawer->get(shape); }
-inline void GumpShape::set_frame(int frame) { _frame = frame; }
-inline int ShapePushButton::set_frame(int frame) { GumpShape::set_frame(frame); refresh(); }
-inline int ShapeCycleButton::set_frame(int frame) { GumpShape::set_frame(frame); refresh(); CycleButton::_frame = frame; }
-inline int ShapeActivatorButton::set_frame(int frame) { GumpShape::set_frame(frame); refresh(); }
+inline void GumpShape::set_frame(int16 frame) { _frame = frame; }
+inline int16 ShapePushButton::set_frame(int16 frame) { GumpShape::set_frame(frame); refresh(); HOST_RETURN(0) }
+inline int16 ShapeCycleButton::set_frame(int16 frame) { GumpShape::set_frame(frame); refresh(); CycleButton::_frame = frame; HOST_RETURN(0) }
+inline int16 ShapeActivatorButton::set_frame(int16 frame) { GumpShape::set_frame(frame); refresh(); HOST_RETURN(0) }
 inline void ShapeCycleButton::unselect(void) { set_frame(CycleButton::_frame); }
 
-ShapePushButton::ShapePushButton(unsigned char id, NewGump *parent, int shape) :
+ShapePushButton::ShapePushButton(unsigned char id, NewGump *parent, int16 shape) :
 	PushButton(id, parent), GumpShape(shape)
 {
 	rect = get_rect();
@@ -39,7 +39,7 @@ void ShapePushButton::unselect(void)
 	set_frame(0);
 }
 
-ShapeCycleButton::ShapeCycleButton(unsigned char id, NewGump *parent, int shape) :
+ShapeCycleButton::ShapeCycleButton(unsigned char id, NewGump *parent, int16 shape) :
 	CycleButton(id, parent), GumpShape(shape)
 {
 	f_37 = GetNumShapes(get());
@@ -57,7 +57,7 @@ void ShapeCycleButton::select(void)
 	set_frame((CycleButton::_frame + 3) % (f_37 * 2));
 }
 
-ShapeActivatorButton::ShapeActivatorButton(unsigned char id, NewGump *parent, int shape) :
+ShapeActivatorButton::ShapeActivatorButton(unsigned char id, NewGump *parent, int16 shape) :
 	ActivatorButton(id, parent), GumpShape(shape)
 {
 	rect = get_rect();

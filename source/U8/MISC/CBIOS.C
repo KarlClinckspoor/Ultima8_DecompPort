@@ -25,10 +25,10 @@ void conputs(const char *s)
 	}
 }
 
-int congetkey(void)
+int16 congetkey(void)
 {
 	union REGS regs;
-	int key;
+	int16 key;
 
 	regs.h.ah = 0;
 	int86(0x16, &regs, &regs);

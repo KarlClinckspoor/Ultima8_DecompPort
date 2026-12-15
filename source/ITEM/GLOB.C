@@ -47,14 +47,14 @@ public:
 };
 
 // The map region holding (x, y).
-inline void worldToRegion(unsigned short x, unsigned short y, int &rx, int &ry)
+inline void worldToRegion(unsigned short x, unsigned short y, int16 &rx, int16 &ry)
 {
 	rx = x >> REGION_SHIFT;
 	ry = y >> REGION_SHIFT;
 }
 
 // The world corner of region (rx, ry).
-inline void regionOrigin(int rx, int ry, unsigned &x, unsigned &y)
+inline void regionOrigin(int16 rx, int16 ry, uint16 &x, uint16 &y)
 {
 	x = rx << REGION_SHIFT;
 	y = ry << REGION_SHIFT;
@@ -62,8 +62,8 @@ inline void regionOrigin(int rx, int ry, unsigned &x, unsigned &y)
 
 GlobFile *GlobExpander::globFile = 0;
 GlobExpander *globExpander = 0;
-unsigned GlobExpander::startHandle;
-unsigned GlobExpander::globsIn[MAX_GLOBS_IN];
+uint16 GlobExpander::startHandle;
+uint16 GlobExpander::globsIn[MAX_GLOBS_IN];
 
 GlobFile::GlobFile(void) :
 	FlexFile(fileSpec(0, StaticDir, globFileName, 0), (OpenMode)0, 3072)
@@ -90,7 +90,7 @@ GlobExpander::~GlobExpander(void)
 	}
 }
 
-long GlobExpander::getSizeFromDisk(unsigned short glob)
+int32 GlobExpander::getSizeFromDisk(unsigned short glob)
 {
 	Index index;
 	globFile->getIndex(glob, index);
@@ -100,9 +100,9 @@ long GlobExpander::getSizeFromDisk(unsigned short glob)
 // The glob's data in the cache, read from disk if it is not there yet.
 void *GlobExpander::get(unsigned short glob)
 {
-	unsigned handle = FREE_HANDLE;
-	unsigned long node = 0;
-	int i;
+	uint16 handle = FREE_HANDLE;
+	uint32 node = 0;
+	int16 i;
 
 	for (i = 0; i < MAX_GLOBS_IN; i++)
 	{
@@ -133,13 +133,13 @@ void *GlobExpander::get(unsigned short glob)
 			handle = CacheNodePtr::deallocateLru((CacheNodeType)2);
 			globsIn[handle - startHandle] = glob;
 		}
-		long size = getSizeFromDisk(glob);
+		int32 size = getSizeFromDisk(glob);
 		if (size < 2)
 		{
 			// An empty glob still holds its item count.
 			size = 2;
 			node = CacheNodePtr::allocate(size, handle, (CacheNodeType)2);
-			*(int *)CacheNodePtr::getPtr(node) = 0;
+			*(int16 *)CacheNodePtr::getPtr(node) = 0;
 		}
 		else
 		{
@@ -152,7 +152,7 @@ void *GlobExpander::get(unsigned short glob)
 	return CacheNodePtr::getPtr(node);
 }
 
-void GlobExpander::cacheOut(unsigned long, unsigned handle)
+void GlobExpander::cacheOut(uint32, uint16 handle)
 {
 	globsIn[handle - startHandle] = 0xffff;
 }
@@ -160,7 +160,7 @@ void GlobExpander::cacheOut(unsigned long, unsigned handle)
 void GlobExpander::expand(Item item, unsigned char now)
 {
 	GlobEgg egg(item.referent);
-	int globNum = egg.getGlobNum();
+	int16 globNum = egg.getGlobNum();
 	expand(globNum, ItemData::xArray[egg.referent], ItemData::yArray[egg.referent],
 		ItemData::zArray[egg.referent], now);
 }
@@ -168,23 +168,23 @@ void GlobExpander::expand(Item item, unsigned char now)
 // Creates the glob's items around (x, y, z). Unless asked to do it now, a
 // glob far from the screen is only queued on its region.
 
-int GlobExpander::expand(unsigned short globNum, unsigned short x, unsigned short y, unsigned char z,
+int16 GlobExpander::expand(unsigned short globNum, unsigned short x, unsigned short y, unsigned char z,
 	unsigned char now)
 {
 	OneItem *items;
 	GlobRecord *rec;
 	OneItem *p;
 	Item item;
-	int i;
-	int count;
-	int rx;
-	int ry;
-	unsigned x0;
-	unsigned y0;
+	int16 i;
+	int16 count;
+	int16 rx;
+	int16 ry;
+	uint16 x0;
+	uint16 y0;
 	char *data;
 
 	data = (char *)get(globNum);
-	count = *(int *)data;
+	count = *(int16 *)data;
 	items = new OneItem[count];
 	p = items;
 	data = (char *)get(globNum);
@@ -217,8 +217,8 @@ int GlobExpander::expand(unsigned short globNum, unsigned short x, unsigned shor
 
 	if (!now)
 	{
-		int sx;
-		int sy;
+		int16 sx;
+		int16 sy;
 		Rect area(0, 0, 0, 0);
 		Rect screen(0, 0, 0, 0);
 		sx = ShadowSquareLC;
@@ -249,15 +249,15 @@ int GlobExpander::expand(unsigned short globNum, unsigned short x, unsigned shor
 	return count;
 }
 
-void GlobExpander::preload(int globNum)
+void GlobExpander::preload(int16 globNum)
 {
 	GlobRecord *rec;
-	int i;
-	int count;
+	int16 i;
+	int16 count;
 	char *data;
 
 	data = (char *)get(globNum);
-	count = *(int *)data;
+	count = *(int16 *)data;
 	for (i = 0; i < count; i++)
 	{
 		data = (char *)get(globNum);
@@ -268,7 +268,7 @@ void GlobExpander::preload(int globNum)
 
 void GlobExpander::flushGlob(unsigned short globNum)
 {
-	int i;
+	int16 i;
 
 	for (i = 0; i < MAX_GLOBS_IN; i++)
 	{
@@ -281,9 +281,9 @@ void GlobExpander::flushGlob(unsigned short globNum)
 	}
 }
 
-int GlobExpander::countItems(int globNum)
+int16 GlobExpander::countItems(int16 globNum)
 {
-	int *data = (int *)get(globNum);
+	int16 *data = (int16 *)get(globNum);
 	return *data;
 }
 

@@ -1,5 +1,6 @@
 #ifndef DLIST_H
 #define DLIST_H
+#include "PORTCPP.H"
 
 #include <stddef.h>
 #include <dos.h>
@@ -18,8 +19,21 @@
 class DisplayListNode;
 class DisplayListEdge;
 
-#define NODE(n)	((DisplayListNode *)MK_FP(DisplayListNodeSeg, n))
 #define EDGE(e)	((DisplayListEdge *)MK_FP(DisplayListEdgeSeg, e))
+
+// NODE(n) is the node at offset n, NODE_OFF(p) the offset of node p (0 for none), and NODE_STEP the
+// distance between two nodes' offsets. On the host a node is larger, its vtable pointer being 8 bytes,
+// and 1500 would not fit 64K; so the offsets stay DOS's, sizeof(DL_ItemNode) in DOS apart from the
+// buffer's offset, and each names a host-sized slot of the buffer.
+#ifdef __TURBOC__
+#define NODE(n)	((DisplayListNode *)MK_FP(DisplayListNodeSeg, n))
+#define NODE_OFF(p)	FP_OFF(p)
+#define NODE_STEP	sizeof(DL_ItemNode)
+#else
+#define NODE_STEP	39
+#define NODE(n)	port_node(n)
+#define NODE_OFF(p)	port_node_off(p)
+#endif
 
 #define NUM_NODES	1500
 #define NUM_EDGES	4000
@@ -40,14 +54,14 @@ class DisplayListEdge;
 class ScreenArea
 {
 public:
-	int left;
-	int top;
-	int right;
-	int bottom;
+	int16 left;
+	int16 top;
+	int16 right;
+	int16 bottom;
 
 	ScreenArea(void) { left = 0; top = 0; right = 0; bottom = 0; }
-	ScreenArea(int x, int y) { left = x; top = y; right = x; bottom = y; }
-	ScreenArea(int l, int t, int r, int b) { left = l; top = t; right = r; bottom = b; }
+	ScreenArea(int16 x, int16 y) { left = x; top = y; right = x; bottom = y; }
+	ScreenArea(int16 l, int16 t, int16 r, int16 b) { left = l; top = t; right = r; bottom = b; }
 	ScreenArea(Rect &r) { left = r.f_00; top = r.f_02; right = r.f_04; bottom = r.f_06; }
 	unsigned char intersects(const ScreenArea &a)
 	{
@@ -73,11 +87,11 @@ public:
 	char flags;
 
 	DisplayListNode(void);
-	virtual int nodetype(void) { return 0; }
+	virtual int16 nodetype(void) { return 0; }
 	virtual void draw(void) {}
-	virtual int compare(unsigned short);
+	virtual int16 compare(unsigned short);
 	virtual unsigned char is_target(short, short) { return 0; }
-	virtual int getReferent(void) { return 0; }
+	virtual int16 getReferent(void) { return 0; }
 	virtual void cleanup(void) {}
 	virtual unsigned char isTranslucent(void) { return 0; }
 	unsigned char waiting(void) { return flags & DLN_WAITING; }
@@ -89,8 +103,26 @@ public:
 	void unlink(void);
 	static unsigned short freelist;
 	static char *buffer;
-	static unsigned freecount;
+	static uint16 freecount;
+	HOST_ONLY(static unsigned short base;)	// FP_OFF(buffer): NODE
+	HOST_ONLY(static unsigned short slot;)	// a node's size on the host
 };
+
+#ifndef __TURBOC__
+inline DisplayListNode *port_node(unsigned short n)
+{
+	size_t k = (unsigned short)(n - DisplayListNode::base) / NODE_STEP;
+	return (DisplayListNode *)(DisplayListNode::buffer + k * DisplayListNode::slot);
+}
+
+inline unsigned short port_node_off(const void *p)
+{
+	if (!p)
+		return 0;
+	size_t k = (size_t)((const char *)p - DisplayListNode::buffer) / DisplayListNode::slot;
+	return (unsigned short)(DisplayListNode::base + k * NODE_STEP);
+}
+#endif
 
 class DisplayListQueue
 {
@@ -123,7 +155,7 @@ public:
 	static void writeDebugInfo(char *);
 	static unsigned short find_target(short, short);
 	static void mark(ScreenArea &);
-	static int checkAnimatingItems(long, unsigned short *);
+	static int16 checkAnimatingItems(int32, unsigned short *);
 	static void animate(void);
 	static void genesis(void);
 	static void draw(void);
@@ -132,15 +164,15 @@ public:
 	static void stopAnimating(unsigned short r) { animatingitem[r >> 5] &= ~(1L << (r & 31)); }
 	static void clearNew(unsigned short r) { newitem[r >> 5] &= ~(1L << (r & 31)); }
 	static unsigned char animating;
-	static long lasttime;
-	static unsigned long *animatingitem;	// one bit per item
-	static unsigned long *newitem;
+	static int32 lasttime;
+	static uint32 *animatingitem;	// one bit per item
+	static uint32 *newitem;
 	static DisplayListQueue _waiting_queue;
 	static DisplayListQueue _drawing_queue;
-	static int clip_l;
-	static int clip_t;
-	static int clip_r;
-	static int clip_b;
+	static int16 clip_l;
+	static int16 clip_t;
+	static int16 clip_r;
+	static int16 clip_b;
 	static Vport vport;
 };
 
@@ -162,25 +194,25 @@ public:
 	void unlink(void);
 	static unsigned short freelist;
 	static char *buffer;
-	static unsigned freecount;
+	static uint16 freecount;
 };
 
 class DL_ShadowSquareNode : public DisplayListNode
 {
 public:
-	virtual int nodetype(void) { return 1; }
+	virtual int16 nodetype(void) { return 1; }
 	virtual void draw(void);
-	virtual int compare(unsigned short) { return 0; }
+	virtual int16 compare(unsigned short) { return 0; }
 };
 
 void initDisplayList(void);
 void uninitDisplayList(void);
 
 extern ScreenArea FullScreenArea;
-extern unsigned DisplayListNodeSeg;
-extern unsigned DisplayListEdgeSeg;
-extern int ShadowSquareLC;
-extern int ShadowSquareTC;
+extern uint16 DisplayListNodeSeg;
+extern uint16 DisplayListEdgeSeg;
+extern int16 ShadowSquareLC;
+extern int16 ShadowSquareTC;
 extern unsigned short ShadowSquare[SQUARE_ROWS][SQUARE_COLS];
 
 #endif

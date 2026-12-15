@@ -8,7 +8,7 @@
 
 ShapeScanner::ShapeScanner(Vport &vport, short x1, short y1, short x2, short y2, short color)
 {
-	pos = (unsigned char *)MK_FP(vport.seg, ((int *)vport.graphicYtable.index)[y1] + x1);
+	pos = (unsigned char *)MK_FP(vport.seg, ((int16 *)vport.graphicYtable.index)[y1] + x1);
 	lineSkip = (vport.rect.f_04 - vport.rect.f_00 + 1) - (x2 - x1 + 1);
 	runLength = 0;
 	x = left = x1;
@@ -31,7 +31,7 @@ unsigned char ShapeScanner::find_segment(void)
 			if (*pos != skipColor)
 			{
 				unsigned char *p = pos;
-				int i = x;
+				int16 i = x;
 				while (i <= right && *p++ != skipColor)
 				{
 					i++;
@@ -68,15 +68,15 @@ FastSkipMaker::FastSkipMaker(unsigned char *buffer, short w, short h, short hotX
 		*rowOffset++ = hotY;
 		if (h)
 		{
-			*rowOffset++ = out - (unsigned char *)rowOffset;
+			PUT_NEXT(rowOffset, out - (unsigned char *)rowOffset);
 		}
 	}
 	x = y = 0;
 }
 
-int FastSkipMaker::add_run(short len, unsigned char *pixels)
+int16 FastSkipMaker::add_run(short len, unsigned char *pixels)
 {
-	int size = 0;
+	int16 size = 0;
 	x += len;
 	while (len > 255)
 	{
@@ -95,9 +95,9 @@ int FastSkipMaker::add_run(short len, unsigned char *pixels)
 	return size;
 }
 
-unsigned FastSkipMaker::measure_run(short len)
+uint16 FastSkipMaker::measure_run(short len)
 {
-	unsigned size = 0;
+	uint16 size = 0;
 	x += len;
 	while (len > 255)
 	{
@@ -108,9 +108,9 @@ unsigned FastSkipMaker::measure_run(short len)
 	return size;
 }
 
-int FastSkipMaker::add_skip(short len)
+int16 FastSkipMaker::add_skip(short len)
 {
-	int size = 0;
+	int16 size = 0;
 	x += len;
 	while (len > 255)
 	{
@@ -124,9 +124,9 @@ int FastSkipMaker::add_skip(short len)
 	return size;
 }
 
-unsigned FastSkipMaker::measure_skip(short len)
+uint16 FastSkipMaker::measure_skip(short len)
 {
-	unsigned size = 0;
+	uint16 size = 0;
 	x += len;
 	while (len > 255)
 	{
@@ -137,9 +137,9 @@ unsigned FastSkipMaker::measure_skip(short len)
 	return size;
 }
 
-unsigned FastSkipMaker::measure_skip_to(short newX, short newY)
+uint16 FastSkipMaker::measure_skip_to(short newX, short newY)
 {
-	unsigned size = 0;
+	uint16 size = 0;
 	if (y < newY)
 	{
 		if (x < width)

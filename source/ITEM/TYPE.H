@@ -1,5 +1,6 @@
 #ifndef TYPE_H
 #define TYPE_H
+#include "PORTCPP.H"
 
 class TypeFlag;
 
@@ -49,37 +50,37 @@ public:
 class TypeFlag
 {
 public:
-	unsigned fixed : 1;
-	unsigned solid : 1;
-	unsigned sea : 1;
-	unsigned land : 1;
-	unsigned occl : 1;
-	unsigned bag : 1;
-	unsigned damaging : 1;
-	unsigned noisy : 1;
-	unsigned draw : 1;
-	unsigned ignore : 1;
-	unsigned roof : 1;
-	unsigned trans : 1;
-	unsigned family : 4;
-	unsigned equipType : 4;
-	unsigned xSize : 4;
-	unsigned ySize : 4;
-	unsigned zSize : 4;
-	unsigned animType : 4;
-	unsigned animData : 4;
-	unsigned animSpeed : 4;
-	unsigned editor : 1;
-	unsigned explode : 1;
-	unsigned unknown1 : 1;
-	unsigned unknown2 : 1;
+	uint16 fixed : 1;
+	uint16 solid : 1;
+	uint16 sea : 1;
+	uint16 land : 1;
+	uint16 occl : 1;
+	uint16 bag : 1;
+	uint16 damaging : 1;
+	uint16 noisy : 1;
+	uint16 draw : 1;
+	uint16 ignore : 1;
+	uint16 roof : 1;
+	uint16 trans : 1;
+	uint16 family : 4;
+	uint16 equipType : 4;
+	uint16 xSize : 4;
+	uint16 ySize : 4;
+	uint16 zSize : 4;
+	uint16 animType : 4;
+	uint16 animData : 4;
+	uint16 animSpeed : 4;
+	uint16 editor : 1;
+	uint16 explode : 1;
+	uint16 unknown1 : 1;
+	uint16 unknown2 : 1;
 	unsigned char weight;
 	unsigned char volume;
 
 	void init(void);
 
 	// Footpad size in world units; a non-fixed shape is never flat.
-	void getWorldSize(int &x, int &y, int &z)
+	void getWorldSize(int16 &x, int16 &y, int16 &z)
 	{
 		x = xSize * 32;
 		y = ySize * 32;
@@ -88,7 +89,7 @@ public:
 	}
 
 	// The same in display list units, a quarter of world x and y.
-	void getFootpad(int &x, int &y, int &z)
+	void getFootpad(int16 &x, int16 &y, int16 &z)
 	{
 		x = xSize * 8;
 		y = ySize * 8;
@@ -96,6 +97,7 @@ public:
 		z == 0 && !fixed ? z = 1 : 0;
 	}
 };
+SIZE_IS(TypeFlag, 8);
 
 class TypeObject
 {
@@ -113,18 +115,19 @@ public:
 class WorldPoint
 {
 public:
-	unsigned x;
-	unsigned y;
+	uint16 x;
+	uint16 y;
 	unsigned char z;
 
 	WorldPoint(void) {}
-	WorldPoint(unsigned px, unsigned py, unsigned char pz) { x = px; y = py; z = pz; }
-	void set(unsigned px, unsigned py, unsigned char pz) { x = px; y = py; z = pz; }
+	WorldPoint(uint16 px, uint16 py, unsigned char pz) { x = px; y = py; z = pz; }
+	void set(uint16 px, uint16 py, unsigned char pz) { x = px; y = py; z = pz; }
 	unsigned char operator==(WorldPoint &);
 };
+SIZE_IS(WorldPoint, 5);
 
-int getFamilyOfType(unsigned short);
-int guardianBark(int);
+int16 getFamilyOfType(unsigned short);
+int16 guardianBark(int16);
 
 extern char *typeFlagFileName;
 extern char *typeNameFile;

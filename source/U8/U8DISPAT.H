@@ -1,5 +1,6 @@
 #ifndef U8DISPAT_H
 #define U8DISPAT_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "DISPATCH.H"
@@ -16,7 +17,7 @@ public:
 	CacheFont *font;
 	U8GumpShapeDrawer *drawer;
 
-	U8Dispatcher(int);
+	U8Dispatcher(int16);
 	virtual void process(void);
 	virtual void freeMemory(void);
 	virtual void load(BaseFile *);

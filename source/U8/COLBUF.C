@@ -9,7 +9,7 @@
 
 // A shape's size in world units: 32 per x/y cell, 8 per z step.
 // Flat shapes that are not fixed still count as one unit tall.
-inline void footprint(TypeFlag &type, int &xd, int &yd, int &zd)
+inline void footprint(TypeFlag &type, int16 &xd, int16 &yd, int16 &zd)
 {
 	xd = type.xSize * 32;
 	yd = type.ySize * 32;
@@ -18,24 +18,24 @@ inline void footprint(TypeFlag &type, int &xd, int &yd, int &zd)
 		zd = 1;
 }
 
-int CollisionBuffer::volumeFlags(TypeFlag &type)
+int16 CollisionBuffer::volumeFlags(TypeFlag &type)
 {
-	int flags = COLLIDE_ANY;
+	int16 flags = COLLIDE_ANY;
 	if (type.solid) flags |= COLLIDE_SOLID;
 	if (type.damaging) flags |= COLLIDE_DAMAGING;
 	if (type.roof) flags |= COLLIDE_ROOF;
 	return flags;
 }
 
-int CollisionBuffer::surfaceFlags(TypeFlag &type)
+int16 CollisionBuffer::surfaceFlags(TypeFlag &type)
 {
-	int flags = 0;
+	int16 flags = 0;
 	if (type.sea) flags |= COLLIDE_SEA;
 	if (type.land) flags |= COLLIDE_LAND;
 	return flags;
 }
 
-int CollisionBuffer::get(unsigned short x, unsigned short y, unsigned char z)
+int16 CollisionBuffer::get(unsigned short x, unsigned short y, unsigned char z)
 {
 	// World coordinates to cells.
 
@@ -46,12 +46,12 @@ int CollisionBuffer::get(unsigned short x, unsigned short y, unsigned char z)
 	return scanAreaCell(x, y, x, y, z, z);
 }
 
-int CollisionBuffer::getCell(short x, short y, short z)
+int16 CollisionBuffer::getCell(short x, short y, short z)
 {
 	return scanAreaCell(x, y, x, y, z, z);
 }
 
-int CollisionBuffer::scanAreaCell(short x1, short y1, short x2, short y2, short z1, short z2)
+int16 CollisionBuffer::scanAreaCell(short x1, short y1, short x2, short y2, short z1, short z2)
 {
 	if (x1 < 0 || y1 < 0 || x2 < 0 || y2 < 0)
 		return -1;
@@ -66,9 +66,9 @@ int CollisionBuffer::scanAreaCell(short x1, short y1, short x2, short y2, short 
 	return scanArea(worldX1, worldY1, worldX2, worldY2, worldZ1, worldZ2);
 }
 
-int CollisionBuffer::scanArea(unsigned short x1, unsigned short y1, unsigned short x2, unsigned short y2, unsigned char z1, unsigned char z2)
+int16 CollisionBuffer::scanArea(unsigned short x1, unsigned short y1, unsigned short x2, unsigned short y2, unsigned char z1, unsigned char z2)
 {
-	int flags = 0;
+	int16 flags = 0;
 
 	if ((short)x1 < 0 || (short)y1 < 0 || (short)x2 < 0 || (short)y2 < 0)
 		return -1;
@@ -77,7 +77,7 @@ int CollisionBuffer::scanArea(unsigned short x1, unsigned short y1, unsigned sho
 		// The whole height of the map.
 		return 0;
 
-	int xd, yd, zd;
+	int16 xd, yd, zd;
 
 	CollisionItem item;
 	TypeFlag type;
@@ -89,7 +89,7 @@ int CollisionBuffer::scanArea(unsigned short x1, unsigned short y1, unsigned sho
 		{
 			type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			footprint(type, xd, yd, zd);
-			if (ItemData::xArray[item.referent] - xd + 1 <= x2 && ItemData::yArray[item.referent] - yd + 1 <= y2 && ItemData::zArray[item.referent] + zd - 1 >= z1)
+			if ((uint16)(ItemData::xArray[item.referent] - xd + 1) <= x2 && (uint16)(ItemData::yArray[item.referent] - yd + 1) <= y2 && (int16)(ItemData::zArray[item.referent] + zd - 1) >= z1)
 			{
 				flags |= volumeFlags(type) & ~COLLIDE_ANY;
 			}
@@ -107,12 +107,12 @@ Boolean CollisionBuffer::isSupported(Referent referent)
 		// On the ground, or inside a container.
 		return TRUE;
 
-	int supportFlags = 0;
+	int16 supportFlags = 0;
 	unsigned short x = ItemData::xArray[item.referent];
 	unsigned short y = ItemData::yArray[item.referent];
 	TypeFlag type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
-	int needFlags = volumeFlags(type);
-	int xd, yd, zd;
+	int16 needFlags = volumeFlags(type);
+	int16 xd, yd, zd;
 	footprint(type, xd, yd, zd);
 	unsigned short left = x - xd + 1;
 	unsigned short top = y - yd + 1;
@@ -124,7 +124,7 @@ Boolean CollisionBuffer::isSupported(Referent referent)
 		{
 			type = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 			footprint(type, xd, yd, zd);
-			if (ItemData::xArray[item.referent] - xd + 1 <= x && ItemData::yArray[item.referent] - yd + 1 <= y && ItemData::zArray[item.referent] + zd == z)
+			if ((uint16)(ItemData::xArray[item.referent] - xd + 1) <= x && (uint16)(ItemData::yArray[item.referent] - yd + 1) <= y && (int16)(ItemData::zArray[item.referent] + zd) == z)
 			{
 				supportFlags |= volumeFlags(type) & ~COLLIDE_ANY;
 			}

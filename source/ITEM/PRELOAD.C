@@ -44,7 +44,7 @@ char FrameSet::contains(unsigned short frame)
 char ShapePreloader::init(void)
 {
 	char ok = TRUE;
-	for (int i = 0; i < 2; i++)
+	for (int16 i = 0; i < 2; i++)
 	{
 		type[i] = new FrameSet[NUM_TYPES / 2];
 		if (!type[i])
@@ -56,7 +56,7 @@ char ShapePreloader::init(void)
 char ShapePreloader::uninit(void)
 {
 	char ok = TRUE;
-	for (int i = 0; i < 2; i++)
+	for (int16 i = 0; i < 2; i++)
 	{
 		if (type[i])
 			delete type[i];
@@ -91,7 +91,7 @@ inline Item itemOf(Referent r) { return MapItem(r); }
 
 char ShapePreloader::make(void)
 {
-	int y, x, glob;
+	int16 y, x, glob;
 	Referent r;
 	Item item;
 	if (init())
@@ -121,8 +121,8 @@ void ShapePreloader::preload(unsigned char)
 {
 	if (make())
 	{
-		for (int shape = 0; shape < NUM_TYPES; shape++)
-			for (int frame = 0; frame < NUM_FRAMES; frame++)
+		for (int16 shape = 0; shape < NUM_TYPES; shape++)
+			for (int16 frame = 0; frame < NUM_FRAMES; frame++)
 				if (contains(shape, frame))
 					shapeHandler->get(shape, frame);
 	}

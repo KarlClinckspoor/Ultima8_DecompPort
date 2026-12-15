@@ -1,5 +1,6 @@
 #ifndef U8SBAR_H
 #define U8SBAR_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 #include "SBUTTON.H"
@@ -28,21 +29,21 @@ public:
 class U8Thumb : public NewGump, public GumpShape
 {
 public:
-	long resolution;
+	int32 resolution;
 	unsigned char dragging;
 	Rect thumbRect;
-	long thumb;
-	long scale;
+	int32 thumb;
+	int32 scale;
 
-	U8Thumb(NewGump *, Rect, long);
+	U8Thumb(NewGump *, Rect, int32);
 	virtual void commandMouseLeft(Event &);
 	virtual void commandMouseMovement(Event &);
 	virtual void draw(short, short);
-	virtual void setThumb(long);
-	virtual long getThumb(void) { return thumb; }
-	virtual void setResolution(int);
-	virtual void incThumb(int step) { setThumb(thumb + step); }
-	virtual void decThumb(int step) { setThumb(thumb - step); }
+	virtual void setThumb(int32);
+	virtual int32 getThumb(void) { return thumb; }
+	virtual void setResolution(int16);
+	virtual void incThumb(int16 step) { setThumb(thumb + step); }
+	virtual void decThumb(int16 step) { setThumb(thumb - step); }
 };
 
 class U8ScrollBar : public NewGump
@@ -50,11 +51,11 @@ class U8ScrollBar : public NewGump
 public:
 	U8Thumb *pos;
 
-	U8ScrollBar(unsigned char, NewGump *, int, int, short, short);
+	U8ScrollBar(unsigned char, NewGump *, int16, int16, short, short);
 	virtual void commandPrivate(Event &);
-	virtual void setPos(int);
-	virtual int getPos(void);
-	virtual void setRange(int);
+	virtual void setPos(int16);
+	virtual int16 getPos(void);
+	virtual void setRange(int16);
 };
 
 #endif

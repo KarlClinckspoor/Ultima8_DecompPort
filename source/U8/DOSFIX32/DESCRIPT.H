@@ -1,5 +1,6 @@
 #ifndef DESCRIPT_H
 #define DESCRIPT_H
+#include "PORTCPP.H"
 
 // A selector: table index, table bit (4: local) and privilege level.
 class FullSelector
@@ -7,37 +8,37 @@ class FullSelector
 public:
 	unsigned short sel;
 
-	int isGlobal(void) { return !(sel & 4); }
+	int16 isGlobal(void) { return !(sel & 4); }
 	unsigned short index(void) { return sel >> 3; }
 };
 
 struct SegmentFields
 {
-	unsigned limitLow : 16;
-	unsigned baseLow : 16;
-	unsigned baseMid : 8;
-	unsigned type : 4;
-	unsigned system : 1;
-	unsigned dpl : 2;
-	unsigned present : 1;
-	unsigned limitHigh : 4;
-	unsigned available : 1;
-	unsigned reserved : 1;
-	unsigned big : 1;
-	unsigned granular : 1;
-	unsigned baseHigh : 8;
+	uint16 limitLow : 16;
+	uint16 baseLow : 16;
+	uint16 baseMid : 8;
+	uint16 type : 4;
+	uint16 system : 1;
+	uint16 dpl : 2;
+	uint16 present : 1;
+	uint16 limitHigh : 4;
+	uint16 available : 1;
+	uint16 reserved : 1;
+	uint16 big : 1;
+	uint16 granular : 1;
+	uint16 baseHigh : 8;
 };
 
 struct GateFields
 {
 	unsigned short offsetLow;
 	unsigned short selector;
-	unsigned count : 5;
-	unsigned reserved : 3;
-	unsigned type : 4;
-	unsigned system : 1;
-	unsigned dpl : 2;
-	unsigned present : 1;
+	uint16 count : 5;
+	uint16 reserved : 3;
+	uint16 type : 4;
+	uint16 system : 1;
+	uint16 dpl : 2;
+	uint16 present : 1;
 	unsigned short offsetHigh;
 };
 
@@ -53,14 +54,14 @@ public:
 	Descriptor(void);
 	unsigned char operator==(Descriptor &);
 	unsigned char operator!=(Descriptor &d) { return !(*this == d); }
-	void setBase(unsigned long);
-	void setLimit(unsigned long);
-	unsigned long getBase(void);
-	unsigned long getLimit(void);
-	void setOffset(unsigned long);
-	unsigned long getOffset(void);
+	void setBase(uint32);
+	void setLimit(uint32);
+	uint32 getBase(void);
+	uint32 getLimit(void);
+	void setOffset(uint32);
+	uint32 getOffset(void);
 	// A present, ring 3 gate into code segment sel.
-	void setGate(unsigned short sel, unsigned gateType)
+	void setGate(unsigned short sel, uint16 gateType)
 	{
 		gate.selector = sel;
 		gate.count = 0;
@@ -76,7 +77,7 @@ public:
 struct TableRegister
 {
 	unsigned short limit;
-	unsigned long base;
+	uint32 base;
 };
 
 class DescMngr

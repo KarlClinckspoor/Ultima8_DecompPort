@@ -23,9 +23,9 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Vport::getSeg(void) { return seg; }
+inline int16 Vport::getSeg(void) { return seg; }
 inline GraphicYtable *Vport::getYTable(void) { return &graphicYtable; }
-inline int GraphicYtable::getindex(short y) { return index[y]; }
+inline int16 GraphicYtable::getindex(short y) { return index[y]; }
 inline void Vport::slam(Vport *from) { SlamScreen(getSeg(), MK_FP(from->getSeg(), from->getYTable()->getindex(0))); }
 
 BaseCamera *theBaseCamera = 0;

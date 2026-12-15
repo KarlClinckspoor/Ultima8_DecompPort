@@ -81,6 +81,73 @@ extern "C" void port_debug_break(void);
 #define DEBUG_BREAK port_debug_break()
 #endif
 
+// PTRLONG: an unsigned long that the game keeps a far pointer in, and never saves (MemHandle). Wide
+// enough for a pointer on the host.
+// FAR_LONG(p) and FAR_PTR(v): a pointer as the 32 bits DOS had, and back (FAR_STORE puts one in a slot), where the 32 bits are game
+// data: usecode's stack, which saves hold and scripts copy as two words. On the host they are the
+// selector and offset that the port's Phar Lap layer gives every block (port/u8sel.cpp), so the low
+// word of a pointer into the string heap is the string's handle, as in DOS (usecode 0x65 reads it).
+#ifdef __TURBOC__
+typedef unsigned long PTRLONG;
+#define FAR_LONG(p) ((int32)(p))
+#define FAR_PTR(v) ((char *)(v))
+#define FAR_STORE(slot, p) (*(char **)(slot) = (p))
+#else
+typedef uintptr_t PTRLONG;
+int32 port_far_long(const void *p);
+char *port_far_ptr(int32 v);
+#define FAR_LONG(p) port_far_long(p)
+#define FAR_PTR(v) port_far_ptr(v)
+#define FAR_STORE(slot, p) (*(int32 *)(slot) = port_far_long(p))
+#endif
+
+// VA_SMALL(T, ap): va_arg of a 16-bit T, which the host's caller passes as an int. VA_BEGIN is
+// va_start after a 16-bit parameter, which standard C++ does not define and every host compiler does.
+#ifdef __TURBOC__
+#define VA_SMALL(T, ap) va_arg(ap, T)
+#define VA_BEGIN(ap, last) va_start(ap, last)
+#elif defined(__clang__)
+#define VA_SMALL(T, ap) ((T)va_arg(ap, int))
+#define VA_BEGIN(ap, last) _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Wvarargs\"") \
+	va_start(ap, last) _Pragma("clang diagnostic pop")
+#else
+#define VA_SMALL(T, ap) ((T)va_arg(ap, int))
+#define VA_BEGIN(ap, last) va_start(ap, last)
+#endif
+
+// HOST_RETURN(v): the value that DOS's caller finds in AX where the function ends with no return; v is
+// what the compiled code leaves there. HOST_UNREACHED the same after a halt. Borland sees neither.
+#ifdef __TURBOC__
+#define HOST_RETURN(v)
+#define HOST_UNREACHED(v)
+#else
+#define HOST_RETURN(v) return v;
+#define HOST_UNREACHED(v) return v;
+#endif
+
+// ENUM16: after an enum's name, on the host, so that the enum is an int of 16 bits as in DOS. It is the
+// size of every structure that holds one, and the range of the numbers the game casts to one.
+#ifdef __TURBOC__
+#define ENUM16
+#else
+#define ENUM16 : int16
+#endif
+
+// SIZE_IS(T, n): stops the compiler, Borland's or the host's, if T is not n bytes. For what the game
+// reads from its files, writes to a save or steps over by a number.
+#define SIZE_IS(T, n) typedef char sizeIs##T[sizeof(T) == (n) ? 1 : -1]
+
+// Two operands in one expression, taken in the order of Borland's code, which C++ leaves open.
+// POP_BOTH(pop, op): pop() op pop(), the left one popped first (the usecode interpreter). PUT_NEXT(p, v):
+// *p++ = v, with v read before p moves (the shape writers: v is a distance from the entry itself).
+#ifdef __TURBOC__
+#define POP_BOTH(pop, op) (pop() op pop())
+#define PUT_NEXT(p, v) (*p++ = v)
+#else
+#define POP_BOTH(pop, op) ({ __typeof__(pop()) first_ = pop(); first_ op pop(); })
+#define PUT_NEXT(p, v) ({ __typeof__(*p) next_ = v; *p++ = next_; })
+#endif
+
 // A function that uses the machine stack as a stack of words (Process::checkDependencies
 // evaluates its dependency list there): FRAME_STACK(n) declares, on the host, the array that
 // FRAME_PUSH and FRAME_POP use in its place, n words deep.

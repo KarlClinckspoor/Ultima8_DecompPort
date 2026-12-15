@@ -63,8 +63,8 @@ unsigned char Ball::init(BallType t, unsigned short x, unsigned short y, unsigne
 	Item ball;
 	MotionTracker tracker;
 	WorldPoint pt;
-	unsigned startX;
-	unsigned startY;
+	uint16 startX;
+	uint16 startY;
 
 	type = t;
 	x -= 100;
@@ -78,11 +78,11 @@ unsigned char Ball::init(BallType t, unsigned short x, unsigned short y, unsigne
 	pt.set(x, y, z);
 	while (!tracker.isClear(260, pt, pt, 4, ref, 0, 0)) {
 		x += 25;
-		if (startX + 200 == x) {
+		if ((uint16)(startX + 200) == x) {
 			x = startX;
 			y += 25;
 		}
-		if (startY + 200 == y) {
+		if ((uint16)(startY + 200) == y) {
 			ball.destroy();
 			return 0;
 		}
@@ -97,7 +97,7 @@ unsigned char Ball::init(BallType t, unsigned short x, unsigned short y, unsigne
 		children = new unsigned short[numChildren];
 		if (children == 0)
 			halt(__FILE__, 147);	// __LINE__
-		for (int i = 0; i < numChildren; i++) {
+		for (int16 i = 0; i < numChildren; i++) {
 			Item child;
 			child.create(261, type == 4 ? i + 1 : type);
 			child.pop(ball.getX() + 64, ball.getY(), ball.getZ());
@@ -111,11 +111,11 @@ void Ball::process(void)
 {
 	Referent hit;
 	Item ball(ref);
-	int frame = ball.getFrame();
+	int16 frame = ball.getFrame();
 	Item victim(target);
 
 	if (variety == 2 || variety == 3) {
-		for (int i = numChildren - 1; i >= 0; i--) {
+		for (int16 i = numChildren - 1; i >= 0; i--) {
 			Item child(children[i]);
 			if (i != 0) {
 				Item ahead(children[i - 1]);
@@ -156,14 +156,14 @@ void Ball::process(void)
 }
 
 // Moves the ball one step; returns what it hit.
-int Ball::cantMove(void)
+int16 Ball::cantMove(void)
 {
 	Item ball(ref);
 	MotionTracker tracker;
 	WorldPoint from;
 	WorldPoint to;
 	Item victim(target);
-	int z;
+	int16 z;
 	Boolean bounced = 0;
 
 	addSpeed();
@@ -245,7 +245,7 @@ void Ball::addSpeed(void)
 void Ball::explode(void)
 {
 	new Explode(ref);
-	for (int i = 0; i < numChildren; i++)
+	for (int16 i = 0; i < numChildren; i++)
 		new Explode(children[i]);
 }
 

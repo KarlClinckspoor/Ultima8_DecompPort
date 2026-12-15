@@ -13,7 +13,7 @@ inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline SharedFile::SharedFile(void) {}
 
-int Index::operator==(Index &other)
+int16 Index::operator==(Index &other)
 {
 	return memcmp(this, &other, sizeof(Index)) == 0;
 }
@@ -31,7 +31,7 @@ void FlexFile::create(char *name, short count)
 	Index index;
 	index.size = 0;
 	index.offset = 0;
-	for (int i = 0; i < totalIndexes; i++)
+	for (int16 i = 0; i < totalIndexes; i++)
 		write((char *)&index, sizeof(Index), -1);
 }
 
@@ -74,7 +74,7 @@ void FlexFile::setIndex(short record, Index &index)
 }
 
 // Reads length bytes (-1: the whole record) from offset within the record.
-void FlexFile::readRecord(short record, void *buffer, long length, long offset)
+void FlexFile::readRecord(short record, void *buffer, int32 length, int32 offset)
 {
 	Index index;
 
@@ -88,7 +88,7 @@ void FlexFile::readRecord(short record, void *buffer, long length, long offset)
 
 // Writes into a record, placing a new one at the end of the file. With
 // resize set, the record becomes offset + length bytes long.
-void FlexFile::writeRecord(short record, void *buffer, long length, long offset, unsigned char resize)
+void FlexFile::writeRecord(short record, void *buffer, int32 length, int32 offset, unsigned char resize)
 {
 	Index index;
 
@@ -109,7 +109,7 @@ void FlexFile::writeRecord(short record, void *buffer, long length, long offset,
 }
 
 // A record that grows moves to the end of the file.
-void FlexFile::changeRecordLen(short record, Index &index, long length)
+void FlexFile::changeRecordLen(short record, Index &index, int32 length)
 {
 	if (index.size < length)
 		index.offset = size();
@@ -157,9 +157,9 @@ void FlexFile::resetTotalIndexes(void)
 }
 
 // Moves a record's data to offset (-1: the end of the file).
-void FlexFile::relocate(short record, long offset)
+void FlexFile::relocate(short record, int32 offset)
 {
-	long end = size();
+	int32 end = size();
 
 	if (offset == -1)
 		offset = end;
@@ -186,16 +186,16 @@ void FlexFile::copy(short from, FlexFile *dest, short to)
 	getIndex(from, source);
 	dest->getIndex(to, target);
 	dest->changeRecordLen(to, target, source.size);
-	long sourceOffset = source.offset;
-	long targetOffset = target.offset;
+	int32 sourceOffset = source.offset;
+	int32 targetOffset = target.offset;
 	dest->BaseFile::relocate(sourceOffset, targetOffset, source.size, this);
 	dest->flush();
 }
 
 // Sum of all bytes after the header, or -1 without memory for a buffer.
-long FlexFile::getChecksum(void)
+int32 FlexFile::getChecksum(void)
 {
-	unsigned length = 65000;
+	uint16 length = 65000;
 	char *buffer = NULL;
 
 	while (buffer == NULL)
@@ -208,15 +208,15 @@ long FlexFile::getChecksum(void)
 			length -= 1000;
 		}
 	}
-	long end = size() - sizeof(FlexHeader);
-	long pos = sizeof(FlexHeader);
-	long sum = 0;
+	int32 end = size() - sizeof(FlexHeader);
+	int32 pos = sizeof(FlexHeader);
+	int32 sum = 0;
 	seek(pos, FromStart);
 	while (pos < end)
 	{
-		long chunk = (long)length > end - pos ? end - pos : (long)length;
+		int32 chunk = (int32)length > end - pos ? end - pos : (int32)length;
 		BaseFile::read(buffer, chunk, -1);
-		for (unsigned i = 0; i < chunk; i++)
+		for (uint16 i = 0; i < chunk; i++)
 			sum += buffer[i];
 		pos += chunk;
 	}
@@ -224,9 +224,9 @@ long FlexFile::getChecksum(void)
 	return sum;
 }
 
-int FlexFile::verifyChecksum(long *checksum)
+int16 FlexFile::verifyChecksum(int32 *checksum)
 {
-	long sum = getChecksum();
+	int32 sum = getChecksum();
 	FlexHeader header;
 
 	getHeader(&header);
@@ -238,9 +238,9 @@ int FlexFile::verifyChecksum(long *checksum)
 // FALSE if any record runs past the end of the file.
 unsigned char FlexFile::verifyIndexes(void)
 {
-	long end = size();
+	int32 end = size();
 
-	for (int i = 0; i < totalIndexes; i++)
+	for (int16 i = 0; i < totalIndexes; i++)
 	{
 		Index index;
 		getIndex(i, index);

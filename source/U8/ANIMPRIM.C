@@ -24,9 +24,10 @@
 struct MonsterRecord
 {
 	unsigned char pad_00[9];
-	unsigned damageType;
-	unsigned defenseType;
+	uint16 damageType;
+	uint16 defenseType;
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 
@@ -84,11 +85,11 @@ void AnimPrimitive::initialize(void)
 	if (!dest && (anim == ANIM_WALK || anim == ANIM_RUN || anim == ANIM_STEP) &&
 		npc.isAvatar() && !npc.isPathfinding() && trySideways)
 	{
-		int x = npc.getX();
-		int y = npc.getY();
+		int16 x = npc.getX();
+		int16 y = npc.getY();
 		unsigned char z = npc.getZ();
-		int j;
-		int i;
+		int16 j;
+		int16 i;
 		WorldPoint to;
 		WorldPoint start;
 		Process *waiter = new ResultProcess;
@@ -98,9 +99,9 @@ void AnimPrimitive::initialize(void)
 		char side;
 		Boolean done = 0;
 		AnimPrimitive *test;
-		int first;
-		int moves[3] = {ANIM_RUN, ANIM_WALK, ANIM_STEP};
-		int move;
+		int16 first;
+		int16 moves[3] = {ANIM_RUN, ANIM_WALK, ANIM_STEP};
+		int16 move;
 
 		start.set(x, y, z);
 		if (anim == ANIM_RUN)
@@ -142,7 +143,7 @@ void AnimPrimitive::initialize(void)
 			{
 				for (j = 0; j < 4; j++)
 				{
-					if ((int)offsets[j] >= 0) x += 0;	// no-op that still compiles to a test
+					if ((int16)offsets[j] >= 0) x += 0;	// no-op that still compiles to a test
 					if (j & 1)
 						side = (dir + 2) & 7;
 					else
@@ -188,7 +189,7 @@ void AnimPrimitive::initialize(void)
 			{
 				for (j = 4; j < 6; j++)
 				{
-					if ((int)offsets[j] >= 0) x += 0;	// no-op that still compiles to a test
+					if ((int16)offsets[j] >= 0) x += 0;	// no-op that still compiles to a test
 					if (j & 1)
 						side = (dir + 2) & 7;
 					else
@@ -271,10 +272,10 @@ void AnimPrimitive::process(void)
 	AnimNode node;
 	AnimStreamHeader header;
 	SuperMotionTracker tracker;
-	int type = npc.getType();
+	int16 type = npc.getType();
 	char first;
 	Boolean moved;
-	int moveFlags;
+	int16 moveFlags;
 	unsigned char frame;
 	Boolean hitBlocker;
 	Boolean clear;
@@ -548,12 +549,12 @@ void AnimPrimitive::process(void)
 
 WorldPoint AnimPrimitive::getPoint(WorldPoint point, char d, AnimNode node)
 {
-	int step = node.deltaDir * 4;
+	int16 step = node.deltaDir * 4;
 	WorldPoint p(point.x + x8add[d] * step, point.y + y8add[d] * step, point.z + node.deltaZ);
 	return p;
 }
 
-void AnimPrimitive::interruptHandler(unsigned long message, unsigned long)
+void AnimPrimitive::interruptHandler(uint32 message, uint32)
 {
 	switch (message)
 	{
@@ -596,7 +597,7 @@ void AnimPrimitive::legalRevert(void)
 	npc.setAnimFrame(savedAnimFrame);
 }
 
-void AnimPrimitive::pop(long)
+void AnimPrimitive::pop(int32)
 {
 	AnimSet lastAnim = anim;
 	Npc npc(ref);
@@ -604,7 +605,7 @@ void AnimPrimitive::pop(long)
 
 	cleanUp();
 	result.done = 1;
-	Process::pop(*(long *)&result);
+	Process::pop(*(int32 *)&result);
 	if (!testing)
 	{
 		AnimStreamHeader header;
@@ -619,9 +620,9 @@ void AnimPrimitive::pop(long)
 	}
 }
 
-void AnimPrimitive::fail(long)
+void AnimPrimitive::fail(int32)
 {
-	Process::fail(*(long *)&result);
+	Process::fail(*(int32 *)&result);
 	if (!Kernel::restarting)
 	{
 		AnimStreamHeader header;
@@ -644,7 +645,7 @@ void AnimPrimitive::failFunction(void)
 {
 	AnimStreamHeader header;
 	Npc npc(ref);
-	int count;
+	int16 count;
 
 	header = AnimCache::getAnimStreamHeader(npc.getType(), anim);
 	npc.setLastAnimSet(61);
@@ -683,20 +684,20 @@ void AnimPrimitive::weaponCheck(AnimStreamHeader *header, WorldPoint *point, Ani
 		Prism weapon;
 		Prism body;
 		TypeFlag flag;
-		int pass;
-		int xSize;
-		int ySize;
-		int zSize;
-		int x1;
-		int y1;
-		int x2;
-		int y2;
-		int x;
-		int y;
+		int16 pass;
+		int16 xSize;
+		int16 ySize;
+		int16 zSize;
+		int16 x1;
+		int16 y1;
+		int16 x2;
+		int16 y2;
+		int16 x;
+		int16 y;
 		unsigned char z;
 		char npcDir;
-		unsigned damageFlags;
-		int monster;
+		uint16 damageFlags;
+		int16 monster;
 
 		npcDir = npc.getDir();
 		flag = GlobalTypes.getTypeFlag(npc.getType());
@@ -750,7 +751,7 @@ void AnimPrimitive::weaponCheck(AnimStreamHeader *header, WorldPoint *point, Ani
 						{
 							if (dest)
 								return;
-							int damageType = npc.getDamageType();
+							int16 damageType = npc.getDamageType();
 							victim.receiveHit(ref, 8, 0, damageType);
 							hitAnimCall(ref, victim.referent);
 							return;
@@ -771,7 +772,7 @@ unsigned char AnimPrimitive::checkGravity(WorldPoint from, WorldPoint to, unsign
 {
 	ItemSupport support;
 	Npc npc(ref);
-	int type = npc.getType();
+	int16 type = npc.getType();
 
 	if (dest)
 		support.figureInfo(type, *dest, 1, ref);

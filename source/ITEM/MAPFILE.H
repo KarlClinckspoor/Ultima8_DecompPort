@@ -1,5 +1,6 @@
 #ifndef MAPFILE_H
 #define MAPFILE_H
+#include "PORTCPP.H"
 
 #include "FASTFLEX.H"
 #include "STEPFLEX.H"
@@ -7,7 +8,7 @@
 class RegionFile : public FlexFile
 {
 public:
-	int numItems(unsigned short);
+	int16 numItems(unsigned short);
 };
 
 // Movable map items, one record per map; the working copy lives in GAMEDAT.
@@ -26,6 +27,6 @@ public:
 	FixedMapFile(void);
 };
 
-extern unsigned long mapNames;
+extern PTRLONG mapNames;
 
 #endif

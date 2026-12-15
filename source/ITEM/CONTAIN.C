@@ -15,7 +15,7 @@ inline Point::Point(short x, short y) { f_00 = x; f_02 = y; }
 extern "C" char Collision(void *, Point, Point);
 
 // The item being dragged, whose weight a container must not count twice.
-unsigned dragWeightHack = 0;
+uint16 dragWeightHack = 0;
 
 // A handle that reads the item tables directly.
 class ContentItem : public Item
@@ -57,17 +57,17 @@ Boolean Container::can_hold(Referent item)
 		return FALSE;
 	if (dragWeightHack && (referent == dragWeightHack || Container(dragWeightHack).holds(referent)))
 		return FALSE;
-	int equipType;
-	int weight;
+	int16 equipType;
+	int16 weight;
 
 	if (isNpc())
 	{
-		int unused;
+		int16 unused;
 
 		weight = Container(item).getContentsWeight();
 		weight += Item(item).getWeight();
 		Npc npc(referent);
-		int limit = npc.getStr() * 40 - getContentsWeight();
+		int16 limit = npc.getStr() * 40 - getContentsWeight();
 		if (weight > limit)
 			return FALSE;
 		TypeFlag flags = ContentItem(item).typeFlag();
@@ -80,14 +80,14 @@ Boolean Container::can_hold(Referent item)
 	}
 	else
 	{
-		int unused;
+		int16 unused;
 
 		weight = Container(item).getContentsWeight();
 		weight += Item(item).getWeight();
 		if (tooHeavy(weight))
 			return FALSE;
-		int volume = Container(item).getTotalContentsVolume();
-		int room = getCapacity() - getContentsVolume();
+		int16 volume = Container(item).getTotalContentsVolume();
+		int16 room = getCapacity() - getContentsVolume();
 		if (room >= volume)
 		{
 			if (GlobalTypes.typeFlags[getType()].volume == 0 && (getStatus() & CONTAINED))
@@ -101,20 +101,20 @@ Boolean Container::can_hold(Referent item)
 // Room for quantity items of a type, counting quantity and reagent piles by their units.
 Boolean Container::can_hold(unsigned short type, short quantity)
 {
-	int volume;
+	int16 volume;
 	TypeFlag flags = GlobalTypes.typeFlags[type];
 
 	if (flags.family == QUAN_FAMILY)
 	{
-		if (tooHeavy((flags.weight * quantity + 9) / 10))
+		if (tooHeavy((int16)(flags.weight * quantity + 9) / 10))
 			return FALSE;
-		volume = (flags.volume * quantity + 99) / 100;
+		volume = (int16)(flags.volume * quantity + 99) / 100;
 	}
 	else if (flags.family == REAGENT_FAMILY)
 	{
 		if (tooHeavy(flags.weight * quantity))
 			return FALSE;
-		volume = (flags.volume * quantity + 9) / 10;
+		volume = (int16)(flags.volume * quantity + 9) / 10;
 	}
 	else
 	{
@@ -125,7 +125,7 @@ Boolean Container::can_hold(unsigned short type, short quantity)
 		else
 			volume = flags.volume;
 	}
-	if (getCapacity() - getContentsVolume() >= volume)
+	if ((int16)(getCapacity() - getContentsVolume()) >= volume)
 	{
 		if (GlobalTypes.typeFlags[getType()].volume == 0 && (getStatus() & CONTAINED))
 			return Container(getContainer()).can_hold(type, quantity);
@@ -144,7 +144,7 @@ Boolean Container::tooHeavy(short weight)
 	if (top.isValid() && top.isNpc())
 	{
 		Npc npc(top.referent);
-		int limit = npc.getStr() * 40 - top.getContentsWeight();
+		int16 limit = npc.getStr() * 40 - top.getContentsWeight();
 		if (weight > limit)
 			return TRUE;
 	}
@@ -152,7 +152,7 @@ Boolean Container::tooHeavy(short weight)
 }
 
 // The item whose shape covers gump position x, y, or 0.
-int Container::findItem(short x, short y)
+int16 Container::findItem(short x, short y)
 {
 	Point pos, click;
 	HeldItem i(getContents());
@@ -191,10 +191,10 @@ void Container::destroyContents(void)
 		Item(getContents()).destroy();
 }
 
-int Container::getContentsWeight(void)
+int16 Container::getContentsWeight(void)
 {
-	int weight = 0;
-	int item;
+	int16 weight = 0;
+	int16 item;
 
 	if (referent == dragWeightHack)
 		return 0;
@@ -208,10 +208,10 @@ int Container::getContentsWeight(void)
 	return weight;
 }
 
-int Container::getTotalContentsVolume(void)
+int16 Container::getTotalContentsVolume(void)
 {
-	int volume = 0;
-	int item;
+	int16 volume = 0;
+	int16 item;
 
 	for (item = getContents(); item; item = ContentItem(item).next())
 		volume += Container(item).getTotalContentsVolume();
@@ -220,20 +220,20 @@ int Container::getTotalContentsVolume(void)
 	return volume;
 }
 
-int Container::getContentsVolume(void)
+int16 Container::getContentsVolume(void)
 {
-	int volume = 0;
-	int item;
+	int16 volume = 0;
+	int16 item;
 
 	for (item = getContents(); item; item = ContentItem(item).next())
 		volume += Container(item).getTotalContentsVolume();
 	return volume;
 }
 
-int Container::countItems(void)
+int16 Container::countItems(void)
 {
-	int count = 0;
-	int item;
+	int16 count = 0;
+	int16 item;
 
 	for (item = getContents(); item; item = ContentItem(item).next())
 		count += Container(item).countItems() + 1;

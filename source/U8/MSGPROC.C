@@ -17,7 +17,7 @@ inline Vport::Vport(void) { seg = 0; f_0f = 2; f_10 = 0; }
 inline Vport::~Vport(void) { free(); }
 inline CacheFont::~CacheFont(void) {}
 
-unsigned Msg::fonttype;
+uint16 Msg::fonttype;
 unsigned char Msg::credits;
 
 // Splits the text into lines at '*' and where it gets too wide; '~' narrows it.
@@ -35,11 +35,11 @@ Msg::Msg(PaganProcess *owner, char *message)
 	offScreen = 0;
 	text = message;
 	numLines = 1;
-	int i = 0;
-	int line = 0;
+	int16 i = 0;
+	int16 line = 0;
 	lines[line++] = text;
-	int width = 0;
-	int maxWidth = 260;
+	int16 width = 0;
+	int16 maxWidth = 260;
 	highlight = 0;
 	indent = 0;
 	for (; text[i] != 0; i++)
@@ -83,7 +83,7 @@ void Msg::run(void)
 	highlight = 0;
 	if (offScreen == 0)
 	{
-	for (int i = 0; i < numLines; i++)
+	for (int16 i = 0; i < numLines; i++)
 	{
 		if (*lines[i] == '+')
 		{

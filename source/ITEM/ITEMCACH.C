@@ -48,7 +48,7 @@
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 inline Index::Index(void) { size = 0; offset = 0; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 
 // One bit per item in the display list's tables.
 inline void setNew(Referent r) { DisplayList::newitem[r >> 5] |= 1L << (r & 31); }
@@ -56,16 +56,16 @@ inline void clearNew(Referent r) { DisplayList::newitem[r >> 5] &= ~(1L << (r & 
 inline void clearAnimating(Referent r) { DisplayList::animatingitem[r >> 5] &= ~(1L << (r & 31)); }
 
 // The game time in hours.
-inline long gameHours(void) { return theAnimation->f_44; }
+inline int32 gameHours(void) { return theAnimation->f_44; }
 
 // The map region holding (x, y).
-inline void worldToRegion(unsigned short x, unsigned short y, int &rx, int &ry)
+inline void worldToRegion(unsigned short x, unsigned short y, int16 &rx, int16 &ry)
 {
 	rx = x >> REGION_SHIFT;
 	ry = y >> REGION_SHIFT;
 }
 
-int ItemCache::mapIn = -1;
+int16 ItemCache::mapIn = -1;
 unsigned short (*ItemCache::regionStartHash)[64] = 0;
 unsigned short (*ItemCache::itemCount)[64] = 0;
 MapFile *ItemCache::itemFile = 0;
@@ -74,22 +74,22 @@ unsigned char ItemCache::expandingGlobs = 1;
 char U7FileName[9] = "u7items.";
 char ItemCacheFileName[13] = "itemcach.dat";
 RegionRectangle ItemCache::regionsIn;
-unsigned ItemCache::firstFree;
-unsigned ItemCache::firstFreeNpc;
-unsigned ItemCache::lastFree;
-unsigned ItemCache::lastFreeNpc;
-int ItemCache::freeCount;
-unsigned ItemCache::freeNpcCount;
-unsigned ItemCache::etherealTop;
-int ItemCache::etherealCount;
+uint16 ItemCache::firstFree;
+uint16 ItemCache::firstFreeNpc;
+uint16 ItemCache::lastFree;
+uint16 ItemCache::lastFreeNpc;
+int16 ItemCache::freeCount;
+uint16 ItemCache::freeNpcCount;
+uint16 ItemCache::etherealTop;
+int16 ItemCache::etherealCount;
 
 // The corners of the diamond are left out.
 Boolean RegionRectangle::isNeeded(short rx, short ry)
 {
 	if (rx < 0 || rx >= REGIONS || ry < 0 || ry >= REGIONS)
 		return FALSE;
-	int sum = rx + ry;
-	int diff = rx - ry;
+	int16 sum = rx + ry;
+	int16 diff = rx - ry;
 	if (minSum == sum && minDiff == diff ||
 		minSum == sum && maxDiff == diff ||
 		maxSum == sum && minDiff == diff ||
@@ -100,12 +100,12 @@ Boolean RegionRectangle::isNeeded(short rx, short ry)
 
 void RegionRectangle::calculateNeeded(unsigned short x, unsigned short y)
 {
-	int rx;
-	int ry;
+	int16 rx;
+	int16 ry;
 
 	worldToRegion(x, y, rx, ry);
-	int sum = rx + ry;
-	int diff = rx - ry;
+	int16 sum = rx + ry;
+	int16 diff = rx - ry;
 	minSum = sum - 7;
 	maxSum = sum + 7;
 	minDiff = diff - 3;
@@ -132,7 +132,7 @@ void ItemCache::prependToRegion(unsigned short rx, unsigned short ry, char *data
 		Referent last;
 		Referent r = firstFree;
 		Referent next;
-		for (int i = 0; i < count; i++)
+		for (int16 i = 0; i < count; i++)
 		{
 			if (!r)
 				halt(__FILE__, 256);	// __LINE__
@@ -161,7 +161,7 @@ void ItemCache::loadRegion(short rx, short ry)
 {
 	if (rx >= 0 && rx < REGIONS && ry >= 0 && ry <= REGIONS)
 	{
-		int glob;
+		int16 glob;
 		Index index;
 		Item unused;
 		Referent r;
@@ -226,18 +226,18 @@ void ItemCache::dumpMapLevel(unsigned char save, unsigned char destroy)
 	Item unused;
 	Item child;
 	OneItem *p;
-	unsigned depth;
-	int pass;
-	unsigned count;
+	uint16 depth;
+	int16 pass;
+	uint16 count;
 	Index index;
-	long writeOffset;
+	int32 writeOffset;
 	TypeFlag flags;
 	FlexFile *file;
 	unsigned char cantSave = avatar.f_3b;
 
 	for (pass = 0; pass < 2; pass++)
 	{
-		int family;
+		int16 family;
 
 		writeOffset = 0;
 		if (pass == 0)
@@ -253,8 +253,8 @@ void ItemCache::dumpMapLevel(unsigned char save, unsigned char destroy)
 		if (save && mapIn >= 0)
 		{
 			OneItem *buffer;
-			int ry;
-			int rx;
+			int16 ry;
+			int16 rx;
 			Boolean fixed;
 
 			if (file)
@@ -390,8 +390,8 @@ void ItemCache::dumpMapLevel(unsigned char save, unsigned char destroy)
 		}
 		else if (destroy)
 		{
-			int ry;
-			int rx;
+			int16 ry;
+			int16 rx;
 			Boolean fixed;
 
 			for (ry = 0; ry < REGIONS; ry++)
@@ -459,22 +459,22 @@ void Scheduler::process(void)
 
 void ItemCache::loadMapLevel(short level)
 {
-	int chunk;
-	int remaining;
-	int badCount;
-	int nullCount;
-	int i;
-	unsigned depth;
-	int pass;
+	int16 chunk;
+	int16 remaining;
+	int16 badCount;
+	int16 nullCount;
+	int16 i;
+	uint16 depth;
+	int16 pass;
 	unsigned short rx;
 	unsigned short ry;
 	Index index;
 	OneItem *p;
-	unsigned n;
+	uint16 n;
 	Referent r;
 	Referent container;
 	Item unused;
-	long readOffset;
+	int32 readOffset;
 	FlexFile *file;
 
 	if (level < 0)
@@ -529,14 +529,14 @@ void ItemCache::loadMapLevel(short level)
 					p++;
 					continue;
 				}
-				if ((int)p->x < 0 || (int)p->y < 0 || p->z >= Z_GONE || p->type >= NUM_TYPES ||
+				if ((int16)p->x < 0 || (int16)p->y < 0 || p->z >= Z_GONE || p->type >= NUM_TYPES ||
 					p->npcNum == 0xff && level)
 				{
 					badCount++;
 					p++;
 					continue;
 				}
-				int family = GlobalTypes.typeFlags[p->type].family;
+				int16 family = GlobalTypes.typeFlags[p->type].family;
 				if (family == CONTAINER_FAMILY)
 					p->quality = 0;
 				if (p->flags & CONTAINED)
@@ -624,10 +624,10 @@ void ItemCache::loadMapLevel(short level)
 // Saves the NPCs by passing them through the NPC map, level 0.
 void ItemCache::saveNpcs(void)
 {
-	unsigned i;
+	uint16 i;
 	unsigned short level = mapIn;
-	int x = Camera::getX();
-	int y = Camera::getY();
+	int16 x = Camera::getX();
+	int16 y = Camera::getY();
 
 	dumpMapLevel(1, 1);
 	mapIn = 0;
@@ -646,8 +646,8 @@ void ItemCache::saveNpcs(void)
 void ItemCache::loadNpcs(void)
 {
 	unsigned short level = mapIn;
-	int x = Camera::getX();
-	int y = Camera::getY();
+	int16 x = Camera::getX();
+	int16 y = Camera::getY();
 
 	dumpMapLevel(1, 1);
 	mapIn = 0;
@@ -661,7 +661,7 @@ void ItemCache::loadNpcs(void)
 void ItemCache::save(char *dir)
 {
 	char name[80];
-	long offset;
+	int32 offset;
 
 	strcpy(name, fileSpec(0, dir, ItemCacheFileName, 0));
 	if (FileExists(name))
@@ -728,7 +728,7 @@ void ItemCache::save(char *dir)
 
 Boolean ItemCache::load(void)
 {
-	long offset;
+	int32 offset;
 
 	if (FileExists(fileSpec(0, GamedatDir, ItemCacheFileName, 0)))
 	{
@@ -755,7 +755,7 @@ Boolean ItemCache::load(void)
 		offset += MAX_ITEMS;
 		file.readRecord(0, nextArray, MAX_ITEMS * 2, offset);
 		offset += MAX_ITEMS * 2;
-		for (int i = 0; i < MAX_ITEMS; i++)
+		for (int16 i = 0; i < MAX_ITEMS; i++)
 			statusArray[i] &= ~IN_DISPLAY_LIST;
 
 		offset = 0;
@@ -792,10 +792,10 @@ Boolean ItemCache::load(void)
 
 void ItemCache::goTo(unsigned short x, unsigned short y, short level)
 {
-	int rx;
-	int ry;
-	int sum;
-	int diff;
+	int16 rx;
+	int16 ry;
+	int16 sum;
+	int16 diff;
 	Boolean levelChanged;
 	Boolean loaded = FALSE;
 
@@ -818,10 +818,10 @@ void ItemCache::goTo(unsigned short x, unsigned short y, short level)
 		{
 			for (diff = old.minDiff; diff <= old.maxDiff; diff++)
 			{
-				if ((sum + diff) & 1)
+				if ((int16)(sum + diff) & 1)
 					continue;
-				rx = (unsigned)(sum + diff) >> 1;
-				ry = (unsigned)(sum - diff) >> 1;
+				rx = (uint16)(sum + diff) >> 1;
+				ry = (uint16)(sum - diff) >> 1;
 				if (!needed.isNeeded(rx, ry) && old.isNeeded(rx, ry))
 					dumpRegion(rx, ry);
 			}
@@ -832,10 +832,10 @@ void ItemCache::goTo(unsigned short x, unsigned short y, short level)
 	{
 		for (diff = regionsIn.minDiff; diff <= regionsIn.maxDiff; diff++)
 		{
-			if ((sum + diff) & 1)
+			if ((int16)(sum + diff) & 1)
 				continue;
-			rx = (unsigned)(sum + diff) >> 1;
-			ry = (unsigned)(sum - diff) >> 1;
+			rx = (uint16)(sum + diff) >> 1;
+			ry = (uint16)(sum - diff) >> 1;
 			if ((!old.isNeeded(rx, ry) || levelChanged) && needed.isNeeded(rx, ry))
 			{
 				loadRegion(rx, ry);
@@ -856,8 +856,8 @@ void ItemCache::reloadMapLevel(void)
 
 void ItemCache::init(void)
 {
-	int rx;
-	int i;
+	int16 rx;
+	int16 i;
 
 	theZbuffer.alloc();
 	ItemData::init();
@@ -871,7 +871,7 @@ void ItemCache::init(void)
 		outOfMemory(__FILE__, 1199);	// __LINE__
 	for (rx = 0; rx < REGIONS; rx++)
 	{
-		for (int ry = 0; ry < REGIONS; ry++)
+		for (int16 ry = 0; ry < REGIONS; ry++)
 		{
 			regionStartHash[rx][ry] = 0;
 			itemCount[rx][ry] = 0;
@@ -918,7 +918,7 @@ ItemCache::~ItemCache(void)
 }
 
 // The item before r in whichever list holds it, or 0.
-int ItemCache::findPrevious(Referent r)
+int16 ItemCache::findPrevious(Referent r)
 {
 	Referent node;
 	Referent prev;
@@ -1232,7 +1232,7 @@ void ItemCache::popToLunch(unsigned char clearMap)
 		mapNumArray[r] = 0;
 }
 
-int ItemCache::popEthereal(void)
+int16 ItemCache::popEthereal(void)
 {
 	if (etherealCount <= 0)
 		return 0;
@@ -1242,13 +1242,13 @@ int ItemCache::popEthereal(void)
 	return r;
 }
 
-int getEtherealTop(void)
+int16 getEtherealTop(void)
 {
 	return ItemCache::etherealTop;
 }
 
 // A new item, ethereal until popped.
-int ItemCache::create(void)
+int16 ItemCache::create(void)
 {
 	if (freeCount <= 0)
 		halt(__FILE__, 1820);	// __LINE__
@@ -1261,7 +1261,7 @@ int ItemCache::create(void)
 	return r;
 }
 
-int ItemCache::createNpc(void)
+int16 ItemCache::createNpc(void)
 {
 	if (!firstFreeNpc)
 		return 0;
@@ -1277,18 +1277,18 @@ int ItemCache::createNpc(void)
 // the items of every region not yet expanded from globs, plus the largest
 // glob load any loaded area could need.
 
-int ItemCache::countFreeNodes(void)
+int16 ItemCache::countFreeNodes(void)
 {
 	Referent r;
-	int rx;
-	int ry;
-	int x;
-	int y;
-	int sum;
-	int diff;
-	int glob;
-	int (*globItems)[REGIONS] = new int[REGIONS][REGIONS];
-	int free = 0x2200;
+	int16 rx;
+	int16 ry;
+	int16 x;
+	int16 y;
+	int16 sum;
+	int16 diff;
+	int16 glob;
+	int16 (*globItems)[REGIONS] = new int16[REGIONS][REGIONS];
+	int16 free = 0x2200;
 
 	for (ry = 0; ry < REGIONS; ry++)
 	{
@@ -1309,8 +1309,8 @@ int ItemCache::countFreeNodes(void)
 		}
 	}
 
-	int total;
-	int most = 0;
+	int16 total;
+	int16 most = 0;
 	for (ry = 0; ry < REGIONS; ry++)
 	{
 		for (rx = 0; rx < REGIONS; rx++)
@@ -1320,8 +1320,8 @@ int ItemCache::countFreeNodes(void)
 			{
 				for (sum = -7; sum <= 7; sum++)
 				{
-					x = rx + ((unsigned)(sum + diff) >> 1);
-					y = ry + ((unsigned)(sum - diff) >> 1);
+					x = rx + ((uint16)(sum + diff) >> 1);
+					y = ry + ((uint16)(sum - diff) >> 1);
 					if (x >= 0 && x < REGIONS && y >= 0 && y < REGIONS)
 						total += globItems[x][y];
 				}
@@ -1335,10 +1335,10 @@ int ItemCache::countFreeNodes(void)
 	return free;
 }
 
-int ItemCache::countFreeNpcs(void)
+int16 ItemCache::countFreeNpcs(void)
 {
-	int i;
-	int count = MAX_NPCS - 2;
+	int16 i;
+	int16 count = MAX_NPCS - 2;
 	for (i = 2; i < MAX_NPCS; i++)
 	{
 		if (zArray[i] != Z_FREE)
@@ -1363,7 +1363,7 @@ void ItemCache::dumpCache(void)
 	char *freeFlag;
 	char *lastFlag;
 	char *etherFlag;
-	int i;
+	int16 i;
 
 	printf("\nfreeCount = %d\n", freeCount);
 	printf("                         Referent  Next X    Y    Z  \n");
@@ -1374,9 +1374,9 @@ void ItemCache::dumpCache(void)
 		char spare[20];
 		strcpy(region, "       ");
 		strcpy(spare, "       ");
-		for (int rx = 0; rx < REGIONS; rx++)
+		for (int16 rx = 0; rx < REGIONS; rx++)
 		{
-			for (int ry = 0; ry < REGIONS; ry++)
+			for (int16 ry = 0; ry < REGIONS; ry++)
 			{
 				if (regionStartHash[rx][ry] == i)
 					sprintf(region, "S %02d %02d", rx, ry);

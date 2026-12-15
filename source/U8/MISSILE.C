@@ -9,8 +9,8 @@
 
 MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, short gravity)
 {
-	int frames;
-	int dx, dy, dz;
+	int16 frames;
+	int16 dx, dy, dz;
 
 	this->gravity = gravity;
 	if (this->gravity < 0)
@@ -18,7 +18,7 @@ MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, shor
 	if (this->gravity == 0)
 		maxRange = 3000;
 	else
-		maxRange = speed * (speed * 2 / this->gravity);
+		maxRange = speed * ((int16)(speed * 2) / this->gravity);
 
 	dx = to.x - from.x;
 	dy = to.y - from.y;
@@ -27,10 +27,10 @@ MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, shor
 	range += abs(dx) + abs(dy);
 	range >>= 1;
 
-	frames = (range + (speed >> 1)) / speed;
+	frames = (int16)(range + (speed >> 1)) / speed;
 	if (frames)
 	{
-		speedZ = (dz + (this->gravity * frames * (frames - 1) >> 1)) / frames;
+		speedZ = (int16)(dz + ((int16)(this->gravity * frames * (frames - 1)) >> 1)) / frames;
 		// Too steep: take more frames.
 		if (speedZ > speed >> 2)
 		{
@@ -38,10 +38,10 @@ MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, shor
 				frames = (speed >> 2) / this->gravity;
 			else if (speed > 3 && dz / (speed >> 2) > frames)
 				frames = dz / (speed >> 2);
-			speedZ = (dz + (this->gravity * frames * (frames - 1) >> 1)) / frames;
+			speedZ = (int16)(dz + ((int16)(this->gravity * frames * (frames - 1)) >> 1)) / frames;
 		}
-		speedX = (dx + (frames >> 1)) / frames;
-		speedY = (dy + (frames >> 1)) / frames;
+		speedX = (int16)(dx + (frames >> 1)) / frames;
+		speedY = (int16)(dy + (frames >> 1)) / frames;
 	}
 	else
 	{
@@ -68,6 +68,6 @@ unsigned char MissileTracker::isPathClear(unsigned short item, WorldPoint target
 	p->f_10 |= 4;
 	p->process();
 	WorldPoint loc = Item(item).getLoc();
-	int distance = abs(loc.z - target.z) + (abs(loc.x - target.x) + abs(loc.y - target.y));
+	int16 distance = abs(loc.z - target.z) + (abs((int16)(loc.x - target.x)) + abs((int16)(loc.y - target.y)));
 	return distance < 50;
 }

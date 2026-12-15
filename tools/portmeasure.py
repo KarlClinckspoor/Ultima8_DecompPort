@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'source'
 RUNTIME = ROOT / 'exhume/runtime/port'
 STAND_INS = RUNTIME / 'include'
+EXTENDER = ROOT / 'exhume/runtime/pharlap'     # Phar Lap's calls and the port's selectors
 COMPAT = ROOT / 'port/u8compat.h'   # compat.h, with the names that are also methods renamed for C++
 PORT = ROOT / 'port'            # the project's port C and bindings (portgame.h)
 BUILD_DIR = SRC / 'U8'          # Borland's current folder in the DOS build (build.py's SRC\U8)
@@ -35,6 +36,7 @@ KEYWORDS = ['far', 'near', 'huge', 'cdecl', 'pascal', 'interrupt', '_export', '_
 DOS_ONLY = 'port: dos-only'
 ALIASES = {r'sys\stat.h': 'stat.h'}
 CATEGORIES = [
+    ('strict warnings', r'\[-Werror'),
     ('registers and inline assembly', r"\b_(AX|BX|CX|DX|AL|AH|BL|BH|CL|CH|DL|DH|ES|DS|SI|DI|BP|SP|FLAGS)\b|\basm\b|__emit__|geninterrupt|expected 'volatile', 'inline'"),
     ('far pointers and segments', r'MK_FP|FP_SEG|FP_OFF|\b_seg\b|segment|selector'),
     ('Phar Lap API', r"\b(Dos[A-Z]\w*|REGS_BINT|PIHANDLER|PRIHANDLER|SEL|ULONG|USHORT|_dos_\w+|PHAR\w*)\b"),
@@ -89,12 +91,45 @@ def resolve(base, parts):
     return cur
 
 
-def compile_one(cxx, incs, prelude, f):
-    cmd = [cxx, '-fsyntax-only', '-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-ferror-limit=0',
-           '-fno-color-diagnostics', '-fno-caret-diagnostics', '-D_POSIX_C_SOURCE=200809L',
+def host_flags(incs, prelude):
+    """How every source, and the port's own C++ that includes game headers, is compiled for the host."""
+    return ['-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L',
            '-include', str(COMPAT), '-include', str(prelude),
-           '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
-           x for d in incs for x in ('-iquote', str(d))] + [str(f)]
+           '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(EXTENDER), '-I', str(EXTENDER / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
+           x for d in incs for x in ('-iquote', str(d))]
+
+
+def port_cpp():
+    """The port's own C++: port/*.cpp, and port/asm's, one for each assembly module it replaces."""
+    return sorted(PORT.glob('*.cpp')) + port_asm()
+
+
+def port_asm():
+    return sorted((PORT / 'asm').glob('*.cpp'))
+
+
+def extender_flags():
+    """How Exhume's protected-mode layer (EXTENDER), which is C and has no game headers, is compiled."""
+    return ['-std=gnu11', '-D_GNU_SOURCE'] + [x for d in (PORT, EXTENDER, EXTENDER / 'include', RUNTIME) for x in ('-I', str(d))]
+
+
+# Warnings that are errors here, with every other one off: a value that a 64-bit host loses or makes
+# up. A pointer out of a 32-bit integer, a function that ends with no return, a comparison that the
+# host's 32-bit int decides always the same way (len == -1), a va_arg of a promoted type.
+STRICT = ['int-to-pointer-cast', 'int-to-void-pointer-cast', 'return-type', 'tautological-constant-out-of-range-compare',
+          'varargs', 'non-pod-varargs', 'sizeof-pointer-memaccess', 'shift-count-overflow',
+          'shift-count-negative', 'unsequenced', 'constant-conversion']
+
+
+def strict(flags):
+    """FLAGS with the STRICT warnings as errors (clang's -w would silence them too)."""
+    i = flags.index('-w')
+    return flags[:i] + ['-Wno-everything'] + [f'-Werror={w}' for w in STRICT] + flags[i + 1:]
+
+
+def compile_one(cxx, incs, prelude, f):
+    cmd = [cxx, '-fsyntax-only', '-ferror-limit=0', '-fno-color-diagnostics', '-fno-caret-diagnostics'] \
+        + strict(host_flags(incs, prelude)) + [str(f)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     errs = []
     for line in r.stderr.splitlines():

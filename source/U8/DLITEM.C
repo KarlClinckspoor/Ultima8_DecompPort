@@ -27,12 +27,12 @@ inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 
-extern "C" int SkipDraw(Vport *, int, int, char *);
-extern "C" int FlipSkipDraw(Vport *, int, int, char *);
-extern "C" int SkipTransformDraw(Vport *, int, int, char *, unsigned char *);
-extern "C" int FlipSkipTransformDraw(Vport *, int, int, char *, unsigned char *);
-extern "C" int SkipDoubleTransformDraw(Vport *, int, int, char *, unsigned char *);
-extern "C" int FlipSkipDoubleTransformDraw(Vport *, int, int, char *, unsigned char *);
+extern "C" int16 SkipDraw(Vport *, int16, int16, char *);
+extern "C" int16 FlipSkipDraw(Vport *, int16, int16, char *);
+extern "C" int16 SkipTransformDraw(Vport *, int16, int16, char *, unsigned char *);
+extern "C" int16 FlipSkipTransformDraw(Vport *, int16, int16, char *, unsigned char *);
+extern "C" int16 SkipDoubleTransformDraw(Vport *, int16, int16, char *, unsigned char *);
+extern "C" int16 FlipSkipDoubleTransformDraw(Vport *, int16, int16, char *, unsigned char *);
 extern "C" unsigned char Collision(char *, Point, Point);
 
 extern unsigned char inGameMode;
@@ -60,23 +60,23 @@ void DL_ItemNode::draw(void)
 {
 	Item item;
 	TypeFlag flags;
-	int xd, yd, zd;
+	int16 xd, yd, zd;
 	item = itemOf(referent);
 	unsigned short type = ItemData::typeArray[item.referent];
-	unsigned frame = item.getFrame();
+	uint16 frame = item.getFrame();
 	flags = GlobalTypes.typeFlags[type];
 	if (flags.animType == 1)
 	{
 		// Frames that follow the clock rather than an animation process.
-		int speed = flags.animSpeed;
+		int16 speed = flags.animSpeed;
 		if (!speed)
 			speed++;
-		int data = flags.animData;
+		int16 data = flags.animData;
 		if (data)
-			frame = (frame + theAnimation->f_3c / speed) % data + (frame - frame % data);
+			frame = (frame + theAnimation->f_3c / speed) % data + (uint16)(frame - frame % (uint16)data);
 		else
 		{
-			int maxWidth, maxHeight, frames;
+			int16 maxWidth, maxHeight, frames;
 			shapeHandler->getInfo(type, maxWidth, maxHeight, frames);
 			frame = (frame + theAnimation->f_3c / speed) % frames;
 		}
@@ -127,8 +127,8 @@ void DL_ItemNode::draw(void)
 			footpad(yd, xd, zd, flags);
 		else
 			footpad(xd, yd, zd, flags);
-		int sx = screenX - Camera::_h;
-		int sy = screenY - Camera::_v;
+		int16 sx = screenX - Camera::_h;
+		int16 sy = screenY - Camera::_v;
 		DrawLine(&DisplayList::vport, sx, sy, sx + yd, sy - (yd >> 1), 15);
 		DrawLine(&DisplayList::vport, sx, sy, sx - xd, sy - (xd >> 1), 15);
 		DrawLine(&DisplayList::vport, sx, sy, sx, sy - zd, 15);
@@ -144,7 +144,7 @@ void DL_ItemNode::draw(void)
 // Recomputes the node's position and screen area from its item.
 void DL_ItemNode::update(void)
 {
-	int left, top, right, bottom;
+	int16 left, top, right, bottom;
 	Item item;
 	char *shape;
 	Rect r;
@@ -220,7 +220,7 @@ void DL_ItemNode::flag_out_of_list(void)
 // Looks for item r's node in the shadow squares x1..x2, y1..y2.
 unsigned short DL_ItemNode::find(unsigned short r, short x1, short y1, short x2, short y2)
 {
-	int x, y;
+	int16 x, y;
 	DisplayListNode *sq, *n;
 	for (y = y1; y <= y2; y++)
 	{
@@ -246,25 +246,25 @@ unsigned short DL_ItemNode::find(unsigned short r)
 {
 	unsigned short n = 0;
 	Item item;
-	int sx, xd, yd, zd;
+	int16 sx, xd, yd, zd;
 	item = itemOf(r);
 	if (ItemData::statusArray[item.referent] & IN_DISPLAY_LIST)
 	{
 		sx = (ItemData::xArray[item.referent] >> 2) - (ItemData::yArray[item.referent] >> 2);
-		int sy = (ItemData::xArray[item.referent] >> 3) + (ItemData::yArray[item.referent] >> 3) - ItemData::zArray[item.referent];
+		int16 sy = (ItemData::xArray[item.referent] >> 3) + (ItemData::yArray[item.referent] >> 3) - ItemData::zArray[item.referent];
 		TypeFlag *type = &GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
 		if (ItemData::statusArray[item.referent] & FLIPPED)
 			footpad(yd, xd, zd, *type);
 		else
 			footpad(xd, yd, zd, *type);
-		int left = sx - xd;
-		int top = sy - (xd >> 1) - (yd >> 1) - zd;
-		int right = sx + yd;
-		int bottom = sy;
-		left = (left - ShadowSquareLC) >> SQUARE_SHIFT;
-		top = (top - ShadowSquareTC) >> SQUARE_SHIFT;
-		right = (right - ShadowSquareLC) >> SQUARE_SHIFT;
-		bottom = (bottom - ShadowSquareTC) >> SQUARE_SHIFT;
+		int16 left = sx - xd;
+		int16 top = sy - (xd >> 1) - (yd >> 1) - zd;
+		int16 right = sx + yd;
+		int16 bottom = sy;
+		left = (int16)(left - ShadowSquareLC) >> SQUARE_SHIFT;
+		top = (int16)(top - ShadowSquareTC) >> SQUARE_SHIFT;
+		right = (int16)(right - ShadowSquareLC) >> SQUARE_SHIFT;
+		bottom = (int16)(bottom - ShadowSquareTC) >> SQUARE_SHIFT;
 		n = find(r, left, top, right, bottom);
 		if (!n)
 			n = find(r, 0, 0, SQUARE_COLS - 1, SQUARE_ROWS - 1);
@@ -288,20 +288,20 @@ void DL_ItemNode::before_push(unsigned short r)
 		if (n)
 		{
 			area = NODE(n)->area;
-			area.left -= (unsigned)Camera::_h;
-			area.top -= (unsigned)Camera::_v;
-			area.right -= (unsigned)Camera::_h;
-			area.bottom -= (unsigned)Camera::_v;
+			area.left -= (uint16)Camera::_h;
+			area.top -= (uint16)Camera::_v;
+			area.right -= (uint16)Camera::_h;
+			area.bottom -= (uint16)Camera::_v;
 			if (drawflag && area.intersects(FullScreenArea) && !area.intersects(drawrect))
 				delayed_draw();
 			DisplayList::delete_node(n);
 			if (area.intersects(FullScreenArea))
 			{
 				area.intersect(FullScreenArea);
-				int left = area.left;
-				int top = area.top;
-				int right = area.right;
-				int bottom = area.bottom;
+				int16 left = area.left;
+				int16 top = area.top;
+				int16 right = area.right;
+				int16 bottom = area.bottom;
 				if (!inGameMode)
 					DrawBox(GlobalVport::global_ptr, left, top, right, bottom, 0x58);
 				TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[item.referent]];
@@ -346,10 +346,10 @@ void DL_ItemNode::delayed_pop(void)
 	NodeItem item(_popref);
 	if (drawflag && GlobalTypes.typeFlags[ItemData::typeArray[item.referent]].bag)
 		delayed_draw();
-	int left = ShadowSquareLC;
-	int top = ShadowSquareTC;
+	int16 left = ShadowSquareLC;
+	int16 top = ShadowSquareTC;
 	grid = ScreenArea(left, top, left + SQUARE_COLS * SQUARE_SIZE - 1, top + SQUARE_ROWS * SQUARE_SIZE - 1);
-	unsigned short n = FP_OFF(new DL_ItemNode);
+	unsigned short n = NODE_OFF(new DL_ItemNode);
 	if (n)
 	{
 		node = (DL_ItemNode *)NODE(n);
@@ -357,10 +357,10 @@ void DL_ItemNode::delayed_pop(void)
 		if (node->area.intersects(grid))
 		{
 			area = node->area;
-			area.left -= (unsigned)Camera::_h;
-			area.top -= (unsigned)Camera::_v;
-			area.right -= (unsigned)Camera::_h;
-			area.bottom -= (unsigned)Camera::_v;
+			area.left -= (uint16)Camera::_h;
+			area.top -= (uint16)Camera::_v;
+			area.right -= (uint16)Camera::_h;
+			area.bottom -= (uint16)Camera::_v;
 			if (drawflag && area.intersects(FullScreenArea) && !area.intersects(drawrect))
 				delayed_draw();
 			item.orStatus(IN_DISPLAY_LIST);
@@ -461,20 +461,20 @@ unsigned char DL_ItemNode::is_target(short x, short y)
 		return 0;
 	if (footpadTargetMode)
 	{
-		int xd, yd, zd;
+		int16 xd, yd, zd;
 		x -= screenX;
 		y -= screenY;
 		if (ItemData::statusArray[item.referent] & FLIPPED)
 			footpad(yd, xd, zd, flags);
 		else
 			footpad(xd, yd, zd, flags);
-		if (-xd <= x && x <= yd && -zd - (xd >> 1) - (yd >> 1) <= y && y <= 0)
+		if (-xd <= x && x <= yd && (int16)(-zd - (xd >> 1) - (yd >> 1)) <= y && y <= 0)
 		{
-			int side = y + (x >> 1);
-			if (side <= 0 && -xd - zd <= side)
+			int16 side = y + (x >> 1);
+			if (side <= 0 && (int16)(-xd - zd) <= side)
 			{
 				side = y - (x >> 1);
-				if (side <= 0 && -yd - zd <= side)
+				if (side <= 0 && (int16)(-yd - zd) <= side)
 					return 1;
 			}
 		}
@@ -499,7 +499,7 @@ unsigned char DL_ItemNode::is_target(short x, short y)
 	return 0;
 }
 
-int DL_ItemNode::getReferent(void)
+int16 DL_ItemNode::getReferent(void)
 {
 	return referent;
 }

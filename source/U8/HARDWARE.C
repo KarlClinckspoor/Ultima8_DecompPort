@@ -25,7 +25,7 @@ static char *hardwareErrors[5] =
 	"FEHLER: Kein Microsoft(tm) kompatibler Maustreiber gefunden.\n\r"
 };
 
-HardwareChecker::HardwareChecker(long diskSpace, long memory, long largestFragment, CPU cpu)
+HardwareChecker::HardwareChecker(int32 diskSpace, int32 memory, int32 largestFragment, CPU cpu)
 {
 	minDiskSpace = diskSpace;
 	minMemory = memory;
@@ -34,10 +34,10 @@ HardwareChecker::HardwareChecker(long diskSpace, long memory, long largestFragme
 }
 
 // Free bytes on a drive (0 = current).
-long HardwareChecker::getHardDriveSpace(int drive)
+int32 HardwareChecker::getHardDriveSpace(int16 drive)
 {
-	unsigned sectorsPerCluster, bytesPerSector, freeClusters;
-	long space;
+	uint16 sectorsPerCluster, bytesPerSector, freeClusters;
+	int32 space;
 
 	asm {
 		mov	ah, 36h
@@ -47,22 +47,22 @@ long HardwareChecker::getHardDriveSpace(int drive)
 		mov	freeClusters, bx
 		mov	bytesPerSector, cx
 	}
-	space = (long)sectorsPerCluster * bytesPerSector * freeClusters;
+	space = (int32)sectorsPerCluster * bytesPerSector * freeClusters;
 	return space;
 }
 
-long HardwareChecker::getTotalMemory(void)
+int32 HardwareChecker::getTotalMemory(void)
 {
-	unsigned long total, largest;
+	uint32 total, largest;
 	unsigned short selectors;
 
 	ProtMemoryManager::getMemStatus(total, largest, selectors);
 	return total;
 }
 
-long HardwareChecker::getLargestMemoryFragment(void)
+int32 HardwareChecker::getLargestMemoryFragment(void)
 {
-	unsigned long total, largest;
+	uint32 total, largest;
 	unsigned short selectors;
 
 	ProtMemoryManager::getMemStatus(total, largest, selectors);
@@ -70,7 +70,7 @@ long HardwareChecker::getLargestMemoryFragment(void)
 }
 
 // An 8086 pushes sp after decrementing it; a 286 cannot set flag bits 12-13.
-int HardwareChecker::getCpu(void)
+int16 HardwareChecker::getCpu(void)
 {
 	asm {
 		push	sp

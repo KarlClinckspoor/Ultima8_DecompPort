@@ -10,7 +10,7 @@
 #define SEL_LIT		2
 #define SEL_RIGHT	4
 
-unsigned RawButton::selecting = 0;
+uint16 RawButton::selecting = 0;
 
 void RawButton::commandMouseRight(Event &event)
 {
@@ -33,7 +33,7 @@ void RawButton::commandMouseLeft(Event &event)
 	}
 	else if (event.isRelease() && selecting)
 	{
-		long data = (selecting & SEL_RIGHT) ? 2L : 1L;
+		int32 data = (selecting & SEL_RIGHT) ? 2L : 1L;
 		selecting = 0;
 		clrExclusive();
 		f_1d &= ~8;
@@ -122,7 +122,7 @@ void ActivatorButton::commandNoEvents(Event &)
 {
 	if (selecting & SEL_LIT)
 	{
-		long data = (selecting & SEL_RIGHT) ? 2L : 1L;
+		int32 data = (selecting & SEL_RIGHT) ? 2L : 1L;
 		send(Event(EVENT_PRIVATE, 0, 0, data, this, parent, 0));
 	}
 }

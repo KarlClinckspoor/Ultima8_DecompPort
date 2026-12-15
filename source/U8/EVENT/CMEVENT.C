@@ -8,7 +8,7 @@
 
 // Inline in the shared headers when this file was built.
 inline MouseButtonStatus::MouseButtonStatus(void) {}
-inline MouseButtonStatus::MouseButtonStatus(int s) { status = s; }
+inline MouseButtonStatus::MouseButtonStatus(int16 s) { status = s; }
 inline MouseEvent::MouseEvent(void) { _action = MOUSE_MOVED; }
 
 // Driver event bits: movement, left down/up, right down/up, middle down/up.
@@ -18,10 +18,10 @@ char *MouseEventChronicler::head = 0;
 char *MouseEventChronicler::tail = 0;
 char *MouseEventChronicler::read = 0;
 char *MouseEventChronicler::write = 0;
-int MouseEventChronicler::record_size;
+int16 MouseEventChronicler::record_size;
 MouseEvent MouseEventInspector::last_event;
 
-MouseEventChronicler::MouseEventChronicler(MouseEvent *buffer, int count) :
+MouseEventChronicler::MouseEventChronicler(MouseEvent *buffer, int16 count) :
 	MouseHandler(ALL_MOUSE_EVENTS)
 {
 	record_size = sizeof(MouseEvent);
@@ -30,7 +30,7 @@ MouseEventChronicler::MouseEventChronicler(MouseEvent *buffer, int count) :
 	read = write = (char *)buffer;
 }
 
-MouseEventChronicler::MouseEventChronicler(void *buffer, int size, int count) :
+MouseEventChronicler::MouseEventChronicler(void *buffer, int16 size, int16 count) :
 	MouseHandler(ALL_MOUSE_EVENTS)
 {
 	record_size = size;
@@ -100,7 +100,7 @@ unsigned char MouseEventChronicler::read_event(void *event)
 }
 
 // Mouse driver callback: mask holds the int 33h event bits.
-void MouseEventChronicler::handle(int mask, int buttons, int x, int y)
+void MouseEventChronicler::handle(int16 mask, int16 buttons, int16 x, int16 y)
 {
 	MouseEvent event;
 

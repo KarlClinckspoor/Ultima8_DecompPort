@@ -25,7 +25,7 @@
 
 unsigned char EggHatcher::eggOutlineVisible = 0;
 static char outlineColor = 0;
-int TeleporterProcess::dontFire = 0;
+int16 TeleporterProcess::dontFire = 0;
 
 SuspendAvatar::SuspendAvatar(void)
 {
@@ -50,7 +50,7 @@ TeleporterProcess::TeleporterProcess(unsigned short egg)
 	go(fire);
 }
 
-TeleporterProcess::TeleporterProcess(short map, int egg, unsigned char fire)
+TeleporterProcess::TeleporterProcess(short map, int16 egg, unsigned char fire)
 {
 	destMap = map;
 	destEgg = egg;
@@ -82,10 +82,10 @@ void TeleporterProcess::process(void)
 		pop(0);
 		return;
 	}
-	int x = avatar.getX();
-	int y = avatar.getY();
+	int16 x = avatar.getX();
+	int16 y = avatar.getY();
 	unsigned char z = avatar.getZ();
-	int map = avatar.getMap();
+	int16 map = avatar.getMap();
 	unsigned char sameMap = 1;
 
 	if (destMap != ItemCache::mapIn)
@@ -127,19 +127,19 @@ void TeleporterProcess::process(void)
 	pop(0);
 }
 
-int teleportToEgg(short map, int egg, unsigned char fire)
+int16 teleportToEgg(short map, int16 egg, unsigned char fire)
 {
 	TeleporterProcess *teleporter = new TeleporterProcess(map, egg, fire);
 	return teleporter->pid;
 }
 
 // An egg's hatch range is kept in its npcNum byte (x high, y low nibble), in 32 unit steps.
-int Egg::getEggXRange(void)
+int16 Egg::getEggXRange(void)
 {
 	return ItemData::npcNumArray[referent] >> 4;
 }
 
-int Egg::getEggYRange(void)
+int16 Egg::getEggYRange(void)
 {
 	return ItemData::npcNumArray[referent] & 0xf;
 }
@@ -156,7 +156,7 @@ void Egg::setEggYRange(unsigned short range)
 	ItemData::npcNumArray[referent] |= range & 0xf;
 }
 
-int Egg::getEggId(void)
+int16 Egg::getEggId(void)
 {
 	return ItemData::mapNumArray[referent];
 }
@@ -167,7 +167,7 @@ void Egg::setEggId(unsigned short id)
 }
 
 // Returns the pid of the process the egg started, or 0.
-int Egg::hatch(void)
+int16 Egg::hatch(void)
 {
 	TeleporterProcess *teleporter;
 	unsigned short pid;
@@ -194,10 +194,10 @@ EggHatcher::EggHatcher(unsigned short egg)
 void EggHatcher::process(void)
 {
 	Egg egg(ref);
-	unsigned x1, y1, x2, y2;
-	unsigned avatarX, avatarY;
-	int avatarZ;
-	int xd, yd, zd;
+	uint16 x1, y1, x2, y2;
+	uint16 avatarX, avatarY;
+	int16 avatarZ;
+	int16 xd, yd, zd;
 	Npc av(avatar.referent);
 	TypeFlag &type = GlobalTypes.typeFlags[ItemData::typeArray[av.referent]];
 
@@ -205,15 +205,15 @@ void EggHatcher::process(void)
 	avatarX = ItemData::xArray[av.referent];
 	avatarY = ItemData::yArray[av.referent];
 	avatarZ = ItemData::zArray[av.referent];
-	int eggZ = egg.getZ();
+	int16 eggZ = egg.getZ();
 	x1 = x2 = egg.getX();
 	y1 = y2 = egg.getY();
 	x1 -= egg.getEggXRange() * 32;
 	y1 -= egg.getEggYRange() * 32;
 	x2 += egg.getEggXRange() * 32;
 	y2 += egg.getEggYRange() * 32;
-	unsigned char inside = avatarX >= x1 && avatarX - xd + 1 <= x2 && avatarY >= y1 && avatarY - yd + 1 <= y2;
-	if (inside && (eggZ + 48 < avatarZ || eggZ - 48 > avatarZ))
+	unsigned char inside = avatarX >= x1 && (uint16)(avatarX - xd + 1) <= x2 && avatarY >= y1 && (uint16)(avatarY - yd + 1) <= y2;
+	if (inside && ((int16)(eggZ + 48) < avatarZ || (int16)(eggZ - 48) > avatarZ))
 		inside = 0;
 	if (eggOutlineVisible && ((!hatched && inGameMode) || !inGameMode))
 		drawDiamond(egg.getX() + egg.getEggXRange() * 32, egg.getY() + egg.getEggYRange() * 32, eggZ,

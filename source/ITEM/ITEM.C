@@ -82,15 +82,16 @@ inline Point::Point(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 
 // One monster type's 13-byte record in DataTable::data.
 struct MonsterRecord
 {
 	unsigned char pad_00[9];
-	unsigned damageType;
-	unsigned defenseType;
+	uint16 damageType;
+	uint16 defenseType;
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 
@@ -98,7 +99,7 @@ struct MonsterRecord
 class Box
 {
 public:
-	int x1, y1, x2, y2;
+	int16 x1, y1, x2, y2;
 
 	Box(void) { x1 = 0; y1 = 0; x2 = 0; y2 = 0; }
 	Boolean overlaps(Box &b) { return x1 <= b.x2 && y1 <= b.y2 && x2 >= b.x1 && y2 >= b.y1; }
@@ -108,15 +109,15 @@ public:
 struct AnimNodeFields
 {
 	unsigned char frame[2];
-	unsigned deltaZ : 8;
-	unsigned sfx : 8;
+	uint16 deltaZ : 8;
+	uint16 sfx : 8;
 	unsigned char flags[2];
 };
 
 inline Item itemOf(Referent r) { return Item(r); }
 
-unsigned dirToXOffset[8] = {0xfff0, 0, 16, 16, 16, 0, 0xfff0, 0xfff0};
-unsigned dirToYOffset[8] = {0xfff0, 0xfff0, 0xfff0, 0, 16, 16, 16, 0};
+uint16 dirToXOffset[8] = {0xfff0, 0, 16, 16, 16, 0, 0xfff0, 0xfff0};
+uint16 dirToYOffset[8] = {0xfff0, 0xfff0, 0xfff0, 0, 16, 16, 16, 0};
 char *AvatarDeathYell[3] = {"Aiiieeee...", "A\x8b\x8b\x8b\x8b" "eeee...", "Aaaaarrrgh..."};
 
 void checkReferent(Referent r, char *file, short line)
@@ -160,7 +161,7 @@ void Item::getScreenXY(unsigned short &x, unsigned short &y)
 }
 
 // A contained item's x holds its container; the outermost one has the position.
-int Item::getX(void)
+int16 Item::getX(void)
 {
 	Referent r = referent;
 	while (ItemData::statusArray[r] & CONTAINED)
@@ -168,7 +169,7 @@ int Item::getX(void)
 	return ItemData::xArray[r];
 }
 
-int Item::getY(void)
+int16 Item::getY(void)
 {
 	Referent r = referent;
 	while (ItemData::statusArray[r] & CONTAINED)
@@ -177,17 +178,17 @@ int Item::getY(void)
 }
 
 // A contained item's y holds its place in the container gump.
-int Item::getGumpX(void)
+int16 Item::getGumpX(void)
 {
-	int gumpX = 0;
+	int16 gumpX = 0;
 	if (getStatus() & CONTAINED)
 		gumpX = LOBYTE(ItemData::yArray[referent]);
 	return gumpX;
 }
 
-int Item::getGumpY(void)
+int16 Item::getGumpY(void)
 {
-	int gumpY = 0;
+	int16 gumpY = 0;
 	if (getStatus() & CONTAINED)
 		gumpY = HIBYTE(ItemData::yArray[referent]);
 	return gumpY;
@@ -214,13 +215,13 @@ unsigned char Item::getZ(void)
 }
 
 // The centre of the item's footpad.
-int Item::getCX(void)
+int16 Item::getCX(void)
 {
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 	return getX() - flags.xSize * 16;
 }
 
-int Item::getCY(void)
+int16 Item::getCY(void)
 {
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 	return getY() - flags.ySize * 16;
@@ -261,53 +262,53 @@ WorldPoint Item::getLoc(void)
 	return loc;
 }
 
-int Item::getNext(void)
+int16 Item::getNext(void)
 {
 	return ItemData::nextArray[referent];
 }
 
 // Weights are in tenths; quantities and reagents weigh per ten.
-int Item::getWeight(void)
+int16 Item::getWeight(void)
 {
 	if (referent == dragWeightHack)
 		return 0;
 	if (getType() == 82 && (getStatus() & CONTAINED) && Item(getContainer()).getType() == 79)
 		return 0;
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
-	int family;
+	int16 family;
 	if ((family = flags.family) == QUAN_FAMILY)
-		return (flags.weight * getQuantity() + 9) / 10;
+		return ((int16)(flags.weight * getQuantity() + 9)) / 10;
 	if (family == REAGENT_FAMILY)
 		return flags.weight * getQuantity();
 	return flags.weight * 10;
 }
 
-int Item::getWeightIncludingContents(void)
+int16 Item::getWeightIncludingContents(void)
 {
 	if (referent == dragWeightHack)
 		return 0;
-	int weight = getWeight();
+	int16 weight = getWeight();
 	if (getContents())
 		weight += Container(referent).getContentsWeight();
 	return weight;
 }
 
-int Item::getVolume(void)
+int16 Item::getVolume(void)
 {
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 	if (getStatus() & INVISIBLE)
 		return 0;
-	int family;
+	int16 family;
 	if ((family = flags.family) == QUAN_FAMILY)
-		return (flags.volume * getQuantity() + 99) / 100;
+		return ((int16)(flags.volume * getQuantity() + 99)) / 100;
 	if (family == REAGENT_FAMILY)
-		return (flags.volume * getQuantity() + 9) / 10;
+		return ((int16)(flags.volume * getQuantity() + 9)) / 10;
 	if (family == CONTAINER_FAMILY && flags.volume == 0)
 		return 1;
 	return flags.volume;
 }
 
-int Item::getCapacity(void)
+int16 Item::getCapacity(void)
 {
 	TypeFlag flags = GlobalTypes.typeFlags[ItemData::typeArray[referent]];
 	if (flags.family == CONTAINER_FAMILY)
@@ -316,9 +317,9 @@ int Item::getCapacity(void)
 }
 
 // The weight of everything resting on top of this item.
-int Item::getSurfaceWeight(void)
+int16 Item::getSurfaceWeight(void)
 {
-	int weight = 0;
+	int16 weight = 0;
 	SurfaceItemFinder finder(referent, "$", 1, SURFACE_ON);
 	while (finder.found())
 	{
@@ -333,7 +334,7 @@ void Item::setNext(unsigned short next)
 	ItemData::nextArray[referent] = next;
 }
 
-int Item::getType(void)
+int16 Item::getType(void)
 {
 	return ItemData::typeArray[referent];
 }
@@ -344,9 +345,9 @@ void Item::setType(unsigned short type)
 }
 
 // An NPC's frame numbers go past 255; the high byte is kept with the NPC.
-int Item::getFrame(void)
+int16 Item::getFrame(void)
 {
-	int frame = ItemData::frameArray[referent];
+	int16 frame = ItemData::frameArray[referent];
 	if (isNpc())
 	{
 		Npc npc(referent);
@@ -384,7 +385,7 @@ void Item::setNpcArray(short num)
 	ItemData::npcNumArray[referent] = num;
 }
 
-int Item::getNpcArray(void)
+int16 Item::getNpcArray(void)
 {
 	return ItemData::npcNumArray[referent];
 }
@@ -394,18 +395,18 @@ void Item::setMapArray(short num)
 	ItemData::mapNumArray[referent] = num;
 }
 
-int Item::getMapArray(void)
+int16 Item::getMapArray(void)
 {
 	return ItemData::mapNumArray[referent];
 }
 
-int Item::getQ(void)
+int16 Item::getQ(void)
 {
 	return ItemData::qArray[referent];
 }
 
 // The q field means something different in each family.
-int Item::getQuality(void)
+int16 Item::getQuality(void)
 {
 	if (GlobalTypes.typeFlags[ItemData::typeArray[referent]].family == QUAL_FAMILY)
 		return ItemData::qArray[referent];
@@ -418,7 +419,7 @@ void Item::setQuality(short quality)
 		ItemData::qArray[referent] = quality;
 }
 
-int Item::getUnkEggType(void)
+int16 Item::getUnkEggType(void)
 {
 	if (GlobalTypes.typeFlags[ItemData::typeArray[referent]].family == UNKEGG_FAMILY)
 		return ItemData::qArray[referent];
@@ -431,9 +432,9 @@ void Item::setUnkEggType(short type)
 		ItemData::qArray[referent] = type;
 }
 
-int Item::getQuantity(void)
+int16 Item::getQuantity(void)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == QUAN_FAMILY || family == REAGENT_FAMILY)
 		return ItemData::qArray[referent];
 	return 1;
@@ -441,7 +442,7 @@ int Item::getQuantity(void)
 
 void Item::setQuantity(short quantity)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == QUAN_FAMILY || family == REAGENT_FAMILY)
 	{
 		ItemData::qArray[referent] = quantity;
@@ -449,21 +450,21 @@ void Item::setQuantity(short quantity)
 	}
 }
 
-int Item::getContents(void)
+int16 Item::getContents(void)
 {
 	if (GlobalTypes.typeFlags[ItemData::typeArray[referent]].family == CONTAINER_FAMILY)
 		return ItemData::qArray[referent];
 	return 0;
 }
 
-int Item::getContainer(void)
+int16 Item::getContainer(void)
 {
 	if (ItemData::statusArray[referent] & CONTAINED)
 		return ItemData::xArray[referent];
 	return 0;
 }
 
-int Item::getRootContainer(void)
+int16 Item::getRootContainer(void)
 {
 	Item container(getContainer());
 	if (!container.isValid())
@@ -477,20 +478,20 @@ int Item::getRootContainer(void)
 	return container.referent;
 }
 
-int Item::getGlobNum(void)
+int16 Item::getGlobNum(void)
 {
 	if (GlobalTypes.typeFlags[ItemData::typeArray[referent]].family == GLOBEGG_FAMILY)
 		return ItemData::qArray[referent];
 	return 0;
 }
 
-void Item::setGlobNum(unsigned glob)
+void Item::setGlobNum(uint16 glob)
 {
 	if (GlobalTypes.typeFlags[ItemData::typeArray[referent]].family == GLOBEGG_FAMILY)
 		ItemData::qArray[referent] = glob;
 }
 
-void Item::setQ(unsigned q)
+void Item::setQ(uint16 q)
 {
 	ItemData::qArray[referent] = q;
 }
@@ -501,7 +502,7 @@ void Item::setContents(unsigned short contents)
 		ItemData::qArray[referent] = contents;
 }
 
-int Item::getFamily(void)
+int16 Item::getFamily(void)
 {
 	return GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 }
@@ -513,7 +514,7 @@ char Item::getTypeFlag(short bit)
 	return (flags[bit >> 3] >> (bit & 7)) & 1;
 }
 
-int Item::getStatus(void)
+int16 Item::getStatus(void)
 {
 	return ItemData::statusArray[referent];
 }
@@ -572,7 +573,7 @@ Boolean Item::create(Type type, Frame frame)
 	referent = ItemCache::create();
 	ItemData::typeArray[referent] = type;
 	ItemData::frameArray[referent] = frame;
-	int family = Item(referent).getFamily();
+	int16 family = Item(referent).getFamily();
 	if (family == UNKEGG_FAMILY || family == TELEPORTEGG_FAMILY)
 		new EggHatcher(referent);
 	return TRUE;
@@ -710,8 +711,8 @@ void Item::move(const WorldPoint &loc)
 // One step in one of the eight directions.
 void Item::move(char dir)
 {
-	int x = getX();
-	int y = getY();
+	int16 x = getX();
+	int16 y = getY();
 	unsigned char z = getZ();
 	ItemCache::push(referent);
 	ItemCache::pop(x + dirToXOffset[dir], y + dirToYOffset[dir], z);
@@ -722,12 +723,12 @@ char Item::getDirToCoords(unsigned short x, unsigned short y)
 	return getDirCoordToCoord(getX(), getY(), x, y);
 }
 
-int Item::getDirFromCoords(unsigned short x, unsigned short y)
+int16 Item::getDirFromCoords(unsigned short x, unsigned short y)
 {
 	return (getDirToCoords(x, y) + 4) % 8;
 }
 
-int Item::getDirFromItem(Referent other)
+int16 Item::getDirFromItem(Referent other)
 {
 	Item item(other);
 	return getDirFromCoords(item.getX(), item.getY());
@@ -768,7 +769,7 @@ Boolean Item::touches(Referent other)
 	{
 		short fx, fy, fz;
 		short ox, oy, oz;
-		unsigned x1, y1, x2, y2;
+		uint16 x1, y1, x2, y2;
 		unsigned char z1, z2;
 
 		getFootpad(fx, fy, fz);
@@ -777,25 +778,25 @@ Boolean Item::touches(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox <= x1 && x1 - fx <= x2)
+		if ((uint16)(x2 - ox) <= x1 && (uint16)(x1 - fx) <= x2)
 		{
-			if (x2 - ox == x1 || x1 - fx == x2)
+			if ((uint16)(x2 - ox) == x1 || (uint16)(x1 - fx) == x2)
 				touching = TRUE;
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy <= y1 && y1 - fy <= y2)
+			if ((uint16)(y2 - oy) <= y1 && (uint16)(y1 - fy) <= y2)
 			{
-				if (y2 - oy == y1 || y1 - fy == y2)
+				if ((uint16)(y2 - oy) == y1 || (uint16)(y1 - fy) == y2)
 					touching = TRUE;
 				z1 = ItemData::zArray[referent];
 				z2 = ItemData::zArray[other];
 				fz <<= 3;
 				oz <<= 3;
-				if (z1 <= z2 + oz && z2 <= z1 + fz)
+				if (z1 <= (int16)(z2 + oz) && z2 <= (int16)(z1 + fz))
 				{
-					if (z1 == z2 + oz || z2 == z1 + fz)
+					if (z1 == (int16)(z2 + oz) || z2 == (int16)(z1 + fz))
 						touching = TRUE;
 					return touching;
 				}
@@ -811,7 +812,7 @@ Boolean Item::overlaps(Referent other)
 	{
 		short fx, fy, fz;
 		short ox, oy, oz;
-		unsigned x1, y1, x2, y2;
+		uint16 x1, y1, x2, y2;
 		unsigned char z1, z2;
 
 		getFootpad(fx, fy, fz);
@@ -820,19 +821,19 @@ Boolean Item::overlaps(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox < x1 && x1 - fx < x2)
+		if ((uint16)(x2 - ox) < x1 && (uint16)(x1 - fx) < x2)
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy < y1 && y1 - fy < y2)
+			if ((uint16)(y2 - oy) < y1 && (uint16)(y1 - fy) < y2)
 			{
 				z1 = ItemData::zArray[referent];
 				z2 = ItemData::zArray[other];
 				fz <<= 3;
 				oz <<= 3;
-				if (z1 < z2 + oz && z2 < z1 + fz)
+				if (z1 < (int16)(z2 + oz) && z2 < (int16)(z1 + fz))
 					return TRUE;
 			}
 		}
@@ -846,7 +847,7 @@ Boolean Item::overlapsXY(Referent other)
 	{
 		short fx, fy, fz;
 		short ox, oy, oz;
-		unsigned x1, y1, x2, y2;
+		uint16 x1, y1, x2, y2;
 
 		getFootpad(fx, fy, fz);
 		Item(other).getFootpad(ox, oy, oz);
@@ -854,13 +855,13 @@ Boolean Item::overlapsXY(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x2 - ox < x1 && x1 - fx < x2)
+		if ((uint16)(x2 - ox) < x1 && (uint16)(x1 - fx) < x2)
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y2 - oy < y1 && y1 - fy < y2)
+			if ((uint16)(y2 - oy) < y1 && (uint16)(y1 - fy) < y2)
 				return TRUE;
 		}
 	}
@@ -875,7 +876,7 @@ Boolean Item::isOn(Referent other)
 		short ox, oy, oz;
 		Item(other).getFootpad(ox, oy, oz);
 		oz <<= 3;
-		if (ItemData::zArray[referent] == ItemData::zArray[other] + oz)
+		if (ItemData::zArray[referent] == (int16)(ItemData::zArray[other] + oz))
 			return TRUE;
 	}
 	return FALSE;
@@ -888,7 +889,7 @@ Boolean Item::isCompletelyOn(Referent other)
 	{
 		short fx, fy, fz;
 		short ox, oy, oz;
-		unsigned x1, y1, x2, y2;
+		uint16 x1, y1, x2, y2;
 
 		getFootpad(fx, fy, fz);
 		Item(other).getFootpad(ox, oy, oz);
@@ -896,16 +897,16 @@ Boolean Item::isCompletelyOn(Referent other)
 		x2 = ItemData::xArray[other];
 		fx <<= 5;
 		ox <<= 5;
-		if (x1 <= x2 && x1 - fx >= x2 - ox)
+		if (x1 <= x2 && (uint16)(x1 - fx) >= (uint16)(x2 - ox))
 		{
 			y1 = ItemData::yArray[referent];
 			y2 = ItemData::yArray[other];
 			fy <<= 5;
 			oy <<= 5;
-			if (y1 <= y2 && y1 - fy >= y2 - oy)
+			if (y1 <= y2 && (uint16)(y1 - fy) >= (uint16)(y2 - oy))
 			{
 				oz <<= 3;
-				if (ItemData::zArray[referent] == ItemData::zArray[other] + oz)
+				if (ItemData::zArray[referent] == (int16)(ItemData::zArray[other] + oz))
 					return TRUE;
 			}
 		}
@@ -920,7 +921,7 @@ Boolean Item::isAbove(Referent other)
 		short ox, oy, oz;
 		Item(other).getFootpad(ox, oy, oz);
 		oz <<= 3;
-		if (ItemData::zArray[referent] >= ItemData::zArray[other] + oz)
+		if (ItemData::zArray[referent] >= (int16)(ItemData::zArray[other] + oz))
 			return TRUE;
 	}
 	return FALSE;
@@ -933,7 +934,7 @@ Boolean Item::isUnder(Referent other)
 		short fx, fy, fz;
 		getFootpad(fx, fy, fz);
 		fz <<= 3;
-		if (ItemData::zArray[referent] + fz <= ItemData::zArray[other])
+		if ((int16)(ItemData::zArray[referent] + fz) <= ItemData::zArray[other])
 			return TRUE;
 	}
 	return FALSE;
@@ -945,10 +946,10 @@ Boolean Item::isUnder(Referent other)
 Boolean Item::ascend(short dz)
 {
 	Item item;
-	int x1, y1;
-	int x, y;
-	int xs, ys, zs;
-	int count = 0;
+	int16 x1, y1;
+	int16 x, y;
+	int16 xs, ys, zs;
+	int16 count = 0;
 	TypeFlag riderFlags;
 	WorldPoint loc;
 	MotionTracker tracker;
@@ -1049,7 +1050,7 @@ void Item::andStatus(short bits)
 
 // The event functions run the item's usecode and return the new process.
 
-int Item::look(void)
+int16 Item::look(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << LOOK_EVENT, LOOK_EVENT, pid, 0))
@@ -1058,7 +1059,7 @@ int Item::look(void)
 }
 
 // Using a dead body opens or closes its inventory.
-int Item::use(void)
+int16 Item::use(void)
 {
 	unsigned short pid;
 	if (isNpc())
@@ -1085,12 +1086,13 @@ int Item::use(void)
 			return pid;
 		return 0;
 	}
+	HOST_RETURN(0)	// the new gump's offset, or the null that ended closeGump's search
 }
 
 // The usecode gets the attacker in the low word and the damage type in the high word.
-int Item::hit(Referent attacker, short type)
+int16 Item::hit(Referent attacker, short type)
 {
-	long arg = type;
+	int32 arg = type;
 	unsigned short pid;
 	arg <<= 16;
 	arg |= attacker;
@@ -1099,9 +1101,9 @@ int Item::hit(Referent attacker, short type)
 	return 0;
 }
 
-int Item::gotHit(Referent attacker, short type)
+int16 Item::gotHit(Referent attacker, short type)
 {
-	long arg = type;
+	int32 arg = type;
 	unsigned short pid;
 	arg <<= 16;
 	arg |= attacker;
@@ -1110,7 +1112,7 @@ int Item::gotHit(Referent attacker, short type)
 	return 0;
 }
 
-int Item::anim(void)
+int16 Item::anim(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << ANIM_EVENT, ANIM_EVENT, pid, 0))
@@ -1130,7 +1132,7 @@ void SpeechProcess::process(void)
 	if (!speaking && speechEnded)
 	{
 		speechEnded = 0;
-		int i = 2;
+		int16 i = 2;
 		while (speechQueue[i] == ' ')
 			i++;
 		if (speechQueue[i] == 0)
@@ -1149,7 +1151,7 @@ void SpeechProcess::process(void)
 
 // Speaks the text if there is a sample for it, otherwise shows it
 // over the item for a time that grows with its length.
-int Item::bark(char *text)
+int16 Item::bark(char *text)
 {
 	if (referent == 666 ||
 		((ItemData::statusArray[referent] & IN_DISPLAY_LIST) && ItemData::zArray[referent] < Camera::roof()) ||
@@ -1163,10 +1165,10 @@ int Item::bark(char *text)
 		}
 		if (referent == 666)
 			return 0;
-		int lines = strlen(text) / 32;
+		int16 lines = strlen(text) / 32;
 		if (lines == 0)
 			lines++;
-		int duration = (9 - (char)avatar.f_39 + 2) * lines >> 1;
+		int16 duration = (9 - (char)avatar.f_39 + 2) * lines >> 1;
 		BarkGump *gump = new BarkGump(Dispatcher::base[Dispatcher::baseSP], referent, text, 1, duration);
 		return gump->f_4e;
 	}
@@ -1188,7 +1190,7 @@ void Item::grab(void)
 	}
 }
 
-int Item::release(void)
+int16 Item::release(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << RELEASE_EVENT, RELEASE_EVENT, pid, 0))
@@ -1196,7 +1198,7 @@ int Item::release(void)
 	return 0;
 }
 
-int Item::equip(void)
+int16 Item::equip(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << EQUIP_EVENT, EQUIP_EVENT, pid, 0))
@@ -1204,7 +1206,7 @@ int Item::equip(void)
 	return 0;
 }
 
-int Item::unequip(void)
+int16 Item::unequip(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << UNEQUIP_EVENT, UNEQUIP_EVENT, pid, 0))
@@ -1212,7 +1214,7 @@ int Item::unequip(void)
 	return 0;
 }
 
-int Item::cachein(void)
+int16 Item::cachein(void)
 {
 	unsigned short pid;
 	if (!ItemCache::mapIn)
@@ -1222,7 +1224,7 @@ int Item::cachein(void)
 	return 0;
 }
 
-int Item::combine(void)
+int16 Item::combine(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << COMBINE_EVENT, COMBINE_EVENT, pid, 0))
@@ -1230,7 +1232,7 @@ int Item::combine(void)
 	return 0;
 }
 
-int Item::calledFromAnim(void)
+int16 Item::calledFromAnim(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << CALLEDFROMANIM_EVENT, CALLEDFROMANIM_EVENT, pid, 0))
@@ -1239,7 +1241,7 @@ int Item::calledFromAnim(void)
 }
 
 // Runs when the item comes near enough to the Avatar to be simulated.
-int Item::enterFastArea(void)
+int16 Item::enterFastArea(void)
 {
 	unsigned short pid = 0;
 	setStatus(getStatus() | FAST_AREA);
@@ -1248,7 +1250,7 @@ int Item::enterFastArea(void)
 		if (Npc(referent).isDead())
 			return 0;
 	}
-	int family = getFamily();
+	int16 family = getFamily();
 	if (family == UNKEGG_FAMILY || (family == TELEPORTEGG_FAMILY && getFrame() == 0))
 		new EggHatcher(referent);
 	if (!ItemCache::mapIn)
@@ -1267,12 +1269,12 @@ int Item::enterFastArea(void)
 	return 0;
 }
 
-int Item::leaveFastArea(void)
+int16 Item::leaveFastArea(void)
 {
 	Process *hatcher;
 	unsigned short pid;
 	setStatus(getStatus() & ~FAST_AREA);
-	int family = getFamily();
+	int16 family = getFamily();
 	if (isNpc())
 		Kernel::killProcess(referent, PT_ANY, PriorityClass(0x21));
 	if (family == UNKEGG_FAMILY || (family == TELEPORTEGG_FAMILY && getFrame() == 0))
@@ -1298,7 +1300,7 @@ int Item::leaveFastArea(void)
 	return 0;
 }
 
-int Item::cast(unsigned short spell)
+int16 Item::cast(unsigned short spell)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << CAST_EVENT, CAST_EVENT, pid, spell))
@@ -1306,7 +1308,7 @@ int Item::cast(unsigned short spell)
 	return 0;
 }
 
-int Item::justMoved(void)
+int16 Item::justMoved(void)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << JUSTMOVED_EVENT, JUSTMOVED_EVENT, pid, 0))
@@ -1314,7 +1316,7 @@ int Item::justMoved(void)
 	return 0;
 }
 
-int Item::animGetHit(unsigned short attacker)
+int16 Item::animGetHit(unsigned short attacker)
 {
 	unsigned short pid;
 	if (spawnUnk(this, 1L << ANIMGETHIT_EVENT, ANIMGETHIT_EVENT, pid, attacker))
@@ -1323,17 +1325,17 @@ int Item::animGetHit(unsigned short attacker)
 }
 
 // Runs the Avatar's guardian bark usecode.
-int Item::guardianBark(int num)
+int16 Item::guardianBark(int16 num)
 {
 	unsigned short pid;
 	Item avatar(1);
-	long arg = num;
+	int32 arg = num;
 	if (spawnUnk(&avatar, 1L << GUARDIANBARK_EVENT, GUARDIANBARK_EVENT, pid, arg))
 		return pid;
 	return 0;
 }
 
-int Item::AvatarStoleSomething(Referent thing)
+int16 Item::AvatarStoleSomething(Referent thing)
 {
 	unsigned short pid;
 	if (isNpc())
@@ -1347,12 +1349,12 @@ int Item::AvatarStoleSomething(Referent thing)
 }
 
 // Finds the item under a screen position, in an open container or on the map.
-Boolean Item::findTarget(int x, int y)
+Boolean Item::findTarget(int16 x, int16 y)
 {
 	if (ContainerGump::findTarget(x, y, referent))
 		return referent != 0;
-	int target = DisplayList::find_target(x, y);
-	DL_ItemNode *node = (DL_ItemNode *)MK_FP(DisplayListNodeSeg, target);
+	int16 target = DisplayList::find_target(x, y);
+	DL_ItemNode *node = (DL_ItemNode *)NODE(target);
 	if (target && node->nodetype() == 2)
 	{
 		referent = node->referent;
@@ -1362,7 +1364,7 @@ Boolean Item::findTarget(int x, int y)
 	return FALSE;
 }
 
-void Item::getSliderInput(int min, int max, int step)
+void Item::getSliderInput(int16 min, int16 max, int16 step)
 {
 	::getSliderInput(referent, min, max, step);
 }
@@ -1557,14 +1559,14 @@ UnstunNpc::UnstunNpc(Referent npc)
 	stunned.setStunned();
 }
 
-void UnstunNpc::pop(long result)
+void UnstunNpc::pop(int32 result)
 {
 	Npc stunned(ref);
 	stunned.clrStunned();
 	Process::pop(result);
 }
 
-void UnstunNpc::fail(long result)
+void UnstunNpc::fail(int32 result)
 {
 	Npc stunned(ref);
 	stunned.clrStunned();
@@ -1573,10 +1575,10 @@ void UnstunNpc::fail(long result)
 
 // The Avatar's damage type comes from the weapon in hand; a monster's
 // from its record.
-int Item::getDamageType(void)
+int16 Item::getDamageType(void)
 {
-	int monster;
-	int type = 0;
+	int16 monster;
+	int16 type = 0;
 	if (isAvatar())
 	{
 		Item weapon(avatar.getEquip(5));
@@ -1616,7 +1618,7 @@ void checkForVictoryMusic(void)
 // explodes or is knocked away.
 void Item::receiveHit(Referent other, char dir, short damage, unsigned short type)
 {
-	int sfx;
+	int16 sfx;
 
 	if (isNpc())
 	{
@@ -1628,26 +1630,26 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 		Boolean hurt = FALSE;
 		Boolean immortal = npc.isImmortal();
 		Boolean invincible = npc.isInvincible();
-		int hp = npc.getHp();
-		int newHp = hp;
+		int16 hp = npc.getHp();
+		int16 newHp = hp;
 		Process *proc;
-		unsigned x = npc.getX();
-		unsigned y = npc.getY();
+		uint16 x = npc.getX();
+		uint16 y = npc.getY();
 		unsigned char z = npc.getZ();
 		AnimPrimitive *anim;
 		Boolean kicked = FALSE;
 		Boolean stunned = npc.isStunned();
 		Wait *wait;
-		int monster = DataTable::getMonsterRecord(getType());
-		int attackerMonster;
-		int damageType;
-		int defense;
-		int attackerDefense;
+		int16 monster = DataTable::getMonsterRecord(getType());
+		int16 attackerMonster;
+		int16 damageType;
+		int16 defense;
+		int16 attackerDefense;
 		Boolean blockable;
 		Boolean armour;
-		int effect;
-		int ac;
-		int total;
+		int16 effect;
+		int16 ac;
+		int16 total;
 
 		if (isAvatar())
 			defense = npc.getDefenseType();
@@ -1729,8 +1731,8 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 
 		if (damage && !(effect & DMG_PIERCE) && blockable && attacker.isNpc())
 		{
-			int attackDex = attacker.getAttackingDex();
-			int defendDex = npc.getDefendingDex();
+			int16 attackDex = attacker.getAttackingDex();
+			int16 defendDex = npc.getDefendingDex();
 			Boolean hit = FALSE;
 			if (stunned || urandom(attackDex) + 3 > urandom(defendDex))
 				hit = TRUE;
@@ -1744,7 +1746,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			{
 				if (attacker.isAvatar())
 				{
-					int gain;
+					int16 gain;
 					if (defendDex > attackDex)
 						gain = defendDex - attackDex;
 					else
@@ -1767,7 +1769,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			{
 				newHp = npc.getStr() * 2;
 				npc.setHp(newHp);
-				playSFX(59, 250);
+				playSFX(59, (int16)250);
 				npc.clrWithstandDeath();
 			}
 		}
@@ -1884,7 +1886,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 								AnimNode node;
 								char facing = npc.getDir();
 								header = AnimCache::getAnimStreamHeader(shape, ANIM_STUMBLE_BACK);
-								for (unsigned i = 0; i < header.frames; i++)
+								for (uint16 i = 0; i < header.frames; i++)
 								{
 									AnimCache::getNode(shape, ANIM_STUMBLE_BACK, facing, i, &node);
 									if ((sfx = ((AnimNodeFields &)node).sfx) != 0)
@@ -1951,7 +1953,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			}
 			else
 			{
-				int pid;
+				int16 pid;
 				if ((effect & DMG_FALLING) && npc.isAvatar())
 				{
 					npc.doAnim(ANIM_FALL_BACK, dir, 0, 0);
@@ -1983,7 +1985,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 					if (kicked && (!(defense & DMG_PIERCE) || OneIn(3)))
 					{
 						Process *unstun;
-						int ticks;
+						int16 ticks;
 						Item shield(npc.getEquip(4));
 						Boolean spiked = FALSE;
 						if (shield.isValid() && shield.getType() == 845)
@@ -2016,7 +2018,7 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 	}
 	else
 	{
-		long arg = other;
+		int32 arg = other;
 		unsigned short pid;
 		if (!spawnUnk(this, 1L << GOTHIT_EVENT, GOTHIT_EVENT, pid, arg))
 		{
@@ -2032,18 +2034,18 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			}
 			if (!isFixed())
 			{
-				int weight = getWeight();
+				int16 weight = getWeight();
 				if (weight)
 				{
 					// Light things fly further, hard hits throw higher.
-					int spread = 255 - weight;
+					int16 spread = 255 - weight;
 					spread >>= 6;
-					int lift = damage >> 3;
+					int16 lift = damage >> 3;
 					if (spread == 0)
 						spread = 1;
 					if (lift == 0)
 						lift = 1;
-					int speed = spread * lift;
+					int16 speed = spread * lift;
 					hurl(rndRange(-5, 5) * speed, rndRange(-5, 5) * speed, urandom(10) * lift, 2);
 				}
 			}
@@ -2065,19 +2067,19 @@ Boolean Item::isFixed(void)
 
 // Blows the item up: shows the blast, removes the item and burns
 // everything loose within range. Returns the blast sprite's process.
-int Item::explode(void)
+int16 Item::explode(void)
 {
 	AreaItemFinder finder;
 	if (urandom(2))
-		playSFX(31, 100);
+		playSFX(31, (int16)100);
 	else
-		playSFX(158, 100);
-	int sprite = createSprite(578, 20, 34, 34, 1, 2, getX() + 128, getY() + 128, getZ());
-	unsigned x = getX();
-	unsigned y = getY();
+		playSFX(158, (int16)100);
+	int16 sprite = createSprite(578, 20, 34, 34, 1, 2, getX() + 128, getY() + 128, getZ());
+	uint16 x = getX();
+	uint16 y = getY();
 	unsigned char z = getZ();
 	destroy();
-	finder.init((unsigned)getX() - EXPLOSION_RANGE, (unsigned)getY() - EXPLOSION_RANGE,
+	finder.init((uint16)getX() - EXPLOSION_RANGE, (uint16)getY() - EXPLOSION_RANGE,
 		getX() + EXPLOSION_RANGE, getY() + EXPLOSION_RANGE, "$", 1);
 	while (finder.found())
 	{
@@ -2097,8 +2099,8 @@ Boolean Item::canReach(Referent other, short range, const WorldPoint *otherPoint
 	Item target(other);
 	Box mine;
 	Box theirs;
-	int xs, ys, zs;
-	int oxs, oys, ozs;
+	int16 xs, ys, zs;
+	int16 oxs, oys, ozs;
 
 	while (target.getStatus() & CONTAINED)
 	{
@@ -2137,9 +2139,9 @@ Boolean Item::canReach(Referent other, short range, const WorldPoint *otherPoint
 			to = *otherPoint;
 		else
 			to = target.getLoc();
-		if (from.z < to.z && from.z + zs > to.z)
+		if (from.z < to.z && (int16)(from.z + zs) > to.z)
 			from.z = to.z;
-		else if (from.z < to.z + ozs)
+		else if (from.z < (int16)(to.z + ozs))
 			to.z = from.z;
 		if (tracker.isClear(0, from, to, 4, other, 0, referent) || tracker.targetFirst)
 			return TRUE;
@@ -2174,15 +2176,15 @@ void Item::preload(void)
 }
 
 // The gap between the two footpads, along whichever axis it is widest.
-int Item::getRange(Referent other)
+int16 Item::getRange(Referent other)
 {
 	Item target(other);
-	int xs, ys, zs;
-	int oxs, oys, ozs;
-	int gap;
-	int range;
-	int x1, x2, y1, y2;
-	int ox1, ox2, oy1, oy2;
+	int16 xs, ys, zs;
+	int16 oxs, oys, ozs;
+	int16 gap;
+	int16 range;
+	int16 x1, x2, y1, y2;
+	int16 ox1, ox2, oy1, oy2;
 
 	GlobalTypes.typeFlags[getType()].getWorldSize(xs, ys, zs);
 	GlobalTypes.typeFlags[target.getType()].getWorldSize(oxs, oys, ozs);
@@ -2207,14 +2209,14 @@ int Item::getRange(Referent other)
 }
 
 // The same, to a shape of the given type standing at (x, y).
-int Item::getRange(Type type, unsigned short x, unsigned short y)
+int16 Item::getRange(Type type, unsigned short x, unsigned short y)
 {
-	int xs, ys, zs;
-	int oxs, oys, ozs;
-	int gap;
-	int range;
-	int x1, x2, y1, y2;
-	int ox1, ox2, oy1, oy2;
+	int16 xs, ys, zs;
+	int16 oxs, oys, ozs;
+	int16 gap;
+	int16 range;
+	int16 x1, x2, y1, y2;
+	int16 ox1, ox2, oy1, oy2;
 
 	GlobalTypes.typeFlags[getType()].getWorldSize(xs, ys, zs);
 	TypeFlag &shape = GlobalTypes.typeFlags[type];
@@ -2240,9 +2242,9 @@ int Item::getRange(Type type, unsigned short x, unsigned short y)
 }
 
 // Monster and teleport eggs keep two bytes in q.
-int Item::getQHi(void)
+int16 Item::getQHi(void)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == MONSTEREGG_FAMILY || (family == TELEPORTEGG_FAMILY && getFrame() == 0))
 		return (short)ItemData::qArray[referent] >> 8;
 	return 0;
@@ -2250,7 +2252,7 @@ int Item::getQHi(void)
 
 void Item::setQHi(short hi)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == MONSTEREGG_FAMILY || (family == TELEPORTEGG_FAMILY && getFrame() == 0))
 	{
 		ItemData::qArray[referent] &= 0xff;
@@ -2258,9 +2260,9 @@ void Item::setQHi(short hi)
 	}
 }
 
-int Item::getQLo(void)
+int16 Item::getQLo(void)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == MONSTEREGG_FAMILY || family == TELEPORTEGG_FAMILY)
 		return ItemData::qArray[referent] & 0xff;
 	return 0;
@@ -2268,11 +2270,11 @@ int Item::getQLo(void)
 
 void Item::setQLo(short lo)
 {
-	int family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
+	int16 family = GlobalTypes.typeFlags[ItemData::typeArray[referent]].family;
 	if (family == MONSTEREGG_FAMILY || family == TELEPORTEGG_FAMILY)
 	{
 		ItemData::qArray[referent] &= 0xff00;
-		ItemData::qArray[referent] |= (unsigned)lo & 0xff;
+		ItemData::qArray[referent] |= (uint16)lo & 0xff;
 	}
 }
 

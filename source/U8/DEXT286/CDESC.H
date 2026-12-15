@@ -1,5 +1,6 @@
 #ifndef CDESC_H
 #define CDESC_H
+#include "PORTCPP.H"
 
 #include "CYTABLE.H"
 
@@ -14,14 +15,14 @@ public:
 	unsigned char limitHigh;	// limit bits 16-19 in the low nibble
 	unsigned char baseHigh;
 
-	long getBase(void);
-	void setBase(unsigned long base)
+	int32 getBase(void);
+	void setBase(uint32 base)
 	{
 		baseLow = base;
 		baseMid = base >> 16;
 		baseHigh = base >> 24;
 	}
-	void setLimit(unsigned long);
+	void setLimit(uint32);
 	void display(unsigned short);
 };
 
@@ -31,7 +32,7 @@ public:
 class HoldPointers
 {
 public:
-	unsigned long base[RESERVED_SELECTORS];
+	uint32 base[RESERVED_SELECTORS];
 
 	HoldPointers(void);
 	~HoldPointers(void);
@@ -42,7 +43,7 @@ class LocalDescriptorTable
 public:
 	static void initialize(void);
 	static Desc *getDesc(unsigned short sel) { return &table[sel >> 3]; }
-	static unsigned long limit;
+	static uint32 limit;
 	static unsigned short mappedSelector;
 	static Desc *table;
 };
@@ -51,7 +52,7 @@ class GlobalDescriptorTable
 {
 public:
 	static void initialize(void);
-	static unsigned long limit;
+	static uint32 limit;
 	static unsigned short mappedSelector;
 	static Desc *table;
 };
@@ -59,17 +60,17 @@ public:
 void GetBiosSegment(void);
 void SetVgaScreenDescriptor(void);
 unsigned short MapSegment(unsigned short, unsigned short);
-int pascal MERGEBYTEARRAY(char *, char *, short);
+int16 pascal MERGEBYTEARRAY(char *, char *, short);
 unsigned short getLDT(void);
 void initReservedSelectors(void);
-void *makePtr(unsigned long);
+void *makePtr(uint32);
 
-extern int init;
+extern int16 init;
 extern unsigned short TextSelector;
 extern char *error;
 extern char *delta;
 extern char *vector;
-extern int major;
-extern int iterations;
+extern int16 major;
+extern int16 iterations;
 
 #endif

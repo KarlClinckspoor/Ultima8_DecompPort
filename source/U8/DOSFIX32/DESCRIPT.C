@@ -29,7 +29,7 @@ unsigned char Descriptor::operator==(Descriptor &d)
 {
 	char *a = (char *)this;
 	char *b = (char *)&d;
-	int i;
+	int16 i;
 
 	for (i = 0; i < sizeof(Descriptor); i++)
 		if (a[i] != b[i])
@@ -37,22 +37,22 @@ unsigned char Descriptor::operator==(Descriptor &d)
 	return 1;
 }
 
-void Descriptor::setBase(unsigned long base)
+void Descriptor::setBase(uint32 base)
 {
 	seg.baseLow = base;
 	seg.baseMid = (base >> 16) & 0xFF;
 	seg.baseHigh = base >> 24;
 }
 
-void Descriptor::setLimit(unsigned long limit)
+void Descriptor::setLimit(uint32 limit)
 {
 	seg.limitLow = limit & 0xFFFF;
 	seg.limitHigh = limit >> 16;
 }
 
-unsigned long Descriptor::getBase(void)
+uint32 Descriptor::getBase(void)
 {
-	unsigned long base;
+	uint32 base;
 
 	base = seg.baseHigh;
 	base <<= 8;
@@ -62,9 +62,9 @@ unsigned long Descriptor::getBase(void)
 	return base;
 }
 
-unsigned long Descriptor::getLimit(void)
+uint32 Descriptor::getLimit(void)
 {
-	unsigned long limit;
+	uint32 limit;
 
 	limit = seg.limitHigh;
 	limit <<= 16;
@@ -72,15 +72,15 @@ unsigned long Descriptor::getLimit(void)
 	return limit;
 }
 
-void Descriptor::setOffset(unsigned long offset)
+void Descriptor::setOffset(uint32 offset)
 {
 	gate.offsetLow = offset & 0xFFFF;
 	gate.offsetHigh = offset >> 16;
 }
 
-unsigned long Descriptor::getOffset(void)
+uint32 Descriptor::getOffset(void)
 {
-	unsigned long offset;
+	uint32 offset;
 
 	offset = gate.offsetHigh;
 	offset <<= 16;

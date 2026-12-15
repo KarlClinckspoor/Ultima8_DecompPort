@@ -17,7 +17,7 @@
 #include "U8DISPAT.H"
 
 // Inline in the shared headers when this file was built.
-inline void nameProcess(unsigned pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
+inline void nameProcess(uint16 pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
 inline Point::Point(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
@@ -40,7 +40,7 @@ inline U8GumpShapeDrawer::~U8GumpShapeDrawer(void) { if (rects) delete rects; }
 unsigned char U8GumpColorMap[32] = {0, 149, 24, 22, 115, 20, 38, 255, 15, 51, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 U8Dispatcher *theU8Dispatcher = 0;
 
-U8Dispatcher::U8Dispatcher(int size) :
+U8Dispatcher::U8Dispatcher(int16 size) :
 	Dispatcher(size)
 {
 	theU8Dispatcher = this;
@@ -113,7 +113,7 @@ void U8Dispatcher::save(BaseFile *file)
 	U8MousePointer::save(file);
 }
 
-inline void *U8GumpShapeDrawer::get(int shape)
+inline void *U8GumpShapeDrawer::get(int16 shape)
 {
 	return theGumpShapeHandler->get(theGumpShapeHandler->startHandle + shape);
 }

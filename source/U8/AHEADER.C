@@ -11,7 +11,7 @@ void AnimHeader::clear(void)
 
 Boolean AnimHeader::isData(void)
 {
-	for (int i = 0; i < 64; i++)
+	for (int16 i = 0; i < 64; i++)
 		if (data[i])
 			return TRUE;
 	return FALSE;

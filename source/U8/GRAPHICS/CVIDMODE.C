@@ -6,7 +6,7 @@
 #include "CVIDMODE.H"
 
 // CRTC index/value pairs for the tweaked 256-colour modes.
-unsigned params[17] =
+uint16 params[17] =
 {
 	0x6b00, 0x5901, 0x5a02, 0x8e03, 0x5e04, 0x8a05, 0x4009, 0x0014,
 	0xe317, 0x0d06, 0x3e07, 0xea10, 0xac11, 0xe715, 0x0616, 0x4109,
@@ -24,8 +24,8 @@ void VideoMode::grab(void)
 void VideoMode::activate(void)
 {
 	unsigned char crtc;
-	int i;
-	int wanted = mode;
+	int16 i;
+	int16 wanted = mode;
 
 	grab();
 	if (mode == wanted)

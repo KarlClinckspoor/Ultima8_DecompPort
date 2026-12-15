@@ -1,8 +1,9 @@
 #ifndef CMOUSE_H
 #define CMOUSE_H
+#include "PORTCPP.H"
 
 extern "C" void far mouseHook(void);
-extern int fakeStackOverflowFlag;
+extern int16 fakeStackOverflowFlag;
 
 class MouseDevice
 {
@@ -10,37 +11,37 @@ public:
 	MouseDevice(void);
 	~MouseDevice(void);
 	static void init(void);
-	static int reset(void);
+	static int16 reset(void);
 	static void install_mouse_hook(void);
 	static void remove_mouse_hook(void);
-	static void move_to(int, int);
-	static void set_x_bounds(int, int);
-	static void set_y_bounds(int, int);
-	static void set_speed(int, int);
-	static int get_last_x(void);
-	static int get_last_y(void);
+	static void move_to(int16, int16);
+	static void set_x_bounds(int16, int16);
+	static void set_y_bounds(int16, int16);
+	static void set_speed(int16, int16);
+	static int16 get_last_x(void);
+	static int16 get_last_y(void);
 	static void freeze(void);
 	static void release(void);
 	static char is_installed(void);
-	static int get_number_of_buttons(void);
-	static void set_bounds(int, int, int, int);
-	static unsigned original_handler_mask;
-	static unsigned original_handler[2];
+	static int16 get_number_of_buttons(void);
+	static void set_bounds(int16, int16, int16, int16);
+	static uint16 original_handler_mask;
+	static uint16 original_handler[2];
 	static unsigned char installed_flag;
-	static unsigned number_of_buttons;
-	static unsigned mouseLastX;
-	static unsigned mouseLastY;
+	static uint16 number_of_buttons;
+	static uint16 mouseLastX;
+	static uint16 mouseLastY;
 };
 
 class MouseHandler
 {
 public:
-	unsigned slot;
-	unsigned mask;
+	uint16 slot;
+	uint16 mask;
 
-	MouseHandler(unsigned);
+	MouseHandler(uint16);
 	~MouseHandler(void);
-	virtual void handle(int, int, int, int) = 0;
+	virtual void handle(int16, int16, int16, int16) = 0;
 	void suspend(void);
 	void resume(void);
 	static MouseHandler *handlers[4];

@@ -21,9 +21,10 @@
 struct MonsterRecord
 {
 	unsigned char pad_00[9];
-	unsigned damageType;
-	unsigned defenseType;
+	uint16 damageType;
+	uint16 defenseType;
 };
+SIZE_IS(MonsterRecord, 13);
 
 #define monsterRecord	((MonsterRecord *)DataTable::data)
 #define DEFENSE_UNDEAD	0x10
@@ -32,8 +33,8 @@ struct MonsterRecord
 void createNpc(unsigned short type)
 {
 	Npc npc(0);
-	int tries;
-	int x, y;
+	int16 tries;
+	int16 x, y;
 	unsigned char z;
 
 	for (tries = 0; tries < 10; tries++)
@@ -64,8 +65,8 @@ void GrantPeaceSpell::process(void)
 {
 	unsigned char hit = 0;
 	Npc target(0);
-	int monster;
-	int undeadType = 0;
+	int16 monster;
+	int16 undeadType = 0;
 	char dir;
 
 	Dispatch(new TargetGump(&target, 0));
@@ -125,8 +126,8 @@ void GrantPeaceSpell::process(void)
 			}
 			if (hit)
 			{
-				int sounds[3] = {91, 94, 96};
-				int sound = sounds[(long)rand() * 3 / 0x8000L];
+				int16 sounds[3] = {91, 94, 96};
+				int16 sound = sounds[(int32)rand() * 3 / 0x8000L];
 				LightningBolt();
 				playSFX(sound, 250, 1);
 			}

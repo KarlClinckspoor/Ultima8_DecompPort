@@ -56,12 +56,12 @@ void WindowGump::clear(void)
 	memset(line, color, sizeof(line));
 	for (char *p = line + TEXT_ROW - 2; p >= line; p -= 2)
 		*p = ' ';
-	int x = get_dx();
-	int y = get_dy();
+	int16 x = get_dx();
+	int16 y = get_dy();
 	char far *screen = (char far *)MK_FP(TextSelector, y * TEXT_ROW + x * 2);
-	int bytes = rect.width() * 2;
-	int rows = rect.height();
-	for (int i = 0; i < rows; i++, screen += TEXT_ROW)
+	int16 bytes = rect.width() * 2;
+	int16 rows = rect.height();
+	for (int16 i = 0; i < rows; i++, screen += TEXT_ROW)
 		memcpy(screen, line, bytes);
 }
 
@@ -93,15 +93,15 @@ void WindowGump::gotoxy(short x, short y)
 void WindowGump::print(char *format, ...)
 {
 	char *s;
-	int x;
-	int y;
+	int16 x;
+	int16 y;
 	char far *screen;
 	va_list args;
 	HIDE_MOUSE();
 	if (cursorX < 0 || cursorX >= rect.width() || cursorY < 0 || cursorY >= rect.height())
 		return;
 	FORMAT_WORKSTRING(format, args);
-	int len = strlen(WorkString);
+	int16 len = strlen(WorkString);
 	if (rect.width() < cursorX + len)
 		len = rect.width() - cursorX;
 	s = WorkString;
@@ -128,8 +128,8 @@ void WindowGump::print(char c)
 		return;
 	if (rect.width() < cursorX + 1)
 		return;
-	int x = get_dx() + cursorX;
-	int y = get_dy() + cursorY;
+	int16 x = get_dx() + cursorX;
+	int16 y = get_dy() + cursorY;
 	cursorX++;
 	char far *screen = (char far *)MK_FP(TextSelector, y * TEXT_ROW + x * 2);
 	screen[1] = color;
@@ -157,7 +157,7 @@ void WindowGump::activate(void)
 	}
 }
 
-void WindowGump::moveCursor(int x, int y)
+void WindowGump::moveCursor(int16 x, int16 y)
 {
 #ifdef __TURBOC__
 	asm {
@@ -186,9 +186,9 @@ WindowFrame::WindowFrame(NewGumpId id, NewGump *parent, Rect r, char *chars, cha
 void WindowFrame::draw(short x, short y)
 {
 	WindowGump::draw(x, y);
-	int right = rect.width() - 1;
-	int bottom = rect.height() - 1;
-	int i;
+	int16 right = rect.width() - 1;
+	int16 bottom = rect.height() - 1;
+	int16 i;
 	gotoxy(0, 0);
 	print(frameChars[0]);
 	gotoxy(right, 0);
@@ -219,7 +219,7 @@ Scroller::Scroller(NewGumpId id, NewGump *parent, Rect r, char color, WindowFram
 	scrollY = 0;
 }
 
-int Scroller::isVis(short x, short y)
+int16 Scroller::isVis(short x, short y)
 {
 	return x >= scrollX && x < scrollX + rect.width() && y >= scrollY && y < scrollY + rect.height();
 }
@@ -268,8 +268,8 @@ TextMenuLineGump::TextMenuLineGump(void) :
 	PureMenuItemGump(0, 0, 0)
 {
 	f_38 = f_3a = 0;
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	getDim(width, height);
 	rect = Rect(0, 0, width - 1, 0);
 }
@@ -286,24 +286,24 @@ void TextMenuLineGump::draw(short x, short y)
 	window.print(line);
 }
 
-void TextMenuLineGump::getDim(int &width, int &height)
+void TextMenuLineGump::getDim(int16 &width, int16 &height)
 {
 	width = 0;
 	height = 1;
 }
 
-TextMenuItemGump::TextMenuItemGump(char *text, int id, unsigned char enabled) :
+TextMenuItemGump::TextMenuItemGump(char *text, int16 id, unsigned char enabled) :
 	PureMenuItemGump(text, id, enabled)
 {
 	f_38 = 2;
 	f_3a = 2;
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	getDim(width, height);
 	rect = Rect(0, 0, width - 1, 0);
 }
 
-void TextMenuItemGump::getDim(int &width, int &height)
+void TextMenuItemGump::getDim(int16 &width, int16 &height)
 {
 	height = 1;
 	width = strlen(text) + f_3a + f_38;
@@ -373,8 +373,8 @@ void TextPullDownGump::addMenuItem(PureMenuItemGump *item)
 {
 	if (!item)
 		return;
-	int height;
-	int width;
+	int16 height;
+	int16 width;
 	item->getDim(width, height);
 	item->parent = this;
 	item->rect = Rect(1, 0, width, 0);
@@ -382,7 +382,7 @@ void TextPullDownGump::addMenuItem(PureMenuItemGump *item)
 	rect.f_06++;
 	if (rect.width() < item->rect.width())
 	{
-		int grow = item->rect.width() - rect.width();
+		int16 grow = item->rect.width() - rect.width();
 		rect.f_04 += grow + 2;
 		NewGump *kid = 0;
 		while (newGumpList.traverse((DoubleLink *&)kid))
@@ -440,8 +440,8 @@ void TextMenuBarGump::addMenuItem(PureMenuItemGump *item)
 {
 	if (!item)
 		return;
-	int width;
-	int height;
+	int16 width;
+	int16 height;
 	item->getDim(width, height);
 	item->parent = this;
 	item->rect = Rect(1, 0, width, 0);

@@ -15,17 +15,17 @@ inline Point::Point(void) {}
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 inline CacheFont::~CacheFont(void) {}
 
-SliderGump::SliderGump(NewGump *parent, short, short, int minValue, int maxValue, int step, int startValue) :
+SliderGump::SliderGump(NewGump *parent, short, short, int16 minValue, int16 maxValue, int16 step, int16 startValue) :
 	PanelGump(NewGumpId(0), parent, Rect(0, 0, 10, 10), GumpColorMap[5]),
 	GumpShape(41)
 {
@@ -54,7 +54,7 @@ void SliderGump::draw(short x, short y)
 
 void SliderGump::commandPrivate(Event &event)
 {
-	int type = event.from->newGumpId.getType();
+	int16 type = event.from->newGumpId.getType();
 	if (type == 4)
 	{
 		value = event.x * delta + min;
@@ -75,7 +75,7 @@ void SliderGump::commandKeyboard(Event &)
 	killMyself();
 }
 
-long getSliderInput(unsigned short, int min, int max, int delta)
+int32 getSliderInput(unsigned short, int16 min, int16 max, int16 delta)
 {
 	return Dispatch(new SliderGump(0, 130, 90, min, max, delta, -1));
 }

@@ -24,23 +24,23 @@ CacheNodePtr CacheNodePtr::cache(0);
 CacheNodePtr CacheNodePtr::blockRoot(0);
 CacheNodePtr CacheNodePtr::freeRoot(0);
 CacheNodePtr CacheNodePtr::largestFreeNode(0);
-long CacheNodePtr::totalBytes = 0;
-long CacheNodePtr::freeBytes = 0;
-unsigned CacheNodePtr::totalBlocks = 0;
-unsigned CacheNodePtr::totalAllocatedBlocks = 0;
-unsigned CacheNodePtr::totalFreeBlocks = 0;
-long CacheNodePtr::largestFreeBytes = 0;
-long CacheNodePtr::allocatedBytes = 0;
-long CacheNodePtr::slop = 0;
-unsigned CacheNodePtr::garbageCount = 0;
-unsigned long CacheNodePtr::base = 0;
-unsigned CacheNodePtr::numHandlers = 0;
+int32 CacheNodePtr::totalBytes = 0;
+int32 CacheNodePtr::freeBytes = 0;
+uint16 CacheNodePtr::totalBlocks = 0;
+uint16 CacheNodePtr::totalAllocatedBlocks = 0;
+uint16 CacheNodePtr::totalFreeBlocks = 0;
+int32 CacheNodePtr::largestFreeBytes = 0;
+int32 CacheNodePtr::allocatedBytes = 0;
+int32 CacheNodePtr::slop = 0;
+uint16 CacheNodePtr::garbageCount = 0;
+uint32 CacheNodePtr::base = 0;
+uint16 CacheNodePtr::numHandlers = 0;
 unsigned char CacheNodePtr::hasUninit = 0;
-unsigned CacheNodePtr::initialized = 0;
-unsigned haltOnFail = 1;
+uint16 CacheNodePtr::initialized = 0;
+uint16 haltOnFail = 1;
 CacheHandler *CacheNodePtr::handlers[7];
 
-void initCache(long size)
+void initCache(int32 size)
 {
 	if (size > DEFAULT_CACHE || size == 0)
 		size = DEFAULT_CACHE;
@@ -86,7 +86,7 @@ void dump(void)
 	CacheNodePtr::dumpCache(0);
 }
 
-void CacheNodePtr::initCache(long size)
+void CacheNodePtr::initCache(int32 size)
 {
 	totalBytes = size;
 	allocateCache();
@@ -104,7 +104,7 @@ void CacheNodePtr::uninitCache(void)
 	{
 		hasUninit = 1;
 		CacheNodePtr node = blockRoot;
-		for (unsigned i = 0; i < totalBlocks; i++)
+		for (uint16 i = 0; i < totalBlocks; i++)
 		{
 			CacheNodePtr next = node.getMore();
 			if (node.getType() <= 6)
@@ -119,7 +119,7 @@ void CacheNodePtr::uninitCache(void)
 void CacheNodePtr::allocateCache(void)
 {
 	char *block;
-	unsigned long total, free;
+	uint32 total, free;
 	ProtMemoryManager::fragments[0].getMemStatus(total, free);
 	totalBytes = free - 0x1000;
 	memBase = ProtMemoryManager::allocate(totalBytes, 0, 0);
@@ -128,8 +128,8 @@ void CacheNodePtr::allocateCache(void)
 	Desc *desc = LocalDescriptorTable::getDesc(FP_SEG(memBase));
 	base = desc->getBase();
 	cache.offset = 0;
-	int chunks = totalBytes / CLEAR_CHUNK;
-	long i;
+	int16 chunks = totalBytes / CLEAR_CHUNK;
+	int32 i;
 	for (i = 0; i < chunks; i++)
 	{
 		block = (char *)getPtr(i * CLEAR_CHUNK);
@@ -169,12 +169,12 @@ void CacheNodePtr::createDummyNodes(void)
 }
 
 // Finds a free node of at least size bytes, making room first if needed.
-CacheNodePtr CacheNodePtr::findSpace(long size)
+CacheNodePtr CacheNodePtr::findSpace(int32 size)
 {
 	if (totalBytes - DUMMY_BYTES <= size)
 		halt(__FILE__, 253);	// __LINE__
 	CacheNodePtr largest = largestFreeNode;
-	if (size > largestFreeBytes || largest.getHandle() != FREE_HANDLE)
+	if (size > largestFreeBytes || (uint16)largest.getHandle() != FREE_HANDLE)
 	{
 		if (freeBytes + slop >= size)
 		{
@@ -199,11 +199,11 @@ CacheNodePtr CacheNodePtr::findSpace(long size)
 }
 
 // Takes a node for size bytes and returns the offset of its data.
-long CacheNodePtr::allocate(long size, unsigned handle, CacheNodeType type)
+int32 CacheNodePtr::allocate(int32 size, uint16 handle, CacheNodeType type)
 {
 	CacheNodePtr node = findSpace(size);
-	long nodeSize = node.getSize();
-	long data;
+	int32 nodeSize = node.getSize();
+	int32 data;
 	if (size + NODE_HEADER < nodeSize)
 	{
 		freeBytes -= size + NODE_HEADER;
@@ -243,7 +243,7 @@ void CacheNodePtr::findLargestFreeNode(void)
 {
 	largestFreeBytes = 0;
 	CacheNodePtr node = freeRoot;
-	unsigned count = 0;
+	uint16 count = 0;
 	do
 	{
 		count++;
@@ -259,9 +259,9 @@ void CacheNodePtr::findLargestFreeNode(void)
 }
 
 // Frees a node, merging it with free neighbours. Returns the bytes freed.
-long CacheNodePtr::deallocate(CacheNodePtr node)
+int32 CacheNodePtr::deallocate(CacheNodePtr node)
 {
-	unsigned handle = node.getHandle();
+	uint16 handle = node.getHandle();
 	if (handlers[node.getType()])
 		handlers[node.getType()]->cacheOut(node.offset + NODE_HEADER, handle);
 	if (handle < NO_HANDLE)
@@ -269,7 +269,7 @@ long CacheNodePtr::deallocate(CacheNodePtr node)
 	node.unlinkFromMruThread();
 	node.setHandle(FREE_HANDLE);
 	node.setType(FREE_TYPE);
-	long size = node.getSize() + node.getSizeDiff();
+	int32 size = node.getSize() + node.getSizeDiff();
 	if (size > largestFreeBytes)
 	{
 		largestFreeBytes = size;
@@ -283,15 +283,15 @@ long CacheNodePtr::deallocate(CacheNodePtr node)
 	totalAllocatedBlocks--;
 	totalFreeBlocks++;
 	node.addToFreeChain();
-	long freed = size;
+	int32 freed = size;
 	CacheNodePtr next = node.getNext();
-	if (next.getHandle() == FREE_HANDLE)
+	if ((uint16)next.getHandle() == FREE_HANDLE)
 	{
 		node.merge();
 		freed += NODE_HEADER;
 	}
 	CacheNodePtr prev = node.getPrev();
-	if (prev.getHandle() == FREE_HANDLE)
+	if ((uint16)prev.getHandle() == FREE_HANDLE)
 	{
 		prev.merge();
 		freed += NODE_HEADER;
@@ -300,19 +300,19 @@ long CacheNodePtr::deallocate(CacheNodePtr node)
 	return freed;
 }
 
-void CacheNodePtr::externalDeallocate(unsigned long data)
+void CacheNodePtr::externalDeallocate(uint32 data)
 {
 	if (data)
 		deallocate(CacheNodePtr(data - NODE_HEADER));
 }
 
 // Frees the oldest nodes until enough room can be collected.
-void CacheNodePtr::release(long size)
+void CacheNodePtr::release(int32 size)
 {
-	long limit = totalBytes / 10;
+	int32 limit = totalBytes / 10;
 	if (size - freeBytes > limit)
 		limit = size - freeBytes;
-	long freed = 0;
+	int32 freed = 0;
 	CacheNodePtr node = blockRoot.getMore();
 	while (freed < limit)
 	{
@@ -325,10 +325,10 @@ void CacheNodePtr::release(long size)
 
 // Slides allocated nodes towards the start of the cache, gathering the
 // free space behind them, until a free node of size bytes exists.
-void CacheNodePtr::garbageCollect(long size)
+void CacheNodePtr::garbageCollect(int32 size)
 {
 	garbageCount++;
-	long gap = 0;
+	int32 gap = 0;
 	CacheNodePtr node = blockRoot.offset + 2 * NODE_HEADER;
 	unsigned char done = 0;
 	CacheNodePtr prev;
@@ -340,7 +340,7 @@ void CacheNodePtr::garbageCollect(long size)
 		prev = node.getPrev();
 		if (prev.getSizeDiff() > 0)
 		{
-			unsigned diff = prev.getSizeDiff();
+			uint16 diff = prev.getSizeDiff();
 			if (node.isAllocated())
 			{
 				gap += diff;
@@ -354,7 +354,7 @@ void CacheNodePtr::garbageCollect(long size)
 			{
 				if (gap > 0)
 				{
-					long nodeSize = node.getSize();
+					int32 nodeSize = node.getSize();
 					node.shiftFreeBlock(gap);
 					if (gap + nodeSize >= size)
 					{
@@ -389,7 +389,7 @@ void CacheNodePtr::garbageCollect(long size)
 		}
 		else if (node.isFree() && gap > 0)
 		{
-			long nodeSize = node.getSize();
+			int32 nodeSize = node.getSize();
 			node.shiftFreeBlock(gap);
 			if (gap + nodeSize >= size)
 			{
@@ -405,7 +405,7 @@ void CacheNodePtr::garbageCollect(long size)
 		CacheNodePtr last = blockRoot.getPrev();
 		if (gap > 0 || last.getSizeDiff() > 0)
 		{
-			unsigned diff = last.getSizeDiff();
+			uint16 diff = last.getSizeDiff();
 			CacheNodePtr space = last.offset + last.getSize() + diff + NODE_HEADER;
 			if (diff > 0)
 			{
@@ -450,17 +450,17 @@ void CacheNodePtr::merge(void)
 }
 
 // Moves this node distance bytes towards the start of the cache.
-void CacheNodePtr::shiftUp(long distance)
+void CacheNodePtr::shiftUp(int32 distance)
 {
-	long to = offset - distance;
-	unsigned handle = getHandle();
+	int32 to = offset - distance;
+	uint16 handle = getHandle();
 	if (handle < NO_HANDLE)
 		CacheHandler::handles[handle] = to + NODE_HEADER;
 	reset(CacheNodePtr(to));
 	char *dest = (char *)getPtr(to);
 	char *src = (char *)getPtr(offset);
 	memcpy(dest, src, getSize() + NODE_HEADER);
-	int type = ((CacheNode *)dest)->type;
+	int16 type = ((CacheNode *)dest)->type;
 	CacheNodePtr moved;	// never used, but it has a frame slot
 	if (type < 0xff)
 		handlers[type]->notifyMoved(to + NODE_HEADER);
@@ -470,9 +470,9 @@ void CacheNodePtr::shiftUp(long distance)
 void CacheNodePtr::shiftUpToFreeBlock(void)
 {
 	CacheNodePtr prev = getPrev();
-	long to = offset - (prev.getSize() + NODE_HEADER);
+	int32 to = offset - (prev.getSize() + NODE_HEADER);
 	CacheNodePtr before = prev.getPrev();
-	unsigned handle = getHandle();
+	uint16 handle = getHandle();
 	if (handle < NO_HANDLE)
 		CacheHandler::handles[handle] = to + NODE_HEADER;
 	shiftUpSet(CacheNodePtr(to));
@@ -484,15 +484,15 @@ void CacheNodePtr::shiftUpToFreeBlock(void)
 	freeBytes += NODE_HEADER;
 	totalFreeBlocks--;
 	totalBlocks--;
-	int type = ((CacheNode *)dest)->type;
+	int16 type = ((CacheNode *)dest)->type;
 	handlers[type]->notifyMoved(to + NODE_HEADER);
 }
 
 // Frees the least recently used node of a type; returns its handle.
-int CacheNodePtr::deallocateLru(CacheNodeType type)
+int16 CacheNodePtr::deallocateLru(CacheNodeType type)
 {
 	CacheNodePtr node = blockRoot;
-	unsigned handle = FREE_HANDLE;
+	uint16 handle = FREE_HANDLE;
 	do
 	{
 		node = node.getMore();
@@ -536,30 +536,30 @@ void CacheNodePtr::verify(char *file, unsigned short line)
 	HoldPointers hold;
 	if (!initialized)
 		return;
-	if (largestFreeNode.getHandle() != FREE_HANDLE && freeBytes != 0)
+	if ((uint16)largestFreeNode.getHandle() != FREE_HANDLE && freeBytes != 0)
 		verifyFailed(979, file, line);
 	if (totalAllocatedBlocks + totalFreeBlocks != totalBlocks)
 		verifyFailed(983, file, line);
-	if (totalBytes - (totalBlocks * NODE_HEADER + allocatedBytes + slop + NODE_HEADER) != freeBytes)
+	if (totalBytes - ((uint16)(totalBlocks * NODE_HEADER) + allocatedBytes + slop + NODE_HEADER) != freeBytes)
 		verifyFailed(987, file, line);
 	CacheNodePtr last = blockRoot.getPrev();
-	long lastSize = last.getSize();
+	int32 lastSize = last.getSize();
 	unsigned char lastDiff = last.getSizeDiff();
 	if (last.offset + lastSize + lastDiff + NODE_HEADER - blockRoot.offset != totalBytes)
 		verifyFailed(995, file, line);
 
 	// Every node, walked forwards and backwards at once.
-	long total = 0;
+	int32 total = 0;
 	CacheNodePtr forward = blockRoot, back = blockRoot;
-	unsigned i;
+	uint16 i;
 	for (i = 0; i < totalBlocks; i++)
 	{
 		forward = forward.getNext();
 		back = back.getPrev();
 		total += forward.getSize() + back.getSize() + forward.getSizeDiff() + back.getSizeDiff() + 2 * NODE_HEADER;
-		if ((forward.getHandle() == 0xffff || forward.getHandle() == FREE_HANDLE) && forward.getType() != 0xff)
+		if (((uint16)forward.getHandle() == 0xffff || (uint16)forward.getHandle() == FREE_HANDLE) && forward.getType() != 0xff)
 			verifyFailed(1025, file, line);
-		int type = forward.getType();
+		int16 type = forward.getType();
 		if (type < 6 && handlers[type] && !handlers[type]->verify(forward.offset))
 			verifyFailed(1032, file, line);
 	}
@@ -576,7 +576,7 @@ void CacheNodePtr::verify(char *file, unsigned short line)
 		forward = forward.getLess();
 		back = back.getMore();
 		total += forward.getSize() + back.getSize();
-		if ((forward.getHandle() == 0xffff || forward.getHandle() == FREE_HANDLE) && forward.getType() != 0xff)
+		if (((uint16)forward.getHandle() == 0xffff || (uint16)forward.getHandle() == FREE_HANDLE) && forward.getType() != 0xff)
 			verifyFailed(1057, file, line);
 	}
 	if (forward.offset != blockRoot.offset || back.offset != blockRoot.offset)
@@ -592,7 +592,7 @@ void CacheNodePtr::verify(char *file, unsigned short line)
 		forward = forward.getLess();
 		back = back.getMore();
 		total += forward.getSize() + back.getSize();
-		if (forward.getHandle() == 0xffff || forward.getHandle() == FREE_HANDLE)
+		if ((uint16)forward.getHandle() == 0xffff || (uint16)forward.getHandle() == FREE_HANDLE)
 		{
 			if (forward.getType() != 0xff)
 				verifyFailed(1077, file, line);
@@ -606,15 +606,15 @@ void CacheNodePtr::verify(char *file, unsigned short line)
 		verifyFailed(1089, file, line);
 
 	// Every handle in use points at a node.
-	for (int h = 0; h < MAX_HANDLES; h++)
+	for (int16 h = 0; h < MAX_HANDLES; h++)
 	{
-		long data = CacheHandler::handles[h];
+		int32 data = CacheHandler::handles[h];
 		if (data)
 		{
 			data -= NODE_HEADER;
 			CacheNodePtr node = blockRoot;
 			unsigned char found = 0;
-			unsigned n = 0;
+			uint16 n = 0;
 			while (!found && n < totalBlocks)
 			{
 				node = node.getNext();
@@ -636,7 +636,7 @@ void CacheNodePtr::dumpCache(unsigned char)
 	printf("\r\n         block  size   diff next   prev   type handle \r\n");
 	printf("         ------ ------ ---- ------ ------ ---- ------ \r\n");
 	CacheNodePtr node = blockRoot;
-	for (unsigned i = 0; i < totalBlocks; i++)
+	for (uint16 i = 0; i < totalBlocks; i++)
 	{
 		node.dump();
 		node = node.getNext();
@@ -662,15 +662,15 @@ void CacheNodePtr::dump(void)
 	else
 		largestMark = "  ";
 	char handle[16];
-	if (getHandle() == FREE_HANDLE)
+	if ((uint16)getHandle() == FREE_HANDLE)
 		strcpy(handle, "FREE");
-	else if (getHandle() == 0xffff)
+	else if ((uint16)getHandle() == 0xffff)
 		strcpy(handle, "DUMMY");
 	else
 		sprintf(handle, "%0X", getHandle());
-	unsigned shape = 0;
-	unsigned frame = 0;
-	int type = getType();
+	uint16 shape = 0;
+	uint16 frame = 0;
+	int16 type = getType();
 	if (type == 4)
 	{
 		FrameData *data = (FrameData *)getPtr(offset + NODE_HEADER);
@@ -688,11 +688,11 @@ void CacheNodePtr::profileCache(void)
 		getPercentFull(), totalAllocatedBlocks, totalFreeBlocks, garbageCount);
 }
 
-int CacheNodePtr::getPercentFull(void)
+int16 CacheNodePtr::getPercentFull(void)
 {
-	long used = allocatedBytes;
-	long total = totalBytes;
-	long percent = used * 100 / total;
+	int32 used = allocatedBytes;
+	int32 total = totalBytes;
+	int32 percent = used * 100 / total;
 	return percent;
 }
 
@@ -732,16 +732,16 @@ void CacheNodePtr::save(char *name)
 	header->less -= cache.offset;
 	header->more -= cache.offset;
 	fwrite(getPtr(cache.offset), totalBytes, 1, file);
-	long relative = blockRoot.offset - cache.offset;
+	int32 relative = blockRoot.offset - cache.offset;
 	fwrite(&relative, 4, 1, file);
 	relative = freeRoot.offset - cache.offset;
 	fwrite(&relative, 4, 1, file);
 	relative = largestFreeNode.offset - cache.offset;
 	fwrite(&relative, 4, 1, file);
 	fwrite(&CacheHandler::numHandles, 2, 1, file);
-	for (int h = 0; h < CacheHandler::numHandles; h++)
+	for (int16 h = 0; h < CacheHandler::numHandles; h++)
 	{
-		long data;
+		int32 data;
 		if (CacheHandler::handles[h])
 			data = CacheHandler::handles[h] - cache.offset;
 		else
@@ -767,7 +767,7 @@ void CacheNodePtr::load(char *name)
 	fread(&totalAllocatedBlocks, 2, 1, file);
 	fread(&totalFreeBlocks, 2, 1, file);
 	fread(getPtr(cache.offset), totalBytes, 1, file);
-	long relative;
+	int32 relative;
 	fread(&relative, 4, 1, file);
 	blockRoot.offset = cache.offset + relative;
 	fread(&relative, 4, 1, file);
@@ -775,9 +775,9 @@ void CacheNodePtr::load(char *name)
 	fread(&relative, 4, 1, file);
 	largestFreeNode.offset = cache.offset + relative;
 	fread(&CacheHandler::numHandles, 2, 1, file);
-	for (int h = 0; h < CacheHandler::numHandles; h++)
+	for (int16 h = 0; h < CacheHandler::numHandles; h++)
 	{
-		long data;
+		int32 data;
 		fread(&data, 4, 1, file);
 		if (data)
 			CacheHandler::handles[h] = cache.offset + data;

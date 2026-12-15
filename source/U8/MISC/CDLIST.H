@@ -1,5 +1,6 @@
 #ifndef CDLIST_H
 #define CDLIST_H
+#include "PORTCPP.H"
 
 class DoubleLink
 {
@@ -30,9 +31,9 @@ public:
 	void remove(DoubleLink *);
 	void destroy(DoubleLink *);
 	void kill(void);
-	int traverse(DoubleLink *&);
-	int traverseBackward(DoubleLink *&);
-	long count(void);
+	int16 traverse(DoubleLink *&);
+	int16 traverseBackward(DoubleLink *&);
+	int32 count(void);
 };
 
 class Link

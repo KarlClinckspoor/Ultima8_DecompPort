@@ -5,8 +5,8 @@
 
 inline Rect::Rect(void) {}
 inline Point::Point(void) {}
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
 
 void Rect::moveto(short x, short y)
 {
@@ -29,7 +29,7 @@ unsigned char Rect::moverel(short dx, short dy)
 	return 1;
 }
 
-int Rect::contains(Point p)
+int16 Rect::contains(Point p)
 {
 	return f_00 <= p.f_00 && f_04 >= p.f_00 && f_02 <= p.f_02 && f_06 >= p.f_02;
 }

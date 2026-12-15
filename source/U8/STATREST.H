@@ -1,5 +1,6 @@
 #ifndef STATREST_H
 #define STATREST_H
+#include "PORTCPP.H"
 
 #include "..\GLIB\PROCESS.H"
 #include "RANDINT.H"
@@ -9,11 +10,11 @@
 class StatRestorer : public ProcessRealTime
 {
 public:
-	unsigned ticks;
+	uint16 ticks;
 
 	StatRestorer(void);
 	virtual void process(void);
-	virtual void interruptHandler(unsigned long, unsigned long);
+	virtual void interruptHandler(uint32, uint32);
 };
 
 void FeedAvatar(short);

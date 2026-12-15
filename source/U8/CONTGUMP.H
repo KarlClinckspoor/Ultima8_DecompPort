@@ -1,5 +1,6 @@
 #ifndef CONTGUMP_H
 #define CONTGUMP_H
+#include "PORTCPP.H"
 
 #include "..\UI\NEWGUMP.H"
 #include "DISPATCH.H"
@@ -31,7 +32,7 @@ public:
 	virtual void draw(short, short);
 	void drag(unsigned short);
 	Boolean findEquipSlot(unsigned short);
-	int findTarget(short, short);
+	int16 findTarget(short, short);
 	static unsigned char targetModeHack;
 };
 
@@ -41,11 +42,11 @@ public:
 	Point dragOffset;
 	Point dragStart;
 	unsigned char pad_64[2];
-	int index;				// this gump's entry in rects
+	int16 index;				// this gump's entry in rects
 	Rect itemRect;
 	Item containerItem;
 
-	ContainerGump(NewGump *, unsigned short, int);
+	ContainerGump(NewGump *, unsigned short, int16);
 	virtual ~ContainerGump(void);
 	virtual void commandMouseLeft(Event &);
 	virtual void commandPrivate(Event &);
@@ -56,7 +57,7 @@ public:
 	void positionGump(short, short, short);
 	static void load(BaseFile *);
 	static void save(BaseFile *);
-	static int gumpCount;
+	static int16 gumpCount;
 	static Rect rects[16];	// the open gumps' screen rectangles
 };
 
@@ -65,9 +66,9 @@ void ctrlF6Key(void);
 
 extern AvatarStatusGump *theStatGump;
 extern char *cheatmsg[7];
-extern unsigned cheats1[7];
-extern unsigned long cheats2[7];
-extern unsigned long cheats3[7];
+extern uint16 cheats1[7];
+extern uint32 cheats2[7];
+extern uint32 cheats3[7];
 extern char *statsText[21];
 extern unsigned char containerGameCheat[1];
 extern char contgumpNotice[32];

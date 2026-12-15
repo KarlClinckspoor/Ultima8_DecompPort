@@ -1,5 +1,6 @@
 #ifndef IRGUMP_H
 #define IRGUMP_H
+#include "PORTCPP.H"
 
 #include "BASECAM.H"
 #include "KERNEL.H"
@@ -11,19 +12,19 @@ class Event;
 class NewGump;
 class Rect;
 
-enum IRGumpType
+enum IRGumpType ENUM16
 {
 	IRGumpType_0
 };
 
 // What the gump follows: 0 and 1 its item, 2 the avatar, 3 the camera.
 // The name is a guess that reproduces the constructor's hashed symbol.
-enum IRGumpMove
+enum IRGumpMove ENUM16
 {
 	IRGumpMove_0
 };
 
-enum MovedState
+enum MovedState ENUM16
 {
 	MovedState_0
 };
@@ -32,7 +33,7 @@ class GumpNotifier : public Wait
 {
 public:
 	NewGumpId path[10];		// ids from the base gump down to the target
-	unsigned depth;
+	uint16 depth;
 	unsigned char f_70;
 	unsigned char active;
 
@@ -49,9 +50,9 @@ public:
 	short dy;
 	WorldPoint loc;
 	IRGumpMove moveType;
-	unsigned f_4e;		// pid of the GumpNotifier closing the gump
-	unsigned delay;
-	unsigned f_52;		// IRGumpType
+	uint16 f_4e;		// pid of the GumpNotifier closing the gump
+	uint16 delay;
+	uint16 f_52;		// IRGumpType
 	Referent item;
 
 	ItemRelativeGump(IRGumpType, NewGump *, Rect, unsigned short, IRGumpMove, short, short, unsigned short);

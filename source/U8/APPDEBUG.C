@@ -8,7 +8,7 @@
 #include "DSFXMAN.H"
 #include "APPDEBUG.H"
 
-void standardDebug(char *, int)
+void standardDebug(char *, int16)
 {
 }
 

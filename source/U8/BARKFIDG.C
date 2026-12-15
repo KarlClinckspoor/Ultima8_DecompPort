@@ -40,8 +40,8 @@ void BarkFidget::process(void)
 		return;
 	if (hasBark())
 	{
-		int type = npc.getType();
-		int animPid = 0;
+		int16 type = npc.getType();
+		int16 animPid = 0;
 		if (AnimCache::isAnimInExistence(type, ANIM_TALK))
 			animPid = npc.doAnim(ANIM_TALK, 8, 1, 0);
 		if (animPid)
@@ -60,7 +60,7 @@ void BarkFidget::process(void)
 	pop(0);
 }
 
-void BarkFidget::interruptHandler(unsigned long, unsigned long)
+void BarkFidget::interruptHandler(uint32, uint32)
 {
 	if (dependencyFailed())
 		pop(0);

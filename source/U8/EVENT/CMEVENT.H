@@ -1,5 +1,6 @@
 #ifndef CMEVENT_H
 #define CMEVENT_H
+#include "PORTCPP.H"
 
 #include "CMOUSE.H"
 
@@ -16,9 +17,9 @@ class MouseEvent;
 class MouseEventChronicler : public MouseHandler
 {
 public:
-	MouseEventChronicler(MouseEvent *, int);
-	MouseEventChronicler(void *, int, int);
-	virtual void handle(int, int, int, int);
+	MouseEventChronicler(MouseEvent *, int16);
+	MouseEventChronicler(void *, int16, int16);
+	virtual void handle(int16, int16, int16, int16);
 	static void inc_write(void);
 	static void inc_read(void);
 	static void *get_last_write(void);
@@ -30,7 +31,7 @@ public:
 	static char *tail;
 	static char *read;
 	static char *write;
-	static int record_size;
+	static int16 record_size;
 };
 
 class MouseEventInspector

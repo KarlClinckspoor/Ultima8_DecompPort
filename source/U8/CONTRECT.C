@@ -8,7 +8,7 @@ inline Point::Point(void) {}
 
 #include "CONTRECT.H"
 
-long getCurrentTimerTick(void)
+int32 getCurrentTimerTick(void)
 {
 	return systemTimer->ticks;
 }

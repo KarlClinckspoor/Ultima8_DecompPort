@@ -1,11 +1,12 @@
 #ifndef URANDOM_H
 #define URANDOM_H
+#include "PORTCPP.H"
 
 #include "RANDINT.H"
 
-int urandom(int);
+int16 urandom(int16);
 void urandomize(void);
-int rndRange(short, short);
+int16 rndRange(short, short);
 unsigned char OneIn(short);
 
 #endif

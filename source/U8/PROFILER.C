@@ -24,7 +24,7 @@ Profiler::Profiler(void)
 	setDaemon();
 }
 
-void Profiler::interruptHandler(unsigned long, unsigned long)
+void Profiler::interruptHandler(uint32, uint32)
 {
 	Kernel::checkAccumulator();
 }
@@ -37,9 +37,9 @@ void Profiler::start(void)
 
 void Profiler::stop(void)
 {
-	unsigned long type;
-	unsigned long total;
-	unsigned long count;
+	uint32 type;
+	uint32 total;
+	uint32 count;
 	char line[81];
 	BaseFile file;
 

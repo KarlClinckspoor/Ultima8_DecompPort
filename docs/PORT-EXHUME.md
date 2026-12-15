@@ -77,9 +77,8 @@ Borland's library and the Phar Lap API.
 1. The submodule and this measurement. *Done.*
 2. Make `source/` compile for the host, each change the original tokens under Borland
    (`portable.h`'s way, through `source/`'s own `hookgame.h`), with `build.py`'s gate after each
-   module: types and widths first, then far pointers, registers and the C++ rules. *Done for
-   compiling* (below); the widths and layout pass of Exhume's "Writing for both builds" is still
-   to do, with the link.
+   module: types and widths first, then far pointers, registers and the C++ rules. *Done*
+   (steps 2 and 5 below), but for the integer audit's findings.
 3. The replay DOS build: hooks at every input in `source/` (keys, mouse, timer, file times, disk
    free, the music driver's read-backs), Exhume's `replay.c` linked in, and the first sessions
    recorded in DOSBox-X from a new game.
@@ -124,8 +123,8 @@ What it took:
   as parameters.
 
 Still open before the link: Exhume's C runtime declares its functions with C linkage and has no
-`extern "C"` for C++ callers, so the link needs that settled; the widths pass (`unsigned` and
-`int` are 16 bits in DOS); and the host warnings, which `portmeasure.py` does not count yet.
+`extern "C"` for C++ callers, so the link needs that settled (*done, step 4*); the widths pass
+(`unsigned` and `int` are 16 bits in DOS) and the host warnings (*done, step 5*).
 
 
 ## Step 3: the replay build (in progress, 2026-12-11)
@@ -134,3 +133,136 @@ The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in, and the DOS bu
 `U8RP.EXE` runs in DOSBox-X: a short session into a new game records, and its replays are
 byte-identical. There are no kept recordings yet. `docs/HANDOFF-EXHUME.md` has the details and the
 next steps.
+
+## Step 4: the link (started 2026-12-14)
+
+`python3 tools/portlink.py` compiles the game, `port/` and Exhume's runtime for the host and lists the
+names that the game uses and nothing defines (`--list all`; `--who NAME` for who uses one).
+
+| | Names missing |
+| --- | ---: |
+| Before | 249 |
+| Exhume's C declared as C to the game's C++ (`port/u8compat.h`) | 212 |
+| The Phar Lap layer | 179 |
+
+The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
+the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
+XMIDI driver, Exhume's `replay.c` and diagnostics, a few of Borland's calls, the interrupt flag, constructors
+that Borland found inline in other sources, and parts of the same DOS-only and assembly classes.
+
+**The Phar Lap layer.** It links with the game's objects and passes its own tests; the game itself has not
+run on it, as the rest of the link is missing.
+
+| File | Replaces |
+| --- | --- |
+| `exhume/runtime/pharlap/` | the extender: linear memory, the descriptor table, `MK_FP`, `FP_SEG` and `FP_OFF` (`selmap.c`, in place of Exhume's `parmap.c`), the Phar Lap calls (`pharlap.c`, `include/phapi.h`), and finding the program's image and stack (`progmem.c`) |
+| `port/u8sel.cpp` | the game's classes over it: the selector ring and descriptor tables (`DEXT286\SELMNGR.C`, `CDESC.C`) |
+| `port/u8heap.cpp` | the protected-mode heap (`DEXT286\CPROTMEM.C`), behind `farmalloc`, `malloc` and `new` |
+| `port/spanker.cpp` | `DOSFIX32\SPANKER.C`, `DESCRIPT.C` |
+| `port/biostime.cpp` | `BIOSTIME.C` |
+
+- **One block is the machine's linear memory**, low memory and extended memory, and the descriptor table is a
+  real table of `Desc`: the sources that read it (`CACHE.C`, `DESKIP.C`, `DEBUGUMP.C`) work as they are.
+- **Heap blocks never move.** In DOS the garbage collector slides blocks and rebases their selectors; the port's
+  pointers are host addresses and would be left behind. The collector still asks the game for memory back.
+  The heap is larger instead: 8 MB for the cache, 64 MB for the rest.
+- **`free` goes to the game's heap too**: the kernel frees with it what it made with `new`.
+- **The display list's nodes keep DOS's offsets.** A node is 45 bytes on the host, 39 in DOS (its vtable
+  pointer is 8 bytes), and 1500 of them would pass the 64 KB that 16-bit offsets reach. So the offsets stay
+  39 apart, as in DOS, and each names a 45-byte slot: `DLIST.H`'s `NODE` and `NODE_OFF`, which the DOS
+  build compiles as before (`MK_FP` and `FP_OFF`).
+- **Not done:** interrupt 8's handler is kept (`pharlap_handler`), but nothing calls it yet; the runtime's
+  timer has to count `u8RpClock`, as the replay build's does. Nothing calls `pharlap_run_exit_list` at exit yet.
+
+`python3 tools/porttest.py` builds and runs the layer's tests (`--cxx g++ --sanitize` with the sanitizers);
+they need no game files.
+
+**Compilers.** `clang++` for the host: `sudo apt install clang`. For the others, `mingw-w64` or Zig's clang
+(`uv tool install ziglang`, then `python-zig c++ -target aarch64-macos` or `x86_64-windows-gnu`). The layer
+compiles for both; it has run on Linux only.
+
+## Step 5: widths and layout (2026-12-14)
+
+Every `int`, `unsigned` and `long` of the game, locals and parameters too, is now `int16`, `uint16`, `int32`
+or `uint32` (`source/U8/PORTCPP.H`; the same types to Borland). `python3 tools/widths.py` did it, 4841 places
+in 309 files, and `--check` lists any that come back. A line whose comment says "host int" is left alone.
+
+What the types alone do not settle has a macro in `PORTCPP.H`, the original tokens to Borland:
+
+| Macro | For |
+| --- | --- |
+| `FAR_LONG`, `FAR_PTR`, `FAR_STORE` | a pointer that usecode keeps in 32 bits: selector and offset on the host, so the low word of a string's pointer is still its handle |
+| `PTRLONG` | an unsigned long that holds a pointer and is never saved (`MemHandle`, `mapNames`) |
+| `ENUM16` | enums of 16 bits |
+| `VA_SMALL`, `VA_BEGIN` | 16-bit arguments of variadic functions |
+| `HOST_RETURN`, `HOST_UNREACHED` | a function that ends with no return: what DOS left in AX, read from the disassembly, or 0 where no caller reads it |
+| `POP_BOTH`, `PUT_NEXT` | expressions whose order C++ leaves open, in the order of Borland's code |
+| `SIZE_IS` | the size of a structure that the game reads from a file or a save, checked by both compilers |
+
+- **`portmeasure.py` is stricter**: warnings that mean a lost or made-up value are errors (`STRICT`). All 172
+  sources pass.
+- **Search loops** (usecode 0x70 to 0x73) keep their finder on the usecode stack, which saves hold, and drop it
+  by its DOS size. The host stores it in the same number of bytes, with the kind of search where DOS had the
+  virtual table's address. Not settled: a save from DOS made in the middle of a search loop has that address there.
+- **`printf` and `scanf`** go through `port/u8format.cpp`, which reads Borland's sizes (`%ld` is 32 bits).
+- **Intrinsics**: usecode opcode 0x0F calls `port_intrinsic(number, arguments, bytes)`. It is not written yet.
+
+**The integer audit.** Borland computes in 16 bits and compares an unsigned value with a signed one as unsigned;
+the host does both in 32 bits, signed. `python3 tools/intaudit.py` (Exhume's, taught C++) lists every expression
+where that can change the result: 544 when it was first run. Those that the game's values can reach now have the
+cast that DOS applies (`(uint16)(avatarX - xd + 1) <= x2`), and Borland's code is the same with them: tests on map
+coordinates, heights and footprints; weights and volumes of stacks; missiles; the camera and the shadow squares;
+flags; the row table of a viewport; `NewGumpId::check`; `IntList::removeFromList` of a process that is not listed.
+The rest were read and left: indexes into small tables, string lengths, screen and dialog positions, loop bounds,
+and the skip-shape writers, whose rows never run backwards. A session that differs from DOS is the test of that.
+
+## Step 6: the assembly modules (started 2026-12-14)
+
+Each module the game needs gets a C++ file of its own name in `port/asm/`, begun from the old port's
+(`ultima8-portable/game/`). `port/asm/asmdraw.h` has what the drawing ones share.
+
+`tools/asmtest.py` proves them: it runs the routine's own machine code, out of the U8.EXE that the DOS build
+makes, in an emulator of the processor (Unicorn), and the C++ on the same random input, and compares the
+result and every byte of the memory the two share. `port/tests/asmcases.py` makes the inputs.
+
+```sh
+exhume/.venv/bin/python tools/asmtest.py --dos OUT          # OUT: a build.py --dos run's --out folder
+exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the cases, a new seed
+```
+
+| Modules | Routines | State |
+| --- | --- | --- |
+| The shape drawers, `COLLIDE`, boxes, lines and pixels, viewport copies, screen scrolls (24 modules) | 24 | the same as the original: 9,000 random cases each, and with the undefined-behaviour sanitizer |
+| `CACHENOD`, `RANDINT`, `GETRGB`, `SETRGB` (port accesses compared too) | 32 | the same |
+| `AREAFIND`, `MOTCHECK` (calls to other modules compared too) | 3 | the same |
+| `DLASM`, `VIEWFILE` | 7 | the same |
+| `CALLDTOR` | 1 | a virtual destructor called in place; not tested, as it reads its caller's frame |
+| The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`), the interrupt flag (`INTERUPT`), the sound card (`DAC`, `SBDAC`) | 21 names | not done: they call DOS or the hardware, and go to Exhume's runtime instead |
+
+A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
+records what it was given and answers the same to both; the two records are compared. An object with a vtable
+is made by its own constructor on the host and given the game's vtable in DOS, and compared member by member,
+as the two lay it out differently. A routine that calls DOS or does arithmetic on selectors cannot be run this
+way. Two things it showed:
+
+- **`SDFDXF.ASM` loses its stack** on an uncompressed, translucent, mirrored frame that no side cuts: DOS
+  crashed. The C++ stops with a message there, and the test leaves that input out.
+- **`CPYVD.ASM`'s other routines** are called by nothing, so only `SlamScreen` is there.
+
+## What goes to Exhume
+
+Exhume covered real-mode programs only. The protected-mode work may be offered to it, so whatever is not about
+Ultima 8 belongs in our fork (`KarlClinckspoor/Exhume`, branch `u8-pharlap`), in Exhume's style, with its
+documentation and tests, one subject to a commit. `port/` keeps what depends on the game's own classes.
+
+| In the fork | Where |
+| --- | --- |
+| Protected mode and the Phar Lap calls | `runtime/pharlap/`, `docs/port.md` ("Protected mode and Phar Lap"), `runtime/tests/pharlap_test.c` |
+| `[port] extender = "pharlap"` | `tools/portcfg.py`, `docs/config.md` |
+| `replay.c` and `portable.h` for protected mode and C++ | commit 46c0047 |
+
+| May follow | Now |
+| --- | --- |
+| C++ in the integer audit, and in the other tools as far as it is general | `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` |
+| `printf` and `scanf` with Borland's sizes | `port/u8format.cpp` |
+| Comparing an assembly module with its C in Unicorn, for a program with selectors | `tools/asmtest.py`; to be made general when the modules are done |

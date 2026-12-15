@@ -21,7 +21,7 @@
 #include "IRGUMP.H"
 
 // Inline in the shared headers when this file was built.
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline NewGumpId::NewGumpId(unsigned char type, unsigned char id) { instance = (type << 8) | id; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
 inline unsigned char NewGumpId::getInstance(void) { return instance & 0xff; }
@@ -37,7 +37,7 @@ GumpNotifier::GumpNotifier(unsigned short seconds, NewGump *gump, unsigned short
 	setProcessType(type);
 	f_10 &= ~1;
 	f_70 = flag;
-	int i = -1;
+	int16 i = -1;
 	NewGump *g;
 	for (g = gump; g; g = g->parent)
 		i++;
@@ -87,7 +87,7 @@ ItemRelativeGump::ItemRelativeGump(IRGumpType type, NewGump *parent, Rect r, uns
 	if (parent)
 		while (parent->newGumpList.hasType(0x43, gump))
 			used[gump->newGumpId.getInstance()] = 1;
-	int i;
+	int16 i;
 	for (i = 0; i < 256; i++)
 		if (!used[i])
 		{

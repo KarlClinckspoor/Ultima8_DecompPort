@@ -13,7 +13,7 @@
 // Inline in the shared headers when this file was built.
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
 
 // A full-screen gump that waits for a click on the world.

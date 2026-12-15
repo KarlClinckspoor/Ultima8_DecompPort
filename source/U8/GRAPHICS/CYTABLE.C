@@ -6,22 +6,22 @@
 unsigned char GraphicYtable::verify_ytable(short step, short count)
 {
 	short width = step;
-	unsigned n = count;
-	unsigned i;
+	uint16 n = count;
+	uint16 i;
 
 	if (index == 0)
 		return 0;
 	for (i = 0; i < n; i++)
-		if (index[i] != index[0] + i * width)
+		if (index[i] != (uint16)(index[0] + i * width))
 			return 0;
 	return 1;
 }
 
 unsigned char GraphicYtable::init_ytable(short step, short count, unsigned short start)
 {
-	unsigned long n = (unsigned)count;
-	unsigned long width = (unsigned)step;
-	unsigned i;
+	uint32 n = (uint16)count;
+	uint32 width = (uint16)step;
+	uint16 i;
 
 	if (index)
 		free();

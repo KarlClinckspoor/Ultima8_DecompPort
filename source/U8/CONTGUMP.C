@@ -36,21 +36,21 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline Rect::Rect(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
-inline int Rect::width(void) { return f_04 - f_00 + 1; }
-inline int Rect::height(void) { return f_06 - f_02 + 1; }
-inline NewGumpId::NewGumpId(unsigned i) { instance = i; f_02 = ~instance; f_04 = 0; }
+inline int16 Rect::width(void) { return f_04 - f_00 + 1; }
+inline int16 Rect::height(void) { return f_06 - f_02 + 1; }
+inline NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; }
 inline NewGumpId::NewGumpId(unsigned char type, unsigned char id) { instance = (type << 8) | id; f_02 = ~instance; f_04 = 0; }
 inline unsigned char NewGumpId::getType(void) { return instance >> 8; }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
 inline char Event::isShift(void) { return (data >> 16) & 3; }
 inline char Event::isCtrl(void) { return (data >> 16) & 4; }
 inline char Event::isAlt(void) { return (data >> 16) & 8; }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
-inline void GumpShape::set_frame(int frame) { _frame = frame; }
-inline unsigned char GumpShape::collide(int x, int y) { return drawer->collide(x, y, shape, _frame); }
-inline int CacheFont::width(char *text) { return Font::width(text); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::set_frame(int16 frame) { _frame = frame; }
+inline unsigned char GumpShape::collide(int16 x, int16 y) { return drawer->collide(x, y, shape, _frame); }
+inline int16 CacheFont::width(char *text) { return Font::width(text); }
 inline CacheFont::~CacheFont(void) {}
 
 extern "C" Boolean Collision(void *, Point, Point);
@@ -58,15 +58,15 @@ extern "C" Boolean Collision(void *, Point, Point);
 AvatarStatusGump *theStatGump = 0;
 char *cheatmsg[7] = {"Sunday Cheats", "Monday Cheats", "Tuesday Cheats", "Wednesday Cheats", "Thursday Cheats", "Friday Cheats", "Saterday Cheats"};
 // The day's cheat code, checked against the one typed on the command line.
-unsigned cheats1[7] = {12, 14, 7, 6, 16, 16, 12};
-unsigned long cheats2[7] = {0x2666919cL, 0x22494da3L, 0x4dc36a9eL, 0xa4dda78L, 0x7d5ac187L, 0x59e6db9cL, 0xb51ac973L};
-unsigned long cheats3[7] = {0xbf16fa68L, 0x5506e5eeL, 0x616801fcL, 0xfce5b7d0L, 0xfa05f2a0L, 0x76db25b8L, 0xcbbcda52L};
+uint16 cheats1[7] = {12, 14, 7, 6, 16, 16, 12};
+uint32 cheats2[7] = {0x2666919cL, 0x22494da3L, 0x4dc36a9eL, 0xa4dda78L, 0x7d5ac187L, 0x59e6db9cL, 0xb51ac973L};
+uint32 cheats3[7] = {0xbf16fa68L, 0x5506e5eeL, 0x616801fcL, 0xfce5b7d0L, 0xfa05f2a0L, 0x76db25b8L, 0xcbbcda52L};
 // Where the avatar's paperdoll shows each equipment slot.
 static char equipX[7] = {24, 36, 40, 40, 40, 16, 16};
 static char equipY[7] = {60, 50, 26, 63, 92, 18, 18};
 char *statsText[21] = {"STR", "INT", "DEX", "ARMR", "HITS", "MANA", "WGHT", "FORCE", "INTEL", "DEXT", "ARMR", "COUPS", "MAGIE", "POIDS", "KRAFT", "INTELL.", "GESCH.", "R\232ST.", "TREFF.", "MANA", "LAST"};
 unsigned char ContainerGumpBox::targetModeHack = 0;
-int ContainerGump::gumpCount = 0;
+int16 ContainerGump::gumpCount = 0;
 unsigned char containerGameCheat[1] = {0};
 // Markers around the saved container gumps.
 char contgumpNotice[32] = "CONTAINER GUMPS START HERE";
@@ -271,7 +271,7 @@ void ContainerGumpBox::draw(short x, short y)
 	item = getContents();
 	if (isAvatar())
 	{
-		for (int slot = 5; slot >= 0; slot--)
+		for (int16 slot = 5; slot >= 0; slot--)
 		{
 			item = avatar.getEquip(slot);
 			if (item.isValid())
@@ -295,8 +295,8 @@ void ContainerGumpBox::draw(short x, short y)
 	}
 	else
 	{
-		int xOffset, yOffset, width, height;
-		int gumpX, gumpY;
+		int16 xOffset, yOffset, width, height;
+		int16 gumpX, gumpY;
 		Rect r;
 		while (item.isValid())
 		{
@@ -322,9 +322,9 @@ void ContainerGumpBox::draw(short x, short y)
 				r.moveto(rect.f_00 + 1, r.f_02);
 			if (rect.f_02 > r.f_02)
 				r.moveto(r.f_00, rect.f_02 + 1);
-			if (rect.f_04 - width < r.f_00)
+			if ((int16)(rect.f_04 - width) < r.f_00)
 				r.moveto(rect.f_04 - width, r.f_02);
-			if (rect.f_06 - height < r.f_02)
+			if ((int16)(rect.f_06 - height) < r.f_02)
 				r.moveto(r.f_00, rect.f_06 - height);
 			gumpX = r.f_00 + xOffset - rect.f_00;
 			gumpY = r.f_02 + yOffset - rect.f_02;
@@ -362,7 +362,7 @@ Boolean ContainerGumpBox::findEquipSlot(unsigned short referent)
 		parent->refresh();
 		return 1;
 	}
-	for (int i = 0; i < 6; i++)
+	for (int16 i = 0; i < 6; i++)
 		if (i + 1 == flags.equipType)
 		{
 			if (!avatar.setEquip(i, item.referent))
@@ -387,12 +387,12 @@ Boolean ContainerGumpBox::findEquipSlot(unsigned short referent)
 	return 0;
 }
 
-int ContainerGumpBox::findTarget(short x, short y)
+int16 ContainerGumpBox::findTarget(short x, short y)
 {
 	Referent found = 0;
-	int frameAdd = 0;
-	int dx = get_dx();
-	int dy = get_dy();
+	int16 frameAdd = 0;
+	int16 dx = get_dx();
+	int16 dy = get_dy();
 	Item item = getContents();
 	if (isAvatar())
 		frameAdd = 1;
@@ -409,7 +409,7 @@ int ContainerGumpBox::findTarget(short x, short y)
 	return found;
 }
 
-ContainerGump::ContainerGump(NewGump *parent, unsigned short container, int shape) :
+ContainerGump::ContainerGump(NewGump *parent, unsigned short container, int16 shape) :
 	ItemRelativeGump((IRGumpType)0, parent, Rect(0, 0, 0, 0), container, (IRGumpMove)1, 0, 0, 0),
 	Container(container),
 	GumpShape(shape)
@@ -465,7 +465,7 @@ ContainerGump::~ContainerGump(void)
 	((Container *)this)->andStatus(~CONTAINER_GUMP_OPEN);
 	gumpCount--;
 	if (gumpCount)
-		for (int i = index; i < gumpCount; i++)
+		for (int16 i = index; i < gumpCount; i++)
 			rects[i] = rects[i + 1];
 }
 
@@ -492,9 +492,9 @@ unsigned char ContainerGump::collide(Event &event)
 
 void ContainerGump::commandMouseLeft(Event &event)
 {
-	int code1 = 8;
-	unsigned long code2 = 0x276afae3L;
-	unsigned long code3 = 0x65d5d4a0L;
+	int16 code1 = 8;
+	uint32 code2 = 0x276afae3L;
+	uint32 code3 = 0x65d5d4a0L;
 	Boolean cheat = 0;
 	if (event.isSingle())
 	{
@@ -583,9 +583,9 @@ void ContainerGump::draw(short x, short y)
 		char dex = avatar.getDex();
 		char intel = avatar.getInt();
 		unsigned char hp = avatar.getHp();
-		int mana = avatar.getMana();
-		int weight = (Container(avatar.referent).getContentsWeight() + 9) / 10;
-		int armor = avatar.getArmorClass();
+		int16 mana = avatar.getMana();
+		int16 weight = (int16)(Container(avatar.referent).getContentsWeight() + 9) / 10;
+		int16 armor = avatar.getArmorClass();
 		CacheFont labels((FontType)0);
 		CacheFont numbers((FontType)12);
 		CacheFont low((FontType)13);
@@ -647,24 +647,24 @@ void ContainerGump::positionGump(short referent, short x, short y)
 {
 	Rect avoid;
 	Item item(referent);
-	int left = x - 16;
-	int top = y - 16;
-	int width = rect.width();
-	int height = rect.height();
-	int maxX = 320 - width;
-	int maxY = 200 - height;
-	int bestX = 0;
-	int bestY = 0;
-	unsigned best = 0xffff;
+	int16 left = x - 16;
+	int16 top = y - 16;
+	int16 width = rect.width();
+	int16 height = rect.height();
+	int16 maxX = 320 - width;
+	int16 maxY = 200 - height;
+	int16 bestX = 0;
+	int16 bestY = 0;
+	uint16 best = 0xffff;
 	avoid.set(left, top, x, y);
-	for (int gx = 0; gx < maxX; gx += 8)
-		for (int gy = 0; gy < maxY; gy += 8)
+	for (int16 gx = 0; gx < maxX; gx += 8)
+		for (int16 gy = 0; gy < maxY; gy += 8)
 		{
-			unsigned score = abs(left - (gx + (width >> 1)));
-			score += abs(top - (gy + (height >> 1)));
+			uint16 score = abs((int16)(left - (gx + (width >> 1))));
+			score += abs((int16)(top - (gy + (height >> 1))));
 			rect.moveto(gx, gy);
 			Rect *other = rects;
-			for (int i = 0; i < gumpCount; i++, other++)
+			for (int16 i = 0; i < gumpCount; i++, other++)
 				if (rect.intersects(*other))
 					score += 500;
 			if (rect.intersects(avoid))
@@ -682,11 +682,11 @@ void ContainerGump::positionGump(short referent, short x, short y)
 
 void ContainerGump::load(BaseFile *file)
 {
-	int marker = 0;
-	int ref;
+	int16 marker = 0;
+	int16 ref;
 	unsigned short container;
 	Rect r;
-	int shape, frame;
+	int16 shape, frame;
 	Point offset, start;
 	WorldPoint loc;
 	NewGump *gump = 0;
@@ -734,7 +734,7 @@ void ContainerGump::load(BaseFile *file)
 
 void ContainerGump::save(BaseFile *file)
 {
-	int value = -1;
+	int16 value = -1;
 	NewGump *gump = 0;
 	NewGump *base = Dispatcher::base[0];
 	file->write(contgumpNotice, 32);

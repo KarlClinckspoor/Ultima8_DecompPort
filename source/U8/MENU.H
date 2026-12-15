@@ -1,5 +1,6 @@
 #ifndef MENU_H
 #define MENU_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 
@@ -17,17 +18,17 @@ class PureMenuItemGump : public NewGump
 {
 public:
 	char *text;
-	unsigned f_38;			// right margin
-	unsigned f_3a;			// left margin
+	uint16 f_38;			// right margin
+	uint16 f_3a;			// left margin
 	unsigned char f_3c;		// enabled
 	unsigned char f_3d;		// selected
 
-	PureMenuItemGump(char *, int, unsigned char);
+	PureMenuItemGump(char *, int16, unsigned char);
 	virtual void commandMouseLeft(Event &);
 	virtual void commandMouseMovement(Event &);
 	virtual void commandPrivate(Event &);
 	virtual void draw(short, short) = 0;
-	virtual void getDim(int &, int &) = 0;
+	virtual void getDim(int16 &, int16 &) = 0;
 	virtual void addPullDown(PullDownGump *);
 	char *getText(void);
 	void setText(char *);
@@ -36,9 +37,9 @@ public:
 class MenuItemGump : public PureMenuItemGump
 {
 public:
-	MenuItemGump(char *, int, unsigned char);
+	MenuItemGump(char *, int16, unsigned char);
 	virtual void draw(short, short);
-	virtual void getDim(int &, int &);
+	virtual void getDim(int16 &, int16 &);
 };
 
 class CheckMenuItemGump : public MenuItemGump
@@ -61,14 +62,14 @@ class MenuLineGump : public PureMenuItemGump
 {
 public:
 	virtual void draw(short, short);
-	virtual void getDim(int &, int &);
+	virtual void getDim(int16 &, int16 &);
 };
 
 class MenuGump : public NewGump
 {
 public:
-	int rightMargin;
-	int leftMargin;
+	int16 rightMargin;
+	int16 leftMargin;
 	unsigned char color;
 
 	MenuGump(NewGump *, unsigned char);

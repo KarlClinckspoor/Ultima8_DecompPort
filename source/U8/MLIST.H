@@ -1,5 +1,6 @@
 #ifndef MLIST_H
 #define MLIST_H
+#include "PORTCPP.H"
 
 #ifndef __TURBOC__
 #include <stdarg.h>
@@ -12,11 +13,11 @@ class PidEntry;
 class PidEntry
 {
 public:
-	unsigned value;
+	uint16 value;
 
 	PidEntry(void) {}
-	PidEntry(unsigned v) { value = v; }
-	unsigned getPid(void) { return value & 0x3ff; }
+	PidEntry(uint16 v) { value = v; }
+	uint16 getPid(void) { return value & 0x3ff; }
 	unsigned char isOperator(void) { return (value & 0x400) ? 1 : 0; }
 	unsigned char isPid(void) { return !isOperator(); }
 	unsigned char isPassiveInt(void) { return (value & 0x800) ? 1 : 0; }
@@ -29,30 +30,30 @@ public:
 class List
 {
 public:
-	unsigned count;
-	unsigned linearType;
-	unsigned *data;
+	uint16 count;
+	uint16 linearType;
+	uint16 *data;
 
 	List(void) { count = 0; data = 0; linearType = 0; }
 	~List(void);
 	virtual void load(BaseFile *);
 	virtual void save(BaseFile *);
-	int constructList(unsigned short, ...);
+	int16 constructList(unsigned short, ...);
 #ifndef __TURBOC__
-	int constructListV(unsigned short, va_list);	// the port's: the words from a va_list
+	int16 constructListV(unsigned short, va_list);	// the port's: the words from a va_list
 #endif
 	void clear(void);
-	int addToList(unsigned short);
-	int appendToList(unsigned short);
-	int removeFromList(unsigned short);
-	unsigned getMember(unsigned short);
+	int16 addToList(unsigned short);
+	int16 appendToList(unsigned short);
+	int16 removeFromList(unsigned short);
+	uint16 getMember(unsigned short);
 	void setMember(unsigned short, unsigned short);
-	int isInList(unsigned short);
+	int16 isInList(unsigned short);
 	PidEntry isPidInList(unsigned short);
 	PidEntry isPidInList(unsigned short, unsigned short &);
 	void setListSize(unsigned short);
 	unsigned char isAllocated(void) { return data != 0; }
-	void setLinearType(unsigned type) { linearType = type; }
+	void setLinearType(uint16 type) { linearType = type; }
 };
 
 #endif

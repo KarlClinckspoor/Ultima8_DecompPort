@@ -47,9 +47,9 @@ unsigned char DataTable::data[416] = {
 	0x01, 0x01, 0x05, 0x0a, 0x06, 0x0a, 0x0d, 0x21, 0x00, 0x02, 0x00, 0x00, 0x00
 };
 
-int DataTable::getNumMonsterRecords(void)
+int16 DataTable::getNumMonsterRecords(void)
 {
-	int i;
+	int16 i;
 	for (i = 0; i < 32; i++)
 		if (monsterTypes[i] == 0)
 			break;
@@ -57,9 +57,9 @@ int DataTable::getNumMonsterRecords(void)
 }
 
 // The 1-based record number for a monster shape, or 0 if it has none.
-int DataTable::getMonsterRecord(unsigned short type)
+int16 DataTable::getMonsterRecord(unsigned short type)
 {
-	int i;
+	int16 i;
 	for (i = 0; i < 31; i++)
 		if (monsterTypes[i] == type)
 			return i + 1;

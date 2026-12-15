@@ -98,17 +98,17 @@ void SelectorManager::deallocateSelector(unsigned short sel)
 	currentSelectorCount++;
 }
 
-void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base)
+void SelectorManager::setupDescriptor(unsigned short sel, uint32 base)
 {
 	Desc *desc = LocalDescriptorTable::getDesc(sel);
 
 	desc->setBase(base);
 }
 
-void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base, unsigned long size)
+void SelectorManager::setupDescriptor(unsigned short sel, uint32 base, uint32 size)
 {
 	Desc *desc = LocalDescriptorTable::getDesc(sel);
-	unsigned long pages;
+	uint32 pages;
 
 	desc->setBase(base);
 	if (size > 0x100000L) {
@@ -124,7 +124,7 @@ void SelectorManager::setupDescriptor(unsigned short sel, unsigned long base, un
 }
 
 // Moves every selector based at oldBase to newBase.
-void SelectorManager::remapBase(unsigned long oldBase, unsigned long newBase)
+void SelectorManager::remapBase(uint32 oldBase, uint32 newBase)
 {
 	Desc *desc;
 	unsigned short end = selectorStart + selectorCount;

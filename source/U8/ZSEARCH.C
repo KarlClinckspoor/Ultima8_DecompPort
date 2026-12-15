@@ -11,17 +11,17 @@
 // Starts a usecode loop: over the items in container `range` when item
 // is -1, within `range` of item otherwise, or (type 1) on a surface.
 
-int Searcher::findFirst(char *script, short slot, short range, short item, short scriptSize, SearchType type)
+int16 Searcher::findFirst(char *script, short slot, short range, short item, short scriptSize, SearchType type)
 {
 	local = slot;
 	Item origin(item);
-	int found;
+	int16 found;
 	Referent ref;
 	if (finder)
 		delete finder;
 	if (type == 1)
 	{
-		int what;
+		int16 what;
 		if (range != -1 && item != -1)
 		{
 			what = 3;
@@ -51,8 +51,8 @@ int Searcher::findFirst(char *script, short slot, short range, short item, short
 	}
 	else
 	{
-		int x = origin.getX();
-		int y = origin.getY();
+		int16 x = origin.getX();
+		int16 y = origin.getY();
 		if (type == 0)
 			finder = new RecursiveAreaItemFinder(x - range, y - range, x + range, y + range, script, scriptSize);
 		else
@@ -64,9 +64,9 @@ int Searcher::findFirst(char *script, short slot, short range, short item, short
 }
 
 // Stores the current item in the loop variable and moves on.
-int Searcher::findNext(void)
+int16 Searcher::findNext(void)
 {
-	int found;
+	int16 found;
 	found = *(Referent *)((char *)data + data->bp + local) = found = finder->referent;
 	finder->findNext();
 	return found;

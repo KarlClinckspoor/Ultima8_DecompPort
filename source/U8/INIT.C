@@ -55,17 +55,17 @@
 // Runs one startup step, then traces its line number.
 #define INIT_STEP(step, line)	step; trace(TRACE_STARTUP, "%s %d\r\n", __FILE__, line)
 
-extern "C" int SafeOpenFile(const char *, int);
-extern "C" int CloseFile(int);
+extern "C" int16 SafeOpenFile(const char *, int16);
+extern "C" int16 CloseFile(int16);
 
-int sport = 0x220;
-int sirq = 7;
-int sdrq = 1;
-int sdma = 1;
-int mport = 0x220;
-int mirq = 7;
-int mdrq = 1;
-int mdma = 1;
+int16 sport = 0x220;
+int16 sirq = 7;
+int16 sdrq = 1;
+int16 sdma = 1;
+int16 mport = 0x220;
+int16 mirq = 7;
+int16 mdrq = 1;
+int16 mdma = 1;
 char *ExeName = "u8.exe";
 char *lines = "---------------------------------------------------------------------";
 unsigned char doneIniting = FALSE;
@@ -73,7 +73,7 @@ unsigned char demoing = FALSE;
 unsigned char musicOn;
 unsigned char soundOn;
 LargeGameSystem *theSystem;
-unsigned _openfd[NUM_FILES];
+uint16 _openfd[NUM_FILES];
 FileHandleExtender fileHandleExtender;
 unsigned char old0[4];
 
@@ -82,7 +82,7 @@ inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
 
 FileHandleExtender::FileHandleExtender(void)
 {
-	int i;
+	int16 i;
 
 	_openfd[0] = O_RDONLY | O_DEVICE;
 	_openfd[1] = O_WRONLY | O_DEVICE;
@@ -129,7 +129,7 @@ FileHandleExtender::FileHandleExtender(void)
 
 void FileHandleExtender::uninit(void)
 {
-	int i;
+	int16 i;
 
 	if (closed == FALSE)
 	{
@@ -155,8 +155,8 @@ FileHandleExtender::~FileHandleExtender(void)
 unsigned char FileHandleExtender::check(void)
 {
 	Boolean ok;
-	int i;
-	int handles[NUM_FILES - 5];
+	int16 i;
+	int16 handles[NUM_FILES - 5];
 
 	ok = TRUE;
 	for (i = 0; i < NUM_FILES - 5; i++)
@@ -186,13 +186,13 @@ void pascal UNINITFILEHANDLEEXTENDER(unsigned short)
 	DosExitList(EXLST_EXIT, 0);
 }
 
-int controlBreakHandler(void)
+int16 controlBreakHandler(void)
 {
 	exit(1);
 	return 0;
 }
 
-void initDispatcher(int mode)
+void initDispatcher(int16 mode)
 {
 	new U8Dispatcher(mode);
 	if (!theU8Dispatcher)

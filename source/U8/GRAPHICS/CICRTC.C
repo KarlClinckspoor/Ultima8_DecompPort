@@ -4,14 +4,14 @@
 #include <dos.h>
 #include "CICRTC.H"
 
-unsigned CrtcStatusPort;
-unsigned CrtcAddressRegister;
-unsigned CrtcDataRegister;
-unsigned BiosSegment;
+uint16 CrtcStatusPort;
+uint16 CrtcAddressRegister;
+uint16 CrtcDataRegister;
+uint16 BiosSegment;
 
 void InitializeCrtc(void)
 {
-	unsigned far *crtcPort = (unsigned far *)MK_FP(BiosSegment, 0x63);
+	uint16 far *crtcPort = (uint16 far *)MK_FP(BiosSegment, 0x63);
 	CrtcAddressRegister = *crtcPort;
 	CrtcDataRegister = CrtcAddressRegister + 1;
 	CrtcStatusPort = CrtcDataRegister + 5;

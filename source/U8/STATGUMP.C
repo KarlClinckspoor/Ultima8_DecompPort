@@ -20,9 +20,9 @@ inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
 inline void Rect::set(short x1, short y1, short x2, short y2) { Point::set(x1, y1); f_04 = x2; f_06 = y2; }
 inline Rect::Rect(short x1, short y1, short x2, short y2) { set(x1, y1, x2, y2); }
 inline void NewGump::moveto(short x, short y) { rect.moveto(x, y); }
-inline GumpShape::GumpShape(int shape) { _frame = 0; this->shape = shape; }
+inline GumpShape::GumpShape(int16 shape) { _frame = 0; this->shape = shape; }
 inline Rect GumpShape::get_rect(void) { return drawer->get_rect(shape, _frame); }
-inline void GumpShape::draw(int x, int y) { drawer->draw(x, y, shape, _frame); }
+inline void GumpShape::draw(int16 x, int16 y) { drawer->draw(x, y, shape, _frame); }
 
 void closeStatusGump(void)
 {
@@ -98,7 +98,7 @@ void AvatarStatusGump::draw(short x, short y)
 {
 	GumpShape::draw(x, y);
 	Npc npc(item);
-	long len = npc.getHp() * 14 / (npc.getStr() * 2);
+	int32 len = npc.getHp() * 14 / (npc.getStr() * 2);
 	len--;
 	if (len >= 14)
 		len = 13;
@@ -108,7 +108,7 @@ void AvatarStatusGump::draw(short x, short y)
 		DrawLine(GlobalVport::global_ptr, x + 7, rect.f_06 - rect.f_02 + y - 6, x + 7, y + (rect.f_06 - rect.f_02 - 6 - len), 39);
 		DrawLine(GlobalVport::global_ptr, x + 8, rect.f_06 - rect.f_02 + y - 6, x + 8, y + (rect.f_06 - rect.f_02 - 6 - len), 37);
 	}
-	len = npc.getMana() * 14 / (npc.getInt() * 2);
+	len = (int16)(npc.getMana() * 14) / (npc.getInt() * 2);
 	len--;
 	if (len >= 14)
 		len = 13;

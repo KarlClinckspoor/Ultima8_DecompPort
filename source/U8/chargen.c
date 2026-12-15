@@ -9,7 +9,7 @@
 #include "ERROR.H"
 #include "chargen.H"
 
-extern "C" unsigned char *getRomFontPtr(int);
+extern "C" unsigned char *getRomFontPtr(int16);
 
 unsigned short textBufferSeg;
 CharacterGenerator charGen;
@@ -35,7 +35,7 @@ void CharacterGenerator::setSeg(unsigned short seg)
 // Glyphs are 8x14; the small font keeps every other column and drops the top and bottom rows.
 void CharacterGenerator::writeChar(short x, short y, char c)
 {
-	int row = 14;
+	int16 row = 14;
 	unsigned char *glyph = font + c * 14;
 	unsigned char *dest = screen + x + y * 320;
 
@@ -67,7 +67,7 @@ void CharacterGenerator::writeString(short x, short y, char *s)
 {
 	short startX = x;
 	short startY = y;
-	int line = 0;
+	int16 line = 0;
 
 	while (*s)
 	{

@@ -1,5 +1,6 @@
 #ifndef KTEXTED_H
 #define KTEXTED_H
+#include "PORTCPP.H"
 
 #include "DISPATCH.H"
 #include "TEXTEDIT.H"
@@ -18,8 +19,8 @@ public:
 	CacheFont *font;
 	char *text;
 	char *backup;		// restored by Escape
-	int line;
-	int col;
+	int16 line;
+	int16 col;
 
 	KillerTextEditGump(unsigned char, NewGump *, char *, Rect);
 	virtual ~KillerTextEditGump(void);
@@ -28,10 +29,10 @@ public:
 	virtual void draw(short, short);
 	void clearText(void);
 	void nullLine(short);
-	int getLen(short);
+	int16 getLen(short);
 	void insertTo(short, short);
-	int findLastSpace(short);
-	int findFirstSpace(short);
+	int16 findLastSpace(short);
+	int16 findFirstSpace(short);
 	void output(char);
 	void deleteChar(short, short);
 	void printLine(short);

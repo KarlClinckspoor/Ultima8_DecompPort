@@ -11,12 +11,12 @@
 #include "..\PORTCPP.H"
 #endif
 
-unsigned MouseDevice::original_handler_mask = 0;
-unsigned MouseDevice::original_handler[2] = {0, 0};
+uint16 MouseDevice::original_handler_mask = 0;
+uint16 MouseDevice::original_handler[2] = {0, 0};
 unsigned char MouseDevice::installed_flag;
-unsigned MouseDevice::number_of_buttons;
-unsigned MouseDevice::mouseLastX;
-unsigned MouseDevice::mouseLastY;
+uint16 MouseDevice::number_of_buttons;
+uint16 MouseDevice::mouseLastX;
+uint16 MouseDevice::mouseLastY;
 MouseHandler *MouseHandler::handlers[4];
 
 MouseDevice::MouseDevice(void)
@@ -32,7 +32,7 @@ MouseDevice::~MouseDevice(void)
 void MouseDevice::init(void)
 {
 #ifdef REPLAY
-	unsigned answer, buttons;
+	uint16 answer, buttons;
 
 	_AX = 0;
 	geninterrupt(0x33);
@@ -42,7 +42,7 @@ void MouseDevice::init(void)
 		installed_flag = 1;
 	else
 		installed_flag = 0;
-	number_of_buttons = (unsigned)RECORDED(RV_MOUSE_BUTTONS, buttons);
+	number_of_buttons = (uint16)RECORDED(RV_MOUSE_BUTTONS, buttons);
 #else
 	_AX = 0;
 	geninterrupt(0x33);
@@ -62,7 +62,7 @@ void MouseDevice::init(void)
 	install_mouse_hook();
 }
 
-int MouseDevice::reset(void)
+int16 MouseDevice::reset(void)
 {
 	_AX = 0;
 	geninterrupt(0x33);
@@ -98,7 +98,7 @@ void MouseDevice::remove_mouse_hook(void)
 }
 
 // These four set only AL, so AH must already be 0.
-void MouseDevice::move_to(int x, int y)
+void MouseDevice::move_to(int16 x, int16 y)
 {
 	_AL = 4;
 	_CX = x;
@@ -106,7 +106,7 @@ void MouseDevice::move_to(int x, int y)
 	geninterrupt(0x33);
 }
 
-void MouseDevice::set_x_bounds(int min, int max)
+void MouseDevice::set_x_bounds(int16 min, int16 max)
 {
 	_AL = 7;
 	_CX = min;
@@ -114,7 +114,7 @@ void MouseDevice::set_x_bounds(int min, int max)
 	geninterrupt(0x33);
 }
 
-void MouseDevice::set_y_bounds(int min, int max)
+void MouseDevice::set_y_bounds(int16 min, int16 max)
 {
 	_AL = 8;
 	_CX = min;
@@ -122,7 +122,7 @@ void MouseDevice::set_y_bounds(int min, int max)
 	geninterrupt(0x33);
 }
 
-void MouseDevice::set_speed(int x, int y)
+void MouseDevice::set_speed(int16 x, int16 y)
 {
 	_AL = 0x0F;
 	_CX = x;
@@ -130,14 +130,14 @@ void MouseDevice::set_speed(int x, int y)
 	geninterrupt(0x33);
 }
 
-int MouseDevice::get_last_x(void)
+int16 MouseDevice::get_last_x(void)
 {
 	if (fakeStackOverflowFlag)
 		Fatal("mouse stack overflow");
 	return mouseLastX;
 }
 
-int MouseDevice::get_last_y(void)
+int16 MouseDevice::get_last_y(void)
 {
 	if (fakeStackOverflowFlag)
 		Fatal("mouse stack overflow");
@@ -147,7 +147,7 @@ int MouseDevice::get_last_y(void)
 // Pins the pointer where it is by shrinking both ranges to its position.
 void MouseDevice::freeze(void)
 {
-	int x, y;
+	int16 x, y;
 
 #ifdef REPLAY
 	x = u8RpMouseX;	// where the last poll left the pointer, as recorded
@@ -190,20 +190,20 @@ char MouseDevice::is_installed(void)
 	return installed_flag;
 }
 
-int MouseDevice::get_number_of_buttons(void)
+int16 MouseDevice::get_number_of_buttons(void)
 {
 	return number_of_buttons;
 }
 
-void MouseDevice::set_bounds(int left, int top, int right, int bottom)
+void MouseDevice::set_bounds(int16 left, int16 top, int16 right, int16 bottom)
 {
 	set_x_bounds(left, right);
 	set_y_bounds(top, bottom);
 }
 
-MouseHandler::MouseHandler(unsigned m)
+MouseHandler::MouseHandler(uint16 m)
 {
-	for (int i = 0; i < 4; i++) {
+	for (int16 i = 0; i < 4; i++) {
 		if (handlers[i] == 0) {
 			mask = m;
 			slot = i;

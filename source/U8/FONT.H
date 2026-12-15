@@ -1,5 +1,6 @@
 #ifndef FONT_H
 #define FONT_H
+#include "PORTCPP.H"
 
 class Font;
 class Rect;
@@ -7,32 +8,32 @@ class Rect;
 class Font
 {
 public:
-	int cursorX;
-	int cursorY;
-	int xSpacing;
-	int ySpacing;
+	int16 cursorX;
+	int16 cursorY;
+	int16 xSpacing;
+	int16 ySpacing;
 
 	Font(void);
-	virtual void drawChar(int, int, unsigned char) = 0;
+	virtual void drawChar(int16, int16, unsigned char) = 0;
 	virtual ~Font(void);
-	virtual int height(char *);
-	virtual int width(char *);
-	virtual void dim(char *, int &, int &);
-	virtual int height(char) = 0;
-	virtual int width(char) = 0;
-	virtual void dim(char, int &, int &) = 0;
-	virtual int getBaseLine(void) = 0;
+	virtual int16 height(char *);
+	virtual int16 width(char *);
+	virtual void dim(char *, int16 &, int16 &);
+	virtual int16 height(char) = 0;
+	virtual int16 width(char) = 0;
+	virtual void dim(char, int16 &, int16 &) = 0;
+	virtual int16 getBaseLine(void) = 0;
 	void print(unsigned char);
 	void print(char *);
-	int print(int, char *);
-	void printf(int, int, char, char *, ...);
-	int printf(int, int, char *, ...);
-	void printf(int, int, int, char *, ...);
+	int16 print(int16, char *);
+	void printf(int16, int16, char, char *, ...);
+	int16 printf(int16, int16, char *, ...);
+	void printf(int16, int16, int16, char *, ...);
 	void printf(char *, ...);
-	void getRect(Rect &, int, int, char *);
-	void gotoXY(int, int);
-	void setXSpacing(int);
-	void setYSpacing(int);
+	void getRect(Rect &, int16, int16, char *);
+	void gotoXY(int16, int16);
+	void setXSpacing(int16);
+	void setYSpacing(int16);
 };
 
 class GlobalFont
@@ -56,7 +57,7 @@ public:
 #ifdef __TURBOC__
 extern "C" void *getRomFontPtr(void);
 #else
-extern "C" void *getRomFontPtr(int);
+extern "C" void *getRomFontPtr(int16);
 #endif
 
 #endif

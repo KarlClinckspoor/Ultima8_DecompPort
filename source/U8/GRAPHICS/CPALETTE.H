@@ -1,5 +1,6 @@
 #ifndef CPALETTE_H
 #define CPALETTE_H
+#include "PORTCPP.H"
 
 class MemHandle;
 class RGB;
@@ -8,7 +9,7 @@ class RGB;
 class PaletteData
 {
 public:
-	int count;
+	int16 count;
 	unsigned char start;
 	RGB *colors;
 
@@ -21,8 +22,8 @@ public:
 	void init(MemHandle &);
 	void init(unsigned char, short, RGB *);
 	void grab(void);
-	void activate(unsigned char, short, int);
-	void activate(int steps) { activate(start, count, steps); }
+	void activate(unsigned char, short, int16);
+	void activate(int16 steps) { activate(start, count, steps); }
 	void grab(unsigned char, short);
 	void clear(RGB &, unsigned char, short);
 	void copy_from(PaletteData &, unsigned char, short);
@@ -35,8 +36,8 @@ class Palette : public PaletteData
 {
 public:
 	void init(MemHandle &);
-	void fade_to_color(RGB &, int, unsigned char, short);
-	void fade_from_color(RGB &, int, unsigned char, short);
+	void fade_to_color(RGB &, int16, unsigned char, short);
+	void fade_from_color(RGB &, int16, unsigned char, short);
 };
 
 extern "C" void pascal GETCOLORBANKRGB(unsigned char, short, RGB *);

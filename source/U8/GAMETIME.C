@@ -55,7 +55,7 @@ Animation::Animation(void)
 	setDaemon();
 }
 
-void Animation::interruptHandler(unsigned long event, unsigned long)
+void Animation::interruptHandler(uint32 event, uint32)
 {
 	switch (event)
 	{
@@ -112,32 +112,32 @@ void initGameTime(void)
 	}
 }
 
-long TimeInGameLoops(void)
+int32 TimeInGameLoops(void)
 {
 	return theGameTime->loops;
 }
 
-long TimeInSeconds(void)
+int32 TimeInSeconds(void)
 {
 	return theAnimation->f_40 / TICKS_PER_SECOND;
 }
 
-long TimeInMinutes(void)
+int32 TimeInMinutes(void)
 {
 	return theAnimation->f_40 / (60 * TICKS_PER_SECOND);
 }
 
-long TimeInGameHours(void)
+int32 TimeInGameHours(void)
 {
 	return theAnimation->f_44;
 }
 
-void SetTimeInSeconds(long seconds)
+void SetTimeInSeconds(int32 seconds)
 {
 	theAnimation->setTicks(seconds * TICKS_PER_SECOND);
 }
 
-void SetTimeInMinutes(long minutes)
+void SetTimeInMinutes(int32 minutes)
 {
 	theAnimation->setTicks(minutes * (60 * TICKS_PER_SECOND));
 }
