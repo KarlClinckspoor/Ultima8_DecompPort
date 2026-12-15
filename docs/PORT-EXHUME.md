@@ -147,6 +147,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | The assembly modules in C++ (step 6); `port/ailgame.h`, so that Exhume's AIL library builds | 85 |
 | The DOS-only sources (below), and `NEWHOOK.ASM`'s flag | 62 |
 | The keyboard and the reads behind the hooks (`port/u8input.cpp`) | 58 |
+| Borland's file name, drive, memory, Ctrl-Break and console calls, in Exhume's library | 43 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -160,11 +161,11 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
 
-The 58: the XMIDI driver's entry points, `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link
-yet), Borland's console, memory and directory calls (`gotoxy`, `textmode`, `window`, `movmem`, `setmem`,
-`fnsplit`, `_dos_findfirst` and the rest), the inline constructors, `DCMP8` (the speech decoder, in `lib/`), and
-the port's own `port_intrinsic`, `port_debug_break` and `u8_void_main`, and Exhume's `port_log` and
-`port_fatal`, which its platform files define.
+The 43: the XMIDI driver's entry points, `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link
+yet), the inline constructors, `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
+`port_debug_break` and `u8_void_main`, and Exhume's `port_log` and `port_fatal`, which its platform files
+define. `port/u8compat.h` no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h`
+among them), and it includes them inside `extern "C"`.
 
 **The keyboard.** Ultima 8 reads its keys through the BIOS (int 16h), so the platform's scan codes go to
 Exhume's BIOS keyboard (`runtime/port/sys/bioskbd.c`, added for this; `getch`, `kbhit` and `bioskey` too),
@@ -327,6 +328,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | `ail_lock`, for a game's own sound code | `runtime/port/sound/ail.c`, `aildrv.h` |
 | The PIT's channel 0, and `AIL_GAME_PIT` for a game whose kernel owns the PIT | `runtime/port/sys/pit.c`, `runtime/port/sound/ail.c`, `runtime/tests/pit_test.c`, `docs/port.md` |
 | The BIOS's keyboard: int 16h, `bioskey`, `getch`, `kbhit` | `runtime/port/sys/bioskbd.c`, `runtime/tests/bioskbd_test.c`, `docs/port.md` |
+| Borland's `fnsplit`, `fnmerge`, `movmem`, `setmem`, `_fstrlen`, `_fmemcpy`, `_dos_findfirst`, the drives, `ctrlbrk`, conio's window | `runtime/port/sys/borland.c`, `runtime/port/include/` (`direct.h` new), `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |
