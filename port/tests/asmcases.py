@@ -2,7 +2,7 @@
 of a random.Random that makes one Case. Sizes and corners stay what a caller can pass: the originals
 do not check them all, and count through 65536 where DOS would have faulted."""
 import struct
-from asmtest import Case, P, S, Vport, W
+from asmtest import Case, L, Linear, P, S, Vport, W
 
 SCREEN = 320 * 200
 
@@ -100,7 +100,6 @@ def collision(rng):
 
 def Pair(x, y):
     """A Point by value: two words, which the host passes in one register."""
-    from asmtest import L
     v = (x & 0xFFFF) | (y & 0xFFFF) << 16
     return L(v - (1 << 32) if v >> 31 else v)
 
@@ -172,6 +171,64 @@ def scroll(*axes):
     return make
 
 
+NODE = struct.Struct('<HHiBiiiii')      # CACHE.H's CacheNode: type, handle, size, sizeDiff, sum, next, prev, less, more
+
+
+def cache(*kinds, result=None):
+    """A CacheNodePtr method over a cache of up to 12 nodes whose links are any of them, a node's own
+    offset among them. KINDS is the arguments after this: 'node', 'size', 'shift', 'byte' or 'word'.
+    For 'shift' there is room in front of the node."""
+    def make(rng):
+        at, offsets = rng.randrange(40), []
+        for _ in range(rng.randint(1, 12)):
+            offsets.append(at)
+            at += NODE.size + rng.choice([0, rng.randrange(60), rng.randrange(2000)])
+        data = bytearray(rng.randbytes(at + 200))
+        for o in offsets:
+            NODE.pack_into(data, o, rng.randrange(65536), rng.randrange(65536), rng.randrange(0, 1 << 20), rng.randrange(256),
+                           rng.randrange(1 << 30), *(rng.choice(offsets) for _ in range(4)))
+        this = rng.choice(offsets)
+        args = [P('this', 8)]
+        for kind in kinds:
+            args.append({'node': lambda: L(rng.choice(offsets)), 'size': lambda: L(rng.randrange(1 << 24)),
+                         'shift': lambda: L(rng.randint(0, min(this, 100))), 'byte': lambda: W(rng.randrange(256)),
+                         'word': lambda: W(rng.randrange(65536))}[kind]())
+        variables = {f'CacheNodePtr::{n}': struct.pack('<I', rng.choice(offsets)) for n in ('blockRoot', 'freeRoot', 'cache', 'largestFreeNode')}
+        variables['CacheNodePtr::freeBytes'] = struct.pack('<i', rng.randrange(1 << 24))
+        variables['CacheNodePtr::memBase'] = P('cache')
+        variables['CacheNodePtr::base'] = Linear('cache')
+        return Case(args, {'cache': bytes(data), 'this': bytes(8) + struct.pack('<I', this)}, result, variables)
+    return make
+
+
+def dummies(rng):
+    """setDummyNodes is static: the roots are apart, and the first node two headers in."""
+    case = cache()(rng)
+    start = rng.randrange(100)
+    for n, o in (('cache', start), ('blockRoot', start), ('freeRoot', start + NODE.size)):
+        case.dgroup[f'CacheNodePtr::{n}'] = struct.pack('<I', o)
+    case.args = []
+    return case
+
+
+def seeded(*limits, result='w'):
+    """A random number function after the seed is set and, so that the low bit is not always 1, RandInt
+    is called a few times."""
+    def make(rng):
+        before = [('SetRandomSeed', [L(rng.choice([0, 0x0BAD0BAD, 0xFFFFFFFF, rng.randrange(1 << 32)]))])]
+        before += [('RandInt', [])] * rng.randrange(4)
+        return Case([W(rng.choice([0, 1, 0xFFFF, rng.randrange(65536), rng.randrange(100)])) for _ in limits], {}, result,
+                    before=before)
+    return make
+
+
+def palette(count):
+    def make(rng):
+        args = [W(rng.randrange(256))] + ([W(rng.choice([1, 256, rng.randint(1, 300)]))] if count else [])
+        return Case([*args, P('colours', 16)], {'colours': rng.randbytes(1000)}, pascal=True)
+    return make
+
+
 CASES = {
     'SkipDraw': drawer(0), 'FlipSkipDraw': drawer(0, flip=True),
     'SkipTransformDraw': drawer(1), 'FlipSkipTransformDraw': drawer(1, flip=True),
@@ -182,5 +239,16 @@ CASES = {
     'SaveRect': block, 'RestoreRect': block,
     'MoveScreenUp': scroll('y'), 'MoveScreenDown': scroll('y'), 'MoveScreenLeft': scroll('x'), 'MoveScreenRight': scroll('x'),
     'MoveScreenUpLeft': scroll('x', 'y'), 'MoveScreenUpRight': scroll('x', 'y'),
+    **{f'CacheNodePtr::{n}': cache() for n in ('freeSpaceToBlockMru', 'makeMru', 'addToFreeChain')},
+    'CacheNodePtr::unlinkFromMruThread': cache(result='w'),
+    **{f'CacheNodePtr::{n}': cache('node') for n in (
+        'blockThreadInsertAfter', 'mruThreadReplace', 'setMergeLink', 'reset', 'shiftUpSet', 'setNext', 'setPrev')},
+    'CacheNodePtr::setDummyNodes': dummies,
+    **{f'CacheNodePtr::{n}': cache(result='l') for n in ('getSize', 'getLess', 'getMore', 'getNext', 'getPrev')},
+    **{f'CacheNodePtr::{n}': cache(result='w') for n in ('getHandle', 'getSizeDiff', 'getType')},
+    'CacheNodePtr::setSize': cache('size'), 'CacheNodePtr::setType': cache('word'), 'CacheNodePtr::setSizeDiff': cache('byte'),
+    'CacheNodePtr::setHandle': cache('word'), 'CacheNodePtr::shiftFreeBlock': cache('shift'),
+    'RandInt': seeded(), 'Ultima5Random': seeded('a', 'b'), 'PseudoRandom': seeded('n'), 'GetRandomSeed': seeded(result='l'),
+    'GETCOLORBANKRGB': palette(True), 'SETCOLORBANKRGB': palette(True), 'SETCOLORRGB': palette(False),
     'MoveScreenDownLeft': scroll('x', 'y'), 'MoveScreenDownRight': scroll('x', 'y'),
 }

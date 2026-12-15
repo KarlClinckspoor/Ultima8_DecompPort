@@ -231,7 +231,8 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | Modules | Routines | State |
 | --- | --- | --- |
 | The shape drawers, `COLLIDE`, boxes, lines and pixels, viewport copies, screen scrolls (24 modules) | 24 | the same as the original: 9,000 random cases each, and with the undefined-behaviour sanitizer |
-| `CACHENOD`, `AREAFIND`, `MOTCHECK`, `DLASM` and the rest | 63 names | not done |
+| `CACHENOD`, `RANDINT`, `GETRGB`, `SETRGB` (port accesses compared too) | 32 | the same |
+| `AREAFIND`, `MOTCHECK`, `DLASM`, `VIEWFILE`, `CALLDTOR`, the DOS files, the interrupt flag, the sound card | 31 names | not done; the first three call other modules, which the test cannot follow yet |
 
 A routine that calls DOS or does arithmetic on selectors cannot be run this way. Two things it showed:
 

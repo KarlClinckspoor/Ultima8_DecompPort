@@ -51,6 +51,11 @@ class S:
     def __init__(self, block): self.block = block
 
 
+class Linear:
+    """The linear address of a shared block (for a variable only)."""
+    def __init__(self, block): self.block = block
+
+
 class Vport:
     """A pointer to a Vport: the block its pixels are in, where in the block 'obj' its row offsets
     are, and its clip rectangle. The pointer in it differs between the two, so each has its own."""
@@ -58,10 +63,16 @@ class Vport:
 
 
 class Case:
-    """One call: the arguments, the shared blocks' contents by name, the result's type ('w', 'b' or
-    None), and whether a difference in a block matters (names in ignore do not)."""
-    def __init__(self, args, blocks, result=None, dgroup=None):
+    """One call: the arguments, the shared blocks' contents by name, the result's type ('w', 'b', 'l'
+    or None), and DGROUP, the game's variables by name: bytes, which are compared afterwards, or a P
+    or Linear, which are set and not compared. BEFORE is calls to make first, (name, arguments), their
+    results not looked at. PASCAL is the order the arguments are pushed in."""
+    def __init__(self, args, blocks, result=None, dgroup=None, before=(), pascal=False):
         self.args, self.blocks, self.result, self.dgroup = args, blocks, result, dgroup or {}
+        self.before, self.pascal = before, pascal
+
+    def variables(self):
+        return {n: v for n, v in self.dgroup.items() if isinstance(v, bytes)}
 
 
 class Dos:
@@ -77,17 +88,28 @@ class Dos:
         for seg, off, name in re.findall(r'^ ([0-9A-F]{4}):([0-9A-F]{4})\s+(?:idle)?\s*(\S.*)$',
                                          (folder / 'U8.MAP').read_text(errors='replace'), re.M):
             if not re.match(r'[0-9A-F]{4} C=', name):
-                self.names.setdefault(name.strip().lstrip('_'), (int(seg, 16), int(off, 16)))
+                name = name.strip().lstrip('_')
+                for n in (name, name.split('(')[0]):
+                    self.names.setdefault(n, (int(seg, 16), int(off, 16)))
         self.u = u = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_16)
         u.mem_map(0, 0x110000)
         self.stray = None
         self.loaded = None
         self.data = bytes(self._image(DGROUP))
+        u.hook_add(unicorn.UC_HOOK_INSN, self._out, aux1=x.UC_X86_INS_OUT)
+        u.hook_add(unicorn.UC_HOOK_INSN, self._in, aux1=x.UC_X86_INS_IN)
         for low, high in ((0, DATA * 16), (FIRST * 16 + MAX_BLOCKS * BLOCK, 0x10FFFF)):
             u.hook_add(unicorn.UC_HOOK_MEM_WRITE, self._stray, begin=low, end=high - 1)
 
     def _stray(self, u, access, address, size, value, _):
         self.stray = self.stray or address
+
+    def _out(self, u, port, size, value, _):
+        self.ports.append((port, value))
+
+    def _in(self, u, port, size, _):
+        self.ports.append((port, 'read'))
+        return port_gives(len(self.ports))
 
     @staticmethod
     def _segment(exe, entry, shift):
@@ -121,6 +143,26 @@ class Dos:
         return image
 
     def call(self, name, case, blocks):
+        u = self.u
+        u.mem_write(DATA * 16, self.data)
+        para = {b: FIRST + i * 0x1000 for i, b in enumerate(case.blocks)}
+        for where, v in case.dgroup.items():
+            if isinstance(v, P): v = struct.pack('<HH', v.off, para[v.block])
+            elif isinstance(v, Linear): v = struct.pack('<I', para[v.block] * 16)
+            u.mem_write(DATA * 16 + self.names[where][1], v)
+        for b, content in blocks.items():
+            u.mem_write(para[b] * 16, content)
+        self.stray, self.ports = None, []
+        for first, args in case.before:
+            self._enter(first, args, case.pascal, para)
+        result = self._enter(name, case.args, case.pascal, para)
+        if self.stray is not None:
+            raise RuntimeError(f'the original wrote outside the shared memory, at {self.stray:05X}')
+        out = {b: bytes(u.mem_read(para[b] * 16, BLOCK)) for b in case.blocks}
+        near = {n: bytes(u.mem_read(DATA * 16 + self.names[n][1], len(v))) for n, v in case.variables().items()}
+        return result, out, near, self.ports
+
+    def _enter(self, name, arguments, pascal, para):
         x, u = self.x, self.u
         seg, off = self.names[name]
         if self.loaded != seg:
@@ -128,14 +170,8 @@ class Dos:
             u.mem_write(CODE * 16, bytes(self._image(seg)))
             self.loaded = seg
             u.ctl_remove_cache(CODE * 16, CODE * 16 + BLOCK)
-        u.mem_write(DATA * 16, self.data)
-        for where, value in case.dgroup.items():
-            u.mem_write(DATA * 16 + self.names[where][1], value)
-        para = {b: FIRST + i * 0x1000 for i, b in enumerate(case.blocks)}
-        for b, content in blocks.items():
-            u.mem_write(para[b] * 16, content)
         objects, stack = 0x8000, b''
-        for a in case.args:
+        for a in reversed(arguments) if pascal else arguments:
             if isinstance(a, W): stack += struct.pack('<H', a.v & 0xFFFF)
             elif isinstance(a, L): stack += struct.pack('<I', a.v & 0xFFFFFFFF)
             elif isinstance(a, S): stack += struct.pack('<H', para[a.block])
@@ -150,38 +186,62 @@ class Dos:
         for reg, v in ((x.UC_X86_REG_SS, STACK), (x.UC_X86_REG_SP, sp - 4), (x.UC_X86_REG_DS, DATA), (x.UC_X86_REG_ES, 0),
                        (x.UC_X86_REG_EFLAGS, 2), (x.UC_X86_REG_EAX, 0), (x.UC_X86_REG_EDX, 0), (x.UC_X86_REG_CS, CODE)):
             u.reg_write(reg, v)
-        self.stray = None
         u.emu_start(CODE * 16 + off, STACK * 16 + RETURN, count=LIMIT)
-        if u.reg_read(x.UC_X86_REG_CS) != STACK or u.reg_read(x.UC_X86_REG_SP) != sp:
+        if u.reg_read(x.UC_X86_REG_CS) != STACK or u.reg_read(x.UC_X86_REG_SP) != (0x7F00 if pascal else sp):
             raise RuntimeError('the original did not return')
-        if self.stray is not None:
-            raise RuntimeError(f'the original wrote outside the shared memory, at {self.stray:05X}')
-        out = {b: bytes(u.mem_read(para[b] * 16, BLOCK)) for b in case.blocks}
-        near = {n: bytes(u.mem_read(DATA * 16 + self.names[n][1], len(v))) for n, v in case.dgroup.items()}
-        return u.reg_read(x.UC_X86_REG_AX) | u.reg_read(x.UC_X86_REG_DX) << 16, out, near
+        return u.reg_read(x.UC_X86_REG_AX) | u.reg_read(x.UC_X86_REG_DX) << 16
+
+
+def port_gives(n):
+    """What the nth port access gives, if it is a read. port/tests/asmhost.cpp has the same."""
+    return n * 37 + 11 & 255
 
 
 class Host:
-    def __init__(self, lib):
-        self.lib = lib = ctypes.CDLL(str(lib))
+    def __init__(self, path):
+        self.lib = lib = ctypes.CDLL(str(path))
+        self.names = {}             # as the game writes them, to the symbols
+        plain, pretty = (subprocess.run(['nm', '-D', '--defined-only', *how, str(path)], capture_output=True, text=True,
+                                        check=True).stdout.splitlines() for how in ([], ['-C']))
+        for a, b in zip(plain, pretty):
+            symbol, name = a.split(' ', 2)[2], b.split(' ', 2)[2]
+            for n in (name, name.split('(')[0]):
+                self.names.setdefault(n, symbol)
         lib.sel_map.restype, lib.sel_map.argtypes = ctypes.c_uint16, [ctypes.c_uint32] * 2
         lib.sel_host.restype, lib.sel_host.argtypes = ctypes.c_void_p, [ctypes.c_uint32]
         lib.sel_own.argtypes = [ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint32]
-        self.sel, self.at = [], []
+        self.sel, self.at, self.linear = [], [], []
         for i in range(MAX_BLOCKS):
             linear = 0x200000 + i * 2 * BLOCK
             self.sel.append(lib.sel_map(linear, BLOCK))
             self.at.append(lib.sel_host(linear))
+            self.linear.append(linear)
             lib.sel_own(self.sel[i], linear, BLOCK)
 
     def call(self, name, case, blocks):
         n = {b: i for i, b in enumerate(case.blocks)}
         for b, content in blocks.items():
             ctypes.memmove(self.at[n[b]], content, BLOCK)
-        for where, value in case.dgroup.items():
-            ctypes.memmove(ctypes.addressof(ctypes.c_char.in_dll(self.lib, where)), value, len(value))
+        for where, v in case.dgroup.items():
+            if isinstance(v, P): v = struct.pack('<Q', self.at[n[v.block]] + v.off)
+            elif isinstance(v, Linear): v = struct.pack('<I', self.linear[n[v.block]])
+            ctypes.memmove(self._variable(where), v, len(v))
+        ctypes.c_int.in_dll(self.lib, 'portCount').value = 0
+        for first, args in case.before:
+            self._enter(first, args, None, n)
+        result = self._enter(name, case.args, case.result, n)
+        out = {b: ctypes.string_at(self.at[n[b]], BLOCK) for b in case.blocks}
+        near = {w: ctypes.string_at(self._variable(w), len(v)) for w, v in case.variables().items()}
+        count = ctypes.c_int.in_dll(self.lib, 'portCount').value
+        log = (ctypes.c_int * (2 * count)).in_dll(self.lib, 'portLog')
+        return result, out, near, [(log[i], 'read' if log[i + 1] < 0 else log[i + 1]) for i in range(0, 2 * count, 2)]
+
+    def _variable(self, name):
+        return ctypes.addressof(ctypes.c_char.in_dll(self.lib, self.names[name]))
+
+    def _enter(self, name, arguments, result, n):
         args, keep = [], []
-        for a in case.args:
+        for a in arguments:
             if isinstance(a, W): args.append(ctypes.c_int16(a.v & 0xFFFF))
             elif isinstance(a, L): args.append(ctypes.c_int32(a.v))
             elif isinstance(a, S): args.append(ctypes.c_uint16(self.sel[n[a.block]]))
@@ -190,12 +250,9 @@ class Host:
                 v = struct.pack('<HQB4hBB', self.sel[n[a.block]], self.at[n['obj']] + a.ytable, 0, *a.rect, 0, 0)
                 keep.append(ctypes.create_string_buffer(v))
                 args.append(keep[-1])
-        f = getattr(self.lib, name)
-        f.restype = {'w': ctypes.c_uint16, 'b': ctypes.c_uint8, 'l': ctypes.c_uint32, None: None}[case.result]
-        r = f(*args)
-        out = {b: ctypes.string_at(self.at[n[b]], BLOCK) for b in case.blocks}
-        near = {w: ctypes.string_at(ctypes.addressof(ctypes.c_char.in_dll(self.lib, w)), len(v)) for w, v in case.dgroup.items()}
-        return r or 0, out, near
+        f = getattr(self.lib, self.names[name])
+        f.restype = {'w': ctypes.c_uint16, 'b': ctypes.c_uint8, 'l': ctypes.c_uint32, None: None}[result]
+        return f(*args) or 0
 
 
 def build(cxx, tmp, sanitize):
@@ -228,6 +285,9 @@ def compare(case, dos, host):
                 at = [i for i, (p, q) in enumerate(zip(dos[part][b], host[part][b])) if p != q]
                 return (f'{b}: {len(at)} bytes differ, the first at {at[0]:04X}: {dos[part][b][at[0]]:02X} in DOS, '
                         f'{host[part][b][at[0]]:02X} here')
+    if dos[3] != host[3]:
+        i = next((i for i, (p, q) in enumerate(zip(dos[3], host[3])) if p != q), min(len(dos[3]), len(host[3])))
+        return f'port access {i}: {dos[3][i:i + 1]} in DOS, {host[3][i:i + 1]} here (port, value)'
 
 
 def describe(case):
@@ -267,7 +327,7 @@ def main():
                 try:
                     d = dos.call(name, case, blocks)
                     wrong = compare(case, d, host.call(name, case, blocks))
-                    changed += any(d[1][b] != blocks[b] for b in blocks) or d[2] != case.dgroup
+                    changed += any(d[1][b] != blocks[b] for b in blocks) or d[2] != case.variables() or bool(d[3])
                 except Exception as e:
                     wrong = f'{type(e).__name__}: {e}'
                 if wrong:
@@ -275,7 +335,7 @@ def main():
                     failed += 1
                     break
             else:
-                print(f'{name:28} {n} cases, {changed} of them wrote something, {time.time() - start:.1f} s')
+                print(f'{name:28} {n} cases, {changed} with something written, {time.time() - start:.1f} s')
     print(f'seed {seed}: {len(cases) - failed} of {len(cases)} routines the same as the original')
     return failed != 0
 
