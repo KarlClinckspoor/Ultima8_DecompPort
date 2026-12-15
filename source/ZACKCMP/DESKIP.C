@@ -28,9 +28,9 @@ inline int16 GraphicYtable::getindex(short y) { return index[y]; }
 inline GraphicYtable *Vport::getYTable(void) { return &graphicYtable; }
 inline Point::Point(void) {}
 inline void Rect::set(short x1, short y1, short x2, short y2) { f_00 = x1; f_02 = y1; f_04 = x2; f_06 = y2; }
-inline Rect::Rect(void) { set(0, 0, 319, 199); }
+OWN_INLINE Rect::Rect(void) { set(0, 0, 319, 199); }
 inline GraphicYtable::GraphicYtable(void) { f_04 = 2; index = 0; }
-inline Vport::Vport(void) { f_0f = 2; }
+OWN_INLINE Vport::Vport(void) { f_0f = 2; }
 inline Vport::~Vport(void) { free(); }
 inline void Vport::slam(Vport *v)
 {

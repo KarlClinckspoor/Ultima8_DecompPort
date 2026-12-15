@@ -58,6 +58,16 @@ template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v);
 #define HOST_ONLY(d) d
 #endif
 
+// OWN_INLINE: inline, for a source's own body of a shared inline function where it differs from
+// every other source's (ZACKCMP\DESKIP.C's Rect() and Vport()). Borland expanded it there; on the
+// host it is expanded too, always, so the source never emits a copy that the linker would keep
+// one of with the others'.
+#ifdef __TURBOC__
+#define OWN_INLINE inline
+#else
+#define OWN_INLINE inline __attribute__((always_inline))
+#endif
+
 // The interrupt flag. INTS_SAVE_OFF is pushf then cli, INTS_RESTORE the popf that pairs with it,
 // INTS_OFF and INTS_ON a bare cli and sti; DEBUG_BREAK is int 3. On the host the runtime keeps
 // the flag (and its saved copies) for the timer and sound callbacks that the port runs where DOS

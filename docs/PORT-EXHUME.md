@@ -148,6 +148,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | The DOS-only sources (below), and `NEWHOOK.ASM`'s flag | 62 |
 | The keyboard and the reads behind the hooks (`port/u8input.cpp`) | 58 |
 | Borland's file name, drive, memory, Ctrl-Break and console calls, in Exhume's library | 43 |
+| The inline functions that sources call and do not define (`port/inlines.cpp`) | 35 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -161,11 +162,25 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
 
-The 43: the XMIDI driver's entry points, `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link
-yet), the inline constructors, `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
+The 35: the XMIDI driver's entry points, `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link
+yet), `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
 `port_debug_break` and `u8_void_main`, and Exhume's `port_log` and `port_fatal`, which its platform files
 define. `port/u8compat.h` no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h`
 among them), and it includes them inside `extern "C"`.
+
+**The inline copies.** Borland had no shared definition of the small functions the headers declare
+(`Rect::Rect`, `NewGumpId::NewGumpId`, `MemHandle::init` and the rest): each source defined, at its top, the
+ones it used, inline. A source built with `-vi-`, or a virtual one, had them emitted out of line, and the
+linker kept one copy, which the calls in other sources that did not define them reached. The sources hold 539
+such definitions of 137 functions. On the host every copy that the compiler does not expand is a weak symbol,
+and the linker keeps one of each for the whole game, so the copies must agree. They do, but for two: twelve
+functions are written in more than one way, and ten of those do the same thing (`init(0, 0)` against the
+three fields it sets, `MOUSE_MOVED` against 0). The two that differ are in `ZACKCMP\DESKIP.C`: its `Rect()`
+is the whole screen where the others' leaves the rectangle alone, and its `Vport()` sets neither `seg` nor
+`f_10`. Borland expanded both there; `PORTCPP.H`'s `OWN_INLINE` makes the host always expand them, so DESKIP.C
+emits neither and no other source can get its bodies, nor it theirs. `port/inlines.cpp` has the eight copies
+that a source calls and defines nowhere, from the module that gave DOS its copy (`docs/crosswalk.csv`); they
+are weak, not inline, as Clang emits only the base-object form of an inline constructor marked `used`.
 
 **The keyboard.** Ultima 8 reads its keys through the BIOS (int 16h), so the platform's scan codes go to
 Exhume's BIOS keyboard (`runtime/port/sys/bioskbd.c`, added for this; `getch`, `kbhit` and `bioskey` too),
