@@ -7,19 +7,24 @@
 
    The timer's IRQ goes through Exhume's 8259 PICs (exhume/runtime/port/sys/pic.c), whose masks
    INTERUPT.ASM's disableInterrupt and enableInterrupt set (port/asm/interupt.cpp): a tick that comes
-   while the kernel has IRQ 0 masked is held, and counted when it unmasks it. */
+   while the kernel has IRQ 0 masked is held, and counted when it unmasks it. Exhume's PIT thread
+   raises IRQ 0 at the rate the kernel programs (Kernel::setPitDivisor's ports 43h and 40h,
+   exhume/runtime/port/sys/pit.c). */
 #include <stdint.h>
 extern "C" {
 #include "port.h"
 }
 #include "u8io.h"
+#include "HOOKGAME.H"
 
 extern "C" void port_ints_save_off(void) {}
 extern "C" void port_ints_restore(void) {}
 extern "C" void port_ints_off(void) {}
 extern "C" void port_ints_on(void) {}
 
-extern "C" volatile uint32_t u8RpClock;
+/* the PIT's interrupts so far, GAME_TIME's clock (HOOKGAME.H; KERNEL.C defines the replay DOS
+   build's) */
+volatile unsigned int u8RpClock = 0;
 
 /* IRQ 0's handler: rpTickHandler's work. */
 static void tick(void)

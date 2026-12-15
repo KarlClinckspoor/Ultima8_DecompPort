@@ -145,6 +145,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | Exhume's C declared as C to the game's C++ (`port/u8compat.h`) | 212 |
 | The Phar Lap layer | 179 |
 | The assembly modules in C++ (step 6); `port/ailgame.h`, so that Exhume's AIL library builds | 85 |
+| The DOS-only sources (below), and `NEWHOOK.ASM`'s flag | 62 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -157,6 +158,28 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 `sys/gamedir.c` (`PORT_GAME_EXE`), `x86/asmrt.c` (`asmgame.h`, for translated assembly, which this port has
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
+
+The 62: the XMIDI driver's entry points, `replay.c`'s hooks and the reads behind them (`u8RpShiftRead`,
+`u8RpDayOfWeek`), Borland's console and directory calls (`getch`, `kbhit`, `gotoxy`, `textmode`, `window`,
+`fnsplit`, `_dos_findfirst` and the rest), the inline constructors, `DCMP8` (the speech decoder, in `lib/`), and
+the port's own `port_intrinsic`, `port_debug_break`, `port_fatal` and `u8_void_main`.
+
+**The DOS-only sources.** Each has a file in `port/` that keeps what the game sees of it:
+
+| File | Replaces |
+| --- | --- |
+| `port/ktimer.cpp` | `EVENT\KTIMER.C`, the process that ran Miles' AIL16 timer services. AIL16 is Exhume's AIL library, built with `AIL_GAME_PIT` (`port/ailgame.h`), which calls the game's `hook_timer_process`, `unhook_timer_process` and `set_PIT_period` where AIL16 did. Nothing in Ultima 8 registers an AIL timer (no game source calls `AIL_register_timer`, the XMIDI driver DLL names no AIL entry point, and `MusicProcess` serves the driver), so the process is made, keeping its process number, and never connected |
+| `port/cintlist.cpp` | `EVENT\CINTLIST.C`: only `DoubleLinkedList`'s destructor, which `NEWGUMP.C` needs; the port installs no interrupt through the list |
+| `port/cvidmode.cpp` | `GRAPHICS\CVIDMODE.C`: the BIOS's record of the mode, and a mode set on Exhume's VGA (`vga_set_mode`); the tweaked modes' register writes as they were |
+| `port/hardware.cpp` | `HARDWARE.C`: the disk through `getdfree`, the memory from the port's heap, a 386, the port's mouse driver |
+| `port/cmouse.cpp`, `port/mousedrv.cpp` | `EVENT\CMOUSE.C`, as the replay build has it (no event hook; the driver's answers at init recorded), on the port's int 33h driver: the position follows the host's pointer in the driver's 640 by 200, inside the box the game sets |
+
+**The PIT.** The kernel programs the PIT (`Kernel::setPitDivisor`, ports 43h and 40h) for its most frequent
+real-time process, and its handler counts `u8RpClock`. Exhume's PIT thread keeps channel 0 as written
+(`runtime/port/sys/pit.c`, added for this) and raises IRQ 0 at that rate through the PICs, where the port's
+handler counts the tick (`port/u8io.cpp`); the sound's clock (`ail_now_us`, the card's and the music's) moves
+with the same ticks, and under replay with the replayed clock (`RPGAME.H`'s `RP_PORT_CLOCK_READ`).
+`HOOKGAME.H` declares `u8RpClock` as an `unsigned int` in the port, 32 bits as in DOS.
 
 **The Phar Lap layer.** It links with the game's objects and passes its own tests; the game itself has not
 run on it, as the rest of the link is missing.
@@ -179,8 +202,9 @@ run on it, as the rest of the link is missing.
   pointer is 8 bytes), and 1500 of them would pass the 64 KB that 16-bit offsets reach. So the offsets stay
   39 apart, as in DOS, and each names a 45-byte slot: `DLIST.H`'s `NODE` and `NODE_OFF`, which the DOS
   build compiles as before (`MK_FP` and `FP_OFF`).
-- **Not done:** interrupt 8's handler is kept (`pharlap_handler`), but nothing calls it yet; the runtime's
-  timer has to count `u8RpClock`, as the replay build's does. Nothing calls `pharlap_run_exit_list` at exit yet.
+- **Not done:** the port's main does not exist yet, so nothing calls `u8_timer_start` (IRQ 0's handler) or
+  `pharlap_run_exit_list` at exit. Interrupt 8's vector is kept (`pharlap_handler`) but not called: the tick
+  comes through the PICs.
 
 `python3 tools/porttest.py` builds and runs the layer's tests (`--cxx g++ --sanitize` with the sanitizers);
 they need no game files.
@@ -249,6 +273,7 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`) | 8 | on Exhume's Borland library (`bc_open` and the rest); not tested here, as the emulator has no DOS: the sessions' saved games test them |
 | `DAC`, the mixer (its private variables compared too, found from the map's module data starts) | 7 | the same; `DGTL_init` and `DGTL_shutdown` start and stop the card, and are not run |
 | `SBDAC`, the card | 6 | the port's own card on Exhume's DAC; `DAC_Output` is compared through the mixer, the rest is not run |
+| `NEWHOOK`, the mouse driver's event hook | 0 | not installed in the port, as in the replay build; only `fakeStackOverflowFlag` is kept, which nothing sets |
 
 A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
 records what it was given and answers the same to both; the two records are compared. An object with a vtable
@@ -292,6 +317,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | `chsize` | `runtime/port/sys/borland.c` |
 | The 8259 PICs | `runtime/port/sys/pic.c`, `runtime/tests/pic_test.c`, `docs/port.md` |
 | `ail_lock`, for a game's own sound code | `runtime/port/sound/ail.c`, `aildrv.h` |
+| The PIT's channel 0, and `AIL_GAME_PIT` for a game whose kernel owns the PIT | `runtime/port/sys/pit.c`, `runtime/port/sound/ail.c`, `runtime/tests/pit_test.c`, `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |

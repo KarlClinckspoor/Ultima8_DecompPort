@@ -112,4 +112,11 @@ int u8RpPiece(int s, int k, unsigned char far **p, unsigned long *n);
         if (full) RP_U8_SCREEN(); \
     } while (0)
 
+#ifndef __TURBOC__
+/* the port, under replay: the hardware's time (the music driver's and the card's) moves with the
+   replayed clock, one tick of the PIT's divisor a tick (Exhume's sound/ail.c, AIL_GAME_PIT) */
+void port_clock_read(uint32 t);
+#define RP_PORT_CLOCK_READ(t) port_clock_read(t)
+#endif
+
 #endif

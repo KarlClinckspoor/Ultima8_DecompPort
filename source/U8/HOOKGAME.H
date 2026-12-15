@@ -58,7 +58,11 @@ extern int u8RpMouseX, u8RpMouseY, u8RpButtons;
 void far u8RpFilmTick(unsigned divisor);	// RPFILM.C: a replay as a video
 void far u8RpFilmFrame(void);
 #endif
+#ifdef __TURBOC__
 extern volatile unsigned long u8RpClock;	// KERNEL.C: the PIT's interrupts so far, GAME_TIME's clock
+#else
+extern volatile unsigned int u8RpClock;	// the port's (port/u8io.cpp): 32 bits, as in DOS
+#endif
 #ifdef __cplusplus
 }
 #endif
