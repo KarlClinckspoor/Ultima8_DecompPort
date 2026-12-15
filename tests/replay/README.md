@@ -49,6 +49,31 @@ python3 exhume/tools/replay.py compare OUT1 OUT2 --same-build
 
 `--stage` puts the build's own `USECODE/UNKCOFF.DAT` over the game's. Without it a new game crashes.
 
+## Goldens
+
+As in Ultima VI's port (`u6-decompiled`, `docs/PROVING_A_PORT.md`), DOS judges each session once, and
+what it did is kept: `golden/NAME/golden.json` holds digests of every checkpoint (BLAKE2b-64, from
+Exhume's `tools/golden.py`), of the saved games the session leaves, and of the files it starts from. It
+holds no game data, so it is committed, and the port is checked against it without DOS.
+
+```sh
+python3 tools/rp.py golden all -j 3      # each session in DOS twice, at 60000 and 45000 cycles
+python3 tools/rp.py golden NAME --check  # again, compared with the committed golden; writes nothing
+python3 tools/rp.py verify NAME RUN      # a run's STATE.OUT, SAVEGAME and GAMEDAT against the golden
+python3 tools/rp.py status               # which goldens are missing or stale
+```
+
+A golden is written only when the two DOS runs are identical, every dump and every saved game. All 22
+were (2026-12-14), each in 3 to 12 minutes a run.
+
+A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
+part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
+changing a header that alters only type numbers keeps it. `exe_sha256`, the whole file, is what Exhume's
+`replay.py` notes a change of.
+
+The sessions that start from a made save are in `sessions.toml`: the session whose first run leaves the
+save, and the script that edits it.
+
 ## Making one
 
 Write a script, record it with full dumps, look at the screens, and correct the script:

@@ -31,3 +31,5 @@ dosbox_conf = "tests/replay/dosbox-x.conf"
 keystate_len = 1                     # RPGAME.H's RP_KEYSTATE_LEN
 env = ["UWRPCK", "UWRPTRACE", "UWRPFULL", "UWRPHOOK"]
 out_files = ["RECORD.OUT", "STATE.OUT", "TRACE.OUT"]
+# what a session leaves beside its dumps: the saved games and the files of the game in progress
+saves = ["SAVEGAME", "GAMEDAT"]

@@ -1,0 +1,10 @@
+# The sessions that do not start from a new game (tools/rp.py; every NAME.rec here is a session).
+# from: the session whose first DOS run leaves the saved game; make: the script that edits it
+# (SCRIPT RUN OUT). A set-up goes through the saved game, so DOS and the port start from the same files.
+[torwin]
+from = "torwin-base"
+make = "tools/replay/torwin_save.py"
+
+[titan-hydros]
+from = "torwin-base"
+make = "tools/replay/hydros_save.py"
