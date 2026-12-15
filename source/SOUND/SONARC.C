@@ -21,8 +21,10 @@ void incPtr(char *ptr, int16 offset)
 // Decompresses Sonarc blocks from src to dest; returns the bytes written.
 int32 decompress(char *src, int32 srcLength, char *dest, int16 toUnsigned)
 {
+#ifdef __TURBOC__
 	uint32 srcBase = LocalDescriptorTable::table[FP_SEG(src) >> 3].getBase();
 	uint32 destBase = LocalDescriptorTable::table[FP_SEG(dest) >> 3].getBase();
+#endif
 	int32 total = 0;
 
 	while (srcLength != 0)
@@ -46,11 +48,19 @@ int32 decompress(char *src, int32 srcLength, char *dest, int16 toUnsigned)
 		}
 		memcpy(dest, (char *)decompressionBuffer + headerLength, length);
 		total += length;
+#ifdef __TURBOC__
 		incPtr(dest, length);
 		incPtr(src, packed);
+#else
+		// a host pointer is an address, which moving its selector's base leaves where it was
+		dest += length;
+		src += packed;
+#endif
 		srcLength -= packed;
 	}
+#ifdef __TURBOC__
 	LocalDescriptorTable::table[FP_SEG(src) >> 3].setBase(srcBase);
 	LocalDescriptorTable::table[FP_SEG(dest) >> 3].setBase(destBase);
+#endif
 	return total;
 }

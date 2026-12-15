@@ -197,11 +197,15 @@ the intro.
   program's data (a region longer than 64 KB on the host) was read to another address (`port/asm/dosfile.h`);
   `INIT.C` writes the language's letter into string literals, which the host keeps read-only
   (`PORTCPP.H`'s `WRITABLE_LITERAL`, in `U8DIR.C`); `CAMERA.C` took a display list node's offset with
-  `FP_OFF`, where the host needs `NODE_OFF`.
-- **Not done:** the DOS calls the game makes through `geninterrupt` and `int86` that Exhume does not answer
-  (the handle table and allocation strategy, 21h functions 58h, 67h, 68h and 3Eh; the BIOS's font and
-  teletype, 10h functions 11h and 0Eh), the sound card's mixer ports (224h, 225h), the FM driver (above), and
-  a replay against DOS's sessions.
+  `FP_OFF`, where the host needs `NODE_OFF`; `SONARC.C` steps through the speech and sound blocks by
+  moving the selectors' bases (`incPtr`), which leaves a host pointer where it was, so the decoder read the
+  first block forever; `Item::ask` and `Item::getSliderInput` were void, but each ends in a call that returns
+  the gump's process, which Borland left in DX:AX for the usecode to wait on: the port gave 0, and the usecode
+  went on without an answer (both now return it; the DOS code is the same).
+- **DOS through `geninterrupt` and `int86`:** the fork answers 21h functions 3Eh, 58h, 67h, 68h and 5Ch and
+  the BIOS's teletype (10h function 0Eh).
+- **Not done:** the BIOS's font (10h function 11h), the sound card's mixer ports (224h, 225h), the FM driver
+  (above). **Replays:** `devon` matches DOS's golden up to clock 1400h; work goes on.
 
 **The music driver.** Ultima 8 imports its `XMI_` calls from `AILXMI.DLL`, which the installer copied from
 `SOUND\A16MT32.DLL` (the MT-32 through an MPU-401) or `SOUND\A16SBFM.DLL` (the Sound Blaster's FM chip).

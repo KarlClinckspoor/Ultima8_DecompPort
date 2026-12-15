@@ -1364,14 +1364,14 @@ Boolean Item::findTarget(int16 x, int16 y)
 	return FALSE;
 }
 
-void Item::getSliderInput(int16 min, int16 max, int16 step)
+int32 Item::getSliderInput(int16 min, int16 max, int16 step)
 {
-	::getSliderInput(referent, min, max, step);
+	return ::getSliderInput(referent, min, max, step);
 }
 
-void Item::ask(unsigned short answers)
+unsigned short Item::ask(unsigned short answers)
 {
-	::ask(referent, answers);
+	return ::ask(referent, answers);
 }
 
 void Item::openGump(short shape)

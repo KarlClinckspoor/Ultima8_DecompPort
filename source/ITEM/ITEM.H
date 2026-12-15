@@ -158,8 +158,8 @@ public:
 	int16 guardianBark(int16);
 	int16 AvatarStoleSomething(Referent);
 	Boolean findTarget(int16, int16);
-	void getSliderInput(int16, int16, int16);
-	void ask(unsigned short);
+	int32 getSliderInput(int16, int16, int16);	// the slider's process: usecode waits on it
+	unsigned short ask(unsigned short);		// the answer gump's process, the same
 	void openGump(short);
 	void closeGump(void);
 	Boolean isGumpOpen(void);
