@@ -88,6 +88,11 @@ def main():
         prelude = tmp / 'prelude.h'
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
         flags = pm.host_flags(pm.headers_tree(tmp), prelude)
+        # portable.h's hookgame.h for the runtime's C, alone: the game's other headers would shadow the
+        # host's (U8\STDINT.H)
+        hooks = tmp / 'hooks'
+        hooks.mkdir()
+        (hooks / 'hookgame.h').symlink_to(pm.SRC / 'U8' / 'HOOKGAME.H')
         jobs = [('game', p) for p in every if p not in dos_only] + [('port', p) for p in pm.port_cpp()]
         jobs += [('layer', p) for p in sorted(pm.EXTENDER.glob('*.c'))]
         jobs += [('exhume', p) for p in sorted(pm.RUNTIME.rglob('*.c'))
@@ -99,7 +104,8 @@ def main():
             if kind == 'exhume':
                 cmd = [args.cc, '-c', '-w', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
                     + [x for d in ('platform', 'sys', 'sound', 'gfx', 'ui', 'mem') for x in ('-I', str(pm.RUNTIME / d))] + [
-                       '-I', str(pm.RUNTIME.parent / 'include'), str(src), '-o', str(obj)]
+                       '-I', str(pm.RUNTIME.parent / 'include'),
+                   '-I', str(hooks), str(src), '-o', str(obj)]
             elif kind == 'layer':
                 cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:

@@ -47,6 +47,12 @@ TypeObject::TypeObject(void)
 TypeObject GlobalTypes;
 
 // Stand-ins. A TypeFlag & is given as its first word, all that the original copied of it.
+// SNDMGR.C: a channel of the mixer has played to its end.
+extern "C" void digital_call_back(int16 channel)
+{
+	CALLED("digital_call_back", (uint16_t)channel);
+}
+
 int16 CollisionBuffer::surfaceFlags(TypeFlag &t)
 {
 	return (int16)CALLED("CollisionBuffer::surfaceFlags", *(uint16_t *)&t);

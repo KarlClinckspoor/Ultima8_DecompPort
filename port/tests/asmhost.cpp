@@ -84,3 +84,35 @@ extern "C" void port_ints_save_off(void)
 extern "C" void port_ints_restore(void)
 {
 }
+
+// Exhume's sound library, which the card (port/asm/sbdac.cpp) gives its blocks: the test keeps the card
+// stopped, so none goes there.
+extern "C" {
+uint64_t ail_now_us(void)
+{
+	return 0;
+}
+
+void ail_lock(void)
+{
+}
+
+void ail_unlock(void)
+{
+}
+
+uint64_t hw_dac_play(const uint8_t *, uint32_t, unsigned, uint64_t t)
+{
+	return t;
+}
+
+void hw_dac_stop(uint64_t)
+{
+}
+
+// SNDMGR.C: the card's half, as SND_READ gives it outside a replay.
+unsigned short u8RpCardHalf(unsigned short position)
+{
+	return position & 0x80;
+}
+}

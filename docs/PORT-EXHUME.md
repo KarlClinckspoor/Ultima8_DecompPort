@@ -144,11 +144,19 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | Before | 249 |
 | Exhume's C declared as C to the game's C++ (`port/u8compat.h`) | 212 |
 | The Phar Lap layer | 179 |
+| The assembly modules in C++ (step 6); `port/ailgame.h`, so that Exhume's AIL library builds | 85 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
 XMIDI driver, Exhume's `replay.c` and diagnostics, a few of Borland's calls, the interrupt flag, constructors
 that Borland found inline in other sources, and parts of the same DOS-only and assembly classes.
+
+The 85, now that no assembly module is missing: the same 15 DOS-only names, and 70 others: the XMIDI driver's
+entry points (`XMI_*`, which go to Exhume's `xmidi.c`), `replay.c`'s hooks (`rp_*`), a few of Borland's
+calls, and the inline constructors. Three of Exhume's files still need bindings the port does not have yet:
+`sys/gamedir.c` (`PORT_GAME_EXE`), `x86/asmrt.c` (`asmgame.h`, for translated assembly, which this port has
+none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
+would hide the host's (`U8\STDINT.H`).
 
 **The Phar Lap layer.** It links with the game's objects and passes its own tests; the game itself has not
 run on it, as the rest of the link is missing.
@@ -239,7 +247,8 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | `CALLDTOR` | 1 | a virtual destructor called in place; not tested, as it reads its caller's frame |
 | `INTERUPT` (the PICs' masks and the end of interrupt; port accesses compared) | 3 | the same |
 | The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`) | 8 | on Exhume's Borland library (`bc_open` and the rest); not tested here, as the emulator has no DOS: the sessions' saved games test them |
-| The sound card (`DAC`, `SBDAC`) | 10 names | not done |
+| `DAC`, the mixer (its private variables compared too, found from the map's module data starts) | 7 | the same; `DGTL_init` and `DGTL_shutdown` start and stop the card, and are not run |
+| `SBDAC`, the card | 6 | the port's own card on Exhume's DAC; `DAC_Output` is compared through the mixer, the rest is not run |
 
 A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
 records what it was given and answers the same to both; the two records are compared. An object with a vtable
@@ -254,6 +263,16 @@ way. Two things it showed:
   whose offset wraps in the buffer's selector, `WriteFile`'s 1 whatever happens and 7Fh for a short write, a
   write of 0 bytes cutting the file (Exhume's `chsize`), and `CloseFile`'s 3E00h. Handles are binary, as DOS's
   are. `file_attribs` and `OpenFile` are called by nothing.
+- **The mixer** (`port/asm/dac.cpp`) is DAC.ASM routine for routine: the 16-bit offsets wrap in the sample's
+  selector, and the test for a block that ends before the stop is the assembly's 32-bit sum, its carry out lost.
+  The test plays all four channels, then a random run of the game's calls, and compares the channels, the mix
+  and the card's bytes; a fifth of the mixes put the four channels' sum on the clip table's edges. A planted
+  `0xFFFE` for the sum's `0xFFFF` is not caught: the two differ in one block in 65,536.
+- **The card** (`port/asm/sbdac.cpp`) is a position on Exhume's sound clock (`ail_now_us`, the music's too) at
+  the rate SB.ASM's time constant gives, 11,111 Hz, not 11,025; each half the mixer fills goes to Exhume's DAC
+  (`hw_dac_play`, under AIL's lock) for the next time the card comes to it. The half `DAC_update` sees is
+  SNDMGR.C's `u8RpCardHalf`, now compiled in the port too, so a replay reads the recorded one. SB.ASM has no
+  part in the port.
 - **The interrupt flag and IRQ 0.** In the port the timer's work runs on the game's thread at its clock reads,
   as in the replay build, so `INTS_OFF` and the rest do nothing (`port/u8io.cpp`). The kernel's masking of
   IRQ 0 is real: Exhume's 8259 PICs (`runtime/port/sys/pic.c`, added for this) hold a tick that comes while it
@@ -272,6 +291,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | `replay.c` and `portable.h` for protected mode and C++ | commit 46c0047 |
 | `chsize` | `runtime/port/sys/borland.c` |
 | The 8259 PICs | `runtime/port/sys/pic.c`, `runtime/tests/pic_test.c`, `docs/port.md` |
+| `ail_lock`, for a game's own sound code | `runtime/port/sound/ail.c`, `aildrv.h` |
 
 | May follow | Now |
 | --- | --- |

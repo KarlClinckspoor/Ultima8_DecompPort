@@ -267,6 +267,130 @@ def next_list(side, finder):
 # Routines of other modules, as their callers see them: the kinds of their arguments ('ptr', 'w', 'b',
 # or 'word@' for the word a pointer points at) and what they do, given the side (asmtest's Dos or Host)
 # and the arguments.
+# The mixer's variables that DAC.ASM and SBDAC.ASM do not make public: name: (module, offset in its part of
+# DGROUP, host symbol, offset in it). The host's DacData (port/asm/dac.h) is DAC's _DATA in its order; its
+# SbCard keeps only some of SBDAC's, at offsets of its own (dac.h checks them). A
+# channel is compared without its selector and its VolumeTable row, which each side writes its own way (the
+# mixing shows a wrong row).
+CHANNEL = 36
+MODULE_VARS = {
+    'VolumeTable': ('DAC', 0, 'dac', 0),
+    **{f'chan{k}.{part}': ('DAC', 4096 + CHANNEL * k + at, 'dac', 4096 + CHANNEL * k + at)
+       for k in range(4) for part, at in (('head', 0), ('body', 6))},
+    'DAC.run': ('DAC', 4248, 'dac', 4248),          # blockStart, runLength, runEnd, mixIndex and its pad
+    'silentBlocks': ('DAC', 4256, 'dac', 4256),
+    'fillHalf': ('SBDAC', 0, 'sb', 0),
+    'dmaStarted': ('SBDAC', 1, 'sb', 1),
+    'bufOffset': ('SBDAC', 0x408, 'sb', 7),
+    'bufSelector': ('SBDAC', 0x40A, 'sb', 9),
+}
+
+
+def volume_table():
+    """DAC.ASM's BuildVolumeTables: row r holds the high byte of 16 * r * s, s each sample byte as signed."""
+    return bytes((r * 16 * (i - 256 if i > 127 else i) & 0xFFFF) >> 8 for r in range(16) for i in range(256))
+
+
+def sound_rate(rng):
+    return rng.choice([11025, 22050, 8000, 5512, 44100, 0, 1, 65535, rng.randrange(65536), rng.randrange(30000)])
+
+
+def sound_volume(rng):
+    return rng.choice([0, 15, 16, 255, 256, 300, rng.randrange(256), rng.randrange(256)])
+
+
+def sound_channel(rng):
+    """A channel, now and then one past the four (the routines check)."""
+    return rng.choice([0, 1, 2, 3, 3, rng.choice([-1, 4, 0x8000])])
+
+
+def sound_play(rng, k, ambient=None):
+    """A call of DGTL_play or DGTL_play_ambient (AMBIENT, or either), a sample anywhere in its segment, which may
+    play across its end (the offsets wrap)."""
+    start, length = rng.randrange(65536), rng.choice([0, 1, 127, 128, 129, rng.randrange(4000), rng.randrange(65536)])
+    if ambient is False or ambient is None and rng.random() < 0.5:
+        return 'DGTL_play', [W(k), P('sample', start), W(length), W(sound_rate(rng)), W(sound_volume(rng))]
+    loop_start = rng.choice([0, rng.randrange(length + 1)])
+    loop_len = rng.choice([0, 1, length - loop_start, rng.randrange(length - loop_start + 1)])
+    return 'DGTL_play_ambient', [W(k), P('sample', start), W(length), W(loop_start), W(loop_len),
+                                 W(sound_rate(rng)), W(sound_volume(rng))]
+
+
+def sound_call(rng):
+    """One of the game's calls to the mixer, or a mix."""
+    k = sound_channel(rng)
+    return rng.choice([
+        lambda: sound_play(rng, k), lambda: ('DGTL_stop', [W(k)]), lambda: ('DGTL_release', [W(k)]),
+        lambda: ('DGTL_channel_volume', [W(k), W(sound_volume(rng))]),
+        lambda: ('DGTL_channel_rate', [W(k), W(sound_rate(rng))]),
+        lambda: ('DRV_UpdateHardware', []), lambda: ('DRV_UpdateHardware', [])])()
+
+
+def sound_samples(rng):
+    """A segment of 8-bit samples: noise, and runs of the loudest and of small values, so that the channels'
+    sums come to the clip table's edges (-129, -128, 127, 128) often."""
+    out = bytearray()
+    while len(out) < 65536:
+        if rng.random() < 0.5:
+            out += bytes(rng.randrange(256) for _ in range(rng.randrange(1, 300)))
+        else:
+            out += bytes([rng.choice([0x7F, 0x80, 0x81, 0x7E, 0x40, 0xC0, 0x22, 0xDE, 0x01, 0xFF, 0x00])]) * rng.randrange(1, 600)
+    return bytes(out[:65536])
+
+
+def mixer(arguments):
+    """The mixer after a run of the game's calls, then the routine with ARGUMENTS(rng): first every channel is
+    played once, so that both sides have all of each record, then stops, releases, new volumes and rates and
+    mixes at random."""
+    def make(rng):
+        before = [sound_play(rng, k) for k in range(4)]
+        before += [('DGTL_stop', [W(k)]) for k in range(4) if rng.random() < 0.3]
+        before += [sound_call(rng) for _ in range(rng.randrange(12))]
+        variables = {
+            'VolumeTable': volume_table(),
+            **{f'chan{k}.{part}': bytes(n) for k in range(4) for part, n in (('head', 4), ('body', 28))},
+            'DAC.run': bytes(rng.randrange(256) for _ in range(6)) + bytes(2),
+            'silentBlocks': struct.pack('<h', rng.choice([20, 0, -1, rng.randrange(-1, 21)])),
+            'DACBuffer': bytes(rng.randrange(256) for _ in range(512)),
+            'DAC_IsPaused': struct.pack('<H', rng.choice([0, 1])),
+            'fillHalf': bytes([rng.choice([0, 128])]),
+            'dmaStarted': bytes(2),
+            'bufOffset': struct.pack('<H', rng.randrange(0xFF00)),
+            'bufSelector': S('card'),
+        }
+        blocks = {'sample': sound_samples(rng), 'card': bytes(65536)}
+        return Case(arguments(rng), blocks, None, variables, before=before)
+    return make
+
+
+def clip_edges(rng):
+    """DRV_UpdateHardware with the four channels on runs of one byte each, their rows and bytes picked so that
+    the sum is one of the clip table's edges: the card's bytes there are where a clip off by one shows."""
+    table = volume_table()
+    target = rng.choice([127, 128, -128, -129, 126, -127])
+    while True:
+        picks = [(rng.randrange(16), rng.randrange(256)) for _ in range(3)]
+        signed = lambda r, s: table[r * 256 + s] - 256 * (table[r * 256 + s] > 127)
+        need = target - sum(signed(r, s) for r, s in picks)
+        last = [(r, s) for r in range(16) for s in range(256) if signed(r, s) == need]
+        if last:
+            picks.append(rng.choice(last))
+            break
+    case = mixer(lambda rng: [])(rng)
+    sample = bytearray(case.blocks['sample'])
+    case.before = []
+    for k, (r, s) in enumerate(picks):
+        sample[k * 8192:(k + 1) * 8192] = bytes([s]) * 8192
+        case.before.append(('DGTL_play', [W(k), P('sample', k * 8192), W(4000), W(11025), W(r * 16 + rng.randrange(16))]))
+    case.blocks['sample'] = bytes(sample)
+    case.dgroup['DAC_IsPaused'] = bytes(2)
+    return case
+
+
+def mix_or_edges(rng):
+    return clip_edges(rng) if rng.random() < 0.3 else mixer(lambda rng: [])(rng)
+
+
 CALLS = {
     'CollisionBuffer::surfaceFlags': (['word@'], lambda side, w: mix(w, 1) & 0x3F),
     'CollisionBuffer::volumeFlags': (['word@'], lambda side, w: mix(w, 2) & 0x7F),
@@ -278,6 +402,7 @@ CALLS = {
     'DL_ItemNode::draw': (['ptr'], lambda side, n: 0),
     'DL_ShadowSquareNode::draw': (['ptr'], lambda side, n: 0),
     'trace': (['w', 'str'], lambda side, level, text: 0),
+    'digital_call_back': (['w'], lambda side, k: 0),
 }
 
 ITEMS = 500
@@ -581,6 +706,13 @@ CASES = {
     'DisplayList::draw()': draw_all, 'DisplayList::sort(unsigned short)': sort_one, 'DL_ItemNode::compare': compare,
     'DisplayList::checkNewItems': new_items,
     'ViewFile::parse': view,
+    'DRV_UpdateHardware': mix_or_edges,
+    'DGTL_play': mixer(lambda rng: sound_play(rng, sound_channel(rng), False)[1]),
+    'DGTL_play_ambient': mixer(lambda rng: sound_play(rng, sound_channel(rng), True)[1]),
+    'DGTL_stop': mixer(lambda rng: [W(sound_channel(rng))]),
+    'DGTL_release': mixer(lambda rng: [W(sound_channel(rng))]),
+    'DGTL_channel_volume': mixer(lambda rng: [W(sound_channel(rng)), W(sound_volume(rng))]),
+    'DGTL_channel_rate': mixer(lambda rng: [W(sound_channel(rng)), W(sound_rate(rng))]),
     'disableInterrupt': irq, 'enableInterrupt': irq, 'sendEoi': irq,
     'RandInt': seeded(), 'Ultima5Random': seeded('a', 'b'), 'PseudoRandom': seeded('n'), 'GetRandomSeed': seeded(result='l'),
     'GETCOLORBANKRGB': palette(True), 'SETCOLORBANKRGB': palette(True), 'SETCOLORRGB': palette(False),

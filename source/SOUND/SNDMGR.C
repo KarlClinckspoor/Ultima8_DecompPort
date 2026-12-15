@@ -492,7 +492,7 @@ void SndMgr::change_pitch(int32 &handle, int16 delta)
 	}
 }
 
-#if defined(__TURBOC__) && defined(REPLAY)
+#ifdef HOOKED
 // The one thing the mixer takes from the card: which half of the DMA buffer it is playing, 0 or 80h
 // (SBDAC.ASM's DAC_update, with the position read). Everything else, the end of a sound with it,
 // follows from the mixer, which the timer's work runs at the pumps (HOOKGAME.H).

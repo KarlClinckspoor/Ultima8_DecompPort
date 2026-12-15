@@ -138,6 +138,10 @@ class Dos:
                 name = name.strip().lstrip('_')
                 for n in (name, name.split('(')[0]):
                     self.names.setdefault(n, (int(seg, 16), int(off, 16)))
+        # where each module's part of DGROUP starts, for its variables that are not public (asmcases.MODULE_VARS)
+        for seg, off, module in re.findall(r'^ ([0-9A-F]{4}):([0-9A-F]{4}) [0-9A-F]{4} C=DATA\s+S=_DATA\s+G=DGROUP\s+M=(\S+)',
+                                           (folder / 'U8.MAP').read_text(errors='replace'), re.M):
+            self.names.setdefault('@' + module, (int(seg, 16), int(off, 16)))
         self.u = u = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_16)
         u.mem_map(0, 0x110000)
         self.stray = None
@@ -290,6 +294,9 @@ class Dos:
     def _variable(self, name):
         """The address of a variable, or of a member of one: GlobalTypes.typeFlags."""
         import asmcases
+        if name in asmcases.MODULE_VARS:
+            module, at = asmcases.MODULE_VARS[name][:2]
+            return DATA * 16 + self.names['@' + module][1] + at
         if name in asmcases.DOS_FIELDS:
             whole, at = asmcases.DOS_FIELDS[name]
             return DATA * 16 + self.names[whole][1] + at
@@ -396,6 +403,10 @@ class Host:
                 case.members(self))
 
     def _variable(self, name):
+        import asmcases
+        if name in asmcases.MODULE_VARS:
+            symbol, at = asmcases.MODULE_VARS[name][2:]
+            return ctypes.addressof(ctypes.c_char.in_dll(self.lib, self.names[symbol])) + at
         if name in self.names:
             return ctypes.addressof(ctypes.c_char.in_dll(self.lib, self.names[name]))
         return self.lib.asm_field(name.encode(), None)
