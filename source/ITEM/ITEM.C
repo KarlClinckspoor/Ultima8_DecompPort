@@ -1354,7 +1354,7 @@ Boolean Item::findTarget(int16 x, int16 y)
 	if (ContainerGump::findTarget(x, y, referent))
 		return referent != 0;
 	int16 target = DisplayList::find_target(x, y);
-	DL_ItemNode *node = (DL_ItemNode *)MK_FP(DisplayListNodeSeg, target);
+	DL_ItemNode *node = (DL_ItemNode *)NODE(target);
 	if (target && node->nodetype() == 2)
 	{
 		referent = node->referent;

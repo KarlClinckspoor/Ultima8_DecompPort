@@ -46,6 +46,9 @@ public:
 	static ScreenArea gumprect;		// screen to refresh through the dispatcher
 	static ScreenArea drawrect;		// screen to redraw from the display list
 };
+#ifdef __TURBOC__
+SIZE_IS(DL_ItemNode, 39);	// NODE_STEP on the host
+#endif
 
 char isGameRunning(void);
 

@@ -19,7 +19,9 @@ calls DOS, cannot be tested this way.
 """
 import argparse, ctypes, os, random, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
+import faulthandler
 import portmeasure as pm
+faulthandler.enable()
 sys.path.insert(0, str(pm.PORT / 'tests'))
 sys.modules.setdefault('asmtest', sys.modules[__name__])       # asmcases.py imports this file by name
 
@@ -51,6 +53,11 @@ class S:
     def __init__(self, block): self.block = block
 
 
+class HostOnly:
+    """A variable's value that only the host has (one the port added)."""
+    def __init__(self, value): self.value = value
+
+
 class Linear:
     """The linear address of a shared block (for a variable only)."""
     def __init__(self, block): self.block = block
@@ -77,12 +84,26 @@ class Case:
     results not looked at.
     PASCAL is the order the arguments are pushed in. Calls to routines of other modules go to the
     stand-ins of asmcases.CALLS, and what they are given is compared too."""
-    def __init__(self, args, blocks, result=None, dgroup=None, before=(), pascal=False):
+    def __init__(self, args, blocks, result=None, dgroup=None, before=(), pascal=False, slots=None, objects=()):
         self.args, self.blocks, self.result, self.dgroup = args, blocks, result, dgroup or {}
         self.before, self.pascal = before, pascal
+        self.extra = list(objects)    # objects that are not arguments, in the pools
+        self.slots = slots or {}        # a pool whose objects are larger on the host: block: (first, DOS step, host step)
+
+    def host_offset(self, block, off):
+        if block not in self.slots or off < self.slots[block][0]:
+            return off
+        first, step, size = self.slots[block]
+        return first + (off - first) // step * size + (off - first) % step
+
+    def dos_offset(self, block, off):
+        if block not in self.slots or off < self.slots[block][0]:
+            return off
+        first, step, size = self.slots[block]
+        return first + (off - first) // size * step + (off - first) % size
 
     def objects(self):
-        return [a for a in [*self.args, *(a for _, args in self.before for a in args)] if isinstance(a, Obj)]
+        return [a for a in [*self.args, *(a for _, args in self.before for a in args)] if isinstance(a, Obj)] + self.extra
 
     def members(self, side):
         """The members of the objects, those asmcases.DOS_FIELDS names: a block with an object in it is
@@ -93,6 +114,12 @@ class Case:
 
     def variables(self):
         return {n: v for n, v in self.dgroup.items() if isinstance(v, bytes)}
+
+    def dos_variables(self):
+        return {n: v for n, v in self.dgroup.items() if not isinstance(v, HostOnly)}
+
+    def host_variables(self):
+        return {n: v.value if isinstance(v, HostOnly) else v for n, v in self.dgroup.items()}
 
 
 class Dos:
@@ -152,11 +179,15 @@ class Dos:
         they are, to any other at a stand-in of its own in CALLS."""
         image, relocs = self.segments(k)
         para = {code: CODE, DGROUP: DATA}
+        if k == DGROUP:
+            self.pointers = {}      # where in DGROUP a far pointer to a routine is: (segment, offset): [places]
         for kind, flags, at, seg, off in relocs:
             if flags & 3:
                 continue
             while at != 0xFFFF:
                 following, = struct.unpack_from('<H', image, at)
+                if k == DGROUP and kind == 3:
+                    self.pointers.setdefault((seg & 255, off), []).append(at)
                 if kind == 3 and (seg & 255) not in para:
                     struct.pack_into('<HH', image, at, self._outside(seg & 255, off), CALLS)
                 elif kind == 3:
@@ -197,6 +228,9 @@ class Dos:
                 at += 4
                 if kind == 'word@':
                     args.append(struct.unpack('<H', u.mem_read(seg * 16 + off, 2))[0])
+                elif kind == 'str':
+                    text = bytes(u.mem_read(seg * 16 + off, 256))
+                    args.append(text[:text.index(0)].decode('latin-1'))
                 else:
                     args.append(self._where(seg, off))
         self.calls.append((key, *args))
@@ -234,15 +268,15 @@ class Dos:
         u.mem_write(DATA * 16, self.data)
         self.calls = []
         self.para = para = {b: FIRST + i * 0x1000 for i, b in enumerate(case.blocks)}
-        for where, v in case.dgroup.items():
+        for where, v in case.dos_variables().items():
             if isinstance(v, P): v = struct.pack('<HH', v.off, para[v.block])
             elif isinstance(v, Linear): v = struct.pack('<I', para[v.block] * 16)
+            elif isinstance(v, S): v = struct.pack('<H', para[v.block])
             u.mem_write(self._variable(where), v)
         for b, content in blocks.items():
             u.mem_write(para[b] * 16, content)
-        for a in [*case.args, *(a for _, args in case.before for a in args)]:
-            if isinstance(a, Obj):
-                self._make(a)
+        for a in case.objects():
+            self._make(a)
         self.stray, self.ports = None, []
         for first, args in case.before:
             self._enter(first, args, case.pascal, para)
@@ -266,12 +300,10 @@ class Dos:
         import asmcases
         if obj.cls in asmcases.DOS_VTABLES:
             first, at = asmcases.DOS_VTABLES[obj.cls]
-            seg, off = self.names[first]
-            table = next(i - 4 * (at // 4) for i in range(0, len(self.data) - 4, 2)
-                         if struct.unpack_from('<HH', self.data, i) == (off, CODE)) if seg == self.loaded else None
-            if table is None:
-                raise RuntimeError(f'no vtable of {obj.cls} with {first} in it')
-            self.set((obj.block, obj.off), f'{obj.cls}.vptr', table)
+            places = self.pointers.get(self.names[first], [])
+            if len(places) != 1:
+                raise RuntimeError(f'{len(places)} vtables with {first} in them, not one')
+            self.set((obj.block, obj.off), f'{obj.cls}.vptr', places[0] - at)
         for n, v in obj.fields.items():
             self.set((obj.block, obj.off), f'{obj.cls}.{n}', v)
 
@@ -326,6 +358,7 @@ class Host:
         self.sel, self.at, self.linear = [], [], []
         lib.asm_field.restype, lib.asm_field.argtypes = ctypes.c_long, [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
         lib.asm_make.restype, lib.asm_make.argtypes = ctypes.c_int, [ctypes.c_char_p, ctypes.c_void_p]
+        lib.asm_string.restype, lib.asm_string.argtypes = ctypes.c_char_p, [ctypes.c_int64]
         self.callback = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int64), ctypes.c_int)(self._called)
         ctypes.c_void_p.in_dll(lib, 'asmCalled').value = ctypes.cast(self.callback, ctypes.c_void_p).value
         for i in range(MAX_BLOCKS):
@@ -339,18 +372,19 @@ class Host:
         n = {b: i for i, b in enumerate(case.blocks)}
         for b, content in blocks.items():
             ctypes.memmove(self.at[n[b]], content, BLOCK)
-        for where, v in case.dgroup.items():
+        self.case = case
+        for where, v in case.host_variables().items():
             if isinstance(v, P): v = struct.pack('<Q', self.at[n[v.block]] + v.off)
             elif isinstance(v, Linear): v = struct.pack('<I', self.linear[n[v.block]])
+            elif isinstance(v, S): v = struct.pack('<H', self.sel[n[v.block]])
             ctypes.memmove(self._variable(where), v, len(v))
         ctypes.c_int.in_dll(self.lib, 'portCount').value = 0
         self.calls, self.n = [], n
-        for a in [*case.args, *(a for _, args in case.before for a in args)]:
-            if isinstance(a, Obj):
-                if not self.lib.asm_make(a.cls.encode(), self.at[n[a.block]] + a.off):
-                    raise RuntimeError(f'asmstubs.cpp cannot make a {a.cls}')
-                for f, v in a.fields.items():
-                    self.set((a.block, a.off), f'{a.cls}.{f}', v)
+        for a in case.objects():
+            if not self.lib.asm_make(a.cls.encode(), self.at[n[a.block]] + case.host_offset(a.block, a.off)):
+                raise RuntimeError(f'asmstubs.cpp cannot make a {a.cls}')
+            for f, v in a.fields.items():
+                self.set((a.block, a.off), f'{a.cls}.{f}', v)
         for first, args in case.before:
             self._enter(first, args, None, n)
         result = self._enter(name, case.args, case.result, n)
@@ -372,7 +406,8 @@ class Host:
         import asmcases
         key = name.decode()
         kinds, give = asmcases.CALLS[key]
-        values = [args[i] if kind in ('w', 'b', 'word@') else self._where(args[i]) for i, kind in enumerate(kinds)]
+        values = [args[i] if kind in ('w', 'b', 'word@') else self.lib.asm_string(args[i]).decode('latin-1') if kind == 'str'
+                  else self._where(args[i]) for i, kind in enumerate(kinds)]
         self.calls.append((key, *values))
         try:
             return give(self, *values)
@@ -381,7 +416,8 @@ class Host:
             return 0
 
     def _where(self, address):
-        return next(((b, address - self.at[i]) for b, i in self.n.items() if 0 <= address - self.at[i] < BLOCK),
+        """An address as (block, offset), the offset as DOS has it."""
+        return next(((b, self.case.dos_offset(b, address - self.at[i])) for b, i in self.n.items() if 0 <= address - self.at[i] < BLOCK),
                     ('host', address))
 
     def field(self, where, name):
@@ -389,7 +425,7 @@ class Host:
         at = self.lib.asm_field(name.encode(), ctypes.byref(size))
         if at < 0:
             raise RuntimeError(f'asmstubs.cpp has no field {name}')
-        return self.at[self.n[where[0]]] + where[1] + at, size.value
+        return self.at[self.n[where[0]]] + self.case.host_offset(where[0], where[1]) + at, size.value
 
     def get(self, where, name):
         at, size = self.field(where, name)
@@ -405,7 +441,8 @@ class Host:
             if isinstance(a, W): args.append(ctypes.c_int16(a.v & 0xFFFF))
             elif isinstance(a, L): args.append(ctypes.c_int32(a.v))
             elif isinstance(a, S): args.append(ctypes.c_uint16(self.sel[n[a.block]]))
-            elif isinstance(a, P) or isinstance(a, Obj): args.append(ctypes.c_void_p(self.at[n[a.block]] + a.off))
+            elif isinstance(a, P) or isinstance(a, Obj):
+                args.append(ctypes.c_void_p(self.at[n[a.block]] + self.case.host_offset(a.block, a.off)))
             else:
                 v = struct.pack('<HQB4hBB', self.sel[n[a.block]], self.at[n['obj']] + a.ytable, 0, *a.rect, 0, 0)
                 keep.append(ctypes.create_string_buffer(v))
@@ -422,7 +459,7 @@ class Host:
 def build(cxx, tmp, sanitize):
     prelude = tmp / 'prelude.h'
     prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
-    extra = ['-g', '-O1', '-fPIC'] + (['-fsanitize=undefined', '-fno-sanitize=alignment', '-fno-sanitize-recover'] if sanitize else [])
+    extra = ['-g', '-O1', '-fPIC'] + (['-fsanitize=undefined', '-fno-sanitize=alignment,vptr', '-fno-sanitize-recover'] if sanitize else [])
     cc = {'clang++': 'clang', 'g++': 'gcc'}.get(cxx, os.environ.get('CC', 'cc'))
     flags = pm.host_flags(pm.headers_tree(tmp), prelude)
     jobs = [[cxx, '-c', *extra, *flags, str(p)] for p in [*pm.port_asm(), pm.PORT / 'tests/asmhost.cpp', pm.PORT / 'tests/asmstubs.cpp']]
@@ -443,7 +480,7 @@ def compare(case, dos, host):
     if dos[5] != host[5]:
         k = next(k for k in dos[5] if dos[5][k] != host[5][k])
         return f'{k[2]} of the object at {k[0]}+{k[1]:X}: {dos[5][k]:X} in DOS, {host[5][k]:X} here'
-    laid_out = {o.block for o in case.objects()}
+    laid_out = {o.block for o in case.objects()} | set(case.slots)
     mask = {'w': 0xFFFF, 'b': 0xFF, 'l': 0xFFFFFFFF, None: 0}[case.result]
     if dos[0] & mask != host[0] & mask:
         return f'returns {dos[0] & mask:X} in DOS and {host[0] & mask:X} here'
@@ -467,7 +504,7 @@ class Fields:
 
     def get(self, where, name):
         o = next(o for o in self.case.objects() if (o.block, o.off) == where)
-        return o.fields.get(name.split('.')[1], 0)
+        return o.fields.get(name.split('.', 1)[1], 0)
 
 
 def describe(case):
@@ -499,6 +536,7 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         host = Host(build(a.cxx, Path(t), a.sanitize))
         for name, make in cases.items():
+            print(f'{name:28} ', end='', flush=True)      # a crash in the C++ leaves this as the last line
             rng = random.Random(f'{seed} {name}')
             n, start, changed, results = 300 * (30 if a.deep else 1), time.time(), 0, set()
             for i in range(n):
@@ -508,16 +546,16 @@ def main():
                     d = dos.call(name, case, blocks)
                     wrong = compare(case, d, host.call(name, case, blocks))
                     results.add(d[0] & {'w': 0xFFFF, 'b': 0xFF, 'l': 0xFFFFFFFF, None: 0}[case.result])
-                    changed += any(d[1][b] != blocks[b] for b in blocks if b not in {o.block for o in case.objects()}) or d[2] != case.variables() or bool(d[3]) or bool(d[4]) or d[5] != case.members(Fields(case))
+                    changed += any(d[1][b] != blocks[b] for b in blocks if b not in {o.block for o in case.objects()} | set(case.slots)) or d[2] != case.variables() or bool(d[3]) or bool(d[4]) or d[5] != case.members(Fields(case))
                 except Exception as e:
                     import traceback
                     wrong = f'{type(e).__name__}: {e}' + (''.join(traceback.format_exc(limit=-3)) if os.environ.get('ASMTEST_TRACE') else '')
                 if wrong:
-                    print(f'{name}: case {i}: {wrong}\n    ({describe(case)})')
+                    print(f'case {i}: {wrong}\n    ({describe(case)})')
                     failed += 1
                     break
             else:
-                print(f'{name:28} {n} cases, {changed} with something written or called, {len(results)} results, {time.time() - start:.1f} s')
+                print(f'{n} cases, {changed} with something written or called, {len(results)} results, {time.time() - start:.1f} s')
     print(f'seed {seed}: {len(cases) - failed} of {len(cases)} routines the same as the original')
     return failed != 0
 

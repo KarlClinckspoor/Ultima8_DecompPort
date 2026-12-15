@@ -167,8 +167,10 @@ run on it, as the rest of the link is missing.
   pointers are host addresses and would be left behind. The collector still asks the game for memory back.
   The heap is larger instead: 8 MB for the cache, 64 MB for the rest.
 - **`free` goes to the game's heap too**: the kernel frees with it what it made with `new`.
-- **Not decided yet:** objects are larger on a 64-bit host, so a pool that the game addresses with 16-bit
-  offsets (`DLIST.C`) may pass 64 KB.
+- **The display list's nodes keep DOS's offsets.** A node is 45 bytes on the host, 39 in DOS (its vtable
+  pointer is 8 bytes), and 1500 of them would pass the 64 KB that 16-bit offsets reach. So the offsets stay
+  39 apart, as in DOS, and each names a 45-byte slot: `DLIST.H`'s `NODE` and `NODE_OFF`, which the DOS
+  build compiles as before (`MK_FP` and `FP_OFF`).
 - **Not done:** interrupt 8's handler is kept (`pharlap_handler`), but nothing calls it yet; the runtime's
   timer has to count `u8RpClock`, as the replay build's does. Nothing calls `pharlap_run_exit_list` at exit yet.
 
@@ -233,7 +235,9 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | The shape drawers, `COLLIDE`, boxes, lines and pixels, viewport copies, screen scrolls (24 modules) | 24 | the same as the original: 9,000 random cases each, and with the undefined-behaviour sanitizer |
 | `CACHENOD`, `RANDINT`, `GETRGB`, `SETRGB` (port accesses compared too) | 32 | the same |
 | `AREAFIND`, `MOTCHECK` (calls to other modules compared too) | 3 | the same |
-| `DLASM`, `VIEWFILE`, `CALLDTOR`, the DOS files, the interrupt flag, the sound card | 28 names | not done |
+| `DLASM`, `VIEWFILE` | 7 | the same |
+| `CALLDTOR` | 1 | a virtual destructor called in place; not tested, as it reads its caller's frame |
+| The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`), the interrupt flag (`INTERUPT`), the sound card (`DAC`, `SBDAC`) | 21 names | not done: they call DOS or the hardware, and go to Exhume's runtime instead |
 
 A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
 records what it was given and answers the same to both; the two records are compared. An object with a vtable

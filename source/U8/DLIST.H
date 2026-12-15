@@ -19,8 +19,21 @@
 class DisplayListNode;
 class DisplayListEdge;
 
-#define NODE(n)	((DisplayListNode *)MK_FP(DisplayListNodeSeg, n))
 #define EDGE(e)	((DisplayListEdge *)MK_FP(DisplayListEdgeSeg, e))
+
+// NODE(n) is the node at offset n, NODE_OFF(p) the offset of node p (0 for none), and NODE_STEP the
+// distance between two nodes' offsets. On the host a node is larger, its vtable pointer being 8 bytes,
+// and 1500 would not fit 64K; so the offsets stay DOS's, sizeof(DL_ItemNode) in DOS apart from the
+// buffer's offset, and each names a host-sized slot of the buffer.
+#ifdef __TURBOC__
+#define NODE(n)	((DisplayListNode *)MK_FP(DisplayListNodeSeg, n))
+#define NODE_OFF(p)	FP_OFF(p)
+#define NODE_STEP	sizeof(DL_ItemNode)
+#else
+#define NODE_STEP	39
+#define NODE(n)	port_node(n)
+#define NODE_OFF(p)	port_node_off(p)
+#endif
 
 #define NUM_NODES	1500
 #define NUM_EDGES	4000
@@ -91,7 +104,25 @@ public:
 	static unsigned short freelist;
 	static char *buffer;
 	static uint16 freecount;
+	HOST_ONLY(static unsigned short base;)	// FP_OFF(buffer): NODE
+	HOST_ONLY(static unsigned short slot;)	// a node's size on the host
 };
+
+#ifndef __TURBOC__
+inline DisplayListNode *port_node(unsigned short n)
+{
+	size_t k = (unsigned short)(n - DisplayListNode::base) / NODE_STEP;
+	return (DisplayListNode *)(DisplayListNode::buffer + k * DisplayListNode::slot);
+}
+
+inline unsigned short port_node_off(const void *p)
+{
+	if (!p)
+		return 0;
+	size_t k = (size_t)((const char *)p - DisplayListNode::buffer) / DisplayListNode::slot;
+	return (unsigned short)(DisplayListNode::base + k * NODE_STEP);
+}
+#endif
 
 class DisplayListQueue
 {

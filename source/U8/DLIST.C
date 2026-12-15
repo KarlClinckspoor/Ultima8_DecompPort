@@ -47,6 +47,8 @@ int16 ShadowSquareTC = 0;
 unsigned short DisplayListNode::freelist = 0;
 unsigned short DisplayListEdge::freelist = 0;
 char *DisplayListNode::buffer = 0;
+HOST_ONLY(unsigned short DisplayListNode::base;)
+HOST_ONLY(unsigned short DisplayListNode::slot;)
 char *DisplayListEdge::buffer = 0;
 uint16 DisplayListNode::freecount = 0;
 uint16 DisplayListEdge::freecount = 0;
@@ -99,7 +101,7 @@ void DisplayListNode::operator delete(void *p)
 {
 	DisplayListNode *node = (DisplayListNode *)p;
 	node->next = freelist;
-	freelist = FP_OFF(node);
+	freelist = NODE_OFF(node);
 	freecount++;
 }
 
@@ -111,19 +113,23 @@ void DisplayListNode::init(void)
 		halt(__FILE__, 152);	// __LINE__
 	DisplayListNodeSeg = FP_SEG(buffer);
 	unsigned short n = FP_OFF(buffer);
+#ifndef __TURBOC__
+	DisplayListNode::base = n;
+	DisplayListNode::slot = sizeof(DL_ItemNode);
+#endif
 	freecount = NUM_NODES;
 	// Offset 0 means no node, so a buffer starting there loses its first node.
 	if (n == 0)
 	{
-		freelist = FP_OFF(buffer) + sizeof(DL_ItemNode);
+		freelist = FP_OFF(buffer) + NODE_STEP;
 		freecount--;
 	}
 	else
 		freelist = n;
 	for (int16 i = 0; i < NUM_NODES - 1; i++)
 	{
-		NODE(n)->next = n + sizeof(DL_ItemNode);
-		n += sizeof(DL_ItemNode);
+		NODE(n)->next = n + NODE_STEP;
+		n += NODE_STEP;
 	}
 	NODE(n)->next = 0;
 }
@@ -401,7 +407,7 @@ void DisplayList::init(void)
 	{
 		for (y = 0; y < SQUARE_ROWS; y++)
 		{
-			unsigned short square = FP_OFF(new DL_ShadowSquareNode);
+			unsigned short square = NODE_OFF(new DL_ShadowSquareNode);
 			if (square)
 			{
 				NODE(square)->flags |= DLN_SHADOW;
@@ -749,9 +755,9 @@ void DisplayListNode::link(unsigned short p, unsigned short n)
 	prev = p;
 	next = n;
 	if (p)
-		NODE(p)->next = FP_OFF(this);
+		NODE(p)->next = NODE_OFF(this);
 	if (n)
-		NODE(n)->prev = FP_OFF(this);
+		NODE(n)->prev = NODE_OFF(this);
 }
 
 void DisplayListNode::unlink(void)
