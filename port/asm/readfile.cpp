@@ -29,7 +29,8 @@ int32 ReadFile(int16 handle, int32 pos, int32 count, void *buffer)
 		return 0;
 	}
 	uint16_t seg = FP_SEG(buffer);
-	uint16_t off = FP_OFF(buffer);
+	unsigned off = FP_OFF(buffer);
+	unsigned wrap = off < 0x10000 ? 0xFFFFu : ~0u;	// dosfile.h: a region's offset is not cut
 	uint32_t left = (uint32_t)count;
 	for (;;)
 	{
@@ -44,6 +45,6 @@ int32 ReadFile(int16 handle, int32 pos, int32 count, void *buffer)
 		if (n == left || got == 0)
 			return (int32)FileBytesTransferred;
 		left -= (uint16_t)got;
-		off += (uint16_t)got;
+		off = (off + (uint16_t)got) & wrap;
 	}
 }

@@ -101,6 +101,15 @@ extern "C" void port_debug_break(void);
 #define DEBUG_BREAK port_debug_break()
 #endif
 
+// WRITABLE_LITERAL(name, text): a char * set to a string literal that the game writes through
+// (INIT.C puts the language's letter in usecodeFileName). Borland kept string literals in writable
+// data; the host's are read-only, so there the pointer gets an array of its own.
+#ifdef __TURBOC__
+#define WRITABLE_LITERAL(name, text) char *name = text
+#else
+#define WRITABLE_LITERAL(name, text) static char name##Text[] = text; char *name = name##Text
+#endif
+
 // PTRLONG: an unsigned long that the game keeps a far pointer in, and never saves (MemHandle). Wide
 // enough for a pointer on the host.
 // FAR_LONG(p) and FAR_PTR(v): a pointer as the 32 bits DOS had, and back (FAR_STORE puts one in a slot), where the 32 bits are game

@@ -22,7 +22,8 @@ char WriteFile(int16 handle, int32 pos, int32 count, void *buffer)
 		return 1;
 	}
 	uint16_t seg = FP_SEG(buffer);
-	uint16_t off = FP_OFF(buffer);
+	unsigned off = FP_OFF(buffer);
+	unsigned wrap = off < 0x10000 ? 0xFFFFu : ~0u;	// dosfile.h: a region's offset is not cut
 	uint32_t left = (uint32_t)count;
 	for (;;)
 	{
@@ -48,6 +49,6 @@ char WriteFile(int16 handle, int32 pos, int32 count, void *buffer)
 		if (n == left)
 			return 1;
 		left -= n;
-		off += n;
+		off = (off + n) & wrap;
 	}
 }

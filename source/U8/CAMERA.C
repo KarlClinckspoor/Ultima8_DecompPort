@@ -315,7 +315,7 @@ void Camera::add_items_to_list(void)
 					if (grid.intersects(area))
 					{
 						DL_ItemNode *node = new DL_ItemNode;
-						unsigned short n = FP_OFF(node);
+						unsigned short n = NODE_OFF(node);
 						if (n)
 						{
 							node->set(r);

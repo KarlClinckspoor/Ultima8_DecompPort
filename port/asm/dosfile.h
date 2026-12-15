@@ -10,7 +10,10 @@
 #include <stdint.h>
 #include "CFILE.H"
 
-// The most one DOS read or write took, so that it stayed in one segment.
+// The most one DOS read or write took, so that it stayed in one segment. Each was made at the buffer's
+// offset, which wraps at 64K, as the assembly added to it. On the host a pointer into a region larger
+// than 64 KB (the program's own data, Exhume's selmap.c) has a longer offset, which DOS never had: it is
+// kept whole, or MK_FP would give another address.
 #define CHUNK 0xFFF0
 
 inline int16_t DosError(int e)

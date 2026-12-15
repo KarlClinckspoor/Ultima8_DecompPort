@@ -84,7 +84,7 @@ Borland's library and the Phar Lap API.
    recorded in DOSBox-X from a new game.
 4. The port links: a selector table and the Phar Lap layer, Borland's library, the assembly
    modules in C (each compared with the original in Unicorn), and the platform layer. Run as far
-   as Devon's opening talk.
+   as Devon's opening talk. *Links, and runs the intro.*
 5. The port replays the DOS sessions with every dump identical to DOS; goldens for CI.
 
 ## Step 2: every source compiles for the host (2026-12-11)
@@ -151,6 +151,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | The inline functions that sources call and do not define (`port/inlines.cpp`) | 35 |
 | The XMIDI driver DLL's calls, on Exhume's XMIDI shell (`port/xmidrv.cpp`) | 14 |
 | `DCMP8`, the speech decoder (`port/asm/dcmp8.cpp`) | 13 |
+| The program: the intrinsics, the main, `replay.c` (below) | 0 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -164,10 +165,43 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
 
-The 13: `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link yet), the port's own `port_intrinsic`,
-`port_debug_break` and `u8_void_main`, and Exhume's `port_log` and `port_fatal`, which its platform files
-define. `port/u8compat.h` no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h`
-among them), and it includes them inside `extern "C"`.
+The 13 were `replay.c`'s hooks (`rp_*`), the port's own `port_intrinsic`, `port_debug_break` and
+`u8_void_main`, and Exhume's `port_log` and `port_fatal`, which a project's main defines. `port/u8compat.h`
+no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h` among them), and it
+includes them inside `extern "C"`.
+
+**The program.** `python3 tools/portlink.py --link build/u8port` links it: the game, `port/`, Exhume's runtime
+and `replay.c`, the SDL3 platform layer and the OPL emulator. It needs SDL3 and libmt32emu
+(`sh exhume/tools/setup-libs.sh build/libs`; where SDL's X11 check wants the XTEST headers, build SDL with
+`-DSDL_X11_XTEST=OFF`) and Nuked OPL3 (`sh exhume/tools/setup-sound.sh build/nuked-opl3`), all under `build/`,
+which git ignores. `build/u8port --data GAME` plays from the user's copy (`--help` for the rest); it finds the
+game by its `U8.EXE`, which must be the shipped 2.13 (`port/portmain.c` checks its size and CRC-32). It runs
+the intro.
+
+| File | What it is |
+| --- | --- |
+| `port/portmain.c` | the main: the options, the game's folder and the home directory over it, the screen, the PIT and the timer's IRQ, the sound, and the platform's `port_log` and `port_fatal`; the divide trap; `port_check_exe` |
+| `port/intrinsics.cpp` | `port_intrinsic`, written by `tools/genintrinsics.py` from `ultima8-portable/tools/data/intrinsics.txt` (the retail `UNKCOFF.DAT`'s order): each of the 256 reads its arguments from the usecode stack as Borland passed them and calls the function, a member one as `this->Class::name`, since DOS called that function's address and never through the virtual table. `--check` says whether the file is current |
+| `port/u8main.cpp` | `PORT_GAME_MAIN`: the game's thread, its static constructors, `main`, then `exit(0)` as C0 did, which runs the Phar Lap exit list (`portgame.h`'s `PORT_EXIT_CHAIN`) |
+
+- **The static constructors run on the game's thread.** C0 ran them after the extender's set-up, and
+  `TYPE.C`'s opens the game's files. On the host they would run before `main`, with no game folder, heap or
+  selectors, so `portlink.py --link` renames each game object's `.init_array` to `u8_init_array`
+  (`objcopy`; ELF only so far), and `u8main.cpp` runs it. No source gives a `#pragma startup` priority, so
+  C0's order was the link's, and the game's objects are linked in `lib/U8.LNK`'s order.
+- **The screen is linear A0000h.** The game draws through selectors onto the VGA's 64 KB
+  (`CPYVD.ASM`'s `SlamScreen` copies whole frames), so the main makes the Phar Lap layer's A0000h
+  mode 13h's memory (`vga_linear_window`, fork). Mode 13h's scan-out was wrong in Exhume for every pixel past
+  the fourth (UW2 draws unchained); fixed in the fork, with a test.
+- **Fixed on the way:** `ReadFile` and `WriteFile` cut a buffer's offset to 16 bits, and a buffer in the
+  program's data (a region longer than 64 KB on the host) was read to another address (`port/asm/dosfile.h`);
+  `INIT.C` writes the language's letter into string literals, which the host keeps read-only
+  (`PORTCPP.H`'s `WRITABLE_LITERAL`, in `U8DIR.C`); `CAMERA.C` took a display list node's offset with
+  `FP_OFF`, where the host needs `NODE_OFF`.
+- **Not done:** the DOS calls the game makes through `geninterrupt` and `int86` that Exhume does not answer
+  (the handle table and allocation strategy, 21h functions 58h, 67h, 68h and 3Eh; the BIOS's font and
+  teletype, 10h functions 11h and 0Eh), the sound card's mixer ports (224h, 225h), the FM driver (above), and
+  a replay against DOS's sessions.
 
 **The music driver.** Ultima 8 imports its `XMI_` calls from `AILXMI.DLL`, which the installer copied from
 `SOUND\A16MT32.DLL` (the MT-32 through an MPU-401) or `SOUND\A16SBFM.DLL` (the Sound Blaster's FM chip).
@@ -232,8 +266,8 @@ handler counts the tick (`port/u8io.cpp`); the sound's clock (`ail_now_us`, the 
 with the same ticks, and under replay with the replayed clock (`RPGAME.H`'s `RP_PORT_CLOCK_READ`).
 `HOOKGAME.H` declares `u8RpClock` as an `unsigned int` in the port, 32 bits as in DOS.
 
-**The Phar Lap layer.** It links with the game's objects and passes its own tests; the game itself has not
-run on it, as the rest of the link is missing.
+**The Phar Lap layer.** It links with the game's objects, passes its own tests, and runs the game to its
+intro.
 
 | File | Replaces |
 | --- | --- |
@@ -253,9 +287,8 @@ run on it, as the rest of the link is missing.
   pointer is 8 bytes), and 1500 of them would pass the 64 KB that 16-bit offsets reach. So the offsets stay
   39 apart, as in DOS, and each names a 45-byte slot: `DLIST.H`'s `NODE` and `NODE_OFF`, which the DOS
   build compiles as before (`MK_FP` and `FP_OFF`).
-- **Not done:** the port's main does not exist yet, so nothing calls `u8_timer_start` (IRQ 0's handler) or
-  `pharlap_run_exit_list` at exit. Interrupt 8's vector is kept (`pharlap_handler`) but not called: the tick
-  comes through the PICs.
+- **The main** calls `u8_timer_start` (IRQ 0's handler), and `exit` runs `pharlap_run_exit_list`. Interrupt
+  8's vector is kept (`pharlap_handler`) but not called: the tick comes through the PICs.
 
 `python3 tools/porttest.py` builds and runs the layer's tests (`--cxx g++ --sanitize` with the sanitizers);
 they need no game files.
@@ -373,6 +406,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | The BIOS's keyboard: int 16h, `bioskey`, `getch`, `kbhit` | `runtime/port/sys/bioskbd.c`, `runtime/tests/bioskbd_test.c`, `docs/port.md` |
 | Borland's `fnsplit`, `fnmerge`, `movmem`, `setmem`, `_fstrlen`, `_fmemcpy`, `_dos_findfirst`, the drives, `ctrlbrk`, conio's window | `runtime/port/sys/borland.c`, `runtime/port/include/` (`direct.h` new), `docs/port.md` |
 | AIL 2.14's XMIDI shell (`Synth.rev214`) and Origin's 1993 build of it (`Synth.origin1993`); `xmidi_branch_index` returns whether it found the marker | `runtime/port/sound/xmidi.c`, `aildrv.h`, `docs/port.md` |
+| Mode 13h's scan-out fixed; `vga_linear_window`, for a game that writes A0000h as plain memory | `runtime/port/gfx/vga.c`, `runtime/tests/vga_test.c`, `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |
@@ -380,3 +414,4 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | `printf` and `scanf` with Borland's sizes | `port/u8format.cpp` |
 | Comparing an assembly module with its C in Unicorn, for a program with selectors | `tools/asmtest.py`; to be made general when the modules are done |
 | Comparing an AIL driver built as an NE DLL with Exhume's drivers in Unicorn | `tools/xmicheck.py`; `ailcheck.py` compares `.ADV` drivers against a port's logs |
+| Building a C++ port with its static constructors run on the game's thread, in the DOS link's order | `tools/portlink.py --link`; Exhume's `portbuild.py` builds C |
