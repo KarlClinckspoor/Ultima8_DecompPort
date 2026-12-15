@@ -547,6 +547,16 @@ def view(rng):
                 {'this': bytes(16), 'offsets': bytes(9000), 'text': bytes(text)}, 'w')
 
 
+def irq(rng):
+    """An IRQ number, most often a real one."""
+    return Case([W(rng.choice([0, 0, 1, 7, 8, 12, 15, rng.randrange(256)]))], {})
+
+
+# port/asm files the test does not build: they call DOS through Exhume's library, and the emulator has no
+# DOS to compare them with. The replay sessions' saved games check them (tests/replay).
+UNTESTED = {'fileutil.cpp', 'openfile.cpp', 'rcfile.cpp', 'readfile.cpp', 'rofile.cpp', 'seekfile.cpp', 'writfile.cpp'}
+
+
 CASES = {
     'SkipDraw': drawer(0), 'FlipSkipDraw': drawer(0, flip=True),
     'SkipTransformDraw': drawer(1), 'FlipSkipTransformDraw': drawer(1, flip=True),
@@ -571,6 +581,7 @@ CASES = {
     'DisplayList::draw()': draw_all, 'DisplayList::sort(unsigned short)': sort_one, 'DL_ItemNode::compare': compare,
     'DisplayList::checkNewItems': new_items,
     'ViewFile::parse': view,
+    'disableInterrupt': irq, 'enableInterrupt': irq, 'sendEoi': irq,
     'RandInt': seeded(), 'Ultima5Random': seeded('a', 'b'), 'PseudoRandom': seeded('n'), 'GetRandomSeed': seeded(result='l'),
     'GETCOLORBANKRGB': palette(True), 'SETCOLORBANKRGB': palette(True), 'SETCOLORRGB': palette(False),
     'MoveScreenDownLeft': scroll('x', 'y'), 'MoveScreenDownRight': scroll('x', 'y'),

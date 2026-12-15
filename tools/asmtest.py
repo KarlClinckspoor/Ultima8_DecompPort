@@ -457,12 +457,13 @@ class Host:
 
 
 def build(cxx, tmp, sanitize):
+    import asmcases
     prelude = tmp / 'prelude.h'
     prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
     extra = ['-g', '-O1', '-fPIC'] + (['-fsanitize=undefined', '-fno-sanitize=alignment,vptr', '-fno-sanitize-recover'] if sanitize else [])
     cc = {'clang++': 'clang', 'g++': 'gcc'}.get(cxx, os.environ.get('CC', 'cc'))
     flags = pm.host_flags(pm.headers_tree(tmp), prelude)
-    jobs = [[cxx, '-c', *extra, *flags, str(p)] for p in [*pm.port_asm(), pm.PORT / 'tests/asmhost.cpp', pm.PORT / 'tests/asmstubs.cpp']]
+    jobs = [[cxx, '-c', *extra, *flags, str(p)] for p in [*(p for p in pm.port_asm() if p.name not in asmcases.UNTESTED), pm.PORT / 'tests/asmhost.cpp', pm.PORT / 'tests/asmstubs.cpp']]
     jobs += [[cc, '-c', *extra, *pm.extender_flags(), str(p)] for p in sorted(pm.EXTENDER.glob('*.c'))]
     objects = []
     for i, job in enumerate(jobs):

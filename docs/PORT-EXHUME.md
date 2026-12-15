@@ -237,7 +237,9 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | `AREAFIND`, `MOTCHECK` (calls to other modules compared too) | 3 | the same |
 | `DLASM`, `VIEWFILE` | 7 | the same |
 | `CALLDTOR` | 1 | a virtual destructor called in place; not tested, as it reads its caller's frame |
-| The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`), the interrupt flag (`INTERUPT`), the sound card (`DAC`, `SBDAC`) | 21 names | not done: they call DOS or the hardware, and go to Exhume's runtime instead |
+| `INTERUPT` (the PICs' masks and the end of interrupt; port accesses compared) | 3 | the same |
+| The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`) | 8 | on Exhume's Borland library (`bc_open` and the rest); not tested here, as the emulator has no DOS: the sessions' saved games test them |
+| The sound card (`DAC`, `SBDAC`) | 10 names | not done |
 
 A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which
 records what it was given and answers the same to both; the two records are compared. An object with a vtable
@@ -248,6 +250,14 @@ way. Two things it showed:
 - **`SDFDXF.ASM` loses its stack** on an uncompressed, translucent, mirrored frame that no side cuts: DOS
   crashed. The C++ stops with a message there, and the test leaves that input out.
 - **`CPYVD.ASM`'s other routines** are called by nothing, so only `SlamScreen` is there.
+- **The DOS file calls** keep what the assembly did around each `int 21h`: `fileerr`, the 0FFF0h-byte chunks
+  whose offset wraps in the buffer's selector, `WriteFile`'s 1 whatever happens and 7Fh for a short write, a
+  write of 0 bytes cutting the file (Exhume's `chsize`), and `CloseFile`'s 3E00h. Handles are binary, as DOS's
+  are. `file_attribs` and `OpenFile` are called by nothing.
+- **The interrupt flag and IRQ 0.** In the port the timer's work runs on the game's thread at its clock reads,
+  as in the replay build, so `INTS_OFF` and the rest do nothing (`port/u8io.cpp`). The kernel's masking of
+  IRQ 0 is real: Exhume's 8259 PICs (`runtime/port/sys/pic.c`, added for this) hold a tick that comes while it
+  is masked and count it when it is unmasked, as the PC did.
 
 ## What goes to Exhume
 
@@ -260,6 +270,8 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | Protected mode and the Phar Lap calls | `runtime/pharlap/`, `docs/port.md` ("Protected mode and Phar Lap"), `runtime/tests/pharlap_test.c` |
 | `[port] extender = "pharlap"` | `tools/portcfg.py`, `docs/config.md` |
 | `replay.c` and `portable.h` for protected mode and C++ | commit 46c0047 |
+| `chsize` | `runtime/port/sys/borland.c` |
+| The 8259 PICs | `runtime/port/sys/pic.c`, `runtime/tests/pic_test.c`, `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |

@@ -75,3 +75,12 @@ CacheNodePtr CacheNodePtr::cache;
 CacheNodePtr CacheNodePtr::blockRoot;
 CacheNodePtr CacheNodePtr::freeRoot;
 CacheNodePtr CacheNodePtr::largestFreeNode;
+
+// The interrupt flag (port/u8io.cpp in the game): nothing interrupts the test.
+extern "C" void port_ints_save_off(void)
+{
+}
+
+extern "C" void port_ints_restore(void)
+{
+}
