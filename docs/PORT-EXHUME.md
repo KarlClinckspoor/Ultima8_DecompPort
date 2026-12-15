@@ -149,6 +149,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | The keyboard and the reads behind the hooks (`port/u8input.cpp`) | 58 |
 | Borland's file name, drive, memory, Ctrl-Break and console calls, in Exhume's library | 43 |
 | The inline functions that sources call and do not define (`port/inlines.cpp`) | 35 |
+| The XMIDI driver DLL's calls, on Exhume's XMIDI shell (`port/xmidrv.cpp`) | 14 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -162,11 +163,36 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
 
-The 35: the XMIDI driver's entry points, `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link
-yet), `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
+The 14: `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link yet), `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
 `port_debug_break` and `u8_void_main`, and Exhume's `port_log` and `port_fatal`, which its platform files
 define. `port/u8compat.h` no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h`
 among them), and it includes them inside `extern "C"`.
+
+**The music driver.** Ultima 8 imports its `XMI_` calls from `AILXMI.DLL`, which the installer copied from
+`SOUND\A16MT32.DLL` (the MT-32 through an MPU-401) or `SOUND\A16SBFM.DLL` (the Sound Blaster's FM chip).
+Both are Miles' XMIDI driver of AIL 2.14 (its public-domain source is at github.com/Tronix286/AIL2), built
+as Phar Lap DLLs with Origin's changes, "Sound System Modifications 10-13-1993 By Aaron Martin": the bar
+count is the music's own, set by its CALLBACK_TRIG controllers and never counted from the beats or the time
+signatures, the beat and bar queries are not advanced, `XMI_measure_count` gives at least 1, and
+`XMI_branch_index` tells whether it found the marker (the music's transitions test it). `port/xmidrv.cpp`
+puts the calls on Exhume's `xmidi.c` with `Synth.rev214` and `Synth.origin1993` set (fork, below) over
+`mt32.c` or `yamaha.c`, and reads the user's DLL for the game's view of it: the description table from its
+data segment, at the offset its `describe_driver` returns, and the synthesiser by its device names. The game
+serves the driver itself (`MusicProcess`, at the table's 120 Hz), as with the DLL, which registers no AIL
+timer.
+
+`tools/xmicheck.py` runs the user's DLL in Unicorn beside the port's driver, making the calls the game makes
+(each tune of `MUSIC.FLX` for that driver registered, its timbres installed from the GTL record on the FM
+chip, started, served, its status and measure asked, branched, stopped, released) and compares every byte
+each writes to the MPU-401 or the FM chip, tick for tick, and every answer. The MT-32's is the same for all
+33 tunes (3600 ticks each: 199128 writes, 34289 answers). The FM chip's is not yet: the first 300 writes
+are the same (the chip set up, the timbres, the first notes), then the DLL programs a voice that
+`yamaha.c` does not, which is Origin's TVFX (`OSI_ALE`) or a later YAMAHA.INC; it comes next.
+
+```sh
+exhume/.venv/bin/python tools/xmicheck.py --data GAME                    # the game's AILXMI.DLL
+exhume/.venv/bin/python tools/xmicheck.py --data GAME --dll GAME/SOUND/A16SBFM.DLL
+```
 
 **The inline copies.** Borland had no shared definition of the small functions the headers declare
 (`Rect::Rect`, `NewGumpId::NewGumpId`, `MemHandle::init` and the rest): each source defined, at its top, the
@@ -344,9 +370,11 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | The PIT's channel 0, and `AIL_GAME_PIT` for a game whose kernel owns the PIT | `runtime/port/sys/pit.c`, `runtime/port/sound/ail.c`, `runtime/tests/pit_test.c`, `docs/port.md` |
 | The BIOS's keyboard: int 16h, `bioskey`, `getch`, `kbhit` | `runtime/port/sys/bioskbd.c`, `runtime/tests/bioskbd_test.c`, `docs/port.md` |
 | Borland's `fnsplit`, `fnmerge`, `movmem`, `setmem`, `_fstrlen`, `_fmemcpy`, `_dos_findfirst`, the drives, `ctrlbrk`, conio's window | `runtime/port/sys/borland.c`, `runtime/port/include/` (`direct.h` new), `docs/port.md` |
+| AIL 2.14's XMIDI shell (`Synth.rev214`) and Origin's 1993 build of it (`Synth.origin1993`); `xmidi_branch_index` returns whether it found the marker | `runtime/port/sound/xmidi.c`, `aildrv.h`, `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |
 | C++ in the integer audit, and in the other tools as far as it is general | `tools/intaudit.py`, `portmeasure.py`, `portlink.py`, `widths.py` |
 | `printf` and `scanf` with Borland's sizes | `port/u8format.cpp` |
 | Comparing an assembly module with its C in Unicorn, for a program with selectors | `tools/asmtest.py`; to be made general when the modules are done |
+| Comparing an AIL driver built as an NE DLL with Exhume's drivers in Unicorn | `tools/xmicheck.py`; `ailcheck.py` compares `.ADV` drivers against a port's logs |

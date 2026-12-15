@@ -68,6 +68,16 @@ template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v);
 #define OWN_INLINE inline __attribute__((always_inline))
 #endif
 
+// DECL_INLINE: inline in a class's declaration of a member that some sources call without
+// defining it (UI\NEWGUMP.H's NewGumpId(unsigned char, unsigned char)). Borland emitted it out of
+// line where a source defined it; on the host it is declared plain, so that port/inlines.cpp's
+// copy can be an ordinary (weak) definition that those calls reach.
+#ifdef __TURBOC__
+#define DECL_INLINE inline
+#else
+#define DECL_INLINE
+#endif
+
 // The interrupt flag. INTS_SAVE_OFF is pushf then cli, INTS_RESTORE the popf that pairs with it,
 // INTS_OFF and INTS_ON a bare cli and sti; DEBUG_BREAK is int 3. On the host the runtime keeps
 // the flag (and its saved copies) for the timer and sound callbacks that the port runs where DOS

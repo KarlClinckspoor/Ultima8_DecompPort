@@ -61,7 +61,7 @@ public:
 	uint16 f_02;
 	unsigned char f_04;
 
-	inline NewGumpId(unsigned char, unsigned char);
+	DECL_INLINE NewGumpId(unsigned char, unsigned char);
 	NewGumpId(uint16 = 0);
 	unsigned char getType(void);
 	int16 operator==(NewGumpId);
