@@ -17,6 +17,16 @@ the same state dumps every time:
 | `titan-hydros` | from a made save ("The Titans"): Hydros speaks, up to her farewell |
 | `titan-pyros` | Pyros speaks, in Malchir's ritual (from the test menu), then the Guardian |
 | `speech-off` | Sound FX off in the options, then Lithos: his lines come as text |
+| `ghoul` | a sword from map 50, then a ghoul on map 4 fought with swings and kicks |
+| `spells-earth` | Rock Flesh, Summon Undead, Open Ground, Withstand Death, Grant Peace, Call Quake, Mask of Death, Death Speak (on no necromancer), Meteor Shower |
+| `spells-golem` | Create Golem; told to follow, it comes to the Avatar, and again after he walks off |
+| `spells-air1` | Divination, Healing Touch, Reveal, Fade From Sight, Air Walk, Hear Truth |
+| `spells-air2` | Aerial Servant, a burn from the campfire, Restoration, Intervention |
+| `spells-ether` | Summon Creature twice, Confusion, Call Destruction, Death Blast, Etherial Travel |
+| `spells-devastation` | Devastation, and the tombstone |
+| `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames |
+| `spells-fire2` | Flame Bolt, Create Fire, Explosion, Summon Daemon, Banish Daemon, Conflagration |
+| `spells-death-speak` | Death Speak on the first necromancer: the whole speech |
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -38,6 +48,31 @@ python3 exhume/tools/replay.py compare OUT1 OUT2 --same-build
 ```
 
 `--stage` puts the build's own `USECODE/UNKCOFF.DAT` over the game's. Without it a new game crashes.
+
+## Goldens
+
+As in Ultima VI's port (`u6-decompiled`, `docs/PROVING_A_PORT.md`), DOS judges each session once, and
+what it did is kept: `golden/NAME/golden.json` holds digests of every checkpoint (BLAKE2b-64, from
+Exhume's `tools/golden.py`), of the saved games the session leaves, and of the files it starts from. It
+holds no game data, so it is committed, and the port is checked against it without DOS.
+
+```sh
+python3 tools/rp.py golden all -j 3      # each session in DOS twice, at 60000 and 45000 cycles
+python3 tools/rp.py golden NAME --check  # again, compared with the committed golden; writes nothing
+python3 tools/rp.py verify NAME RUN      # a run's STATE.OUT, SAVEGAME and GAMEDAT against the golden
+python3 tools/rp.py status               # which goldens are missing or stale
+```
+
+A golden is written only when the two DOS runs are identical, every dump and every saved game. All 22
+were (2026-12-14), each in 3 to 12 minutes a run.
+
+A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
+part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
+changing a header that alters only type numbers keeps it. `exe_sha256`, the whole file, is what Exhume's
+`replay.py` notes a change of.
+
+The sessions that start from a made save are in `sessions.toml`: the session whose first run leaves the
+save, and the script that edits it.
 
 ## Making one
 
@@ -134,6 +169,12 @@ The cheats skip code: walking, falling, reach checks and egg triggers on the way
 `avatar.cheater`. Use them to get to the place, then play what the session is for by the game's
 rules (`H` again turns hackmover off), and keep some sessions with none. The cheat menu's window polls far faster
 than the game, so waits inside it are in the thousands.
+
+### The test menu
+
+With cheats on, a left click on the Avatar opens the game's own test menu. "Spell Book" casts any spell with no
+keys, foci, reagents or scrolls (mana is still spent); "Demo" has scenes such as "Run Pyros". The spell
+sessions use it, so they do not cover casting the normal way.
 
 Then copy `OUT/G/RECORD.OUT` to `tests/replay/NAME.rec`. A long stretch of real play can be recorded
 by hand instead with `u8rp.sh play OUT` (Shift-F9 ends it); it then has no script.

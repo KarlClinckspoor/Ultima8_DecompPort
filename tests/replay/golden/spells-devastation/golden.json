@@ -1,0 +1,1808 @@
+{
+ "format": 1,
+ "session": "spells-devastation",
+ "recording": {
+  "path": "tests/replay/spells-devastation.rec",
+  "sha256": "1630aa3f3142e1a6e102e444c6bbaafca8a5faa3c998858a335370e50bcf5ea5"
+ },
+ "cfg": null,
+ "start": {
+  "SAVEGAME/U8SAVE.000": "2475bc036a09729098fd57b0a787b2591a4e91069c6891b3c7befee44a7e8507",
+  "USECODE/UNKCOFF.DAT": "002c89b9fb3d6ede5c735ee02d022283c4e45ca63755ebffb8e901cd9ccbab29"
+ },
+ "replay_build": {
+  "code_sha256": "94cfad873666a51a8fcc8157c33466a735a3b8ce99c5a2b2ebf194850ba8fe22",
+  "exe_sha256": "c588a3425b89422704f8833ebb3e1cefe33e1724f428c7f7ac78776e1b81a08e"
+ },
+ "dos": {
+  "backend": "dosbox-x",
+  "cycles": [
+   60000,
+   45000
+  ],
+  "identical": true,
+  "dumps": {
+   "UWRPCK": "400",
+   "UWRPFULL": "0,ffffffff"
+  }
+ },
+ "digest": "BLAKE2b-64 of each section (exhume/tools/golden.py, canon)",
+ "saves": {
+  "SAVEGAME/SGHEADER.DAT": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "SAVEGAME/U8SAVE.000": "2475bc036a09729098fd57b0a787b2591a4e91069c6891b3c7befee44a7e8507",
+  "GAMEDAT/AVATAR.DAT": "4235920b6bf447c92cad0135a1963aba524931355f68b7e3b9f7bbe7aba388be",
+  "GAMEDAT/ITEMCACH.DAT": "937b8783a336b038d1f1eb71ba2a7a9ab48831a34190da6e5b637455b74ed117",
+  "GAMEDAT/NONFIXED.$$$": "0a3b328527afc1c75999f8a4424d02d385280ae19d9dabae0bbc28c88133647b",
+  "GAMEDAT/NONFIXED.DAT": "98cc58244aeeec9e9dd79e3618e4ae7daece7cc428a14a6dd4a3b35214baae40",
+  "GAMEDAT/NPCDATA.DAT": "e22955e860415f7f523246451fab29c19f88c70c11d9dc7ba06186ecc556b8c5"
+ },
+ "checkpoints": [
+  {
+   "i": 0,
+   "ck": [
+    3,
+    283,
+    1074019,
+    575
+   ],
+   "secs": {
+    "TIME": "0bbaa2c87068c248",
+    "ITEM": "cc6fc8769b42383b",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "4d4142de665b1ab8",
+    "PAL": "5c5a1b0ef585c57c",
+    "SCRN": "c5d0e299f41e594c"
+   }
+  },
+  {
+   "i": 1,
+   "ck": [
+    3,
+    32768,
+    1570080,
+    801
+   ],
+   "secs": {
+    "TIME": "20d34dc618449fe7",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "314cd3eaae07c548",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1591156a00b31f73"
+   }
+  },
+  {
+   "i": 2,
+   "ck": [
+    3,
+    283,
+    1578110,
+    828
+   ],
+   "secs": {
+    "TIME": "0949a107a8385a1b",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "b02ba26e5a828e43",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1e6457a93a8bb19b"
+   }
+  },
+  {
+   "i": 3,
+   "ck": [
+    3,
+    283,
+    1590147,
+    861
+   ],
+   "secs": {
+    "TIME": "aa9ae72c6159ebc2",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "973fa7b3e71e7e30",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1e6457a93a8bb19b"
+   }
+  },
+  {
+   "i": 4,
+   "ck": [
+    3,
+    283,
+    1602183,
+    893
+   ],
+   "secs": {
+    "TIME": "0708931156da28be",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "ff7508ca4f4371b6",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1e6457a93a8bb19b"
+   }
+  },
+  {
+   "i": 5,
+   "ck": [
+    3,
+    7745,
+    1614225,
+    931
+   ],
+   "secs": {
+    "TIME": "26345420701dab64",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "b7874ce5af4602a2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1e6457a93a8bb19b"
+   }
+  },
+  {
+   "i": 6,
+   "ck": [
+    3,
+    12150,
+    1615439,
+    941
+   ],
+   "secs": {
+    "TIME": "0d8b76b65c6dc57d",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "69a78cfefe5fdeaf",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a8f9b8cb5b9ce234"
+   }
+  },
+  {
+   "i": 7,
+   "ck": [
+    3,
+    7777,
+    1616653,
+    951
+   ],
+   "secs": {
+    "TIME": "c038a78512db12a8",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "66942c6348e989b7",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8c20d20f22ff0e53"
+   }
+  },
+  {
+   "i": 8,
+   "ck": [
+    3,
+    5236,
+    1617867,
+    961
+   ],
+   "secs": {
+    "TIME": "1ba459f7f306397b",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "2b5719b4bac3fdd3",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "00f5b5912f973679"
+   }
+  },
+  {
+   "i": 9,
+   "ck": [
+    3,
+    7777,
+    1619080,
+    970
+   ],
+   "secs": {
+    "TIME": "e493d93d6c1fa0ea",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "ca9d6074d2ff92d2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a202ced08411af3e"
+   }
+  },
+  {
+   "i": 10,
+   "ck": [
+    3,
+    4978,
+    1620294,
+    980
+   ],
+   "secs": {
+    "TIME": "92f6e46f0e5c1a4f",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "bab7165b7768d0e9",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "f8019c3fcb664e00"
+   }
+  },
+  {
+   "i": 11,
+   "ck": [
+    3,
+    7181,
+    1621508,
+    990
+   ],
+   "secs": {
+    "TIME": "a61eb14ceb31a9ff",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "96bffa1942e52998",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "66a30820b1eacbb6"
+   }
+  },
+  {
+   "i": 12,
+   "ck": [
+    2,
+    0,
+    1636726,
+    1024
+   ],
+   "secs": {
+    "TIME": "032c12fa4f08a6cc",
+    "ITEM": "ecc0a45f20d67882",
+    "NPC": "f1ea2d1d2033fbab",
+    "FLAG": "cc6d171260b47f4c",
+    "RAND": "ecefa8925d31b406",
+    "CNTS": "cf38fa173bb5b060",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1591156a00b31f73"
+   }
+  },
+  {
+   "i": 13,
+   "ck": [
+    2,
+    0,
+    3915290,
+    2048
+   ],
+   "secs": {
+    "TIME": "c238ceae381e4131",
+    "ITEM": "74d7ac658ee0fa22",
+    "NPC": "8d48f1afe8777f5d",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "3e43610278c560df",
+    "CNTS": "3b7d68d3b2603105",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "de755d9833d5d8fb"
+   }
+  },
+  {
+   "i": 14,
+   "ck": [
+    2,
+    0,
+    6356124,
+    3072
+   ],
+   "secs": {
+    "TIME": "6f71465444a54ada",
+    "ITEM": "13c2ce8971884fcd",
+    "NPC": "61e637cc1f4c6cff",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "4177cba5aa8d2ba5",
+    "CNTS": "ec1b04b5ba488445",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "76628d568d151c19"
+   }
+  },
+  {
+   "i": 15,
+   "ck": [
+    3,
+    32769,
+    7159113,
+    3410
+   ],
+   "secs": {
+    "TIME": "80f163e14a9ec8de",
+    "ITEM": "4d706e06fa380100",
+    "NPC": "61e637cc1f4c6cff",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "1884e6edf3765daf",
+    "CNTS": "fbb4e44bfe8d2ebb",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "e788414ee4ffae28"
+   }
+  },
+  {
+   "i": 16,
+   "ck": [
+    3,
+    32768,
+    7203524,
+    3435
+   ],
+   "secs": {
+    "TIME": "14d405e50d00430a",
+    "ITEM": "722d6ab3733b4d73",
+    "NPC": "61e637cc1f4c6cff",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "edd1a27cdd0a1f96",
+    "CNTS": "822f73f4b4bc4eb2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "80c77e97546e8413"
+   }
+  },
+  {
+   "i": 17,
+   "ck": [
+    2,
+    0,
+    8666567,
+    4096
+   ],
+   "secs": {
+    "TIME": "a036bf76cb9a428d",
+    "ITEM": "a69a9d3709e0f262",
+    "NPC": "61e637cc1f4c6cff",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "786ee8db92e4d87c",
+    "CNTS": "4f43b837504b93fb",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a136ba314859a146"
+   }
+  },
+  {
+   "i": 18,
+   "ck": [
+    2,
+    0,
+    10963247,
+    5120
+   ],
+   "secs": {
+    "TIME": "93775a41f3d1e986",
+    "ITEM": "68cd63512b8e7c7a",
+    "NPC": "7aea7c9c98a680bb",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "572e79faea533eb3",
+    "CNTS": "f9877c22b79177cc",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "d24a5a8e23207122"
+   }
+  },
+  {
+   "i": 19,
+   "ck": [
+    2,
+    0,
+    13234889,
+    6144
+   ],
+   "secs": {
+    "TIME": "872efceca8c281eb",
+    "ITEM": "6d0f31ff26003b94",
+    "NPC": "9dded8f8ce8500cf",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "23ec36741424ace9",
+    "CNTS": "f509f0101e8ce632",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "3446c9c9d625f1ca"
+   }
+  },
+  {
+   "i": 20,
+   "ck": [
+    2,
+    0,
+    15513403,
+    7168
+   ],
+   "secs": {
+    "TIME": "15b6ce73c50dc6e4",
+    "ITEM": "3a704aca66ac4f29",
+    "NPC": "9dded8f8ce8500cf",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "d6f2ee329115eadb",
+    "CNTS": "4966cfd5b30ab648",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "5b892c8ca6fd77e0"
+   }
+  },
+  {
+   "i": 21,
+   "ck": [
+    2,
+    0,
+    17830068,
+    8192
+   ],
+   "secs": {
+    "TIME": "882bad6152e55587",
+    "ITEM": "68cd63512b8e7c7a",
+    "NPC": "2f7ef66e2a926bc1",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "e6a195af8e71d490",
+    "CNTS": "4ef3ab738159fca8",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "5fb5bccf17f198f2"
+   }
+  },
+  {
+   "i": 22,
+   "ck": [
+    2,
+    0,
+    20149143,
+    9216
+   ],
+   "secs": {
+    "TIME": "bf38c2b49b90f7e8",
+    "ITEM": "27531210cfb2d4ab",
+    "NPC": "79ab3342b61eb042",
+    "FLAG": "09c7d267f3af67fc",
+    "RAND": "3ba4d89660d53e65",
+    "CNTS": "4e0b393bdc5eb99b",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "7d5578e03105c167"
+   }
+  },
+  {
+   "i": 23,
+   "ck": [
+    2,
+    0,
+    22462752,
+    10240
+   ],
+   "secs": {
+    "TIME": "8bf75ac491d50e84",
+    "ITEM": "43e6d99e59560e3d",
+    "NPC": "650e45fe09f28c89",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "a4bf90c4a2f1b4d4",
+    "CNTS": "dfc9a23d4b5f8411",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "bae40764a8a4c9e2"
+   }
+  },
+  {
+   "i": 24,
+   "ck": [
+    2,
+    0,
+    24871248,
+    11264
+   ],
+   "secs": {
+    "TIME": "3c84a3131c305f47",
+    "ITEM": "24d7b35de1259b1f",
+    "NPC": "3ae80401f1a51ff3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "8d6a49d0e522714f",
+    "CNTS": "61940798af70ff57",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "530154117303212d"
+   }
+  },
+  {
+   "i": 25,
+   "ck": [
+    3,
+    32769,
+    26623218,
+    12006
+   ],
+   "secs": {
+    "TIME": "464cbfe69fcb9889",
+    "ITEM": "3e80a201e138692a",
+    "NPC": "650e45fe09f28c89",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "582dc90aca0a78d0",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "f266a06cc8179d98"
+   }
+  },
+  {
+   "i": 26,
+   "ck": [
+    3,
+    32771,
+    26648342,
+    12023
+   ],
+   "secs": {
+    "TIME": "a9a0ed134d069b1c",
+    "ITEM": "353d3be69f3a751c",
+    "NPC": "650e45fe09f28c89",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "20e25eae6d4230f6",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "9d6ae32cc266805d"
+   }
+  },
+  {
+   "i": 27,
+   "ck": [
+    3,
+    32769,
+    26665758,
+    12044
+   ],
+   "secs": {
+    "TIME": "61948e5bdce80142",
+    "ITEM": "06b9d6f96a2f1769",
+    "NPC": "3ae80401f1a51ff3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "80664ab4da7a92f9",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "c5d7e7489269f9e6"
+   }
+  },
+  {
+   "i": 28,
+   "ck": [
+    3,
+    32771,
+    26687918,
+    12060
+   ],
+   "secs": {
+    "TIME": "887784592ec1698c",
+    "ITEM": "f0d41feac59d912c",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "00a01f0f098f83c7",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "288728c4bfb41565"
+   }
+  },
+  {
+   "i": 29,
+   "ck": [
+    3,
+    32769,
+    26710524,
+    12076
+   ],
+   "secs": {
+    "TIME": "52b76952658c414c",
+    "ITEM": "34ce3ec28e00e5a1",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "62657ef701c4716c",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4f2f107f736a73ae"
+   }
+  },
+  {
+   "i": 30,
+   "ck": [
+    3,
+    32771,
+    26735812,
+    12093
+   ],
+   "secs": {
+    "TIME": "71570a7a99b7d8df",
+    "ITEM": "3e4ff0c275cc8707",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "d5f28595a322f70c",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "58cf36add309c147"
+   }
+  },
+  {
+   "i": 31,
+   "ck": [
+    3,
+    32769,
+    26753347,
+    12111
+   ],
+   "secs": {
+    "TIME": "afebe63a2babba9c",
+    "ITEM": "155f3db7c5717ce3",
+    "NPC": "2d9f373fa0b21d09",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "e6f7fb217115dcba",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "40ee83b38398b180"
+   }
+  },
+  {
+   "i": 32,
+   "ck": [
+    3,
+    32771,
+    26778331,
+    12128
+   ],
+   "secs": {
+    "TIME": "0a4644bf7929eb95",
+    "ITEM": "c83aab279384a4fd",
+    "NPC": "a7ca4b8bc8f3f7fe",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "054113b3bc464844",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "58d32444cd4c48eb"
+   }
+  },
+  {
+   "i": 33,
+   "ck": [
+    3,
+    32769,
+    26800837,
+    12144
+   ],
+   "secs": {
+    "TIME": "48a786cb0d8da46f",
+    "ITEM": "0acc9fab83b91ea8",
+    "NPC": "46c43b724badd3c0",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "9ff631d2b9bd6aea",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "0abf51d23ed039c7"
+   }
+  },
+  {
+   "i": 34,
+   "ck": [
+    3,
+    32771,
+    26823468,
+    12166
+   ],
+   "secs": {
+    "TIME": "379a054ab7722cd6",
+    "ITEM": "b15c6a1388cb47e6",
+    "NPC": "d813106d21e4c8fa",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "50ce262cef79918f",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "79a83719eab87a2c"
+   }
+  },
+  {
+   "i": 35,
+   "ck": [
+    3,
+    32769,
+    26848692,
+    12184
+   ],
+   "secs": {
+    "TIME": "1b4a458b953c6962",
+    "ITEM": "ced84a9b7876438d",
+    "NPC": "004868673ec62663",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "5d00b869eebe6d03",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a43d19f0c53852e0"
+   }
+  },
+  {
+   "i": 36,
+   "ck": [
+    3,
+    32771,
+    26871192,
+    12200
+   ],
+   "secs": {
+    "TIME": "0cf7ccfb6245c265",
+    "ITEM": "c4b87693e6561696",
+    "NPC": "daed28d26c306189",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "f462d223b60703b6",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "efe3c24d279415ba"
+   }
+  },
+  {
+   "i": 37,
+   "ck": [
+    3,
+    32769,
+    26893743,
+    12216
+   ],
+   "secs": {
+    "TIME": "3ea5e1baadd84ac6",
+    "ITEM": "285e229d1aab2787",
+    "NPC": "cd44ede5b7efb53d",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "bef70cfa28f1fbc2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a686673ea046b022"
+   }
+  },
+  {
+   "i": 38,
+   "ck": [
+    3,
+    32771,
+    26916064,
+    12233
+   ],
+   "secs": {
+    "TIME": "38871aa3263fda57",
+    "ITEM": "7af26dbb80497d50",
+    "NPC": "4394b6078b36a82f",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "f20202b893063ea2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "5b41350dca69102c"
+   }
+  },
+  {
+   "i": 39,
+   "ck": [
+    3,
+    32769,
+    26938682,
+    12249
+   ],
+   "secs": {
+    "TIME": "d1884d0c70b8c852",
+    "ITEM": "4b2d22ced67ea984",
+    "NPC": "1ba2ce3da82540c4",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "51817b3efecf7bb2",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4f5669fa73a99c36"
+   }
+  },
+  {
+   "i": 40,
+   "ck": [
+    3,
+    32771,
+    26960843,
+    12265
+   ],
+   "secs": {
+    "TIME": "f1cc69b919b8a6cb",
+    "ITEM": "f0d41feac59d912c",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "33493abccde005b7",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "288728c4bfb41565"
+   }
+  },
+  {
+   "i": 41,
+   "ck": [
+    3,
+    32769,
+    26985870,
+    12282
+   ],
+   "secs": {
+    "TIME": "a90f9e60c660b1af",
+    "ITEM": "34ce3ec28e00e5a1",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "6ab2ec3bc670fb7b",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4f2f107f736a73ae"
+   }
+  },
+  {
+   "i": 42,
+   "ck": [
+    2,
+    0,
+    26985873,
+    12288
+   ],
+   "secs": {
+    "TIME": "a90f9e60c660b1af",
+    "ITEM": "34ce3ec28e00e5a1",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "61cdabe8f0015b8b",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4f2f107f736a73ae"
+   }
+  },
+  {
+   "i": 43,
+   "ck": [
+    3,
+    32771,
+    27008085,
+    12305
+   ],
+   "secs": {
+    "TIME": "437fb847a9ddba73",
+    "ITEM": "3e4ff0c275cc8707",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "d0cf2db1dbb72237",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "58cf36add309c147"
+   }
+  },
+  {
+   "i": 44,
+   "ck": [
+    3,
+    32769,
+    27030442,
+    12321
+   ],
+   "secs": {
+    "TIME": "91ca97ec3a7c841e",
+    "ITEM": "37383a4c57d42d1b",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "6ceecbb767d8891c",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "67380c8193096766"
+   }
+  },
+  {
+   "i": 45,
+   "ck": [
+    3,
+    32771,
+    27055537,
+    12338
+   ],
+   "secs": {
+    "TIME": "a6336b98106e90f4",
+    "ITEM": "f0d41feac59d912c",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "91ed65e3c7c140fa",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "288728c4bfb41565"
+   }
+  },
+  {
+   "i": 46,
+   "ck": [
+    3,
+    32769,
+    27077952,
+    12354
+   ],
+   "secs": {
+    "TIME": "30cc2d2968cfcea4",
+    "ITEM": "34ce3ec28e00e5a1",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "429b4fb3d1ce925e",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4f2f107f736a73ae"
+   }
+  },
+  {
+   "i": 47,
+   "ck": [
+    3,
+    32771,
+    27100084,
+    12370
+   ],
+   "secs": {
+    "TIME": "2829d8f65d395fe9",
+    "ITEM": "3e4ff0c275cc8707",
+    "NPC": "130985e31954fbe3",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "ba9cf93337cfb7f1",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "58cf36add309c147"
+   }
+  },
+  {
+   "i": 48,
+   "ck": [
+    3,
+    32769,
+    27120227,
+    12389
+   ],
+   "secs": {
+    "TIME": "b19832f7ed7e1dd4",
+    "ITEM": "685e012fd222d897",
+    "NPC": "2d9f373fa0b21d09",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "17f06b7176c8426b",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "cacc6eed1b6f27a0"
+   }
+  },
+  {
+   "i": 49,
+   "ck": [
+    3,
+    32771,
+    27141586,
+    12405
+   ],
+   "secs": {
+    "TIME": "412a20db633e434e",
+    "ITEM": "1916ac68b56144a7",
+    "NPC": "a7ca4b8bc8f3f7fe",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "c6c2963a2183adee",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8f9db95142f47b7e"
+   }
+  },
+  {
+   "i": 50,
+   "ck": [
+    3,
+    32769,
+    27157428,
+    12426
+   ],
+   "secs": {
+    "TIME": "d8bdd7e047006f12",
+    "ITEM": "40b8a9668dcf071a",
+    "NPC": "46c43b724badd3c0",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "99fbd1e85374cdeb",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "610ca0ffb1a41af9"
+   }
+  },
+  {
+   "i": 51,
+   "ck": [
+    3,
+    32771,
+    27180874,
+    12443
+   ],
+   "secs": {
+    "TIME": "4268f7d5b9c050d8",
+    "ITEM": "67082687e2a7812a",
+    "NPC": "d813106d21e4c8fa",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "edcfda35181c7875",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "d889f394963f8009"
+   }
+  },
+  {
+   "i": 52,
+   "ck": [
+    3,
+    32769,
+    27202824,
+    12459
+   ],
+   "secs": {
+    "TIME": "56db1beeb767b4cb",
+    "ITEM": "0c659798e91d8027",
+    "NPC": "004868673ec62663",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "5878a6d39652e2e0",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "feb2a9da01ef28d2"
+   }
+  },
+  {
+   "i": 53,
+   "ck": [
+    3,
+    32771,
+    27220195,
+    12475
+   ],
+   "secs": {
+    "TIME": "652c05b72d6db72f",
+    "ITEM": "dd5707cd278ad118",
+    "NPC": "daed28d26c306189",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "073de5aa4227ee6a",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "38fd12e4d7571577"
+   }
+  },
+  {
+   "i": 54,
+   "ck": [
+    3,
+    32769,
+    27237267,
+    12492
+   ],
+   "secs": {
+    "TIME": "6d780a071f4c4911",
+    "ITEM": "0a44ad100e5d923e",
+    "NPC": "cd44ede5b7efb53d",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "8e7ab0ac1d3ceba5",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "ed0b8e0863294201"
+   }
+  },
+  {
+   "i": 55,
+   "ck": [
+    3,
+    32771,
+    27259123,
+    12508
+   ],
+   "secs": {
+    "TIME": "7db77b35f407e46d",
+    "ITEM": "9518d58a31ef98e7",
+    "NPC": "4c8c7babb1f75716",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "c3a22cfc04cde422",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "d3f25b244061413f"
+   }
+  },
+  {
+   "i": 56,
+   "ck": [
+    3,
+    32769,
+    27284018,
+    12525
+   ],
+   "secs": {
+    "TIME": "44e188c665742a2d",
+    "ITEM": "eafbb540984f8219",
+    "NPC": "f94c6ff855be3d8e",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "dc51427749ee53da",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8b215ef6710ce660"
+   }
+  },
+  {
+   "i": 57,
+   "ck": [
+    3,
+    32771,
+    27306646,
+    12541
+   ],
+   "secs": {
+    "TIME": "277b1dd922dc448a",
+    "ITEM": "bbba95937926f3f9",
+    "NPC": "ca7fb48f29ed1ff9",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "eb5951661c17a362",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "491b80a65b9b8dce"
+   }
+  },
+  {
+   "i": 58,
+   "ck": [
+    3,
+    32769,
+    27326713,
+    12571
+   ],
+   "secs": {
+    "TIME": "2a542f338e9962c6",
+    "ITEM": "43a06fb56118599a",
+    "NPC": "6c199089af84749b",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "195c4dafdf8967e0",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "2fee623597f9d93b"
+   }
+  },
+  {
+   "i": 59,
+   "ck": [
+    3,
+    32768,
+    27386575,
+    12602
+   ],
+   "secs": {
+    "TIME": "1a985231deb3bab2",
+    "ITEM": "1180381d83d49969",
+    "NPC": "5f44f24a48d2b49e",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "58100a934053ae92",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8c8363758d0ce12a"
+   }
+  },
+  {
+   "i": 60,
+   "ck": [
+    2,
+    0,
+    29059548,
+    13312
+   ],
+   "secs": {
+    "TIME": "ecbf4c4ce77454aa",
+    "ITEM": "4eacbee8c4186689",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "24bceabb31b8207c",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "ab31311a5a42533e"
+   }
+  },
+  {
+   "i": 61,
+   "ck": [
+    3,
+    17152,
+    29219545,
+    13383
+   ],
+   "secs": {
+    "TIME": "bdd459cba0984925",
+    "ITEM": "4eacbee8c4186689",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "dced5a51b636b043",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "ab31311a5a42533e"
+   }
+  },
+  {
+   "i": 62,
+   "ck": [
+    3,
+    32769,
+    29251647,
+    13479
+   ],
+   "secs": {
+    "TIME": "66392c58896ebd7b",
+    "ITEM": "4eacbee8c4186689",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "21abb3399ce1099e",
+    "PAL": "52fbd61a2cda5580",
+    "SCRN": "9fcd3d6777274b88"
+   }
+  },
+  {
+   "i": 63,
+   "ck": [
+    3,
+    32768,
+    29304021,
+    13509
+   ],
+   "secs": {
+    "TIME": "a7f82552f1e6c289",
+    "ITEM": "4eacbee8c4186689",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "1f3e3d56a05886c5",
+    "CNTS": "9e03a6dca76ca33a",
+    "PAL": "52fbd61a2cda5580",
+    "SCRN": "9fcd3d6777274b88"
+   }
+  },
+  {
+   "i": 64,
+   "ck": [
+    2,
+    0,
+    29927731,
+    14336
+   ],
+   "secs": {
+    "TIME": "1c8fa77df8e2dd87",
+    "ITEM": "3bf3a736b5639ea9",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "ca1550fe676a0f3a",
+    "CNTS": "0f38a87ccda2c9a5",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "e3aca6fbd6af040c"
+   }
+  },
+  {
+   "i": 65,
+   "ck": [
+    2,
+    0,
+    32350224,
+    15360
+   ],
+   "secs": {
+    "TIME": "d60d3bb720239920",
+    "ITEM": "84b453d0f701af54",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "f7f1f21de65d420e",
+    "CNTS": "1028225c563ae93e",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "f2d5353b70489e2d"
+   }
+  },
+  {
+   "i": 66,
+   "ck": [
+    3,
+    32769,
+    32798926,
+    15553
+   ],
+   "secs": {
+    "TIME": "2125c72465f75b4a",
+    "ITEM": "f69795b29b9798c9",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "f7f1f21de65d420e",
+    "CNTS": "2c233e175951c657",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "a3105cb1b0ec3f96"
+   }
+  },
+  {
+   "i": 67,
+   "ck": [
+    3,
+    32768,
+    32845943,
+    15579
+   ],
+   "secs": {
+    "TIME": "f213ec0a65c6fc02",
+    "ITEM": "84b453d0f701af54",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "5ccc0d0c4482c084",
+    "RAND": "f7f1f21de65d420e",
+    "CNTS": "2b0b7e1fa66515fd",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1c9a01bfac62df97"
+   }
+  },
+  {
+   "i": 68,
+   "ck": [
+    3,
+    32769,
+    33982087,
+    16097
+   ],
+   "secs": {
+    "TIME": "a6d09c4c6f27742e",
+    "ITEM": "007edc106f417212",
+    "NPC": "b78ba97dd470db9f",
+    "FLAG": "c211b93249d304c4",
+    "RAND": "cd3702a913390c83",
+    "CNTS": "218eab1f76a684a9",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8d8ac5c629fa0e48"
+   }
+  },
+  {
+   "i": 69,
+   "ck": [
+    3,
+    32768,
+    34026707,
+    16123
+   ],
+   "secs": {
+    "TIME": "b0050eee63a208f3",
+    "ITEM": "146309fe77e92d8b",
+    "NPC": "b78ba97dd470db9f",
+    "FLAG": "c211b93249d304c4",
+    "RAND": "cd3702a913390c83",
+    "CNTS": "1a095f6a2b1767bf",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "2cfe00e93678ab75"
+   }
+  },
+  {
+   "i": 70,
+   "ck": [
+    2,
+    0,
+    34599862,
+    16384
+   ],
+   "secs": {
+    "TIME": "3cff84164f4df5c2",
+    "ITEM": "c00bbd209e4dee8a",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "c211b93249d304c4",
+    "RAND": "dadbdca98973cf4f",
+    "CNTS": "94d4d3f27283af5d",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "d1d4c5defe089107"
+   }
+  },
+  {
+   "i": 71,
+   "ck": [
+    3,
+    32769,
+    35179292,
+    16638
+   ],
+   "secs": {
+    "TIME": "779e428eb2567960",
+    "ITEM": "d9bea322a7cbef9f",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "c211b93249d304c4",
+    "RAND": "dadbdca98973cf4f",
+    "CNTS": "df7f1ac004504450",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "c341c9d0c625e0ce"
+   }
+  },
+  {
+   "i": 72,
+   "ck": [
+    3,
+    32768,
+    35219774,
+    16669
+   ],
+   "secs": {
+    "TIME": "1fc474c998c41112",
+    "ITEM": "c00bbd209e4dee8a",
+    "NPC": "29c9b0d9f6a09a26",
+    "FLAG": "c211b93249d304c4",
+    "RAND": "dadbdca98973cf4f",
+    "CNTS": "9dbdabe98522c212",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "c341c9d0c625e0ce"
+   }
+  },
+  {
+   "i": 73,
+   "ck": [
+    3,
+    32769,
+    36331331,
+    17189
+   ],
+   "secs": {
+    "TIME": "c9e4e016a00a75cc",
+    "ITEM": "4a4c259dda4bf3e1",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "10b83e238ee35c92",
+    "CNTS": "2ac8d19ea6863b33",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "d05c305d7fe4b8a0"
+   }
+  },
+  {
+   "i": 74,
+   "ck": [
+    3,
+    32768,
+    36375742,
+    17215
+   ],
+   "secs": {
+    "TIME": "4859d0c0283b646b",
+    "ITEM": "90e85a0d4b28ff99",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "10b83e238ee35c92",
+    "CNTS": "fa84529f78d291fd",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "af75a19ed4ef5adf"
+   }
+  },
+  {
+   "i": 75,
+   "ck": [
+    2,
+    0,
+    36794841,
+    17408
+   ],
+   "secs": {
+    "TIME": "1f668500b42b5ece",
+    "ITEM": "7bc5fdece662d977",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "10b83e238ee35c92",
+    "CNTS": "7c1425e12a951251",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "afea62e0454235c0"
+   }
+  },
+  {
+   "i": 76,
+   "ck": [
+    3,
+    32769,
+    36962929,
+    17486
+   ],
+   "secs": {
+    "TIME": "b04bf35ba0e4657f",
+    "ITEM": "040a54a5fab8c924",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "10b83e238ee35c92",
+    "CNTS": "f9cb9688522ee35f",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "66654e6ea58e6138"
+   }
+  },
+  {
+   "i": 77,
+   "ck": [
+    3,
+    32768,
+    37003758,
+    17511
+   ],
+   "secs": {
+    "TIME": "99aff080fcfbef60",
+    "ITEM": "75d5cd43ab185b7e",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "10b83e238ee35c92",
+    "CNTS": "506f09b9ece25250",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "253f8fe09141d1df"
+   }
+  },
+  {
+   "i": 78,
+   "ck": [
+    3,
+    32769,
+    38765245,
+    18270
+   ],
+   "secs": {
+    "TIME": "c743373bb6d9b677",
+    "ITEM": "278eb0ea4ff77684",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "baa67e885f67aa68",
+    "CNTS": "9546e5702ff619aa",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "ee326220229027fe"
+   }
+  },
+  {
+   "i": 79,
+   "ck": [
+    3,
+    32768,
+    38809249,
+    18295
+   ],
+   "secs": {
+    "TIME": "63e09ebb36e659a5",
+    "ITEM": "92b0a6ba02189373",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "baa67e885f67aa68",
+    "CNTS": "205ccc24c9c436e0",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "fffd99db01e76b0b"
+   }
+  },
+  {
+   "i": 80,
+   "ck": [
+    2,
+    0,
+    39099970,
+    18432
+   ],
+   "secs": {
+    "TIME": "3553d2f3c6c1bb66",
+    "ITEM": "5bff9433897c4317",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "baa67e885f67aa68",
+    "CNTS": "1dc13f4601f4970f",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4649e15b704b4e6b"
+   }
+  },
+  {
+   "i": 81,
+   "ck": [
+    3,
+    32769,
+    39935721,
+    18809
+   ],
+   "secs": {
+    "TIME": "a414a2232aa7e272",
+    "ITEM": "2e7adc156470effa",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "baa67e885f67aa68",
+    "CNTS": "712b51a7ecf32afb",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "8caea4397fe45ba2"
+   }
+  },
+  {
+   "i": 82,
+   "ck": [
+    3,
+    32768,
+    39971300,
+    18841
+   ],
+   "secs": {
+    "TIME": "4b77d7c6c93c0bab",
+    "ITEM": "712dab796b13d7d2",
+    "NPC": "2145e2a278506206",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "fc51b3c057c37a72",
+    "CNTS": "1a932cf8fe203536",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "064514f15ef7a0ef"
+   }
+  },
+  {
+   "i": 83,
+   "ck": [
+    3,
+    32769,
+    41143653,
+    19355
+   ],
+   "secs": {
+    "TIME": "70c64e0627bed0cb",
+    "ITEM": "1998f862cf185e38",
+    "NPC": "2145e2a278506206",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "fc51b3c057c37a72",
+    "CNTS": "6f322222b049abce",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "785070cfc5b529f2"
+   }
+  },
+  {
+   "i": 84,
+   "ck": [
+    3,
+    32768,
+    41187501,
+    19380
+   ],
+   "secs": {
+    "TIME": "4911d18ca2e61d96",
+    "ITEM": "0d7524b245e8c689",
+    "NPC": "2145e2a278506206",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "fc51b3c057c37a72",
+    "CNTS": "c229c74a34b3e7b0",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "cb602e3ed03b31e2"
+   }
+  },
+  {
+   "i": 85,
+   "ck": [
+    2,
+    0,
+    41352877,
+    19456
+   ],
+   "secs": {
+    "TIME": "45f900d51d573ff1",
+    "ITEM": "0a1f595fb7c4e8ba",
+    "NPC": "2145e2a278506206",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "fc51b3c057c37a72",
+    "CNTS": "6634fb03b2a205f9",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "1728941e32472578"
+   }
+  },
+  {
+   "i": 86,
+   "ck": [
+    3,
+    32769,
+    42325653,
+    19894
+   ],
+   "secs": {
+    "TIME": "c777a3a31d94abb9",
+    "ITEM": "d0339b6d4642da3e",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "5aa09ec1fd53c46d",
+    "CNTS": "927bc09f0c8aba38",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "4fcd2c20856c4964"
+   }
+  },
+  {
+   "i": 87,
+   "ck": [
+    3,
+    32768,
+    42367081,
+    19919
+   ],
+   "secs": {
+    "TIME": "4d37b683fb964baf",
+    "ITEM": "f3c80055f55fd3f8",
+    "NPC": "383734af49287685",
+    "FLAG": "5b1513f136606d4f",
+    "RAND": "5aa09ec1fd53c46d",
+    "CNTS": "9f9d8701f6d94df3",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "2d8118faf01332c6"
+   }
+  },
+  {
+   "i": 88,
+   "ck": [
+    2,
+    0,
+    43528799,
+    20480
+   ],
+   "secs": {
+    "TIME": "c3b841feb04bb5b2",
+    "ITEM": "732f46343bd6b32c",
+    "NPC": "1fc39dbaa87d6550",
+    "FLAG": "6cc6775d4688f829",
+    "RAND": "6b5a7803570c2507",
+    "CNTS": "8c626b338201171d",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "40094c2306943e5b"
+   }
+  },
+  {
+   "i": 89,
+   "ck": [
+    2,
+    0,
+    45851505,
+    21504
+   ],
+   "secs": {
+    "TIME": "23c939f17ba09c24",
+    "ITEM": "93a51f2636585405",
+    "NPC": "5c7b8f0387f59d62",
+    "FLAG": "6cc6775d4688f829",
+    "RAND": "def68ffc3979a03f",
+    "CNTS": "924dac287594bfb5",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "9a31544872af5d1a"
+   }
+  },
+  {
+   "i": 90,
+   "ck": [
+    2,
+    0,
+    48233387,
+    22528
+   ],
+   "secs": {
+    "TIME": "e09404c0b202b87d",
+    "ITEM": "03bee1e96af189e7",
+    "NPC": "f08828c8401a60aa",
+    "FLAG": "6cc6775d4688f829",
+    "RAND": "fda2cc7bb1539093",
+    "CNTS": "dd75f072e4bd100e",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "3c6d8fc2cd4f55f0"
+   }
+  },
+  {
+   "i": 91,
+   "ck": [
+    2,
+    0,
+    50518948,
+    23552
+   ],
+   "secs": {
+    "TIME": "5b86feecf6351383",
+    "ITEM": "e47882f963baf169",
+    "NPC": "f08828c8401a60aa",
+    "FLAG": "be000405dae4ec17",
+    "RAND": "84202da1b48db48a",
+    "CNTS": "c258cdba87f91f09",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "3c6d8fc2cd4f55f0"
+   }
+  },
+  {
+   "i": 92,
+   "ck": [
+    4,
+    0,
+    51166007,
+    23847
+   ],
+   "secs": {
+    "TIME": "1fa5d61fe503dd8f",
+    "ITEM": "f7340cf4d1d16fbc",
+    "NPC": "f08828c8401a60aa",
+    "FLAG": "be000405dae4ec17",
+    "RAND": "c4572583070f18d2",
+    "CNTS": "0cc191a3b5e6c541",
+    "PAL": "82ded1e3bbd7f619",
+    "SCRN": "cd082ee309d17e1a"
+   }
+  }
+ ]
+}
