@@ -150,6 +150,7 @@ names that the game uses and nothing defines (`--list all`; `--who NAME` for who
 | Borland's file name, drive, memory, Ctrl-Break and console calls, in Exhume's library | 43 |
 | The inline functions that sources call and do not define (`port/inlines.cpp`) | 35 |
 | The XMIDI driver DLL's calls, on Exhume's XMIDI shell (`port/xmidrv.cpp`) | 14 |
+| `DCMP8`, the speech decoder (`port/asm/dcmp8.cpp`) | 13 |
 
 The 179: 87 from assembly modules, 15 from DOS-only sources not replaced yet (the mouse, the video mode,
 the hardware checks, the sound library's timer, and a list's destructor in `CINTLIST.C`), and 77 others: the
@@ -163,7 +164,7 @@ calls, and the inline constructors. Three of Exhume's files still need bindings 
 none of) and the platform backend. The runtime's C sees only the game's `HOOKGAME.H` of its headers: the rest
 would hide the host's (`U8\STDINT.H`).
 
-The 14: `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link yet), `DCMP8` (the speech decoder, in `lib/`), the port's own `port_intrinsic`,
+The 13: `replay.c`'s hooks (`rp_*`; `replay.c` is not in the measured link yet), the port's own `port_intrinsic`,
 `port_debug_break` and `u8_void_main`, and Exhume's `port_log` and `port_fatal`, which its platform files
 define. `port/u8compat.h` no longer declares Borland's calls itself: Exhume's stand-in headers do (`direct.h`
 among them), and it includes them inside `extern "C"`.
@@ -323,6 +324,7 @@ exhume/.venv/bin/python tools/asmtest.py --dos OUT --deep   # thirty times the c
 | The DOS files (`FILEUTIL`, `OPENFILE`, `RCFILE`, `READFILE`, `ROFILE`, `SEEKFILE`, `WRITFILE`) | 8 | on Exhume's Borland library (`bc_open` and the rest); not tested here, as the emulator has no DOS: the sessions' saved games test them |
 | `DAC`, the mixer (its private variables compared too, found from the map's module data starts) | 7 | the same; `DGTL_init` and `DGTL_shutdown` start and stop the card, and are not run |
 | `SBDAC`, the card | 6 | the port's own card on Exhume's DAC; `DAC_Output` is compared through the mixer, the rest is not run |
+| `DCMP8` (`lib/`, Speech Compression's speech decoder, a finished object in the DOS build) | 1 | the same: valid blocks of every coding and filter order, and broken checksums |
 | `NEWHOOK`, the mouse driver's event hook | 0 | not installed in the port, as in the replay build; only `fakeStackOverflowFlag` is kept, which nothing sets |
 
 A call to another module goes, on both sides, to a stand-in in `port/tests/asmcases.py` (`CALLS`), which

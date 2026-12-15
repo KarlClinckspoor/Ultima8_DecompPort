@@ -677,6 +677,27 @@ def irq(rng):
     return Case([W(rng.choice([0, 0, 1, 7, 8, 12, 15, rng.randrange(256)]))], {})
 
 
+def speech(rng):
+    """DCMP8: a compressed speech block (port/asm/dcmp8.cpp has its layout) of any coding and filter
+    order, with random samples packed and coefficients, its words XORing to ACEDh, or now and then
+    not; dst's first bytes, the filter's history, random."""
+    coding, order = rng.randrange(8, 22), rng.choice([0, 0, 1, 2, 16, rng.randrange(1, 41)])
+    count = rng.choice([1, 2, 7, rng.randrange(1, 300), rng.randrange(1, 6000)])
+    big = rng.random() < 0.3
+    coefficients = [rng.randrange(65536) if big else rng.randrange(-2048, 2048) & 0xFFFF for _ in range(order)]
+    block = bytearray(struct.pack('<HHHBB', 0, count, 0, coding, order) + struct.pack(f'<{order}H', *coefficients)
+                      + rng.randbytes(2 * count + 4))
+    if len(block) & 1:
+        block += rng.randbytes(1)
+    struct.pack_into('<H', block, 0, len(block))
+    check = 0
+    for i in range(0, len(block), 2):
+        check ^= struct.unpack_from('<H', block, i)[0]
+    struct.pack_into('<H', block, 4, check ^ 0xACED ^ (rng.randrange(1, 65536) if rng.random() < 0.125 else 0))
+    return Case([P('src'), P('dst')], {'src': bytes(block) + rng.randbytes(16), 'dst': rng.randbytes(count + order + 16)},
+                'w', pascal=True)
+
+
 # port/asm files the test does not build: they call DOS through Exhume's library, and the emulator has no
 # DOS to compare them with. The replay sessions' saved games check them (tests/replay).
 UNTESTED = {'fileutil.cpp', 'openfile.cpp', 'rcfile.cpp', 'readfile.cpp', 'rofile.cpp', 'seekfile.cpp', 'writfile.cpp'}
@@ -717,4 +738,5 @@ CASES = {
     'RandInt': seeded(), 'Ultima5Random': seeded('a', 'b'), 'PseudoRandom': seeded('n'), 'GetRandomSeed': seeded(result='l'),
     'GETCOLORBANKRGB': palette(True), 'SETCOLORBANKRGB': palette(True), 'SETCOLORRGB': palette(False),
     'MoveScreenDownLeft': scroll('x', 'y'), 'MoveScreenDownRight': scroll('x', 'y'),
+    'DCMP8': speech,
 }
