@@ -110,9 +110,10 @@ int u8_sscanf(const char *from, const char *format, ...);
 /* Ultima 8's main is void (MAIN.C), and UPROCESS.C declares it so. compat.h declares the game's
    main as int PORT_GAME_MAIN(int, char **), which C++ cannot overload on the return type, so the
    game's main is renamed once more here, to a void function, and the port's u8main.cpp gives
-   PORT_GAME_MAIN, which calls it. */
+   PORT_GAME_MAIN, which calls it. Its argc is a 16-bit int16, as MAIN.C and UPROCESS.C declare it;
+   with int it would be another overload, which nothing defines. */
 #undef main
 #define main u8_void_main
-void u8_void_main(int argc, char **argv);
+void u8_void_main(short argc, char **argv);
 
 #endif

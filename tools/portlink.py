@@ -4,11 +4,17 @@ own C++ (port/) and Exhume's runtime for the host, and list the names the game's
 nothing defines yet (docs/PORT-EXHUME.md, step 4).
 
     python3 tools/portlink.py [--cxx CLANG++] [--cc CLANG] [--list GROUP|all] [--who NAME]
+    python3 tools/portlink.py --link EXE [--libs DIR] [--opl DIR]
 
 The groups say who should define a name: an assembly module (a PUBLIC of source/**/*.ASM), a DOS-only
 source the port has not replaced, or the rest (Borland's library, the platform). Names the host's C
 and C++ libraries define are not listed. --who NAME lists the objects that use a name.
 Nothing in the repository is written.
+
+The port's own C (port/*.c: the main) and Exhume's replay.c are compiled too. --link EXE also compiles
+what only a program needs (the platform layer on SDL3, and the OPL emulator when --opl holds it), links
+everything into EXE, and lists the names the linker finds undefined. --libs is where exhume/tools/setup-libs.sh put SDL3 and libmt32emu
+(default build/libs), --opl where exhume/tools/setup-sound.sh put Nuked OPL3 (default build/nuked-opl3).
 """
 import argparse, collections, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +24,11 @@ import portmeasure as pm
 ROOT = pm.ROOT
 # Exhume's runtime files that this port does not link: port/ has its own in their place, or the
 # game has no use for them.
-NOT_LINKED = {'parmap.c'}
+# asmrt.c: the machine of translated assembly, which this port does not use (port/asm is C++).
+NOT_LINKED = {'parmap.c', 'asmrt.c'}
+# Names the linker defines itself: C++'s handle for this program's destructors, the GOT (GCC), and the
+# ends of the game's constructors (link below).
+LINKER = {'__dso_handle', '_GLOBAL_OFFSET_TABLE_', '__start_u8_init_array', '__stop_u8_init_array'}
 
 
 def run(cmd):
@@ -74,20 +84,75 @@ def plain(name):
     return name.split('(')[0].replace('::', '').strip().lstrip('_').upper()
 
 
+def program_deps(args):
+    """The compile and link flags of SDL3 and libmt32emu from pkg-config in --libs, and whether --opl holds
+    Nuked OPL3."""
+    env = dict(os.environ, PKG_CONFIG_PATH=str(Path(args.libs) / 'lib' / 'pkgconfig'))
+    out = {'cflags': [], 'libs': [], 'opl': (Path(args.opl) / 'opl3.c').exists()}
+    for name, define in (('sdl3', None), ('mt32emu', '-DAUDIO_HAVE_MT32EMU')):
+        r = subprocess.run(['pkg-config', '--cflags', '--libs', name], capture_output=True, text=True, env=env)
+        if r.returncode:
+            sys.exit(f'portlink.py: no {name} in {args.libs} (exhume/tools/setup-libs.sh {args.libs})')
+        flags = r.stdout.split()
+        out['cflags'] += [f for f in flags if f.startswith('-I')] + ([define] if define else [])
+        out['libs'] += [f for f in flags if not f.startswith('-I')]
+    return out
+
+
+def link_order():
+    """{object stem, upper case: its place} in lib/U8.LNK, the DOS build's link order."""
+    text = (ROOT / 'lib' / 'U8.LNK').read_text()
+    return {m.upper(): i for i, m in enumerate(re.findall(r'^OBJ\\(\w+)\.OBJ', text, re.M))}
+
+
+def link(args, pkg, built):
+    """Link the program; 0, or 1 with the names the linker found undefined.
+
+    The game's static constructors run on the game's thread, as C0 ran them, not at the host's start:
+    each game object's .init_array becomes u8_init_array, which port/u8main.cpp runs (__start_ and
+    __stop_u8_init_array) once the game's heap and selectors are there. C0 ran them in link order
+    (no source sets a #pragma startup priority), so the game's objects go in lib/U8.LNK's order, those
+    it does not name (the replay build's) after them."""
+    order = link_order()
+    game = sorted([(src, obj) for kind, src, obj, err in built if obj and kind == 'game'],
+                  key=lambda so: (order.get(so[0].stem.upper(), len(order)), str(so[0])))
+    for src, obj in game:
+        r = run(['objcopy', '--rename-section', '.init_array=u8_init_array', str(obj)])
+        if r.returncode:
+            sys.exit(f'portlink.py: objcopy {src.name}: {r.stderr}')
+    objs = [obj for src, obj in game] + [obj for kind, src, obj, err in built if obj and kind != 'game']
+    r = run([args.cxx, '-o', args.link] + [str(o) for o in objs] + pkg['libs'] + ['-pthread', '-lm'])
+    if r.returncode == 0:
+        print(f'linked {args.link} ({os.path.getsize(args.link)} bytes)')
+        return 0
+    und = sorted(set(re.findall(r"undefined reference to [`']([^']+)'", r.stderr)))
+    print(f'link failed: {len(und)} undefined names')
+    for n in und:
+        print('  ' + n)
+    if not und:
+        print(r.stderr[-3000:])
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--cxx', default=os.environ.get('CXX', 'clang++'))
     ap.add_argument('--cc', default=os.environ.get('CC', 'clang'))
     ap.add_argument('--list', metavar='GROUP', help='the names of one group, or all')
     ap.add_argument('--who', metavar='NAME', help='the objects that use a name')
+    ap.add_argument('--link', metavar='EXE', help='link a program, and list what the linker finds undefined')
+    ap.add_argument('--libs', default=str(ROOT / 'build/libs'), help='SDL3 and libmt32emu (exhume/tools/setup-libs.sh)')
+    ap.add_argument('--opl', default=str(ROOT / 'build/nuked-opl3'), help='Nuked OPL3 (exhume/tools/setup-sound.sh)')
     args = ap.parse_args()
+    pkg = program_deps(args) if args.link else None
     every = sorted(p for p in pm.SRC.rglob('*') if p.suffix.upper() in ('.C', '.CPP') and 'EUSECODE' not in p.parts)
     dos_only = [p for p in every if pm.DOS_ONLY in p.read_bytes()[:4000].decode('latin-1')]
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         prelude = tmp / 'prelude.h'
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
-        flags = pm.host_flags(pm.headers_tree(tmp), prelude)
+        incs = pm.headers_tree(tmp)
+        flags = pm.host_flags(incs, prelude)
         # portable.h's hookgame.h for the runtime's C, alone: the game's other headers would shadow the
         # host's (U8\STDINT.H)
         hooks = tmp / 'hooks'
@@ -97,15 +162,32 @@ def main():
         jobs += [('layer', p) for p in sorted(pm.EXTENDER.glob('*.c'))]
         jobs += [('exhume', p) for p in sorted(pm.RUNTIME.rglob('*.c'))
                  if p.name not in NOT_LINKED and 'platform' not in p.parts and 'stubs' not in p.parts]
+        jobs += [('replay', pm.RUNTIME.parent / 'replay' / 'replay.c')]
+        jobs += [('exhume', p) for p in sorted(pm.PORT.glob('*.c'))]
+        if args.link:
+            jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform').glob('*.c'))]
+            jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform' / 'sdl3').glob('*.c'))]
+            if (Path(args.opl) / 'opl3.c').exists():
+                jobs += [('vendor', Path(args.opl) / 'opl3.c')]
 
         def build(job):
             i, (kind, src) = job
             obj = tmp / f'{i}.o'
-            if kind == 'exhume':
+            if kind in ('exhume', 'platform'):
                 cmd = [args.cc, '-c', '-w', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
                     + [x for d in ('platform', 'sys', 'sound', 'gfx', 'ui', 'mem') for x in ('-I', str(pm.RUNTIME / d))] + [
-                       '-I', str(pm.RUNTIME.parent / 'include'),
+                       '-I', str(pm.RUNTIME.parent / 'include'), '-I', str(pm.EXTENDER),
                    '-I', str(hooks), str(src), '-o', str(obj)]
+                if pkg and (kind == 'platform' or src.name in ('audio.c', 'mt32roms.c')):
+                    cmd[1:1] = pkg['cflags'] + (['-DAUDIO_HAVE_OPL', '-I', args.opl] if pkg['opl'] else [])
+            elif kind == 'replay':      # game C, as Exhume compiles it: compat.h, the stand-ins, RPGAME.H
+                cmd = [args.cc, '-x', 'c', '-std=gnu89', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L', '-c',
+                       '-include', str(pm.RUNTIME / 'compat.h'), '-I', str(pm.PORT), '-I', str(pm.RUNTIME),
+                       '-I', str(pm.STAND_INS), '-I', str(pm.RUNTIME.parent / 'include'), '-I', str(pm.EXTENDER),
+                       '-I', str(pm.EXTENDER / 'include')] + [x for d in incs for x in ('-iquote', str(d))] + [
+                       str(src), '-o', str(obj)]
+            elif kind == 'vendor':
+                cmd = [args.cc, '-c', '-w', '-O2', str(src), '-o', str(obj)]
             elif kind == 'layer':
                 cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:
@@ -126,7 +208,9 @@ def main():
                 for n in names(obj, 'U'):
                     used[n].add(src.name)
         host = host_names(args.cxx, tmp)
-    missing = {n for n in used if n not in defined and n not in host}
+        if args.link:
+            return link(args, pkg, built)
+    missing = {n for n in used if n not in defined and n not in host and n not in LINKER}
     pretty = demangled(missing)
     publics = asm_publics()
     dos_text = {p: p.read_bytes().decode('latin-1') for p in dos_only}
@@ -147,6 +231,9 @@ def main():
             if args.who in (n, pretty.get(n, n), pretty.get(n, n).split('(')[0]):
                 print(pretty.get(n, n), ':', ', '.join(sorted(used[n])))
         return
+    if not missing:
+        print('every name the game uses is defined')
+        return 0
     print(f'{len(missing)} names the game uses are not defined yet: '
           + ', '.join(f'{len(v)} {k}' for k, v in sorted(groups.items())))
     for g, rows in sorted(groups.items()):
@@ -157,4 +244,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

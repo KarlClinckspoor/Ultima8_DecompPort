@@ -1,0 +1,302 @@
+/* portmain.c: replaces nothing in the game; it is what DOS, Phar Lap's loader and C0 did before
+   the game's main (U8\MAIN.C, run on the game's thread by port/u8main.cpp): it reads the port's
+   options, finds the user's game (Exhume's sys/gamedir.c) and lays the port's home directory over
+   it, starts the PIT, the timer's IRQ and the sound, and runs the game under the platform layer.
+   `u8port --help` lists the options. Modelled on UW2Decomp's src/port/sys/main.c. */
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
+#include "port.h"
+#include "plat.h"
+#include "protmode.h"
+#include "sound/audio.h"
+
+int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
+#include "u8io.h"
+void borland_init(void);
+void bc_exit(int status);
+extern int16_t rp_request;              /* the runtime's replay/replay.c: 0 off, 1 record, 2 replay */
+
+int port_trace;                         /* -v: port_log writes (port.h) */
+
+void port_log(const char *fmt, ...)
+{
+    va_list ap;
+    if (!port_trace) return;
+    va_start(ap, fmt);
+    fputs("u8port: ", stderr);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+
+void port_fatal(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    fputs("u8port: ", stderr);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    exit(1);
+}
+
+/* The game's DEBUG_BREAK, int 3 (PORTCPP.H): with no debugger loaded DOS's vector is an iret. */
+void port_debug_break(void)
+{
+    port_log("int 3 (DEBUG_BREAK)\n");
+}
+
+/* Interrupt 0, a divide overflow: x86-64 raises SIGFPE for an integer divide by zero or
+   overflow, and the handler here runs whatever the game put on interrupt 0, then what DOS did
+   (sys/borland.c's vectors). arm64 does not trap: its divide gives 0 and goes on. */
+typedef void (*isr_fn)(void);
+isr_fn port_vector(int n);
+
+void port_dos_int0(void)
+{
+    static const char msg[] = "\r\nDivide overflow\r\n";
+    fwrite(msg, 1, sizeof msg - 1, stderr);
+    bc_exit(0xFF);
+}
+
+static void on_fpe(int sig)
+{
+    isr_fn f = port_vector(0);
+    (void)sig;
+    if (f && f != port_dos_int0) f();
+    port_dos_int0();
+}
+
+void int0_install(void)
+{
+    signal(SIGFPE, on_fpe);
+}
+
+/* Whether path is the shipped U8.EXE, version 2.13 (sys/gamedir.c): its size and CRC-32. */
+#define U8_EXE_SIZE 935440L
+#define U8_EXE_CRC 0xF8FADB87u
+
+int port_check_exe(const char *path)
+{
+    static uint32_t table[256];
+    unsigned char buf[65536];
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t n;
+    long size = 0;
+    FILE *f = fopen(path, "rb");
+    int i, k;
+    if (!f) return -1;
+    if (!table[1])
+        for (i = 0; i < 256; i++) {
+            uint32_t c = (uint32_t)i;
+            for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        size += (long)n;
+        for (i = 0; i < (int)n; i++) crc = table[(crc ^ buf[i]) & 0xFF] ^ (crc >> 8);
+    }
+    fclose(f);
+    if (size != U8_EXE_SIZE) return -2;
+    return (crc ^ 0xFFFFFFFFu) == U8_EXE_CRC ? 0 : -3;
+}
+
+/* The port reads nothing from U8.EXE (gamedir.c's port_load_exe is UW2's need). */
+int port_load_exe(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+/* The replay build's selector onto the VGA's 64 KB at A000h (RPGAME.H, RPFILM.C), made once, as
+   RPDUMP.C's DosMapRealSeg makes it in DOS. */
+unsigned u8RpVga(void)
+{
+    static unsigned sel;
+    if (!sel) sel = sel_map(0xA0000u, 0x10000u);
+    return sel;
+}
+
+static int game_argc;
+static char **game_argv;
+
+static int game(void *arg)
+{
+    (void)arg;
+    return u8_main(game_argc, game_argv);
+}
+
+/* --replay: the recording goes into the home directory as REPLAY.IN, where replay.c opens it. */
+static int copy_to_home(const char *src, const char *home, const char *name)
+{
+    char path[1200];
+    unsigned char buf[65536];
+    size_t n;
+    FILE *in = fopen(src, "rb"), *out;
+    snprintf(path, sizeof path, "%s/%s", home, name);
+    out = in ? fopen(path, "wb") : NULL;
+    if (!out) {
+        fprintf(stderr, "u8port: cannot copy %s to %s\n", src, path);
+        if (in) fclose(in);
+        return 1;
+    }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in);
+    fclose(out);
+    return 0;
+}
+
+static int home_dir(const char *p)
+{
+    char buf[1024];
+    char *s;
+    struct stat st;
+    if (snprintf(buf, sizeof buf, "%s", p) >= (int)sizeof buf) return -1;
+    for (s = buf + 1; ; s++)
+        if (*s == '/' || *s == '\\' || !*s) {
+            char c = *s;
+            *s = 0;
+            if (stat(buf, &st) != 0) {
+#ifdef _WIN32
+                _mkdir(buf);
+#else
+                mkdir(buf, 0755);
+#endif
+            }
+            if (!c) break;
+            *s = c;
+        }
+    return stat(p, &st) == 0 && S_ISDIR(st.st_mode) ? 0 : -1;
+}
+
+static const char help_text[] =
+    "usage: u8port [options] [game arguments]\n"
+    "\n"
+    "Plays Ultima 8 from your own copy of the game (the GOG release's U8.EXE, version 2.13).\n"
+    "\n"
+    "  --data DIR             the game's folder (U8.EXE, STATIC, USECODE, SOUND); found by\n"
+    "                         itself when not given ($U8PORT_DATA, the last folder used, GOG's)\n"
+    "  --home DIR             where saved games and settings go ($U8PORT_HOME, else ~/.u8port)\n"
+    "  --mt32-roms PATH       your MT-32 or CM-32L ROM images (a folder, or a file in it)\n"
+    "  --no-audio             open no audio device\n"
+    "  --audio-wav FILE       write everything the sound cards play to a WAV file (44100 Hz)\n"
+    "  --ail-log FILE         log every AIL call and driver service\n"
+    "  --hw-log FILE          log every register write and MIDI byte the drivers make\n"
+    "  --scale N              initial window scale, 1 to 8 (3)\n"
+    "  --hidden               no window; the scan-out still runs\n"
+    "  --screenshot-after MS  write the screen to a PNG MS milliseconds after start\n"
+    "  --screenshot FILE      that PNG's name (u8port.png)\n"
+    "  --exit-after MS        quit MS milliseconds after start\n"
+    "  --record               record the session to RECORD.OUT in the home directory\n"
+    "  --replay FILE          replay a recording instead of reading the clock, keyboard and mouse\n"
+    "  -v                     trace (also U8PORT_TRACE=1)\n"
+    "  -h, --help             this list\n"
+    "\n"
+    "Anything else goes to the game as its own command line.\n";
+
+static void usage(int full)
+{
+    if (full) {
+        fputs(help_text, stdout);
+        exit(0);
+    }
+    fputs("usage: u8port [options] [game arguments]; u8port --help lists the options\n", stderr);
+    exit(2);
+}
+
+int main(int argc, char *argv[])
+{
+    static char home_buf[1024], data_buf[1024];
+    const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
+    const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
+    int audio_device = 1, i;
+    uint8_t *screen;
+    PlatConfig cfg;
+    PlatHooks hooks;
+
+    memset(&cfg, 0, sizeof cfg);
+    cfg.title = "Ultima 8";
+    cfg.scale = 3;
+    cfg.integer_scale = 1;
+    cfg.aspect = 1;
+    game_argv = calloc((size_t)argc + 1, sizeof *game_argv);
+    game_argv[game_argc++] = "U8.EXE";
+    port_trace = getenv("U8PORT_TRACE") != NULL;
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--data") && i + 1 < argc) data = argv[++i];
+        else if (!strcmp(a, "--home") && i + 1 < argc) home = argv[++i];
+        else if (!strcmp(a, "--scale") && i + 1 < argc) {
+            cfg.scale = atoi(argv[++i]);
+            cfg.scale = cfg.scale < 1 ? 1 : cfg.scale > 8 ? 8 : cfg.scale;
+        }
+        else if (!strcmp(a, "--hidden")) cfg.hidden = 1;
+        else if (!strcmp(a, "--screenshot-after") && i + 1 < argc) cfg.screenshot_after_ms = atol(argv[++i]);
+        else if (!strcmp(a, "--screenshot") && i + 1 < argc) cfg.screenshot_path = argv[++i];
+        else if (!strcmp(a, "--exit-after") && i + 1 < argc) cfg.exit_after_ms = atol(argv[++i]);
+        else if (!strcmp(a, "--record")) rp_request = 1;
+        else if (!strcmp(a, "--replay") && i + 1 < argc) { rp_request = 2; replay = argv[++i]; }
+        else if (!strcmp(a, "--mt32-roms") && i + 1 < argc) roms = argv[++i];
+        else if (!strcmp(a, "--audio-wav") && i + 1 < argc) wav = argv[++i];
+        else if (!strcmp(a, "--no-audio")) audio_device = 0;
+        else if (!strcmp(a, "--ail-log") && i + 1 < argc) ail_log = argv[++i];
+        else if (!strcmp(a, "--hw-log") && i + 1 < argc) hw_log = argv[++i];
+        else if (!strcmp(a, "-v")) port_trace = 1;
+        else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
+        else if (a[0] == '-' && a[1] == '-') usage(0);
+        else game_argv[game_argc++] = argv[i];
+    }
+    if (!home) {
+        const char *h = getenv("HOME");
+#ifdef _WIN32
+        if (!h && getenv("APPDATA")) snprintf(home_buf, sizeof home_buf, "%s/u8port", getenv("APPDATA"));
+        else
+#endif
+        snprintf(home_buf, sizeof home_buf, "%s/.u8port", h ? h : ".");
+        home = home_buf;
+    }
+    if (home_dir(home)) {
+        fprintf(stderr, "u8port: cannot create the home directory %s (--home)\n", home);
+        return 1;
+    }
+    if (!data) {
+        if (port_find_game(home, data_buf, sizeof data_buf) != 0) {
+            fprintf(stderr, "u8port: no copy of Ultima 8 was found%s; give its folder with --data\n",
+                    port_game_refused());
+            return 1;
+        }
+        data = data_buf;
+    } else if (port_game_dir_ok(data) != 0) {
+        fprintf(stderr, "u8port: %s does not hold %s\n", data, PORT_GAME_DESC);
+        return 1;
+    }
+    if (plat_files_init(data, home)) {
+        fprintf(stderr, "u8port: %s is not a directory (give the game's folder with --data)\n", data);
+        return 1;
+    }
+    /* the VGA's memory is linear A0000h, which the game reaches through selectors
+       (GRAPHICS\CVIDMODE.C, CPYVD.ASM's SlamScreen) */
+    screen = sel_host(0xA0000u);
+    if (!screen) port_fatal("the Phar Lap layer's linear memory does not reach A0000h");
+    vga_linear_window(screen);
+    if (rp_request != 1 && rp_request != 2) rp_request = 0;
+    if (replay && copy_to_home(replay, home, "REPLAY.IN")) return 1;
+    audio_config(wav, roms, audio_device && !cfg.hidden);
+    ail_set_logs(ail_log, hw_log);
+    ail_set_slaved(rp_request == 2);    /* under replay the sound's timers follow the replayed clock */
+    borland_init();
+    port_crash_handlers();
+    pit_start();
+    u8_timer_start();
+    memset(&hooks, 0, sizeof hooks);
+    hooks.scanout = vga_scanout;
+    hooks.key = kbd_byte;
+    hooks.pointer = mouse_event;
+    return plat_run(&cfg, &hooks, game, NULL);
+}
