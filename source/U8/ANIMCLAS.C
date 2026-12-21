@@ -29,6 +29,15 @@ StandingLeap::StandingLeap(unsigned short npc, char d, WorldPoint *point) :
 			AnimCache::getNode(1, ANIM_JUMP, avatar.getDir(), i, &node);
 			totalDist += node.deltaDir * 4;
 		}
+#ifndef __TURBOC__
+		// The original leaves target as the heap had it when the jump has none, and getPoint goes there
+		// all the same: the port jumps straight ahead.
+		if (!point)
+		{
+			char way = avatar.getDir();
+			target.set(start.x + x8add[way] * totalDist, start.y + y8add[way] * totalDist, start.z);
+		}
+#endif
 	}
 }
 
