@@ -88,7 +88,7 @@ PreambleProcess::PreambleProcess(void) : f_2a(0)
 	}
 	theU8Dispatcher->flags |= PROC_SUSPENDED;
 	theU8Dispatcher->flags &= ~PROC_DAEMON;
-	(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1))->then(new RefreshWorld);
+	THEN_NEW(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1), new RefreshWorld);
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	new CoolKeyboard;
 	FlicPlayer *player = new FlicPlayer(fileSpec(NULL, StaticDir, flic, NULL), 0, 0);

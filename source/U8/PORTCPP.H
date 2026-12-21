@@ -169,12 +169,17 @@ char *port_far_ptr(int32 v);
 // Two operands in one expression, taken in the order of Borland's code, which C++ leaves open.
 // POP_BOTH(pop, op): pop() op pop(), the left one popped first (the usecode interpreter). PUT_NEXT(p, v):
 // *p++ = v, with v read before p moves (the shape writers: v is a distance from the entry itself).
+// THEN_NEW(first, next): (first)->then(next), both of them new processes, with next made first: Borland
+// evaluates a call's arguments before its object, and the process made first gets the lower pid, so
+// doProcesses reaches it earlier.
 #ifdef __TURBOC__
 #define POP_BOTH(pop, op) (pop() op pop())
 #define PUT_NEXT(p, v) (*p++ = v)
+#define THEN_NEW(first, next) (first)->then(next)
 #else
 #define POP_BOTH(pop, op) ({ __typeof__(pop()) first_ = pop(); first_ op pop(); })
 #define PUT_NEXT(p, v) ({ __typeof__(*p) next_ = v; *p++ = next_; })
+#define THEN_NEW(first, next) ({ Process *made_ = next; (first)->then(made_); })
 #endif
 
 // A function that uses the machine stack as a stack of words (Process::checkDependencies

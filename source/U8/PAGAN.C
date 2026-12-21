@@ -249,7 +249,7 @@ void runCredits(unsigned char fromMenu)
 		new MainMenuProcess;
 		Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	}
-	(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1))->then(new RefreshWorld);
+	THEN_NEW(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1), new RefreshWorld);
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	theU8Dispatcher->flags |= PROC_SUSPENDED;
 	theU8Dispatcher->flags &= ~PROC_DAEMON;
@@ -267,7 +267,7 @@ void runQuotes(void)
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	new MainMenuProcess;
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
-	(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1))->then(new RefreshWorld);
+	THEN_NEW(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1), new RefreshWorld);
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	theU8Dispatcher->flags |= PROC_SUSPENDED;
 	theU8Dispatcher->flags &= ~PROC_DAEMON;

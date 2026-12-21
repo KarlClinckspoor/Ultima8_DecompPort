@@ -401,7 +401,7 @@ int16 playIntro(unsigned char repeat, unsigned char menu, unsigned char flag)
 		new MainMenuProcess;
 		Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	}
-	(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1))->then(new RefreshWorld);
+	THEN_NEW(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1), new RefreshWorld);
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	languageSensitiveFile(StaticDir, introFileName);
 	FlicPlayer *player = new FlicPlayer(fileSpec(0, StaticDir, introFileName, 0), repeat, flag);
@@ -418,7 +418,7 @@ int16 playEndgame(void)
 	PauseGame();
 	new MainMenuProcess;
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
-	(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1))->then(new RefreshWorld);
+	THEN_NEW(new FadeProcess(RGB(0, 0, 0), 0x7fff, 1), new RefreshWorld);
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);
 	languageSensitiveFile(StaticDir, creditDataFile);
 	new CoolKeyboard;
