@@ -160,9 +160,12 @@ CheatWindow::CheatWindow(int32 data) :
 #ifdef REPLAY
 #include <io.h>
 #endif
+#ifndef __TURBOC__
+extern "C" int16 rp_request;	// replay.c's: 2 when the port replays a recording
+#endif
 // getInt's read of the keyboard through DOS, which no other stream holds: the number typed with bit
 // 16 set, or 0 for an empty line. RECORDED evaluates this in a replay too, where nobody types, so
-// there (replay.c replays when REPLAY.IN exists) it reads nothing.
+// there (replay.c replays when REPLAY.IN exists; the port, when rp_request is 2) it reads nothing.
 static uint32 typedInt(void)
 {
 	char buffer[256];
@@ -173,7 +176,13 @@ static uint32 typedInt(void)
 	if (access("REPLAY.IN", 0) == 0)
 		return 0;
 #endif
+#ifndef __TURBOC__
+	if (rp_request == 2 || !gets(buffer))	// no line at all: the port's input can be at its end
+		return 0;
+	if (strlen(buffer) == 1)
+#else
 	if (strlen(gets(buffer)) == 1)
+#endif
 		return 0;
 	buffer[strlen(buffer) - 1] = 0;
 	skip = buffer[1] == 'x' || buffer[1] == 'X' ? 2 : 0;
