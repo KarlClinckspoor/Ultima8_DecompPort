@@ -12,9 +12,10 @@
 # /usr/share/sounds/sf2/default-GM.sf2); without that file there are only the digital sounds.
 # SAVES, a folder a run left (its OUT): the new run starts with that run's saved games and GAMEDAT.
 # Environment: U8_GAMEDATA (the English game's folder), BIN (the folder build.py --replay wrote;
-# default build/replay), CYC (cycles), LIMIT (seconds, headless; 600), and two of replay.c's own:
+# default build/replay), CYC (cycles), LIMIT (seconds, headless; 600), and three of replay.c's own:
 # CK=n (hex: a checkpoint every n clock ticks, a power of 2; 400), FULL=lo,hi (hex clock range: its
-# periodic checkpoints are full dumps, with the screen: screens.py draws them).
+# periodic checkpoints are full dumps, with the screen: screens.py draws them), and TRACE=lo,hi (hex clock range:
+# every hook call in it to TRACE.OUT, with its caller).
 set -e
 H=$(cd "$(dirname "$0")" && pwd); R=$H/../..; BIN=${BIN:-$R/build/replay}
 mode=$1; arg=$2; D=$3; [ "$mode" != play ] || D=$2
@@ -55,6 +56,7 @@ mount c "$D/G"
 c:
 ${CK:+set UWRPCK=$CK}
 ${FULL:+set UWRPFULL=$FULL}
+${TRACE:+set UWRPTRACE=$TRACE}
 $([ "$mode" != film ] || echo set U8RPFILM=1)
 $feed
 U8RP.EXE > OUT.TXT
