@@ -120,7 +120,25 @@ unsigned u8RpVga(void)
 {
     static unsigned sel;
     if (!sel) sel = sel_map(0xA0000u, 0x10000u);
+    /* in text mode a VGA has nothing at A000h: what the game copies there is lost, and reads give FF */
+    if (vga_text_rows()) memset(sel_host(0xA0000u), 0xFF, 0x10000u);
     return sel;
+}
+
+/* U8PORT_ROM_FONT: a file with the characters of a machine's own video BIOS, 8x8, 8x14 and 8x16,
+   in place of the runtime's free ones. For comparing the text screens with DOS's (docs/PORT-EXHUME.md). */
+static void rom_font(void)
+{
+    static unsigned char fonts[VGABIOS_FONTS];
+    const char *path = getenv("U8PORT_ROM_FONT");
+    FILE *f;
+    size_t n;
+    if (!path || !*path) return;
+    f = fopen(path, "rb");
+    n = f ? fread(fonts, 1, sizeof fonts, f) : 0;
+    if (f) fclose(f);
+    if (n != sizeof fonts) port_fatal("%s does not hold the %u bytes of a BIOS's fonts", path, (unsigned)sizeof fonts);
+    vgabios_set_fonts(fonts);
 }
 
 static int game_argc;
@@ -285,6 +303,9 @@ int main(int argc, char *argv[])
     screen = sel_host(0xA0000u);
     if (!screen) port_fatal("the Phar Lap layer's linear memory does not reach A0000h");
     vga_linear_window(screen);
+    /* and the text screen's, B8000h (TextSelector), for the cheat menu and the other text windows */
+    vga_text_window(sel_host(0xB8000u));
+    rom_font();
     if (rp_request != 1 && rp_request != 2) rp_request = 0;
     if (replay && copy_to_home(replay, home, "REPLAY.IN")) return 1;
     audio_config(wav, roms, audio_device && !cfg.hidden);

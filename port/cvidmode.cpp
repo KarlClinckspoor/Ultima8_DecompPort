@@ -1,7 +1,6 @@
 /* cvidmode.cpp: the video mode, as GRAPHICS/CVIDMODE.C set it, onto Exhume's VGA
-   (exhume/runtime/port/gfx/vga.c). Its int 10h calls become the BIOS's work here: biosMode is the
-   BIOS's record of the mode (0040:0049, which function 0Fh reads), and a mode set goes to
-   vga_set_mode. The tweaked modes' register writes are CVIDMODE.C's, port for port, through
+   (exhume/runtime/port/gfx/vga.c). Its int 10h calls go to the runtime's VGA BIOS (gfx/vgabios.c),
+   which keeps the mode. The tweaked modes' register writes are CVIDMODE.C's, port for port, through
    outport and outportb (Exhume's VGA keeps the registers); the game sets only mode 13h, and the
    text mode it found at exit. */
 #include "CVIDMODE.H"
@@ -17,19 +16,15 @@ uint16 params[17] =
 	0x0000
 };
 
-// The BIOS's mode: the text mode DOS left.
-static unsigned char biosMode = 3;
-
-// int 10h AH=0: AL's mode (bit 7, keep the memory, is not used by the game).
+// int 10h AH=0 (exhume/runtime/port/gfx/vgabios.c)
 static void setMode(unsigned char m)
 {
-	biosMode = m & 0x7f;
-	vga_set_mode(biosMode);
+	vgabios_set_mode(m);
 }
 
 void VideoMode::grab(void)
 {
-	mode = biosMode;
+	mode = vgabios_mode();
 }
 
 void VideoMode::activate(void)

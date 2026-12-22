@@ -260,9 +260,9 @@ mouse.
 | --- | --- |
 | `port/ktimer.cpp` | `EVENT\KTIMER.C`, the process that ran Miles' AIL16 timer services. AIL16 is Exhume's AIL library, built with `AIL_GAME_PIT` (`port/ailgame.h`), which calls the game's `hook_timer_process`, `unhook_timer_process` and `set_PIT_period` where AIL16 did. Nothing in Ultima 8 registers an AIL timer (no game source calls `AIL_register_timer`, the XMIDI driver DLL names no AIL entry point, and `MusicProcess` serves the driver), so the process is made, keeping its process number, and never connected |
 | `port/cintlist.cpp` | `EVENT\CINTLIST.C`: only `DoubleLinkedList`'s destructor, which `NEWGUMP.C` needs; the port installs no interrupt through the list |
-| `port/cvidmode.cpp` | `GRAPHICS\CVIDMODE.C`: the BIOS's record of the mode, and a mode set on Exhume's VGA (`vga_set_mode`); the tweaked modes' register writes as they were |
+| `port/cvidmode.cpp` | `GRAPHICS\CVIDMODE.C`: the BIOS's record of the mode, and a mode set through Exhume's VGA BIOS (`vgabios_set_mode`); the tweaked modes' register writes as they were |
 | `port/hardware.cpp` | `HARDWARE.C`: the disk through `getdfree`, the memory from the port's heap, a 386, the port's mouse driver |
-| `port/cmouse.cpp`, `port/mousedrv.cpp` | `EVENT\CMOUSE.C`, as the replay build has it (no event hook; the driver's answers at init recorded), on the port's int 33h driver: the position follows the host's pointer in the driver's 640 by 200, inside the box the game sets |
+| `port/cmouse.cpp`, `port/mousedrv.cpp` | `EVENT\CMOUSE.C`, as the replay build has it (no event hook; the driver's answers at init recorded), on the port's int 33h driver: the position follows the host's pointer in the driver's 640 by 200 (640 by 400 in 50-row text), inside the box the game sets, and in text mode the driver draws the pointer |
 
 **The PIT.** The kernel programs the PIT (`Kernel::setPitDivisor`, ports 43h and 40h) for its most frequent
 real-time process, and its handler counts `u8RpClock`. Exhume's PIT thread keeps channel 0 as written
@@ -420,6 +420,21 @@ What was checked: the session `saves` leaves the same files as DOS but for stale
 `KERNEL.DAT`. The session `continue` starts from the save that `saves` left; from DOS's copy or the port's, DOS and
 the port go through the same states.
 
+## Text screens (2026-12-22)
+
+The cheat menu, the hardware test (`-test`) and the debugger are text screens, 80 by 50
+(`BASECAM.C`'s `textVideoMode`). The port ignored their int 10h calls, so they opened over a frozen
+picture of the game. Exhume's VGA now has text mode (`exhume/runtime/port/gfx/vga.c`, `vgabios.c`),
+on the same video memory as mode 13h: the game sets both modes with the memory kept, and what the
+text screen leaves there shows in the next dump of the screen, in the port as in DOS.
+
+The characters are the public domain font8x8's, not IBM's. To compare the screens with DOS's byte for
+byte, give the port the emulator's: `U8PORT_ROM_FONT=FILE`, 9728 bytes, the characters 0 to 255 of the
+8x8, 8x14 and 8x16 fonts whose addresses int 10h function 1130h gives (BH 3, 2 and 6). Such a file is
+never committed. With it, the palettes and screens at the cheat switch are DOS's, except in one dump
+the letters of text that is not the same: the build's date and time, and the free memory and the
+selectors the menu prints.
+
 ## What goes to Exhume
 
 Exhume covered real-mode programs only. The protected-mode work may be offered to it, so whatever is not about
@@ -439,6 +454,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | Borland's `fnsplit`, `fnmerge`, `movmem`, `setmem`, `_fstrlen`, `_fmemcpy`, `_dos_findfirst`, the drives, `ctrlbrk`, conio's window | `runtime/port/sys/borland.c`, `runtime/port/include/` (`direct.h` new), `docs/port.md` |
 | AIL 2.14's XMIDI shell (`Synth.rev214`) and Origin's 1993 build of it (`Synth.origin1993`); `xmidi_branch_index` returns whether it found the marker | `runtime/port/sound/xmidi.c`, `aildrv.h`, `docs/port.md` |
 | Mode 13h's scan-out fixed; `vga_linear_window`, for a game that writes A0000h as plain memory | `runtime/port/gfx/vga.c`, `runtime/tests/vga_test.c`, `docs/port.md` |
+| Text mode (`vga_text_window`) and the VGA BIOS's int 10h, with a public domain font; `geninterrupt(33h)` | `runtime/port/gfx/`, `tools/font8x8c.py`, `runtime/tests/vga_test.c`, `docs/port.md` |
 
 | May follow | Now |
 | --- | --- |
