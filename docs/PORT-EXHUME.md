@@ -182,6 +182,7 @@ the intro.
 | --- | --- |
 | `port/portmain.c` | the main: the options, the game's folder and the home directory over it, the screen, the PIT and the timer's IRQ, the sound, and the platform's `port_log` and `port_fatal`; the divide trap; `port_check_exe` |
 | `port/intrinsics.cpp` | `port_intrinsic`, written by `tools/genintrinsics.py` from `ultima8-portable/tools/data/intrinsics.txt` (the retail `UNKCOFF.DAT`'s order): each of the 256 reads its arguments from the usecode stack as Borland passed them and calls the function, a member one as `this->Class::name`, since DOS called that function's address and never through the virtual table. `--check` says whether the file is current |
+| `port/savefmt.cpp`, `savetable.cpp`, `dosaddr.txt` | DOS's `KERNEL.DAT`, read and written ("Saved games" below) |
 | `port/u8main.cpp` | `PORT_GAME_MAIN`: the game's thread, its static constructors, `main`, then `exit(0)` as C0 did, which runs the Phar Lap exit list (`portgame.h`'s `PORT_EXIT_CHAIN`) |
 
 - **The static constructors run on the game's thread.** C0 ran them after the extender's set-up, and
@@ -322,8 +323,8 @@ What the types alone do not settle has a macro in `PORTCPP.H`, the original toke
 - **`portmeasure.py` is stricter**: warnings that mean a lost or made-up value are errors (`STRICT`). All 172
   sources pass.
 - **Search loops** (usecode 0x70 to 0x73) keep their finder on the usecode stack, which saves hold, and drop it
-  by its DOS size. The host stores it in the same number of bytes, with the kind of search where DOS had the
-  virtual table's address. Not settled: a save from DOS made in the middle of a search loop has that address there.
+  by its DOS size. The host stores the same bytes, DOS's address of the virtual table included
+  (`port_finder_word`, `port/savefmt.cpp`), so a save made in the middle of a search loop works both ways.
 - **`printf` and `scanf`** go through `port/u8format.cpp`, which reads Borland's sizes (`%ld` is 32 bits).
 - **Intrinsics**: usecode opcode 0x0F calls `port_intrinsic(number, arguments, bytes)`. It is not written yet.
 
@@ -391,6 +392,33 @@ way. Two things it showed:
   as in the replay build, so `INTS_OFF` and the rest do nothing (`port/u8io.cpp`). The kernel's masking of
   IRQ 0 is real: Exhume's 8259 PICs (`runtime/port/sys/pic.c`, added for this) hold a tick that comes while it
   is masked and count it when it is unmasked, as the PC did.
+
+## Saved games (2026-12-22)
+
+The port's saved games and the original's are the same files: `U8.EXE` 2.13 (one program in all four languages)
+loads the port's, and the port loads `U8.EXE`'s. Only `KERNEL.DAT` needed work. DOS wrote the kernel's variables
+and every process object to it as they lay in memory, and read them back the same way.
+
+- **What differs in memory.** The port's classes are packed and their numbers have Borland's sizes, so only the
+  pointers (4 bytes in DOS) and the virtual tables' addresses (2 bytes) are not the same. A virtual table's
+  address in `U8.EXE`'s data segment also says which class a saved object is of.
+- **`tools/gensavefmt.py`** writes `port/savetable.cpp`: the bytes, pointers and tables of each class in order,
+  from clang's record layouts, with the addresses in `port/dosaddr.txt`, which it takes from the link maps. The
+  sizes it gives were checked against the objects in DOS saves. A new pointer in a process class stops it until
+  its table says what a load does with that pointer. `--check` says whether the file is current.
+- **Pointers in a save** are stale, and DOS's loads replace those they use. The port writes 0 for the others,
+  and not null where a load tests that.
+- **The replay build** has its data elsewhere, so its saves and `U8.EXE`'s are not interchangeable in DOS. The
+  port tells the two apart and reads both. It writes `U8.EXE`'s, or the replay build's with
+  `U8PORT_SAVE_FOR=replay` in the environment, which is how the two were compared.
+- **A save it cannot read**, such as one from the port before this or from `ultima8-portable`, ends the game with a
+  message before anything is freed (`port_check_save`).
+- **As in DOS**, strings that a running script holds are not saved (`docs/ENGINE.md`), and a script stopped inside
+  a routine that it called has a stale return address after a load in another run of the game.
+
+What was checked: the session `saves` leaves the same files as DOS but for stale addresses and unused bytes in
+`KERNEL.DAT`. The session `continue` starts from the save that `saves` left; from DOS's copy or the port's, DOS and
+the port go through the same states.
 
 ## What goes to Exhume
 

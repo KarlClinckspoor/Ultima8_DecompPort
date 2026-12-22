@@ -12,6 +12,7 @@ the same state dumps every time:
 | `leap-of-faith` | from a made save ("The leap of faith"): the Avatar walks between the pillars at Windy Point, stops, and leaps the gap |
 | `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
 | `sound` | the options: music and sound off and on; a quick save, both off, seven quick loads (which put them back on) |
+| `continue` | from the saved games `saves` leaves: a quick load in the middle of a fight, walks, a quick save |
 | `torwin` | from a made save ("Torwin's quest"): Hear Truth from its focus, Cyrrus gives Torwin away, Torwin at Windy Point up to his jump |
 | `torwin-base` | a new game and a teleport beside Cyrrus, then a quick save: what that save is made from |
 | `titan-lithos` | Lithos speaks: the whole scene plays by itself |
@@ -66,8 +67,8 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-24 were, each in 3 to 18 minutes a run: `devon`, `saves`, `sound` and `speech` on 2026-12-14, the rest, recorded
-again with `cheats` in the game's menu, and `jumps` and `leap-of-faith`, which are new, on 2026-12-21.
+25 were, each in 3 to 18 minutes a run: `devon`, `saves`, `sound` and `speech` on 2026-12-14, the rest, recorded
+again with `cheats` in the game's menu, and `jumps` and `leap-of-faith`, which are new, on 2026-12-21, and `continue` on 2026-12-22.
 
 A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
 part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
@@ -104,7 +105,13 @@ where that run last saved (after the introduction). A replay of such a recording
 
 A saved game belongs to the build that wrote it: `KERNEL.DAT` holds the processes as they are in memory.
 The shipped `U8.EXE` crashes on one made by `U8RP.EXE`, and another build of `U8RP.EXE` may too, so keep
-the `U8RP.EXE` and `UNKCOFF.DAT` of a long game with its saves.
+the `U8RP.EXE` and `UNKCOFF.DAT` of a long game with its saves. The port loads both programs' saves, and
+writes `U8.EXE`'s unless `U8PORT_SAVE_FOR=replay` is set (`docs/PORT-EXHUME.md`, "Saved games").
+
+`verify` always reports the port's `KERNEL.DAT`, and the `U8SAVE` files that hold it, as different: DOS's has stale
+addresses and unused bytes in it that the port has no reason to copy.
+
+`continue` starts from the saved games that `saves` leaves, `KERNEL.DAT` and all (`tools/replay/keep_save.py`).
 
 ### Torwin's quest: a save made from a recording
 

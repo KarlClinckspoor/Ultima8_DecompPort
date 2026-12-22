@@ -12,3 +12,7 @@ make = "tools/replay/hydros_save.py"
 [leap-of-faith]
 from = "torwin-base"
 make = "tools/replay/leap_save.py"
+
+[continue]
+from = "saves"
+make = "tools/replay/keep_save.py"

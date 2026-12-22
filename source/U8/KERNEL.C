@@ -20,6 +20,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef __TURBOC__
+#include "savefmt.h"	// DOS's layout of what is saved here as it lies in memory
+#endif
 
 // Inline in the shared headers when this file was built.
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
@@ -917,6 +920,9 @@ void Kernel::load(char *name)
 		Process *timer;
 		unsigned char found;
 
+#ifndef __TURBOC__
+		port_check_save(spec);
+#endif
 		disableRealTimeInterrupts();
 		setPitDivisor(0);
 		releaseRealTimeVector();
@@ -934,7 +940,11 @@ void Kernel::load(char *name)
 		savedExcOff = exceptionStackOffset;
 		savedProt = origProt;
 		savedReal = origReal;
+#ifdef __TURBOC__
 		file.readRecord(record++, &processList);
+#else
+		port_load_statics(file, record++);
+#endif
 		inDosPtr = savedInDos;
 		interruptStackSegment = savedIntSeg;
 		interruptStackOffset = savedIntOff;
@@ -950,12 +960,14 @@ void Kernel::load(char *name)
 		file.readRecord(record++, quickRefProcessArray);
 		file.readRecord(record++, quickProcessTypeArray);
 		file.readRecord(record++, priorityCount);
+#ifdef __TURBOC__
 		file.readRecord(record++, idStringList);
 		for (i = 0; i < maxProcesses; i++) {
 			offset = FP_OFF(idStringList[i]);
 			if (offset)
 				idStringList[i] = (char *)MK_FP(_DS, offset);
 		}
+#endif
 
 		record = 10;
 		for (i = 0; i < maxProcesses; i++) {
@@ -963,6 +975,7 @@ void Kernel::load(char *name)
 				record += 2;
 				continue;
 			}
+#ifdef __TURBOC__
 			processList[i] = (Process *)operator new(processSize[i]);
 			p = processList[i];
 			if (!p)
@@ -970,7 +983,16 @@ void Kernel::load(char *name)
 			file.readRecord(record++, p, processSize[i]);
 			file.seekRecord(record++);
 			p->load(&file);
+#else
+			p = processList[i] = port_load_process(file, record++, processSize[i]);
+			file.seekRecord(record);
+			p->load(&file);
+			port_load_extra(file, record++, p);
+#endif
 		}
+#ifndef __TURBOC__
+		port_load_names(file, 7);
+#endif
 		for (i = 0; i < maxProcesses; i++)
 			if (processList[i])
 				processList[i]->postLoad();
@@ -1041,28 +1063,47 @@ void Kernel::save(char *name)
 	sprintf(buffer, "Defines=%x Id=%s", defines, id);
 	file.writeRecord(record++, buffer, strlen(buffer) + 1);
 
+#ifdef __TURBOC__
 	file.writeRecord(record++, &processList, 157);
+#else
+	port_save_statics(file, record++);
+#endif
 	file.getIndex(record, index);
 	file.seek(0, FromEnd);
 	index.offset = file.size();
 	realTimeList.save(&file);
 	index.size = file.size() - index.offset;
 	file.setIndex(record++, index);
+#ifdef __TURBOC__
 	file.writeRecord(record++, processSize, maxProcesses * 2);
+#else
+	port_save_sizes(file, record++);
+#endif
 	file.writeRecord(record++, quickRefProcessArray, 1152);
 	file.writeRecord(record++, quickProcessTypeArray, 9216);
 	file.writeRecord(record++, priorityCount, 64);
+#ifdef __TURBOC__
 	file.writeRecord(record++, idStringList, maxProcesses * 4);
+#else
+	port_save_names(file, record++);
+#endif
 
 	record = 10;
 	for (i = 0; i < maxProcesses; i++) {
 		p = processList[i];
 		if (isProcess(p) && p->isSaved()) {
+#ifdef __TURBOC__
 			file.writeRecord(record++, p, processSize[i]);
+#else
+			port_save_process(file, record++, p);
+#endif
 			file.getIndex(record, index);
 			file.seek(0, FromEnd);
 			index.offset = file.size();
 			p->save(&file);
+#ifndef __TURBOC__
+			port_save_extra(file, p);
+#endif
 			index.size = file.size() - index.offset;
 			file.setIndex(record++, index);
 		} else

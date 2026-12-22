@@ -270,7 +270,8 @@ on the game thread, and the busy-wait in `execute` calls `plat_yield`
 (`ultima8-portable/game/u8/kernel.cpp`, `platform/matoya/events.c` `run_pit`). The game's clock
 moves only in the pump, which is what makes recordings replay (PORTING.md "Keeping the game
 deterministic"). `kernel.dat` holds each process's class name and host layout, so port saves are
-not DOS saves (README "Differences from DOS").
+not DOS saves (README "Differences from DOS"). That is `ultima8-portable`; the port on Exhume reads and
+writes DOS's own `kernel.dat` (`port/savefmt.cpp`, `docs/PORT-EXHUME.md` "Saved games").
 
 ---
 

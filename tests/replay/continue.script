@@ -1,0 +1,9 @@
+# From the saved games that saves leaves in DOS, the processes in them included: F8 loads the quick save,
+# a walk, F7, a walk. The port reads and writes DOS's KERNEL.DAT here (port/savefmt.cpp).
+m:20,20/1500 m:20,20/500
+f8/1500
+walk:e,200/600
+walk:n,100/600
+f7/600
+walk:w,100/500
+stop/300

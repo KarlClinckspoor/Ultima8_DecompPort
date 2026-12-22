@@ -42,18 +42,19 @@ void *resolve(unsigned short number)
 #endif
 
 // A search loop keeps its finder on the usecode stack, which saves hold, and the script drops it by the
-// size it had in DOS. On the host a finder there is that many bytes, the kind of search (2 to 6) where
-// DOS had the two bytes of the virtual table's address and then the fields; it is made an object
-// again for each step.
+// size it had in DOS. On the host a finder there is the same bytes, the two of DOS's address of the
+// virtual table (port/savefmt.cpp) and then the fields; it is made an object again for each step.
 #ifdef __TURBOC__
 #define FINDER_SIZE(T) sizeof(T)
 #define FINDER_PUT(slot, finder, size, kind) memcpy(slot, finder, size)
 #define FINDER_REFERENT(slot) (((ItemFinder *)(slot))->referent)
 #define FINDER_NEXT(slot) ((ItemFinder *)(slot))->findNext()
 #else
+int16 port_finder_word(int16 kind);
+int16 port_finder_kind(int16 word);
 #define FINDER_SIZE(T) ((int16)(sizeof(T) - sizeof(void *) + 2))
 #define FINDER_PUT(slot, finder, size, kind) \
-	(*(int16 *)(slot) = (kind), memcpy((slot) + 2, (char *)(finder) + sizeof(void *), (size) - 2))
+	(*(int16 *)(slot) = port_finder_word(kind), memcpy((slot) + 2, (char *)(finder) + sizeof(void *), (size) - 2))
 #define FINDER_REFERENT(slot) (*(uint16 *)((char *)(slot) + 2))
 typedef char finderSizes[FINDER_SIZE(AreaItemFinder) == 50 && FINDER_SIZE(RecursiveAreaItemFinder) == 50
 	&& FINDER_SIZE(ContainerItemFinder) == 38 && FINDER_SIZE(RecursiveContainerItemFinder) == 40
@@ -72,7 +73,7 @@ static void FINDER_NEXT(void *at)
 {
 	char *slot = (char *)at;
 
-	switch (*(int16 *)slot)
+	switch (port_finder_kind(*(int16 *)slot))
 	{
 	case 2: finderStep<AreaItemFinder>(slot); break;
 	case 3: finderStep<RecursiveAreaItemFinder>(slot); break;
