@@ -20,10 +20,14 @@ option(U8EDIT_TESTS "Build u8edit-tests" OFF)
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Network)
 
 add_library(u8edit_core STATIC
+	src/data/check.cpp
+	src/data/check.h
 	src/data/disasm.cpp
 	src/data/disasm.h
 	src/data/flex.cpp
 	src/data/flex.h
+	src/data/gamefiles.cpp
+	src/data/gamefiles.h
 	src/data/gamenames.cpp
 	src/data/gamenames.h
 	src/data/gametables.cpp
@@ -34,6 +38,8 @@ add_library(u8edit_core STATIC
 	src/data/itemcache.h
 	src/data/itemnames.cpp
 	src/data/itemnames.h
+	src/data/recovery.cpp
+	src/data/recovery.h
 	src/data/scene.cpp
 	src/data/scene.h
 	src/data/shapes.cpp
@@ -65,6 +71,8 @@ add_library(u8edit_core STATIC
 	src/data/usecode.h
 	src/data/world.cpp
 	src/data/world.h
+	src/ui/checkview.cpp
+	src/ui/checkview.h
 	src/ui/edits.cpp
 	src/ui/edits.h
 	src/ui/flagsview.cpp

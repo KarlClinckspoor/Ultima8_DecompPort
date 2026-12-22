@@ -1,25 +1,13 @@
 #include "data/flex.h"
 
-#include <QFile>
 #include <QFileInfo>
 
-static bool readWhole(const QString &path, QByteArray &out, QString *error)
-{
-	QFile f(path);
-	if (!f.open(QIODevice::ReadOnly))
-	{
-		if (error)
-			*error = QStringLiteral("Cannot open %1: %2").arg(path, f.errorString());
-		return false;
-	}
-	out = f.readAll();
-	return true;
-}
+#include "data/gamefiles.h"
 
 bool Flex::load(const QString &path, QString *error)
 {
 	QByteArray bytes;
-	if (!readWhole(path, bytes, error))
+	if (!GameFiles::read(path, &bytes, error))
 		return false;
 	return setData(bytes, QFileInfo(path).fileName(), error);
 }
@@ -78,7 +66,7 @@ bool SaveFile::load(const QString &path, QString *error)
 {
 	QByteArray d;
 	files_.clear();
-	if (!readWhole(path, d, error))
+	if (!GameFiles::read(path, &d, error))
 		return false;
 	static const char id[] = "Ultima 8 SaveGame File.";
 	const int start = int(sizeof id);	// with its NUL

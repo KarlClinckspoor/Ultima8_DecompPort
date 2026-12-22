@@ -2,6 +2,7 @@
 //
 //   u8edit [--data DIR] [--save FILE] [--map N]
 //   u8edit [--data DIR] --export-names FILE
+//   u8edit [--data DIR] [--save FILE] --check
 //
 // An editor for Ultima VIII's world and game data.
 //
@@ -24,8 +25,10 @@
 #include <QSpinBox>
 #include <QStyleFactory>
 #include <QTabWidget>
+#include <QTextStream>
 #include <QTimer>
 
+#include "data/check.h"
 #include "data/world.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
@@ -144,7 +147,9 @@ int main(int argc, char **argv)
 	QCommandLineOption noEggs("no-eggs", "Start with eggs hidden.");
 	QCommandLineOption collision("collision", "Start with the collision view: items as their boxes.");
 	QCommandLineOption namesOut("export-names", "Write the names of items and people to this file, for Ultima Cartographer's Hero's journey, then quit.", "file");
+	QCommandLineOption check("check", "Print what would go wrong in the game, without what the original has, then quit: 1 when there are errors.");
 	cl.addOption(namesOut);
+	cl.addOption(check);
 	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs, collision});
 	cl.process(app);
 
@@ -164,6 +169,38 @@ int main(int argc, char **argv)
 			return 0;
 		qCritical("%s", qPrintable(why.isEmpty() ? cl.value(namesOut) + ": cannot be written" : why));
 		return 1;
+	}
+
+	if (cl.isSet(check))
+	{
+		World world;
+		QString why;
+		QSet<QString> old;
+		if (!world.load(dir, cl.value(save), &why) || !Check::original(dir, world.saveSource(), &old, &why))
+		{
+			qCritical("%s", qPrintable(why));
+			return 2;
+		}
+		QTextStream out(stdout);
+		int errors = 0, shown = 0;
+		for (const Problem &p : Check::find(world))
+		{
+			if (old.contains(p.key))
+				continue;
+			shown++;
+			errors += p.severity == Problem::Error;
+			out << Check::severityName(p.severity) << ": ";
+			if (p.map >= 0)
+				out << "map " << p.map << ": ";
+			if (p.item >= 0)
+			{
+				const MapItem &it = world.map(p.map).items[p.item];
+				out << world.describe(it) << " at " << it.x << ", " << it.y << ", " << it.z << ": ";
+			}
+			out << p.text << '\n';
+		}
+		out << shown << " found, " << old.size() << " in the original game\n";
+		return errors ? 1 : 0;
 	}
 
 	MainWindow window;

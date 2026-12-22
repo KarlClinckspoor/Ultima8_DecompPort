@@ -9,14 +9,19 @@
 #include <QDockWidget>
 #include <QFormLayout>
 #include <QFileDialog>
+#include <QFileSystemWatcher>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTimer>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QMenu>
@@ -35,6 +40,7 @@
 
 #include <functional>
 
+#include "ui/checkview.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
 #include "ui/gamedata.h"
@@ -107,7 +113,7 @@ MainWindow::MainWindow()
 	globEditor_ = new GlobEditor(editor_);
 	tabs_->addTab(globEditor_, tr("Glob Editor"));
 	tabs_->setDocumentMode(true);
-	setCentralWidget(tabs_);
+	buildNotice();
 
 	panel_ = new ItemPanel;
 
@@ -408,6 +414,27 @@ MainWindow::MainWindow()
 	});
 	connect(editor_->undo(), &QUndoStack::cleanChanged, this, &MainWindow::updateTitle);
 
+	// Work not saved is kept a little after it is done, not again for each key.
+	keepSoon_ = new QTimer(this);
+	keepSoon_->setSingleShot(true);
+	keepSoon_->setInterval(15000);
+	connect(keepSoon_, &QTimer::timeout, this, &MainWindow::keepWork);
+	auto soon = [this] {
+		if (!keepSoon_->isActive())
+			keepSoon_->start();
+	};
+	connect(editor_->undo(), &QUndoStack::indexChanged, this, soon);
+	connect(usecodeView_->source(), &UsecodeSource::typed, this, soon);
+
+	// A file is seldom written at one go: look when it has been quiet.
+	watcher_ = new QFileSystemWatcher(this);
+	lookSoon_ = new QTimer(this);
+	lookSoon_->setSingleShot(true);
+	lookSoon_->setInterval(1000);
+	connect(watcher_, &QFileSystemWatcher::fileChanged, lookSoon_, qOverload<>(&QTimer::start));
+	connect(watcher_, &QFileSystemWatcher::directoryChanged, lookSoon_, qOverload<>(&QTimer::start));
+	connect(lookSoon_, &QTimer::timeout, this, &MainWindow::lookAtFiles);
+
 	QSettings s;
 	restoreGeometry(s.value("window/geometry").toByteArray());
 	restoreState(s.value("window/state").toByteArray());
@@ -417,11 +444,14 @@ MainWindow::~MainWindow()
 {
 	// With changes not saved, the undo stack tells of being clean as it goes, after the world has.
 	editor_->undo()->disconnect(this);
+	recovery_.clear();	// closed, not ended by a crash: what was not saved was not wanted
+	recovery_.close();
 	editor_->disconnect(this);
 	editor_->setWorld(nullptr);
 	// The lists show the world, which goes before the widgets do.
 	itemList_->setWorld(nullptr);
 	search_->setWorld(nullptr);
+	check_->setWorld(nullptr);
 	globPicker_->setWorld(nullptr);
 	globEditor_->setWorld(nullptr);
 	scenes_->leave();
@@ -585,6 +615,17 @@ void MainWindow::editSprite(int shape, int frame)
 	dialog->show();
 }
 
+void MainWindow::checkMod()
+{
+	// A scene's text being typed is part of the mod; one with a mistake in it is told by its own tab.
+	if (world_)
+		scenes_->finish();
+	checkWindow_->show();
+	checkWindow_->raise();
+	checkWindow_->activateWindow();
+	check_->run();
+}
+
 void MainWindow::showSearch(const QString &query)
 {
 	searchWindow_->show();
@@ -645,6 +686,8 @@ void MainWindow::closeEvent(QCloseEvent *e)
 	s.setValue("window/geometry", saveGeometry());
 	s.setValue("window/state", saveState());
 	s.setValue("searchWindow/geometry", searchWindow_->saveGeometry());
+	keepSoon_->stop();
+	recovery_.clear();
 	e->accept();
 }
 
@@ -715,6 +758,33 @@ void MainWindow::buildDocks()
 	searchWindow_->resize(720, 520);
 	searchWindow_->restoreGeometry(QSettings().value("searchWindow/geometry").toByteArray());
 
+	// And what is wrong with the mod.
+	check_ = new CheckView;
+	checkWindow_ = new QWidget(this, Qt::Window);
+	checkWindow_->setWindowTitle(tr("Check the Mod"));
+	auto *checkLayout = new QVBoxLayout(checkWindow_);
+	checkLayout->setContentsMargins(0, 0, 0, 0);
+	checkLayout->addWidget(check_);
+	checkWindow_->resize(860, 480);
+	connect(check_, &CheckView::chosen, this, [this](const Problem &p) {
+		if (p.scene)
+		{
+			tabs_->setCurrentWidget(scenes_);
+			scenes_->showScene(p.classId);
+		}
+		else if (p.item >= 0 && p.map >= 0 && p.item < int(world_->map(p.map).items.size()))
+			goToItem(p.map, p.item, true);
+		else if (p.glob >= 0)
+			editGlob(p.glob);
+		else if (p.classId >= 0)
+		{
+			tabs_->setCurrentWidget(usecodeView_);
+			usecodeView_->showClass(p.classId);
+		}
+		else if (p.map >= 0)
+			openMap(p.map);
+	});
+
 	// The globs as pictures, too.
 	globPicker_ = new GlobPicker;
 	globWindow_ = new QWidget(this, Qt::Window);
@@ -784,6 +854,8 @@ void MainWindow::buildMenus()
 	entry(file, tr("&Quit"), this, [this] { close(); }, QKeySequence::Quit);
 
 	QMenu *game = menuBar()->addMenu(tr("&Game"));
+	entry(game, tr("&Check the Mod..."), this, [this] { checkMod(); }, QKeySequence(Qt::CTRL | Qt::Key_K));
+	game->addSeparator();
 	entry(game, tr("&Start, or Start Again, with What Was Saved (F5)"), this, [this] { testInPort(); });
 	entry(game, tr("&Play from Here"), this, [this] {
 		int x, y, z;
@@ -1147,6 +1219,36 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	QApplication::restoreOverrideCursor();
 	if (!ok)
 		return false;
+	// What was not saved of the game open until now has been asked about.
+	keepSoon_->stop();
+	recovery_.clear();
+	bool inUse = false;
+	QString trouble;
+	Recovery::Kept kept;
+	recovery_.open(dataDir, w->saveSource(), &inUse);
+	bool recovered = false;
+	if (recovery_.has())
+	{
+		QString why;
+		if (!recovery_.read(&kept, &why))
+			trouble = tr("Work an editor left without saving could not be read (%1). It is still kept.").arg(why);
+		const Left what = !trouble.isEmpty() ? Left::Later : leftWork_ ? leftWork_(kept) : askLeftWork(kept);
+		if (what == Left::Recover)
+		{
+			auto again = std::make_unique<World>();
+			QApplication::setOverrideCursor(Qt::WaitCursor);
+			recovered = again->load(dataDir, savePath, &why, kept.work);
+			QApplication::restoreOverrideCursor();
+			if (recovered)
+				w = std::move(again);
+			else
+				trouble = tr("The work left without saving could not be opened (%1). It is still kept.").arg(why);
+		}
+		if (what == Left::Discard)
+			recovery_.clear();
+		else if (!recovered)
+			recovery_.open(dataDir, w->saveSource(), &inUse, true);
+	}
 	const int previous = view_->mapNumber();
 	view_->clear();
 	panel_->showItem(nullptr, -1, -1);
@@ -1163,6 +1265,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	graphStale_ = false;
 	shapes_->setWorld(world_.get());
 	search_->setWorld(world_.get());
+	check_->setWorld(world_.get());
 	globPicker_->setWorld(world_.get());
 	globEditor_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
@@ -1179,7 +1282,149 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	if (start >= 0)
 		openMap(start);
 	updateTitle();
+	if (recovered && kept.typedClass >= 0)
+	{
+		usecodeView_->showClass(kept.typedClass);
+		usecodeView_->setSourceMode(true);
+		usecodeView_->source()->setTyped(kept.typed);
+		tabs_->setCurrentWidget(usecodeView_);
+	}
+	known_.clear();
+	showNotice(!trouble.isEmpty() ? trouble : inUse ? tr("Another editor has this game open. What one saves, the other "
+		"does not see until it loads the game again.") : QString(), false);
+	watchFiles();
 	return true;
+}
+
+void MainWindow::buildNotice()
+{
+	notice_ = new QFrame;
+	notice_->setObjectName("notice");
+	notice_->setStyleSheet("#notice { background: #5a4a1c; } #notice QLabel { color: #f2ead2; }");
+	noticeText_ = new QLabel;
+	noticeText_->setWordWrap(true);
+	noticeLoad_ = new QPushButton(tr("Load &Again"));
+	noticeLoad_->setToolTip(tr("Reads the game's files again, with the other program's changes"));
+	auto *hide = new QPushButton(tr("Hide"));
+	auto *row = new QHBoxLayout(notice_);
+	row->setContentsMargins(8, 4, 8, 4);
+	row->addWidget(noticeText_, 1);
+	row->addWidget(noticeLoad_);
+	row->addWidget(hide);
+	connect(noticeLoad_, &QPushButton::clicked, this, &MainWindow::loadAgain);
+	connect(hide, &QPushButton::clicked, notice_, &QWidget::hide);
+	notice_->hide();
+	auto *middle = new QWidget;
+	auto *column = new QVBoxLayout(middle);
+	column->setContentsMargins(0, 0, 0, 0);
+	column->setSpacing(0);
+	column->addWidget(notice_);
+	column->addWidget(tabs_, 1);
+	setCentralWidget(middle);
+}
+
+void MainWindow::showNotice(const QString &text, bool files)
+{
+	noticeText_->setText(text);
+	noticeLoad_->setVisible(files);
+	notice_->setVisible(!text.isEmpty());
+}
+
+QString MainWindow::notice() const
+{
+	return notice_->isHidden() ? QString() : noticeText_->text();
+}
+
+// The files, and their folders: a file written anew (as this editor does) is another to the watcher.
+void MainWindow::watchFiles()
+{
+	QStringList paths;
+	if (world_)
+		for (auto f = world_->onDisk().cbegin(); f != world_->onDisk().cend(); ++f)
+		{
+			if (QFile::exists(f.key()))
+				paths << f.key();
+			paths << QFileInfo(f.key()).path();
+		}
+	paths.removeDuplicates();
+	const QStringList now = watcher_->files() + watcher_->directories();
+	QStringList old, fresh;
+	for (const QString &p : now)
+		if (!paths.contains(p))
+			old << p;
+	for (const QString &p : paths)
+		if (!now.contains(p))
+			fresh << p;
+	if (!old.isEmpty())
+		watcher_->removePaths(old);
+	if (!fresh.isEmpty())
+		watcher_->addPaths(fresh);
+}
+
+void MainWindow::lookAtFiles()
+{
+	if (!world_)
+		return;
+	const QStringList changed = world_->changedOnDisk();
+	watchFiles();
+	if (changed == known_)
+		return;
+	known_ = changed;
+	QStringList names;
+	for (const QString &p : changed)
+		names << QDir(world_->dataDir()).relativeFilePath(p);
+	showNotice(changed.isEmpty() ? QString() : tr("Changed by another program since it was read: %1. The editor shows it as it was.")
+		.arg(names.join(", ")), true);
+}
+
+void MainWindow::loadAgain()
+{
+	if (!world_)
+		return;
+	if ((world_->dirty() || usecodeView_->sourceChanged()) && QMessageBox::question(this, tr("U8 Editor"),
+		tr("Load the game's files again? The changes made here and not saved are lost."),
+		QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard)
+		return;
+	const QString dir = world_->dataDir(), save = world_->saveSource();
+	QString error;
+	if (!loadWorld(dir, save, &error))
+		QMessageBox::warning(this, tr("U8 Editor"), error);
+}
+
+void MainWindow::keepWork()
+{
+	if (!world_)
+		return;
+	const bool typed = usecodeView_->sourceChanged();
+	if (!world_->dirty() && !typed)
+	{
+		recovery_.clear();
+		return;
+	}
+	QString error;
+	if (!recovery_.write(*world_, typed ? usecodeView_->source()->currentClass() : -1,
+		typed ? usecodeView_->source()->text()->toPlainText() : QString(), &error))
+		statusBar()->showMessage(tr("The work not saved yet could not be kept for recovery: %1").arg(error), 10000);
+}
+
+MainWindow::Left MainWindow::askLeftWork(const Recovery::Kept &kept)
+{
+	QStringList names;
+	for (auto f = kept.work.files.cbegin(); f != kept.work.files.cend(); ++f)
+		names << QFileInfo(f.key()).fileName();
+	if (kept.typedClass >= 0)
+		names << tr("the usecode text of class %1").arg(kept.typedClass);
+	names.sort();
+	QMessageBox box(QMessageBox::Question, tr("U8 Editor"), tr("The editor ended without saving. Work from %1 was kept: %2.\n\n"
+		"Recover it? It is written to the game's files only when you save.")
+			.arg(QLocale().toString(kept.when, QLocale::ShortFormat), names.join(", ")), QMessageBox::NoButton, this);
+	QPushButton *recover = box.addButton(tr("&Recover"), QMessageBox::AcceptRole);
+	QPushButton *discard = box.addButton(tr("&Discard It"), QMessageBox::DestructiveRole);
+	QPushButton *later = box.addButton(tr("Decide &Later"), QMessageBox::RejectRole);
+	box.setDefaultButton(recover);
+	box.setEscapeButton(later);
+	box.exec();
+	return box.clickedButton() == recover ? Left::Recover : box.clickedButton() == discard ? Left::Discard : Left::Later;
 }
 
 static QString itemCount(const MapData &d)
@@ -1539,14 +1784,34 @@ bool MainWindow::save()
 	const QStringList files = world_->pendingFiles();
 	QString error;
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	const bool ok = world_->save(&error);
+	bool ok = world_->save(&error);
 	QApplication::restoreOverrideCursor();
+	if (!ok && !world_->inTheWay().isEmpty())
+	{
+		QStringList names;
+		for (const QString &p : world_->inTheWay())
+			names << QDir(world_->dataDir()).relativeFilePath(p);
+		QMessageBox box(QMessageBox::Warning, tr("U8 Editor"), tr("Another program changed these files since the editor read "
+			"them:\n\n%1\n\nSaving now puts the editor's version in place of its changes. A copy of each file "
+			"written over is kept beside it as .outside.").arg(names.join("\n")), QMessageBox::Cancel, this);
+		QPushButton *over = box.addButton(tr("&Save Anyway"), QMessageBox::DestructiveRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		if (box.clickedButton() != over)
+			return false;
+		QApplication::setOverrideCursor(Qt::WaitCursor);
+		ok = world_->save(&error, true);
+		QApplication::restoreOverrideCursor();
+	}
 	if (!ok)
 	{
 		QMessageBox::warning(this, tr("U8 Editor"), tr("Saving failed: %1").arg(error));
 		return false;
 	}
 	editor_->undo()->setClean();
+	keepSoon_->stop();
+	recovery_.clear();
+	lookAtFiles();
 	flags_->reload();	// a FLAG.DAT may be new
 	statusBar()->showMessage(tr("Saved %1.").arg(files.join(", ")), 8000);
 	updateTitle();

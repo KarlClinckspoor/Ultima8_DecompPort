@@ -104,6 +104,11 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 **Work on a copy of the game folder.** Saving changes the files in the folder that is open
 (the first time each file is written, the original is kept beside it as `name.orig`).
 
+    u8edit [--data <game folder>] [--save <file>] --check
+
+prints what would go wrong in the game (below, Check the Mod) and quits: 0 when there are no errors, 1 when
+there are, 2 when the game cannot be read.
+
 ## What it edits, and where it goes
 
 | What | File | Notes |
@@ -292,6 +297,16 @@ when they differ from the original ones.
   decompiled sources; what is inferred rather than read plainly from the code is brown, with a
   tooltip saying why. The map's tooltip, the right-click list and the search results describe
   each item in plain words, and every field in the Item window has a tooltip.
+- **Game > Check the Mod** (Ctrl+K) lists what would go wrong in the game, errors first: too many items on a
+  map, items the game drops when it loads the map, eggs that lead nowhere or run nothing, globs and pictures that are not there, monster eggs that make
+  nothing, locked doors without a key, scenes nothing starts. What the original game has too (from the `.orig`
+  files) is left out unless asked for. Double-click a line to go there.
+- **Changes made by another program**: when one of the open files changes on the disk (another editor, the
+  game, a copied file), a bar over the tabs says so and can load the game again. Saving then asks first, writes
+  nothing if the answer is no, and otherwise keeps the other program's version as `name.outside`.
+- **Recovery**: work not saved is kept in the editor's own data folder up to 15 seconds after a change, and
+  offered when the same game and saved game are next opened after a crash. Text typed in the Source page is
+  kept too; text still being typed in a scene's step is not until the step is left.
 - **File > Test in the Port** (F5) saves, then starts the port (`u8port` beside `u8edit` or one
   level up, or the one chosen with File > Choose the Port Program) on a home folder of its own
   holding only the edited saved game, so it begins a new game from what was saved.

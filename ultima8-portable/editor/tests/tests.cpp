@@ -5,8 +5,10 @@
 // The files are read and written back unchanged, then the main window is driven as a user would:
 // select, drag, undo, place, delete, change a weapon, save; and what was saved is read again.
 
+#include <QCheckBox>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QLineEdit>
 #include <QFile>
 #include <QStandardPaths>
@@ -24,8 +26,12 @@
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
+#include "data/check.h"
+#include "data/gamefiles.h"
+#include "data/recovery.h"
 #include "data/scene.h"
 #include "ui/names.h"
+#include "ui/checkview.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
 #include "ui/itempanel.h"
@@ -58,6 +64,7 @@
 #include <QGraphicsScene>
 #include <QPlainTextEdit>
 #include <QListWidget>
+#include <QProcess>
 #include <QPushButton>
 #include <QPainter>
 #include <QSignalSpy>
@@ -178,6 +185,9 @@ private slots:
 	void unfinishedScene();
 	void startingThePort();
 	void gameNames();
+	void changedOutside();
+	void recovery();
+	void checkTheMod();
 	void liveLink();
 	void liveGame();
 
@@ -212,6 +222,7 @@ void Tests::initTestCase()
 		QSKIP("Set U8_DATA to an Ultima 8 folder.");
 	QVERIFY(temp_.isValid());
 	// The settings too: neither the user's nor an earlier run's.
+	Recovery::setFolder(temp_.filePath("recovery"));
 	QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, temp_.filePath("settings"));
 	data_ = temp_.filePath("u8");
 	for (const char *part : {"STATIC", "USECODE", "SAVEGAME"})
@@ -3390,6 +3401,341 @@ void Tests::unfinishedScene()
 	QCOMPARE(view->scene().steps[0].text, QStringLiteral("nonsense(1);"));
 	view->discard();
 	QVERIFY(view->finish());
+}
+
+// Another program's changes to a file are not written over without asking, and are seen as they come.
+void Tests::changedOutside()
+{
+	QString error;
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(w.changedOnDisk().isEmpty());
+	const QString globs = find(find(data_, "STATIC"), "GLOB.FLX"), fixed = find(find(data_, "STATIC"), "FIXED.DAT");
+	auto readAll = [](const QString &path) {
+		QFile f(path);
+		return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+	};
+	auto writeAll = [](const QString &path, const QByteArray &bytes) {
+		QFile f(path);
+		return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+	};
+	const QByteArray before = readAll(globs);
+	QByteArray other = before;
+	other[other.size() - 1] = char(other[other.size() - 1] ^ 1);
+	QVERIFY(writeAll(globs, other));
+	QCOMPARE(w.changedOnDisk(), QStringList{globs});
+
+	// A save of something else is not held up; one of that file is, and writes nothing at all.
+	w.setFlag(100, 1, 1);
+	QVERIFY2(w.save(&error), qPrintable(error));
+	w.setFlag(101, 1, 1);
+	w.setGlobRecord(w.freeGlob(), QByteArray("\1\0\1\1\0\1\0\0", 8));
+	const QByteArray saved = readAll(w.saveSource());
+	QVERIFY(!w.save(&error));
+	QCOMPARE(w.inTheWay(), QStringList{globs});
+	QCOMPARE(readAll(w.saveSource()), saved);
+	QCOMPARE(readAll(globs), other);
+	QVERIFY(w.dirty());
+	// Said to go on, both are kept: the editor's in the file, the other beside it, and the original.
+	QVERIFY2(w.save(&error, true), qPrintable(error));
+	QVERIFY(!w.dirty());
+	QVERIFY(w.changedOnDisk().isEmpty());
+	QCOMPARE(readAll(globs + ".outside"), other);
+	QVERIFY(readAll(globs) != other);
+	QFile::remove(globs + ".outside");
+	QFile::remove(globs + ".orig");
+	QVERIFY(writeAll(globs, before));
+
+	// In the window: said over the tabs, and gone when the file is as it was. Its own saves are not told.
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.notice().isEmpty());
+	const QByteArray items = readAll(fixed);
+	QVERIFY(writeAll(fixed, items + 'x'));
+	QTRY_VERIFY_WITH_TIMEOUT(window.notice().contains("FIXED.DAT"), 5000);
+	if (const QString shot = qEnvironmentVariable("U8_NOTICE_SHOT"); !shot.isEmpty())
+		window.grab().save(shot);
+	QVERIFY(writeAll(fixed, items));
+	QTRY_VERIFY_WITH_TIMEOUT(window.notice().isEmpty(), 5000);
+	window.editor()->editFlag(102, 1, 1);
+	QVERIFY(window.save());
+	QTest::qWait(1500);
+	QVERIFY2(window.notice().isEmpty(), qPrintable(window.notice()));
+	// Written over by another program, and the user says no.
+	const QString save = window.world()->saveSource();
+	QVERIFY(writeAll(save, readAll(save) + 'x'));
+	window.editor()->editFlag(103, 1, 1);
+	QString asked;
+	QTimer::singleShot(0, &window, [&asked] {
+		if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+		{
+			asked = box->text();
+			box->button(QMessageBox::Cancel)->click();
+		}
+	});
+	QVERIFY(!window.save());
+	QVERIFY(asked.contains("U8SAVE.000"));
+	QVERIFY(window.world()->dirty());
+}
+
+// What was not saved when the editor ended comes back: the edits, typed text, and what the files were.
+void Tests::recovery()
+{
+	QString error;
+	auto snapshot = [&] {
+		QMap<QString, QByteArray> out;
+		for (const char *file : {"STATIC/FIXED.DAT", "STATIC/GLOB.FLX", "USECODE/EUSECODE.FLX", "SAVEGAME/U8SAVE.000", "U8.EXE"})
+			out.insert(file, GameFiles::hashOf(QDir(data_).filePath(file)));
+		return out;
+	};
+	const auto disk = snapshot();
+	const QString root = temp_.filePath("recovery");
+	const QString crashed = temp_.filePath("crashed");
+	int item = -1;
+	const QString typed = QStringLiteral("// not finished\nroutine");
+	{
+		MainWindow window;
+		window.show();
+		QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+		const auto &items = window.world()->map(5).items;
+		for (size_t i = 0; i < items.size() && item < 0; i++)
+			if (items[i].source == MapItem::Fixed && items[i].onMap())
+				item = int(i);
+		QVERIFY(item >= 0);
+		QVERIFY(window.editor()->moveItem(5, item, 0, 0, 1));
+		window.editor()->editFlag(200, 1, 1);
+		window.editor()->nameMap(5, "Recovered");
+		window.usecodeView()->showClass(82);
+		window.usecodeView()->setSourceMode(true);
+		window.usecodeView()->source()->text()->setPlainText(typed);
+		window.usecodeView()->source()->text()->document()->setModified(true);
+		QElapsedTimer t;
+		t.start();
+		window.keepWork();
+		qInfo("kept in %lld ms", t.elapsed());
+		QCOMPARE(snapshot(), disk);
+		// As a crash leaves it; the window that goes takes its own away.
+		QVERIFY(copyTree(root, crashed));
+		// Its lock names a program that is gone.
+		QProcess gone;
+		gone.start(QCoreApplication::applicationFilePath(), {"-functions"});
+		QVERIFY(gone.waitForStarted());
+		const QByteArray pid = QByteArray::number(gone.processId());
+		QVERIFY(gone.waitForFinished());
+		int locks = 0;
+		for (const QString &lock : QDir(crashed).entryList({"*.lock"}))
+		{
+			QFile f(QDir(crashed).filePath(lock));
+			QVERIFY(f.open(QIODevice::ReadWrite));
+			QByteArray text = f.readAll();
+			text.replace(0, text.indexOf('\n'), pid);
+			f.resize(0);
+			f.seek(0);
+			f.write(text);
+			locks++;
+		}
+		QCOMPARE(locks, 1);
+	}
+	QVERIFY(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+	Recovery::setFolder(crashed);
+
+	int z = -1;
+	{
+		// Put off: it is there the next time.
+		MainWindow window;
+		int asked = 0;
+		window.setLeftWork([&](const Recovery::Kept &) { asked++; return MainWindow::Left::Later; });
+		QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+		QCOMPARE(asked, 1);
+		QVERIFY(!window.world()->dirty());
+		z = window.world()->map(5).items[item].z;
+		window.editor()->editFlag(201, 1, 1);
+		window.keepWork();
+	}
+	{
+		MainWindow window;
+		window.show();
+		window.setLeftWork([&](const Recovery::Kept &kept) {
+			return kept.typedClass == 82 ? MainWindow::Left::Recover : MainWindow::Left::Later;
+		});
+		QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+		const World &w = *window.world();
+		QCOMPARE(int(w.map(5).items[item].z), z + 1);
+		QCOMPARE(w.flag(200, 1), 1);
+		QCOMPARE(w.gameNames()->toJson().contains("Recovered"), true);
+		QCOMPARE(window.usecodeView()->source()->text()->toPlainText(), typed);
+		QVERIFY(w.dirty());
+		QVERIFY(w.changedOnDisk().isEmpty());
+		QVERIFY(w.pendingFiles().contains("STATIC/FIXED.DAT"));
+		QCOMPARE(snapshot(), disk);
+		// Another edit on top, and all of it is saved.
+		window.usecodeView()->source()->revert();
+		window.editor()->editFlag(202, 1, 1);
+		QVERIFY(window.save());
+		QVERIFY(!window.world()->dirty());
+	}
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QCOMPARE(int(again.map(5).items[item].z), z + 1);
+	QCOMPARE(again.flag(200, 1), 1);
+	QCOMPARE(again.flag(202, 1), 1);
+	QCOMPARE(again.flag(201, 1), 0);
+	QVERIFY(QFile::exists(QDir(data_).filePath("STATIC/FIXED.DAT.orig")));
+	QVERIFY(QDir(crashed).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+
+	// Two editors on one game keep theirs apart, and a damaged one is told.
+	Recovery a, b;
+	bool inUse = false;
+	a.open(data_, again.saveSource(), &inUse);
+	QVERIFY(!inUse);
+	b.open(data_, again.saveSource(), &inUse);
+	QVERIFY(inUse);
+	again.setFlag(203, 1, 1);
+	QVERIFY(a.write(again, -1, QString(), &error));
+	QVERIFY(a.has());
+	QVERIFY(!b.has());
+	for (const QFileInfo &d : QDir(crashed).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+		for (const QFileInfo &f : QDir(d.filePath()).entryInfoList({"0-*"}, QDir::Files))
+		{
+			QFile bad(f.filePath());
+			QVERIFY(bad.open(QIODevice::Append));
+			bad.write("x");
+		}
+	Recovery::Kept kept;
+	QVERIFY(!a.read(&kept, &error));
+	QVERIFY(error.contains("damaged"));
+	a.clear();
+	Recovery::setFolder(root);
+}
+
+// Game > Check the Mod: nothing is said of the game as it came; each mistake is, and leads to its place.
+void Tests::checkTheMod()
+{
+	QString error;
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	window.checkMod();
+	CheckView *view = window.checkView();
+	QVERIFY2(view->listed().isEmpty(), qPrintable(view->listed().isEmpty() ? QString() : view->listed()[0].text));
+	const World &w = *window.world();
+	{
+		QMap<QString, int> kinds;
+		QMap<QString, QString> example;
+		static const QRegularExpression number("[0-9]+");
+		for (const Problem &p : Check::find(w))
+		{
+			QString k = Check::severityName(p.severity) + ": " + p.text;
+			k.replace(number, "N");
+			k.remove(QRegularExpression("\\([A-Z_0-9N]+\\)"));
+			kinds[k]++;
+			example[k] = QStringLiteral("map %1: %2").arg(p.map).arg(p.text);
+		}
+		for (auto k = kinds.cbegin(); k != kinds.cend(); ++k)
+			qInfo("%5d %s   (%s)", k.value(), qPrintable(k.key()), qPrintable(example[k.key()]));
+	}
+
+	// One of each, on an empty map.
+	Editor *e = window.editor();
+	const int map = w.freeMaps().first();
+	QVERIFY(window.newMap(map));
+	int usecodeEgg = -1, monsterEgg = -1, teleportEgg = -1, chest = -1;
+	for (int s = 1; s < 1024; s++)
+	{
+		const TypeInfo &t = w.shapes().type(s);
+		int *of = t.family == FamilyUsecodeEgg ? &usecodeEgg : t.family == FamilyMonsterEgg ? &monsterEgg
+			: t.family == FamilyTeleportEgg ? &teleportEgg : t.family == FamilyContainer && !t.fixed && t.volume ? &chest : nullptr;
+		if (of && *of < 0 && w.shapes().frameCount(s) && w.shapes().frameCount(s) < 200)
+			*of = s;
+	}
+	QVERIFY(usecodeEgg > 0 && monsterEgg > 0 && teleportEgg > 0 && chest > 0);
+	int at = 1024;
+	auto put = [&](int shape, int frame, int quality, int npcNum = 0, int mapNum = 0) {
+		MapItem it;
+		it.shape = uint16_t(shape);
+		it.frame = uint8_t(frame);
+		it.quality = uint16_t(quality);
+		it.npcNum = uint8_t(npcNum);
+		it.mapNum = uint8_t(mapNum);
+		it.x = uint16_t(at += 64);
+		it.y = 1024;
+		return e->addItem(map, it, -1, "put");
+	};
+	QMap<int, QString> expected;
+	expected[put(teleportEgg, 0, 77, 0, map)] = "leads nowhere";
+	int free = UsecodeEggClassBase;
+	while (w.usecode().hasClass(free))
+		free++;
+	expected[put(usecodeEgg, 0, free - UsecodeEggClassBase)] = "runs nothing";
+	expected[put(monsterEgg, 0, 500 | 1 << 11, 0)] = "makes no monsters";
+	expected[put(monsterEgg, 0, 500 | 9 << 11, 1)] = "its chance is 9";
+	expected[put(monsterEgg, 0, 500 | 1 << 11, 0xff)] = "15 by 15";
+	expected[put(w.globEggShape(), 0, w.freeGlob())] = "is empty";
+	expected[put(w.globEggShape(), 0, 5000)] = "there is no glob 5000";
+	put(teleportEgg, 1, 3);
+	expected[put(teleportEgg, 1, 3)] = "a second arrival egg";
+	expected[put(chest, 200, 0)] = "has no frame 200";
+	int number = 1;
+	QSet<int> keys;
+	for (int m : w.mapNumbers())
+		for (const MapItem &it : w.map(m).items)
+			if (!it.deleted && DoorInfo::isKey(it.shape))
+				keys.insert(it.quality & 0xff);
+	while (keys.contains(number))
+		number++;
+	const int door = put(68, 0, number | DoorInfo::Locked);
+	expected[door] = "no key in the game";
+	const int far = put(chest, 0, 0);
+	MapItem f = w.map(map).items[far];
+	f.x = 0x9000;
+	QVERIFY(e->editItem(map, far, f, "far"));
+	expected[far] = "off the map";
+
+	view->run();
+	QMap<int, QString> got;
+	for (const Problem &p : view->listed())
+	{
+		QCOMPARE(p.map, map);
+		got[p.item] += p.text;
+	}
+	for (auto x = expected.cbegin(); x != expected.cend(); ++x)
+		QVERIFY2(got.value(x.key()).contains(x.value()), qPrintable(QStringLiteral("%1 %2 / %3").arg(x.key()).arg(x.value(), got.value(x.key()))));
+	QCOMPARE(got.size(), expected.size());
+	QCOMPARE(view->list()->topLevelItemCount(), view->listed().size());
+	QVERIFY(view->listed().first().severity == Problem::Error);
+	if (const QString shot = qEnvironmentVariable("U8_CHECK_SHOT"); !shot.isEmpty())
+		view->window()->grab().save(shot);
+
+	// A line leads to its item.
+	window.openMap(3);
+	QCOMPARE(window.mapView()->mapNumber(), 3);
+	emit view->list()->itemActivated(view->list()->topLevelItem(0), 0);
+	QCOMPARE(window.mapView()->mapNumber(), map);
+	QCOMPARE(window.mapView()->selected(), view->listed().first().item);
+
+	// A scene nothing starts.
+	QVERIFY(window.scenesView()->newScene() > 0);
+	const int made = window.scenesView()->scene().classId;
+	view->run();
+	int told = 0;
+	for (const Problem &p : view->listed())
+		told += p.scene && p.classId == made && p.text.contains("Nothing starts it yet");
+	QCOMPARE(told, 1);
+	e->undo()->undo();
+
+	// Put right, it is gone; saved, the rest is still told: the original is what came with the game.
+	QVERIFY(e->deleteItem(map, door));
+	const int left = int(expected.size()) - 3;	// and two are left out when the map is read again
+	QVERIFY(window.save());
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	window.checkMod();
+	QSet<int> items;
+	for (const Problem &p : view->listed())
+		items.insert(p.item);
+	QCOMPARE(items.size(), left);
+	view->all()->setChecked(true);
+	QVERIFY(view->listed().size() > left);
 }
 
 // What a port that will not start says is told; one that runs is left running.

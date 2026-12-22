@@ -25,6 +25,8 @@ public:
 	int currentClass() const { return class_; }
 	// The text was changed and not applied.
 	bool changed() const;
+	// Puts back text that was typed for the class shown and not applied.
+	void setTyped(const QString &text);
 	// Compiles the text and lists what is wrong. True when nothing is.
 	bool check();
 	// The same, and puts it in the usecode as one step to undo. Nothing changed is fine too.
@@ -56,7 +58,8 @@ public:
 	QListWidget *problems() const { return problems_; }
 
 signals:
-	// A flag was named here.
+	// The text was typed in.
+	void typed();
 
 private:
 	bool compile(bool apply);

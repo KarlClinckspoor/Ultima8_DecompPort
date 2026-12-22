@@ -34,6 +34,9 @@ folder:
 | `globViews` | the globs as pictures: listed, filtered, placed, given to an egg, undone; the border around every glob egg holds its items; the player's view against the game's camera and region rules |
 | `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
 | `inventory` | every character's things written again are the same bytes; things given, worn, copied, put in bags, taken away, undone, saved and loaded |
+| `changedOutside` | a file another program changed is told, not written over without asking, and kept as `.outside` |
+| `recovery` | work not saved comes back after a crash, typed text too; put off, damaged, two editors on one game |
+| `checkTheMod` | nothing is listed for the game as it came; one of each mistake is, and leads to its place |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
 
 `U8_INVENTORY_OUT=<file>` makes `inventory` write its saved game, and `U8_INVENTORY_SHOT=<file.png>` a picture of the

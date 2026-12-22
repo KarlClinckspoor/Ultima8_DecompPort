@@ -124,6 +124,10 @@ UsecodeSource::UsecodeSource(QWidget *parent) : QWidget(parent)
 	f2->setContext(Qt::WidgetWithChildrenShortcut);
 	connect(f2, &QShortcut::activated, this, &UsecodeSource::askName);
 	connect(text_->document(), &QTextDocument::modificationChanged, this, &UsecodeSource::update);
+	connect(text_, &QPlainTextEdit::textChanged, this, [this] {
+		if (changed())
+			emit typed();
+	});
 	connect(problems_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { goToLine(it->data(Qt::UserRole).toInt()); });
 	update();
 }
@@ -131,6 +135,13 @@ UsecodeSource::UsecodeSource(QWidget *parent) : QWidget(parent)
 bool UsecodeSource::changed() const
 {
 	return class_ >= 0 && text_->document()->isModified();
+}
+
+void UsecodeSource::setTyped(const QString &text)
+{
+	text_->setPlainText(text);
+	text_->document()->setModified(true);
+	update();
 }
 
 void UsecodeSource::showClass(int classId)

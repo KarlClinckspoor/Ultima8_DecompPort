@@ -67,8 +67,10 @@ public:
 	bool load(const QString &path, QString *error);
 	bool loaded() const { return !exe_.isEmpty(); }
 	QString path() const { return path_; }
-	// Writes the changed bytes into the file; the rest of it is left as it is.
-	bool save(QString *error);
+	// The exe with the tables as they are now: only their bytes differ from the file read.
+	QByteArray encode() const;
+	// It was written.
+	void saved() { exe_ = encode(); }
 	bool dirty() const;
 
 	QVector<WeaponStats> weapons;
@@ -79,7 +81,6 @@ public:
 	static const char *armourName(int index);
 
 private:
-	QByteArray encode() const;
 	QString path_;
 	QByteArray exe_;
 	int weaponAt_ = -1, armourAt_ = -1, monsterAt_ = -1;

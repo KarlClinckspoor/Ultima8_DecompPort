@@ -42,6 +42,7 @@ a brown passage for why it is not certain.</p>
 <li><a href="#shapeprops">Shape properties and the collision view</a></li>
 <li><a href="#sprites">Sprites</a></li>
 <li><a href="#globs">Glob eggs, and breaking them apart</a></li>
+<li><a href="#check">Check the Mod</a></li>
 <li><a href="#limits">New maps and other new content: the limits</a></li>
 </ol>
 
@@ -493,6 +494,12 @@ cache, not from the .DAT files, when the cache holds that map.
 starts.</span> So when map 3 changes, the editor loads it into the cache again from the files it has just
 written, and marks no region as loaded, so the game puts the regions around the Avatar down itself.</p>
 <p>Writing a map back gives the same bytes it was read from, so a save changes only what was changed.</p>
+<p><b>Other programs.</b> The editor watches the files it has open. When another program changes one, a bar over
+the tabs says which; Load Again reads them anew. If you save instead, the editor asks first, and keeps
+the other program's version beside the file as <code>.outside</code>.</p>
+<p><b>After a crash.</b> Work not saved is kept in the editor's own folder within 15 seconds of a change. When the
+same game is opened after the editor ended without closing, it offers to recover it. Recovered work is not in
+the game's files until you save.</p>
 
 <a name="usecode"></a>
 <h2>20. The usecode</h2>
@@ -745,8 +752,27 @@ then as placed items do. Making globs keeps FIXED.DAT small and the map under th
 helps a large map spread over many regions; a small level that fits around the Avatar gains little
 while the Avatar is in it.</p>
 
+<a name="check"></a>
+<h2>25. Check the Mod</h2>
+<p>Game &gt; Check the Mod (Ctrl+K) reads the world as it is being edited, saved or not, and lists what
+would go wrong in the game. Double-click a line to go to the item, the scene, the glob or the usecode.</p>
+<ul>
+<li><b>Errors</b>: the game stops, or loses something. More items on a map than it can load; an item off the
+map, or one whose npcNum is 255 (for an egg, a range of 15 by 15), which the game leaves out when it loads the
+map; a glob egg whose glob is not in GLOB.FLX; a monster egg with a chance past the eight there are.</li>
+<li><b>Warnings</b>: something does nothing. A teleport egg, or usecode, that sends the Avatar to an arrival egg
+that is not there; two arrival eggs with one number on a map; a usecode egg without a class; an empty glob; a
+monster egg that makes none; a shape or frame without a picture; a scene nothing starts; a map close to the
+limit.</li>
+<li><b>Notes</b>: worth a look. A locked door no key in the game has the number of; a container that holds more
+than fits in it.</li>
+</ul>
+<p>The game as it was sold has more than a hundred of these itself. They are left out, by comparing with the
+<code>.orig</code> files, unless "Also what the original game has" is on. An empty list does not mean the mod works:
+nothing is played, and usecode is not followed.</p>
+
 <a name="limits"></a>
-<h2>25. New maps and other new content: the limits</h2>
+<h2>26. New maps and other new content: the limits</h2>
 <ul>
 <li><b>Maps</b> are numbered 1 to 255 (map 0 holds the characters). FIXED.DAT and NONFIXED.DAT
 already have a record for every number, most of them empty, so a new map only fills an empty one.

@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "data/recovery.h"
 #include "data/world.h"
 #include "ui/maprender.h"
 
@@ -13,11 +14,16 @@ class QAction;
 class QComboBox;
 class QDialog;
 class QDockWidget;
+class QFileSystemWatcher;
+class QFrame;
 class QLabel;
+class QPushButton;
 class QSlider;
 class QSpinBox;
 class QTabWidget;
+class QTimer;
 class QTreeWidget;
+class CheckView;
 class Editor;
 class FlagsView;
 class GameDataView;
@@ -75,6 +81,9 @@ public:
 	void showManual(const QString &anchor);
 	// Search the Game: the window that searches every map, with query in it when not empty.
 	void showSearch(const QString &query = QString());
+	// Game > Check the Mod: checks, and shows the list.
+	void checkMod();
+	CheckView *checkView() const { return check_; }
 	SearchPanel *searchPanel() const { return search_; }
 	ItemList *itemList() const { return itemList_; }
 	// The selected glob egg (or the egg of the selected glob item) as items of their own, after
@@ -88,6 +97,16 @@ public:
 	// Writes the changes; false (after saying why) when that failed.
 	bool save();
 
+	// How to answer for work an earlier editor left; not set, the user is asked.
+	enum class Left { Recover, Discard, Later };
+	void setLeftWork(std::function<Left(const Recovery::Kept &)> answer) { leftWork_ = std::move(answer); }
+	// Keeps the work not saved yet (Recovery) now, rather than a little after a change.
+	void keepWork();
+	// Looks whether another program changed the open game's files, and says so over the tabs.
+	void lookAtFiles();
+	// What is said there; empty when nothing is.
+	QString notice() const;
+
 	// The port's own home folder and the data folder it remembers (platform/matoya/home.c).
 	static QString portHome();
 	static QString portDataDir();
@@ -97,6 +116,11 @@ protected:
 
 private:
 	void applyTranslation();
+	void buildNotice();
+	void showNotice(const QString &text, bool files);
+	void watchFiles();
+	void loadAgain();
+	Left askLeftWork(const Recovery::Kept &kept);
 	void buildMenus();
 	void buildDocks();
 	void fillMapList();
@@ -140,6 +164,14 @@ private:
 	QString peopleOn(int map) const;
 
 	std::unique_ptr<World> world_;
+	Recovery recovery_;
+	std::function<Left(const Recovery::Kept &)> leftWork_;
+	QTimer *keepSoon_ = nullptr, *lookSoon_ = nullptr;
+	QFileSystemWatcher *watcher_ = nullptr;
+	QFrame *notice_ = nullptr;
+	QLabel *noticeText_ = nullptr;
+	QPushButton *noticeLoad_ = nullptr;
+	QStringList known_;			// files changed by another program that the user was told of
 	Editor *editor_;
 	MapView *view_;
 	Minimap *minimap_;
@@ -152,6 +184,8 @@ private:
 	ItemPanel *panel_;
 	SearchPanel *search_;
 	QWidget *searchWindow_;
+	CheckView *check_ = nullptr;
+	QWidget *checkWindow_ = nullptr;
 	ItemList *itemList_;
 	QDockWidget *itemsDock_;
 	GlobPicker *globPicker_ = nullptr;

@@ -147,7 +147,18 @@ class World
 public:
 	// dataDir holds STATIC and USECODE. savePath is a saved game (U8SAVE.nnn) or a GAMEDAT
 	// folder (a game in progress); empty means SAVEGAME/U8SAVE.000, which new games start from.
-	bool load(const QString &dataDir, const QString &savePath, QString *error);
+	bool load(const QString &dataDir, const QString &savePath, QString *error) { return load(dataDir, savePath, error, Recovered()); }
+	// Files not saved when the editor ended (Recovery): their bytes, and the hashes of the files on the
+	// disk they were made from. They count as changes until they are saved.
+	struct Recovered
+	{
+		QHash<QString, QByteArray> files;
+		QHash<QString, QByteArray> madeFrom;
+	};
+	bool load(const QString &dataDir, const QString &savePath, QString *error, const Recovered &recovered);
+	// The files changed since the game was installed as they were before (.orig), by path; and the
+	// editor's own as not there (null bytes). For GameFiles.
+	static QHash<QString, QByteArray> originals(const QString &dataDir, const QString &savePath);
 
 	const Shapes &shapes() const { return shapes_; }
 	// About how many items (not counting glob items) a map can hold and still load.
@@ -269,8 +280,34 @@ public:
 	// What a save would write, for asking the user.
 	QStringList pendingFiles() const;
 	// Writes everything changed. The first time a file is written, the original is kept beside
-	// it as name.orig.
-	bool save(QString *error);
+	// it as name.orig. When another program has changed one of the files since it was read nothing
+	// is written, and inTheWay has them; with overOthers they are kept as name.outside and written.
+	bool save(QString *error, bool overOthers = false);
+	QStringList inTheWay() const { return inTheWay_; }
+	// The files read, or written since, that are not on the disk as they were then.
+	QStringList changedOnDisk() const;
+	// The hash each had then; empty for one that was not there.
+	const QHash<QString, QByteArray> &onDisk() const { return onDisk_; }
+	// Everything a save would write.
+	struct Prepared
+	{
+		struct File
+		{
+			QString path;
+			QByteArray bytes;
+			bool gameFile;		// its original is kept; else it is the editor's own
+		};
+		QVector<File> files;
+		QStringList from;		// other files they were made from
+		// What the world keeps once they are written.
+		QByteArray fixed, nonFixed;
+		ItemCacheFile cache;
+		NpcDataFile npcs;
+		QVector<QPair<QString, QByteArray>> save;
+		QHash<int, QHash<int, int>> given;	// by map, the slots items were given
+	};
+	// Works it out, changing nothing. strict: false for what the game could not load.
+	bool prepare(Prepared *out, bool strict, QString *error) const;
 	// For tests: a map's items for one file as save would write them.
 	QByteArray serializeForTest(int map, MapItem::Source source) const { return serialize(maps_[map], source); }
 
@@ -284,7 +321,10 @@ private:
 	QByteArray serialize(const MapData &map, MapItem::Source source) const;
 	static QByteArray rebuildFlex(const QByteArray &original, const QVector<QByteArray> &records,
 		bool fileSizeField);
-	bool writeFile(const QString &path, const QByteArray &bytes, QString *error);
+	bool loadFiles(const QString &dataDir, const QString &savePath, QString *error);
+	static bool writeFile(const QString &path, const QByteArray &bytes, QString *error);
+	// Keeps a copy of what another program made of the file.
+	static bool keepOther(const QString &path, QString *error);
 	bool backup(const QString &path, QString *error);
 	// Puts a character and all it holds in the item taken, and what it wears in its record. taken
 	// gets the slot each of the map's items is given (0: none any more).
@@ -311,7 +351,9 @@ private:
 	QString namesPath() const;
 	// Puts a file of the user's that could not be read aside, under a name of its own.
 	static bool putAside(const QString &path, QString *error);
-	static bool writeNew(const QString &path, const QByteArray &bytes, QString *error);
+	QHash<QString, QByteArray> onDisk_;	// by path, the hash of each file as read or written
+	QHash<QString, QByteArray> recovered_;	// files recovered and not saved yet
+	QStringList inTheWay_;
 	QSet<int> started_;		// maps that stay in the list with nothing on them
 	Usecode usecode_;
 	Flex globs_;

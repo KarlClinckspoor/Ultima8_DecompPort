@@ -1,6 +1,5 @@
 #include "data/gametables.h"
 
-#include <QFile>
 #include <QFileInfo>
 #include <QStringList>
 
@@ -8,6 +7,7 @@
 #include <functional>
 
 #include "data/flex.h"
+#include "data/gamefiles.h"
 
 QString damageTypeNames(int bits)
 {
@@ -75,15 +75,11 @@ static int findOnly(const QByteArray &hay, const QByteArray &needle, std::functi
 
 bool ExeTables::load(const QString &path, QString *error)
 {
-	QFile f(path);
-	if (!f.open(QIODevice::ReadOnly))
-	{
-		if (error)
-			*error = QStringLiteral("Cannot open %1").arg(path);
+	QByteArray bytes;
+	if (!GameFiles::read(path, &bytes, error))
 		return false;
-	}
 	path_ = path;
-	exe_ = f.readAll();
+	exe_ = bytes;
 	weapons.clear();
 	armour.clear();
 	monsters.clear();
@@ -238,37 +234,6 @@ QByteArray ExeTables::encode() const
 bool ExeTables::dirty() const
 {
 	return loaded() && encode() != exe_;
-}
-
-bool ExeTables::save(QString *error)
-{
-	if (!loaded())
-		return true;
-	QByteArray out = encode();
-	if (out == exe_)
-		return true;
-	QFile::setPermissions(path_, QFile::permissions(path_) | QFileDevice::WriteOwner);
-	QFile f(path_);
-	if (!f.open(QIODevice::ReadWrite))
-	{
-		if (error)
-			*error = QStringLiteral("Cannot write %1: %2").arg(path_, f.errorString());
-		return false;
-	}
-	// Only the bytes that differ, so nothing else in the file can change.
-	for (int i = 0; i < out.size(); i++)
-		if (out[i] != exe_[i])
-		{
-			int end = i;
-			while (end < out.size() && out[end] != exe_[end])
-				end++;
-			f.seek(i);
-			f.write(out.constData() + i, end - i);
-			i = end;
-		}
-	f.close();
-	exe_ = out;
-	return true;
 }
 
 // NPCDATA.DAT: a flex file whose record 0 holds the 256 records.

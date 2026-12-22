@@ -1,5 +1,7 @@
 #include "data/world.h"
 
+#include "data/gamefiles.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -119,13 +121,15 @@ static QString findEntry(const QString &dir, const QString &name)
 	for (const QString &entry : d.entryList(QDir::AllEntries | QDir::NoDotAndDotDot))
 		if (entry.compare(name, Qt::CaseInsensitive) == 0)
 			return d.filePath(entry);
-	return QString();
+	return GameFiles::exists(d.filePath(name)) ? d.filePath(name) : QString();
 }
 
 static QByteArray readAll(const QString &path)
 {
-	QFile f(path);
-	return !path.isEmpty() && f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+	QByteArray out;
+	if (!path.isEmpty())
+		GameFiles::read(path, &out, nullptr);
+	return out;
 }
 
 static MapItem readRecord(const char *p)
@@ -211,7 +215,46 @@ QSet<int> World::animations(int shape) const
 	return out;
 }
 
-bool World::load(const QString &dataDir, const QString &savePath, QString *error)
+bool World::load(const QString &dataDir, const QString &savePath, QString *error, const Recovered &recovered)
+{
+	recovered_ = recovered.files;
+	GameFiles files(recovered.files);
+	const bool ok = loadFiles(dataDir, savePath, error);
+	onDisk_ = files.hashes();
+	// What was recovered was made from the files as they were then.
+	for (auto h = recovered.madeFrom.cbegin(); h != recovered.madeFrom.cend(); ++h)
+		onDisk_.insert(h.key(), h.value());
+	return ok;
+}
+
+QHash<QString, QByteArray> World::originals(const QString &dataDir, const QString &savePath)
+{
+	QStringList paths = {findEntry(dataDir, "U8.EXE")};
+	const QString statics = findEntry(dataDir, "STATIC"), usecode = findEntry(dataDir, "USECODE");
+	for (const char *name : {"FIXED.DAT", "GLOB.FLX", "TYPEFLAG.DAT", "U8SHAPES.FLX"})
+		paths << findEntry(statics, QString::fromLatin1(name));
+	paths << findEntry(usecode, "EUSECODE.FLX");
+	QHash<QString, QByteArray> out;
+	if (!savePath.isEmpty() && QFileInfo(savePath).isDir())
+	{
+		for (const char *name : {"NONFIXED.DAT", "ITEMCACH.DAT", "NPCDATA.DAT", "FLAG.DAT"})
+			paths << findEntry(savePath, QString::fromLatin1(name));
+	}
+	else
+		paths << savePath;
+	for (const QString &path : paths)
+	{
+		QFile f(path + QStringLiteral(".orig"));
+		if (!path.isEmpty() && f.open(QIODevice::ReadOnly))
+			out.insert(path, f.readAll());
+	}
+	// The editor's own files: the game came with none.
+	out.insert(QDir(usecode).filePath(QStringLiteral("EUSECODE.notes.json")), QByteArray());
+	out.insert(QDir(dataDir).filePath(QStringLiteral("u8edit-names.json")), QByteArray());
+	return out;
+}
+
+bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *error)
 {
 	names_.reset();
 	fullNames_.reset();
@@ -232,7 +275,7 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 		return false;
 	usecodeSaved_ = usecode_.file();
 	notesPath_ = QDir(QFileInfo(usecodePath_).path()).filePath(QStringLiteral("EUSECODE.notes.json"));
-	if (QFile::exists(notesPath_))
+	if (GameFiles::exists(notesPath_))
 	{
 		QString why;
 		if (!ucNotes_.fromJson(readAll(notesPath_), usecode_, &why))
@@ -987,7 +1030,7 @@ void World::setNpcStats(int npc, const NpcStats &s)
 
 bool World::dirty() const
 {
-	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
+	return !recovered_.isEmpty() || !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
 		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_
 		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_;
 }
@@ -1149,6 +1192,14 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("USECODE/EUSECODE.notes.json");
 	if (*gameNames_ != gameNamesSaved_)
 		out << QStringLiteral("u8edit-names.json");
+	for (auto f = recovered_.cbegin(); f != recovered_.cend(); ++f)
+	{
+		QString name = QDir(dataDir_).relativeFilePath(f.key());
+		if (saveIsDir_ && f.key().startsWith(saveSource_ + QLatin1Char('/')))
+			name = QDir(dataDir_).relativeFilePath(saveSource_);
+		if (!out.contains(name, Qt::CaseInsensitive))
+			out << name;
+	}
 	return out;
 }
 
@@ -1213,8 +1264,6 @@ bool World::backup(const QString &path, QString *error)
 
 bool World::writeFile(const QString &path, const QByteArray &bytes, QString *error)
 {
-	if (!backup(path, error))
-		return false;
 	// Installed game files are often read-only.
 	if (QFile::exists(path))
 		QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner);
@@ -1228,31 +1277,35 @@ bool World::writeFile(const QString &path, const QByteArray &bytes, QString *err
 	return true;
 }
 
-bool World::save(QString *error)
+// Everything a save writes, worked out before anything is written.
+bool World::prepare(Prepared *out, bool strict, QString *error) const
 {
-	for (int m : fixedDirty_ + nonFixedDirty_)
-	{
-		const MapData &d = maps_[m];
-		int count = 0;
-		for (const MapItem &it : d.items)
-			count += !it.deleted && it.source != MapItem::Glob;
-		if (count > MapItemLimit)
+	if (strict)
+		for (int m : fixedDirty_ + nonFixedDirty_)
 		{
-			if (error)
-				*error = QStringLiteral("Map %1 has %2 items; the game cannot load more than about %3 at once.")
-					.arg(m).arg(count).arg(MapItemLimit);
-			return false;
+			const int count = savedItemCount(m);
+			if (count > MapItemLimit)
+			{
+				if (error)
+					*error = QStringLiteral("Map %1 has %2 items; the game cannot load more than about %3 at once.")
+						.arg(m).arg(count).arg(MapItemLimit);
+				return false;
+			}
 		}
-	}
+	auto put = [&](const QString &path, const QByteArray &bytes, bool gameFile = true) {
+		out->files.append({path, bytes, gameFile});
+	};
 
 	// The map the saved game was made on is in its item cache, which is what the game loads: a
 	// change to that map is made there too, by loading it again from the records written here.
 	const int cached = cache_.valid() ? cache_.mapIn() : -1;
 	const bool reload = cached > 0 && (fixedDirty_.contains(cached) || nonFixedDirty_.contains(cached));
+	QSet<int> nonFixedDirty = nonFixedDirty_;
 	if (reload)
-		nonFixedDirty_.insert(cached);
+		nonFixedDirty.insert(cached);
 
-	QByteArray fixedOut = fixedFile_;
+	const QString fixedPath = findEntry(staticDir_, "FIXED.DAT");
+	out->fixed = fixedFile_;
 	if (!fixedDirty_.isEmpty())
 	{
 		Flex fixed;
@@ -1260,155 +1313,194 @@ bool World::save(QString *error)
 		QVector<QByteArray> records;
 		for (int m = 0; m < fixed.count(); m++)
 			records << (fixedDirty_.contains(m) ? serialize(maps_[m], MapItem::Fixed) : fixed.record(m));
-		fixedOut = rebuildFlex(fixedFile_, records, true);
-		if (!writeFile(findEntry(staticDir_, "FIXED.DAT"), fixedOut, error))
-			return false;
-		fixedFile_ = fixedOut;
-		fixedDirty_.clear();
+		out->fixed = rebuildFlex(fixedFile_, records, true);
+		put(fixedPath, out->fixed);
 	}
 
-	if (!nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_)
+	out->nonFixed = nonFixedFile_;
+	out->cache = cache_;
+	out->npcs = npcData_;
+	out->save = saveFiles_;
+	if (!nonFixedDirty.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_)
 	{
 		Flex nonFixed;
 		nonFixed.setData(nonFixedFile_, "NONFIXED.DAT", nullptr);
 		QVector<QByteArray> records;
 		for (int m = 0; m < nonFixed.count(); m++)
-			records << (nonFixedDirty_.contains(m) ? serialize(maps_[m], MapItem::NonFixed) : nonFixed.record(m));
-		QByteArray nonFixedOut = nonFixedDirty_.isEmpty() ? nonFixedFile_ : rebuildFlex(nonFixedFile_, records, false);
-		ItemCacheFile cache = cache_;
-		NpcDataFile npcs = npcData_;
-		QHash<int, QHash<int, int>> given;	// by map, the slots items were given
-		if (cache.valid())
+			records << (nonFixedDirty.contains(m) ? serialize(maps_[m], MapItem::NonFixed) : nonFixed.record(m));
+		if (!nonFixedDirty.isEmpty())
+			out->nonFixed = rebuildFlex(nonFixedFile_, records, false);
+		if (out->cache.valid())
 			for (const MapData &d : maps_)
 				for (size_t i = 0; i < d.items.size(); i++)
 				{
 					const MapItem &it = d.items[i];
 					if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && npcsDirty_.contains(it.record)
-						&& !writeInventory(d.number, int(i), cache, npcs, &given[d.number], error))
+						&& !writeInventory(d.number, int(i), out->cache, out->npcs, &out->given[d.number], error))
 						return false;
 				}
-		const bool npcsChanged = npcDataDirty_ || npcs.bytes() != npcData_.bytes();
+		const bool npcsChanged = npcDataDirty_ || out->npcs.bytes() != npcData_.bytes();
 		if (reload)
 		{
 			Flex fixed;
-			fixed.setData(fixedOut, "FIXED.DAT", nullptr);
-			cache.reloadMap(cached, fixed.record(cached), records[cached], shapes_);
+			fixed.setData(out->fixed, "FIXED.DAT", nullptr);
+			out->cache.reloadMap(cached, fixed.record(cached), records[cached], shapes_);
+			out->from.append(fixedPath);
 		}
 		const bool cacheChanged = reload || cacheDirty_;
 
 		if (saveIsDir_)
 		{
-			if (!nonFixedDirty_.isEmpty() &&
-				!writeFile(QDir(saveSource_).filePath(QFileInfo(findEntry(saveSource_, "NONFIXED.DAT")).fileName()), nonFixedOut, error))
-				return false;
-			if (cacheChanged && !writeFile(findEntry(saveSource_, "ITEMCACH.DAT"), cache.bytes(), error))
-				return false;
-			if (npcsChanged && !writeFile(findEntry(saveSource_, "NPCDATA.DAT"), npcs.bytes(), error))
-				return false;
+			if (!nonFixedDirty.isEmpty())
+				put(findEntry(saveSource_, "NONFIXED.DAT"), out->nonFixed);
+			if (cacheChanged)
+				put(findEntry(saveSource_, "ITEMCACH.DAT"), out->cache.bytes());
+			if (npcsChanged)
+				put(findEntry(saveSource_, "NPCDATA.DAT"), out->npcs.bytes());
 			if (flagsDirty_)
 			{
-				QString path = findEntry(saveSource_, "FLAG.DAT");
-				if (path.isEmpty())
-					path = QDir(saveSource_).filePath("FLAG.DAT");
-				if (!writeFile(path, flags_, error))
-					return false;
+				const QString path = findEntry(saveSource_, "FLAG.DAT");
+				put(path.isEmpty() ? QDir(saveSource_).filePath("FLAG.DAT") : path, flags_);
 			}
 		}
 		else
 		{
-			QVector<QPair<QString, QByteArray>> files = saveFiles_;
-			for (auto &f : files)
+			bool flagsIn = false;
+			for (auto &f : out->save)
 			{
 				if (f.first.compare("NONFIXED.DAT", Qt::CaseInsensitive) == 0)
-					f.second = nonFixedOut;
+					f.second = out->nonFixed;
 				else if (f.first.compare("ITEMCACH.DAT", Qt::CaseInsensitive) == 0 && cacheChanged)
-					f.second = cache.bytes();
+					f.second = out->cache.bytes();
 				else if (f.first.compare("NPCDATA.DAT", Qt::CaseInsensitive) == 0 && npcsChanged)
-					f.second = npcs.bytes();
+					f.second = out->npcs.bytes();
+				else if (f.first.compare("FLAG.DAT", Qt::CaseInsensitive) == 0 && flagsDirty_)
+				{
+					f.second = flags_;
+					flagsIn = true;
+				}
 			}
-			if (flagsDirty_)
-			{
-				// A new game's saved game has no FLAG.DAT; the game reads one when it is there.
-				bool found = false;
-				for (auto &f : files)
-					if (f.first.compare("FLAG.DAT", Qt::CaseInsensitive) == 0)
-					{
-						f.second = flags_;
-						found = true;
-					}
-				if (!found)
-					files.append({QStringLiteral("FLAG.DAT"), flags_});
-			}
-			if (!writeFile(saveSource_, SaveFile::build(files), error))
-				return false;
-			saveFiles_ = files;
+			// A new game's saved game has no FLAG.DAT; the game reads one when it is there.
+			if (flagsDirty_ && !flagsIn)
+				out->save.append({QStringLiteral("FLAG.DAT"), flags_});
+			put(saveSource_, SaveFile::build(out->save));
 		}
-		nonFixedFile_ = nonFixedOut;
-		cache_ = cache;
-		npcData_ = npcs;
-		npcsDirty_.clear();
-		for (auto g = given.cbegin(); g != given.cend(); ++g)
-			for (auto s = g->cbegin(); s != g->cend(); ++s)
-				maps_[g.key()].items[s.key()].record = s.value() ? s.value() : -1;
-		nonFixedDirty_.clear();
-		cacheDirty_ = false;
-		npcDataDirty_ = false;
-		if (flagsDirty_)
-			flagsInSave_ = true;
-		flagsDirty_ = false;
 	}
 
 	if (exe_.dirty())
-	{
-		if (!backup(exe_.path(), error) || !exe_.save(error))
-			return false;
-	}
+		put(exe_.path(), exe_.encode());
 	if (typesDirty_)
-	{
-		if (!writeFile(findEntry(staticDir_, "TYPEFLAG.DAT"), shapes_.typeFile(), error))
-			return false;
-		typesDirty_ = false;
-	}
+		put(findEntry(staticDir_, "TYPEFLAG.DAT"), shapes_.typeFile());
 	if (shapesDirty_)
-	{
-		if (!writeFile(findEntry(staticDir_, "U8SHAPES.FLX"), shapes_.shapeFile(), error))
-			return false;
-		shapesDirty_ = false;
-	}
+		put(findEntry(staticDir_, "U8SHAPES.FLX"), shapes_.shapeFile());
 	if (globsDirty_)
-	{
-		if (!writeFile(findEntry(staticDir_, "GLOB.FLX"), globs_.bytes(), error))
-			return false;
-		globsDirty_ = false;
-	}
+		put(findEntry(staticDir_, "GLOB.FLX"), globs_.bytes());
 	const bool code = usecode_.file() != usecodeSaved_;
-	// The notes say what each routine does, so they are written with the code as well.
-	const bool notes = ucNotes_ != ucNotesSaved_ || (code && !ucNotes_.empty());
 	if (code)
+		put(usecodePath_, usecode_.file());
+	// The notes say what each routine does, so they are written with the code as well.
+	if (ucNotes_ != ucNotesSaved_ || (code && !ucNotes_.empty()))
 	{
-		if (!writeFile(usecodePath_, usecode_.file(), error))
-			return false;
-		usecodeSaved_ = usecode_.file();
-	}
-	if (notes)
-	{
-		if (notesUnread_ && !putAside(notesPath_, error))
-			return false;
-		notesUnread_ = false;
-		if (!writeNew(notesPath_, ucNotes_.toJson(usecode_), error))
-			return false;
-		ucNotesSaved_ = ucNotes_;
+		put(notesPath_, ucNotes_.toJson(usecode_), false);
+		out->from.append(usecodePath_);
 	}
 	if (*gameNames_ != gameNamesSaved_ || (!gameNames_->empty() && !hasNamesFile()))
-	{
-		if (gameNamesUnread_ && !putAside(namesPath(), error))
-			return false;
-		gameNamesUnread_ = false;
-		if (!writeNew(namesPath(), gameNames_->toJson(), error))
-			return false;
-		gameNamesSaved_ = *gameNames_;
-	}
+		put(namesPath(), gameNames_->toJson(), false);
+	// What was recovered and is not made again above.
+	for (auto f = recovered_.cbegin(); f != recovered_.cend(); ++f)
+		if (std::none_of(out->files.cbegin(), out->files.cend(), [&](const Prepared::File &o) { return o.path == f.key(); }))
+			put(f.key(), f.value(), f.key() != notesPath_ && f.key() != namesPath());
 	return true;
+}
+
+QStringList World::changedOnDisk() const
+{
+	QStringList out;
+	for (auto f = onDisk_.cbegin(); f != onDisk_.cend(); ++f)
+		if (GameFiles::hashOf(f.key()) != f.value())
+			out << f.key();
+	out.sort();
+	return out;
+}
+
+bool World::save(QString *error, bool overOthers)
+{
+	inTheWay_.clear();
+	Prepared p;
+	if (!prepare(&p, true, error))
+		return false;
+
+	// Another program's changes since the files were read would be lost. (from: files that what is
+	// written was made from.)
+	QSet<QString> others;
+	for (const Prepared::File &f : p.files)
+		if (GameFiles::hashOf(f.path) != onDisk_.value(f.path))
+			others.insert(f.path);
+	QSet<QString> all = others;
+	for (const QString &path : p.from)
+		if (GameFiles::hashOf(path) != onDisk_.value(path))
+			all.insert(path);
+	if (!all.isEmpty() && !overOthers)
+	{
+		inTheWay_ = all.values();
+		inTheWay_.sort();
+		if (error)
+			*error = QStringLiteral("Changed by another program since it was read: %1").arg(inTheWay_.join(QStringLiteral(", ")));
+		return false;
+	}
+
+	for (const Prepared::File &f : p.files)
+	{
+		if (others.contains(f.path) && !keepOther(f.path, error))
+			return false;
+		if (f.gameFile && !backup(f.path, error))
+			return false;
+		if (((f.path == notesPath_ && notesUnread_) || (f.path == namesPath() && gameNamesUnread_)) && !putAside(f.path, error))
+			return false;
+		if (!writeFile(f.path, f.bytes, error))
+			return false;
+		// Should a later file fail, saving again writes this one again.
+		onDisk_.insert(f.path, GameFiles::hash(f.bytes));
+		if (f.path == notesPath_)
+			notesUnread_ = false;
+		if (f.path == namesPath())
+			gameNamesUnread_ = false;
+	}
+
+	fixedFile_ = p.fixed;
+	nonFixedFile_ = p.nonFixed;
+	cache_ = p.cache;
+	npcData_ = p.npcs;
+	saveFiles_ = p.save;
+	for (auto g = p.given.cbegin(); g != p.given.cend(); ++g)
+		for (auto s = g->cbegin(); s != g->cend(); ++s)
+			maps_[g.key()].items[s.key()].record = s.value() ? s.value() : -1;
+	fixedDirty_.clear();
+	nonFixedDirty_.clear();
+	npcsDirty_.clear();
+	cacheDirty_ = npcDataDirty_ = false;
+	if (flagsDirty_)
+		flagsInSave_ = true;
+	flagsDirty_ = false;
+	exe_.saved();
+	typesDirty_ = shapesDirty_ = globsDirty_ = false;
+	usecodeSaved_ = usecode_.file();
+	ucNotesSaved_ = ucNotes_;
+	gameNamesSaved_ = *gameNames_;
+	recovered_.clear();
+	return true;
+}
+
+bool World::keepOther(const QString &path, QString *error)
+{
+	QString aside = path + QStringLiteral(".outside");
+	for (int n = 2; QFile::exists(aside); n++)
+		aside = path + QStringLiteral(".outside%1").arg(n);
+	if (!QFile::exists(path) || QFile::copy(path, aside))
+		return true;
+	if (error)
+		*error = QStringLiteral("Cannot keep a copy of %1 as %2").arg(path, aside);
+	return false;
 }
 
 QString World::namesPath() const
@@ -1418,7 +1510,7 @@ QString World::namesPath() const
 
 bool World::hasNamesFile() const
 {
-	return QFile::exists(namesPath());
+	return GameFiles::exists(namesPath()) || !recovered_.value(namesPath()).isNull();
 }
 
 bool World::putAside(const QString &path, QString *error)
@@ -1430,16 +1522,6 @@ bool World::putAside(const QString &path, QString *error)
 		return true;
 	if (error)
 		*error = QStringLiteral("Cannot put %1 aside").arg(path);
-	return false;
-}
-
-bool World::writeNew(const QString &path, const QByteArray &bytes, QString *error)
-{
-	QSaveFile f(path);
-	if (f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit())
-		return true;
-	if (error)
-		*error = QStringLiteral("Cannot write %1: %2").arg(path, f.errorString());
 	return false;
 }
 
