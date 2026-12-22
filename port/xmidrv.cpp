@@ -24,6 +24,7 @@ extern "C" {
 #include "port.h"
 #include "sound/aildrv.h"
 extern const struct AilFmExt u8OriginFm;	// port/originfm.c
+extern int port_fm_music;	// portmain.c: no MT-32 ROMs, so the Sound Blaster's driver in the user's SOUND
 }
 
 static struct Xmi {
@@ -51,10 +52,12 @@ static int has(const unsigned char *p, long n, const char *s)
 static int load(void)
 {
 	static unsigned char f[0x20000];
-	FILE *fp = fopen("AILXMI.DLL", "rb");
+	FILE *fp = port_fm_music ? fopen("SOUND\\A16SBFM.DLL", "rb") : 0;
 	long n, ne, segtab, align, code = 0, codelen = 0, data = 0, datalen = 0, t, ddt = -1;
 	int i, nseg;
 
+	if (!fp)
+		fp = fopen("AILXMI.DLL", "rb");
 	if (!fp)
 		return 0;
 	n = (long)fread(f, 1, sizeof f, fp);

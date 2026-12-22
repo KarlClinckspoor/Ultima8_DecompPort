@@ -13,6 +13,8 @@ extern "C" {
 #include "SELMNGR.H"
 #include "CPROTMEM.H"
 #include "SPANKER.H"
+#include "journey.h"
+#include "live.h"
 #include "phapi.h"
 #include "protmode.h"
 #include "u8sel.h"
@@ -38,6 +40,10 @@ static void stopped(const char *why)
 }
 
 void halt(char *, short) { stopped("halt"); }
+
+/* spanker.cpp calls these once a pass of the main loop; there is no game here to log or show. */
+void port_journey_pass(void) {}
+void port_live_pass(void) {}
 void Fatal(const char *, ...) { stopped("Fatal"); }
 void SimpleExitSystem::exit(void) {}
 void applicationGarbageCollect(unsigned char) { collections++; }

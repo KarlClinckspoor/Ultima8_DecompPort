@@ -121,7 +121,10 @@ def link(args, pkg, built):
         if r.returncode:
             sys.exit(f'portlink.py: objcopy {src.name}: {r.stderr}')
     objs = [obj for src, obj in game] + [obj for kind, src, obj, err in built if obj and kind != 'game']
-    r = run([args.cxx, '-o', args.link] + [str(o) for o in objs] + pkg['libs'] + ['-pthread', '-lm'])
+    libs = pkg['libs']
+    if args.rpath:      # a package's, in place of the libraries' folder here, which pkg-config gives
+        libs = [f for f in libs if not f.startswith('-Wl,-rpath')] + [f'-Wl,-rpath,{args.rpath}']
+    r = run([args.cxx, '-o', args.link] + [str(o) for o in objs] + libs + ['-pthread', '-lm'])
     if r.returncode == 0:
         print(f'linked {args.link} ({os.path.getsize(args.link)} bytes)')
         return 0
@@ -141,6 +144,7 @@ def main():
     ap.add_argument('--list', metavar='GROUP', help='the names of one group, or all')
     ap.add_argument('--who', metavar='NAME', help='the objects that use a name')
     ap.add_argument('--link', metavar='EXE', help='link a program, and list what the linker finds undefined')
+    ap.add_argument('--rpath', metavar='DIR', help='where the linked program looks for its libraries ($ORIGIN: its own folder)')
     ap.add_argument('--libs', default=str(ROOT / 'build/libs'), help='SDL3 and libmt32emu (exhume/tools/setup-libs.sh)')
     ap.add_argument('--opl', default=str(ROOT / 'build/nuked-opl3'), help='Nuked OPL3 (exhume/tools/setup-sound.sh)')
     args = ap.parse_args()

@@ -10,6 +10,15 @@ VIII in a window with emulated MT-32 or AdLib music and Sound Blaster speech and
 See [ultima8-portable/README.md](ultima8-portable/README.md) for building and running it, and
 [ultima8-portable/PORTING.md](ultima8-portable/PORTING.md) for how it was ported.
 
+## Native port
+
+`port/` is a second port, which replaces the first when it is finished. It compiles the sources in `source/`
+as they are, over [Exhume](https://github.com/KarlClinckspoor/Exhume)'s runtime, and gives the same results as
+the DOS game in every recorded session of `tests/replay`; its saved games are the DOS game's. It runs on Linux.
+There is no release of it yet: `tools/package/linux.sh VERSION` makes a package of it and the editor for testers
+(see [RELEASING.md](RELEASING.md)), and [tools/package/README.txt](tools/package/README.txt) is what it tells
+them. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says how it works and how to build it.
+
 ## Editor
 
 `ultima8-portable/editor/` is **u8edit**, an editor for the game's world and data, written in
@@ -99,7 +108,7 @@ running and using it.
 
 ## Downloads
 
-Ready-made builds of the port and the editor for Windows and Linux are on the
+Ready-made builds of the portable port and the editor for Windows and Linux, when there are any, are on the
 [Releases](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases) page; they need your
 own copy of the game. [RELEASING.md](RELEASING.md) says how they are made, and
 [CHANGELOG.md](CHANGELOG.md) what each has.

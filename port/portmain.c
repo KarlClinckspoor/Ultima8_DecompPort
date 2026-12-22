@@ -20,6 +20,7 @@
 #include "plat.h"
 #include "protmode.h"
 #include "sound/audio.h"
+#include "sound/mt32roms.h"
 
 int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
 #include "u8io.h"
@@ -27,6 +28,7 @@ void borland_init(void);
 void bc_exit(int status);
 extern int16_t rp_request;              /* the runtime's replay/replay.c: 0 off, 1 record, 2 replay */
 
+int port_fm_music;                      /* 1: the music is the Sound Blaster's (xmidrv.cpp) */
 int port_trace;                         /* -v: port_log writes (port.h) */
 
 void port_log(const char *fmt, ...)
@@ -231,7 +233,9 @@ static const char help_text[] =
     "  --data DIR             the game's folder (U8.EXE, STATIC, USECODE, SOUND); found by\n"
     "                         itself when not given ($U8PORT_DATA, the last folder used, GOG's)\n"
     "  --home DIR             where saved games and settings go ($U8PORT_HOME, else ~/.u8port)\n"
-    "  --mt32-roms PATH       your MT-32 or CM-32L ROM images (a folder, or a file in it)\n"
+    "  --mt32-roms PATH       your MT-32 or CM-32L ROM images (a folder, or a file in it); looked for\n"
+    "                         in roms/ in the home and in DOSBox's folders when not given. Without\n"
+    "                         them the music is the Sound Blaster's\n"
     "  --no-audio             open no audio device\n"
     "  --audio-wav FILE       write everything the sound cards play to a WAV file (44100 Hz)\n"
     "  --ail-log FILE         log every AIL call and driver service\n"
@@ -270,6 +274,7 @@ int main(int argc, char *argv[])
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
     const char *journey = NULL, *inscript = NULL;
+    char roms_buf[1024];
     int audio_device = 1, journey_wanted = 1, link_port = 0, i;
     uint8_t *screen;
     PlatConfig cfg;
@@ -336,6 +341,14 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (rp_request != 1 && rp_request != 2) rp_request = 0;
+    if (!cfg.hidden) {      /* the game's folder, for a start without --data (sys/gamedir.c reads it) */
+        char full[4096];
+#ifdef _WIN32
+        if (_fullpath(full, data, sizeof full)) port_config_set(home, "data", full);
+#else
+        if (realpath(data, full)) port_config_set(home, "data", full);
+#endif
+    }
     if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
@@ -352,6 +365,12 @@ int main(int argc, char *argv[])
     vga_text_window(sel_host(0xB8000u));
     rom_font();
     if (replay && copy_to_home(replay, home, "REPLAY.IN")) return 1;
+    if (rp_request == 0 && (wav || (audio_device && !cfg.hidden))) {
+        /* GOG's game is set up for the MT-32, which is silent without the user's ROMs: then the music
+           is the Sound Blaster's. Not in a recording or a replay, whose answers are the driver's. */
+        if (mt32roms_locate(roms, NULL, NULL, home, data, roms_buf, sizeof roms_buf)) roms = roms_buf;
+        else port_fm_music = 1;
+    }
     audio_config(wav, roms, audio_device && !cfg.hidden);
     ail_set_logs(ail_log, hw_log);
     ail_set_slaved(rp_request == 2);    /* under replay the sound's timers follow the replayed clock */

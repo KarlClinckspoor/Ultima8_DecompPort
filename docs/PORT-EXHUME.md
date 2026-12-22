@@ -224,6 +224,11 @@ data segment, at the offset its `describe_driver` returns, and the synthesiser b
 serves the driver itself (`MusicProcess`, at the table's 120 Hz), as with the DLL, which registers no AIL
 timer.
 
+GOG's `AILXMI.DLL` is the MT-32's, which is silent without the user's ROM images. So when a game is played with
+sound and no ROMs are found (`--mt32-roms`, `roms/` in the home, DOSBox's folders), the port reads
+`SOUND\A16SBFM.DLL` in its place. A recording or a replay always has the driver the game is set up for, since the
+answers it holds are that driver's.
+
 `tools/xmicheck.py` runs the user's DLL in Unicorn beside the port's driver, making the calls the game makes
 (each tune of `MUSIC.FLX` for that driver registered, its timbres installed from the GTL record on the FM
 chip, started, served, its status and measure asked, branched, stopped, released) and compares every byte

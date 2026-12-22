@@ -1018,6 +1018,9 @@ void MainWindow::buildDocks()
 	details_->setMinimumWidth(320);
 	addDockWidget(Qt::RightDockWidgetArea, details_, Qt::Horizontal);
 	splitDockWidget(details_, shapeDock, Qt::Horizontal);
+	// the split took Shapes out of its tabs with Items
+	tabifyDockWidget(shapeDock, itemsDock_);
+	shapeDock->raise();
 }
 
 // A menu entry; QMenu::addAction's own overloads for this changed between Qt 6 versions.

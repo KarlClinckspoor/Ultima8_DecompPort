@@ -91,3 +91,21 @@ then create the release on GitHub (tag `VERSION` on `master`), with
 | `notes.sh` | prints a version's section of `CHANGELOG.md` |
 
 Builds go to `build/release/` and packages to `dist/`, both ignored by git.
+
+## The native port's test packages
+
+What is above releases the older port. The native port (`port/`) has a package of its own, made by hand and
+published by nothing:
+
+```sh
+tools/package/linux.sh 0.5.0-beta1          # dist/ultima8-0.5.0-beta1-linux-x64.tar.gz
+```
+
+It holds `u8port` and `u8edit`, their libraries, `README.txt` and `LICENSES/`. It is built in an Ubuntu 22.04
+folder that `tools/package/ubuntu-root.sh` makes in `build/` the first time (about 2 GB; it needs bubblewrap, not
+root), so it runs with glibc 2.35 or newer. `--here` uses this computer's compiler and Qt instead. The version
+is only the package's name: `VERSION`, which starts the release workflow, stays as it is. Build it from a
+commit: `README.txt` names the commit, and says so when there were changes on top.
+
+Before giving it to anyone: the replays (`tests/replay/README.md`), `tools/porttest.py`, the editor's tests, and
+both programs started from the unpacked package.

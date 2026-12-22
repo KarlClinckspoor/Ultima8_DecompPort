@@ -105,7 +105,7 @@ private:
 		byte(op);
 		const int pos = out_.size();
 		word(0);
-		fixes_.append({pos, out_.size(), label});
+		fixes_.append({pos, static_cast<int>(out_.size()), label});
 	}
 	void rawOps(const std::vector<RawOp> &ops)
 	{
@@ -456,7 +456,7 @@ private:
 			byte(int(s->opArgs[1]));
 			const int pos = out_.size();
 			word(0);
-			fixes_.append({pos, out_.size(), l.exit});
+			fixes_.append({pos, static_cast<int>(out_.size()), l.exit});
 			loops_.append(l);
 			block(s->a);
 			loops_.removeLast();
