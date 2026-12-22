@@ -3,7 +3,7 @@
 the user's own AILXMI.DLL, call for call.
 
     exhume/.venv/bin/python tools/xmicheck.py [--data FOLDER] [--dll FILE] [--ticks N] [--branch N]
-                                              [--records R,R,...] [--cxx CLANG++]
+                                              [--records R,R,...] [--stress N] [--cxx CLANG++]
 
 Ultima 8 imports its music calls from AILXMI.DLL, which its installer copied from SOUND\\A16MT32.DLL
 (the Roland MT-32 through an MPU-401) or SOUND\\A16SBFM.DLL (the Sound Blaster's FM chip): Miles'
@@ -16,12 +16,14 @@ describe, init, each tune of MUSIC.FLX for that driver registered (on the FM chi
 timbres it asks for, from the GTL record), started, served --ticks times with its status and
 measure asked, and a branch every --branch ticks, then stopped and released. Every byte the DLL
 writes to the MPU-401's data port or the FM chip's registers must be the port's, on the same
-service tick, and every answer the same.
+service tick, and every answer the same. Then --stress made-up tunes the same way: random notes, more
+at once than the FM chip has voices (which the game's music never does), on every channel, with
+the pedal, the volumes, the bends, the programs and the voice protection changing under them.
 
 --data is the game folder (U8_GAMEDATA by default, as exhume.toml's [replay] data). Needs Unicorn:
 python3 -m venv exhume/.venv && exhume/.venv/bin/pip install -r exhume/tools/requirements.txt
 """
-import argparse, ctypes, os, struct, subprocess, sys, tempfile
+import argparse, ctypes, os, random, struct, subprocess, sys, tempfile
 from pathlib import Path
 import portmeasure as pm
 
@@ -138,8 +140,8 @@ def build(cxx, tmp):
     extra = ['-g', '-O1', '-fPIC', '-w']
     sound = pm.RUNTIME / 'sound'
     jobs = [[cxx, '-c', *extra, *pm.host_flags(pm.headers_tree(tmp), prelude), str(pm.PORT / 'xmidrv.cpp')]]
-    jobs += [[cc, '-c', *extra, '-I', str(sound), str(p)] for p in
-             (sound / 'xmidi.c', sound / 'mt32.c', sound / 'yamaha.c', pm.PORT / 'tests/xmistubs.c')]
+    jobs += [[cc, '-c', *extra, '-I', str(sound), '-I', str(pm.RUNTIME), str(p)] for p in
+             (sound / 'xmidi.c', sound / 'mt32.c', sound / 'yamaha.c', pm.PORT / 'originfm.c', pm.PORT / 'tests/xmistubs.c')]
     objects = []
     for i, job in enumerate(jobs):
         objects.append(str(tmp / f'{i}.o'))
@@ -204,6 +206,42 @@ def gtl_timbre(gtl, bank, patch):
     return None
 
 
+def stress(seed, patches):
+    """A made-up tune: an XMIDI file of one sequence, its timbres from patches, [(bank, number)].
+    At most 30 notes at once: with 32 AIL's queue wraps wrongly (after its last entry expires, REPE SCASB
+    runs with CX 0 on old flags), and the DLL sends junk until its count is 0. The port does not copy that."""
+    r = random.Random(seed)
+    chunk = lambda tag, b: tag + struct.pack('>I', len(b)) + b + b'\0' * (len(b) & 1)
+    picked = r.sample([p for p in patches if p[0] == 0], 12)
+    drums = [p for p in patches if p[0] == 127]
+    ev, now, ends = bytearray(), 0, []
+    for c in range(1, 15):
+        if c != 9: ev += bytes((0xC0 | c, r.choice(picked)[1]))
+    for _ in range(1500):
+        c, k = r.randrange(1, 15), r.random()
+        ends = [e for e in ends if e > now]
+        if k < 0.70 and len(ends) < 30:
+            n = r.choice(drums)[1] if c == 9 and drums else r.randrange(24, 100)
+            d = r.choice((1, 2, 5, 20, 60, 127, 300)); ends.append(now + d + 2)
+            ev += bytes((0x90 | c, n, r.randrange(1, 128))) + (bytes((0x80 | d >> 7, d & 0x7F)) if d > 127 else bytes((d,)))
+        elif k < 0.70: pass
+        elif k < 0.76: ev += bytes((0xE0 | c, r.randrange(128), r.randrange(128)))
+        elif k < 0.80 and c != 9: ev += bytes((0xC0 | c, r.choice(picked)[1]))
+        else: ev += bytes((0xB0 | c, r.choice((1, 7, 10, 11, 64, 64, 112, 123)), r.choice((0, 63, 64, 100, 127))))
+        if r.random() < 0.6: w = r.choice((1, 1, 2, 4, 9)); now += w; ev.append(w)
+    ev += b'\xFF\x2F\x00'
+    timb = [(n, b) for b, n in picked + drums]
+    seq = b'XMID' + chunk(b'TIMB', struct.pack('<H', len(timb)) + bytes(x for p in timb for x in p)) + chunk(b'EVNT', bytes(ev))
+    return chunk(b'FORM', b'XDIR' + chunk(b'INFO', struct.pack('<H', 1))) + chunk(b'CAT ', b'XMID' + chunk(b'FORM', seq))
+
+
+def gtl_patches(g):
+    out, k = [], 0
+    while k + 6 <= len(g) and g[k + 1] != 0xFF:
+        out.append((g[k + 1], g[k])); k += 6
+    return out
+
+
 def fmt(w):
     return f'tick {w[0]} ' + (f'MIDI {w[2]:02X}' if w[1] == -1 else f'chip {w[1] >> 16} reg {w[1] & 0xFFFF:03X} = {w[2]:02X}')
 
@@ -215,6 +253,7 @@ def main():
     ap.add_argument('--ticks', type=int, default=3600)
     ap.add_argument('--branch', type=int, default=500)
     ap.add_argument('--records')
+    ap.add_argument('--stress', type=int, default=8)
     ap.add_argument('--cxx', default='clang++')
     a = ap.parse_args()
     data = Path(a.data)
@@ -266,6 +305,9 @@ def session(a, D, P, music):
     records = [int(r) for r in a.records.split(',')] if a.records else \
         [r for r in sorted(music) if (r < 128) == mpu and r < 256 and music[r][:4] == b'FORM']
     gtl = music.get(GTL, b'')
+    for n in range(a.stress):
+        r = f'stress {n}'; records.append(r)
+        music[r] = stress(n, gtl_patches(gtl) or [(0, i) for i in range(128)])
     tick, dn, pn = 0, 0, 0
     for r in records:
         form = music[r]

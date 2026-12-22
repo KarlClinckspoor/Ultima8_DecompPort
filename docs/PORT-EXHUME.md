@@ -205,8 +205,10 @@ the intro.
   went on without an answer (both now return it; the DOS code is the same).
 - **DOS through `geninterrupt` and `int86`:** the fork answers 21h functions 3Eh, 58h, 67h, 68h and 5Ch and
   the BIOS's teletype (10h function 0Eh).
-- **Not done:** the BIOS's font (10h function 11h), the sound card's mixer ports (224h, 225h), the FM driver
-  (above). **Replays:** `devon` matches DOS's golden up to clock 1400h; work goes on.
+- **The sound card's mixer ports** (224h, 225h): the game writes them once, 0Bh to register 83h, before it
+  starts the card (`SNDMGR.C`), and never reads them. The Sound Blaster Pro's mixer has no such register, and
+  nothing in it is a volume; the port ignores the write (`-v` logs it), as nothing it plays depends on it.
+- **Replays:** `devon` matches DOS's golden up to clock 1400h; work goes on.
 
 **The music driver.** Ultima 8 imports its `XMI_` calls from `AILXMI.DLL`, which the installer copied from
 `SOUND\A16MT32.DLL` (the MT-32 through an MPU-401) or `SOUND\A16SBFM.DLL` (the Sound Blaster's FM chip).
@@ -225,9 +227,18 @@ timer.
 (each tune of `MUSIC.FLX` for that driver registered, its timbres installed from the GTL record on the FM
 chip, started, served, its status and measure asked, branched, stopped, released) and compares every byte
 each writes to the MPU-401 or the FM chip, tick for tick, and every answer. The MT-32's is the same for all
-33 tunes (3600 ticks each: 199128 writes, 34289 answers). The FM chip's is not yet: the first 300 writes
-are the same (the chip set up, the timbres, the first notes), then the DLL programs a voice that
-`yamaha.c` does not, which is Origin's TVFX (`OSI_ALE`) or a later YAMAHA.INC; it comes next.
+33 tunes (3600 ticks each: 199128 writes, 34289 answers), and since 2026-12-22 so is the FM chip's (165273
+writes, 34381 answers). Three things were missing:
+
+- the DLL plays MIDI channels 2 to 15, where AIL's own drivers stop at 10, so whole parts of the music were
+  silent, notes in 19 of the 33 tunes (`Synth.max_rec_chan`);
+- a voice that a note off frees goes to the first note without one, and the voices go by priority again 5
+  times in 120 services: what Origin's ALE.INC adds (`port/originfm.c`). The music never has more notes than
+  the chip has voices, so only made-up tunes show it: `--stress N` plays N of them, up to 30 notes at once.
+
+Origin's time-variant timbres (TVFX) are in the DLL but not in the game's library, whose 269 timbres are
+plain ones, so the port does not have them. With 32 notes at once AIL's note queue wraps wrongly and sends
+junk; the port does not copy that, and no tune comes near it.
 
 ```sh
 exhume/.venv/bin/python tools/xmicheck.py --data GAME                    # the game's AILXMI.DLL
@@ -455,6 +466,7 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | AIL 2.14's XMIDI shell (`Synth.rev214`) and Origin's 1993 build of it (`Synth.origin1993`); `xmidi_branch_index` returns whether it found the marker | `runtime/port/sound/xmidi.c`, `aildrv.h`, `docs/port.md` |
 | Mode 13h's scan-out fixed; `vga_linear_window`, for a game that writes A0000h as plain memory | `runtime/port/gfx/vga.c`, `runtime/tests/vga_test.c`, `docs/port.md` |
 | Text mode (`vga_text_window`) and the VGA BIOS's int 10h, with a public domain font; `geninterrupt(33h)` | `runtime/port/gfx/`, `tools/font8x8c.py`, `runtime/tests/vga_test.c`, `docs/port.md` |
+| The XMIDI shell with a driver that receives more channels than AIL's 10 | `runtime/port/sound/xmidi.c` |
 
 | May follow | Now |
 | --- | --- |

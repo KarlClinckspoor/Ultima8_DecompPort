@@ -23,6 +23,7 @@
 extern "C" {
 #include "port.h"
 #include "sound/aildrv.h"
+extern const struct AilFmExt u8OriginFm;	// port/originfm.c
 }
 
 static struct Xmi {
@@ -103,7 +104,10 @@ static int load(void)
 	if (has(xmi.data, datalen, "Roland MT-32"))
 		xmi.s = mt32_new();
 	else if (has(xmi.data, datalen, "Sound Blaster(TM) FM") || has(xmi.data, datalen, "Thunderboard(TM) FM"))
-		xmi.s = yamaha_new(DRV_SBFM, 0);
+	{
+		xmi.s = yamaha_new(DRV_SBFM, &u8OriginFm);
+		xmi.s->max_rec_chan = 15;	// MAX_REC_CHAN, 10 as AIL released it: the music plays on 11 to 15 too
+	}
 	else
 		return 0;
 	xmi.s->rev214 = 1;
