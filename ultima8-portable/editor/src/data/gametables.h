@@ -109,6 +109,10 @@ public:
 	QByteArray bytes() const { return file_; }
 	NpcStats get(int npc) const;
 	void set(int npc, const NpcStats &s);
+	// What the NPC wears: an item slot for each of the eight places, or 0 (npcData[].equip).
+	enum { Worn = 8 };
+	int worn(int npc, int place) const;
+	void setWorn(int npc, int place, int slot);
 
 private:
 	QByteArray file_;

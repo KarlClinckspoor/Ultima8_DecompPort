@@ -184,7 +184,10 @@ static QString sourceName(const MapItem &it)
 	case MapItem::Fixed: return it.record >= 0 ? QObject::tr("FIXED.DAT, record %1").arg(it.record) : QObject::tr("FIXED.DAT, new");
 	case MapItem::NonFixed: return it.record >= 0 ? QObject::tr("NONFIXED.DAT, record %1").arg(it.record) : QObject::tr("NONFIXED.DAT, new");
 	case MapItem::Glob: return QObject::tr("glob, item %1").arg(it.record);
-	case MapItem::Npc: return QObject::tr("NPC slot %1").arg(it.record);
+	case MapItem::Npc:
+		if (it.parent >= 0)
+			return it.record > 0 ? QObject::tr("carried, item slot %1").arg(it.record) : QObject::tr("carried, new");
+		return QObject::tr("NPC slot %1").arg(it.record);
 	}
 	return QString();
 }
@@ -295,8 +298,9 @@ void ItemPanel::refresh()
 	picture_->setPixmap(pic);
 	fillDetails();
 	const bool editable = world_->readOnlyReason(map_, item_).isEmpty();
-	duplicate_->setEnabled(editable && it.source != MapItem::Npc);
-	delete_->setEnabled(editable && it.source != MapItem::Npc);
+	const bool character = it.source == MapItem::Npc && it.parent < 0;
+	duplicate_->setEnabled(editable && !character);
+	delete_->setEnabled(editable && !character);
 	// The editor is made again only when what it shows changes: the item, its kind, or whether
 	// it can be changed; otherwise its values are updated, so typing is not lost.
 	const QString key = QStringLiteral("%1/%2/%3/%4/%5").arg(map_).arg(item_)
@@ -617,6 +621,8 @@ void ItemPanel::buildEditor()
 	npcFields_.clear();
 	shapeName_ = nullptr;
 	nudgeStep_ = nullptr;
+	inside_ = nullptr;
+	load_ = nullptr;
 	if (!world_ || item_ < 0)
 	{
 		auto *hint = new QLabel(tr("Click an item on the map to change it, or pick a shape in the Shapes panel to place one."));
@@ -656,7 +662,8 @@ void ItemPanel::buildEditor()
 		tr("The shape: its picture, type flags and usecode class. Changing it may move the item between FIXED.DAT and NONFIXED.DAT"));
 	add(item, tr("Frame"), [](const MapItem &i) { return int(i.frame); }, [](MapItem &i, int v) { i.frame = uint8_t(v); }, 0, -1,
 		tr("Which of the shape's pictures it shows ([ and ] on the map); usecode often keeps states in it"));
-	add(item, tr("Quality"), [](const MapItem &i) { return int(i.quality); }, [](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
+	if (it.source != MapItem::Npc || !world_->holds(it))	// else the game keeps its first item there
+		add(item, tr("Quality"), [](const MapItem &i) { return int(i.quality); }, [](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
 		tr("Its meaning depends on the shape: a key's lock, a quantity, an egg's settings..."));
 	add(item, tr("npcNum"), [](const MapItem &i) { return int(i.npcNum); }, [](MapItem &i, int v) { i.npcNum = uint8_t(v); }, 0, 254,
 		tr("The NPC it belongs to; for eggs, the hatch ranges"));
@@ -810,8 +817,69 @@ void ItemPanel::buildEditor()
 		for (Field &f : list)
 			fields_.push_back(f);
 	};
+	if (it.source == MapItem::Npc && it.parent >= 0 && world_->map(map_).items[it.parent].parent < 0
+		&& (World::worn(it) || world_->wornPlace(it.shape) >= 0))
+	{
+		const int place = World::worn(it) ? it.z : world_->wornPlace(it.shape);
+		add(item, tr("Worn"), [](const MapItem &i) { return World::worn(i) ? 1 : 0; }, [place](MapItem &i, int v) {
+			i.flags = uint16_t(v ? i.flags | FlagEquipped : i.flags & ~FlagEquipped);
+			i.z = uint8_t(v ? place : 0);
+		}, 0, 1, tr("The character wears or wields it, instead of only carrying it"));
+	}
 	if (!special.empty())
 		makeGroup(specialTitle, special);
+
+	// What it holds.
+	if (world_->holds(it) && it.source != MapItem::Glob)
+	{
+		const bool character = it.source == MapItem::Npc && it.parent < 0;
+		auto *box = new QGroupBox(character ? tr("Carries") : tr("Holds"));
+		auto *v = new QVBoxLayout(box);
+		inside_ = new QTreeWidget;
+		inside_->setColumnCount(2);
+		inside_->setHeaderLabels({tr("Item"), tr("Worn")});
+		inside_->header()->setStretchLastSection(false);
+		inside_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+		inside_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+		inside_->setMinimumHeight(110);
+		inside_->setToolTip(tr("Double-click an item to change it"));
+		load_ = new QLabel;
+		auto *add = new QPushButton(tr("Add the Picked Shape"));
+		add->setToolTip(character ? tr("Give the character the shape picked in Shapes: worn when its place is free, else in the "
+			"backpack when there is one") : tr("Put the shape picked in Shapes in it"));
+		auto *open = new QPushButton(tr("Change"));
+		auto *remove = new QPushButton(tr("Remove"));
+		auto *bar = new QHBoxLayout;
+		bar->addWidget(add);
+		bar->addWidget(open);
+		bar->addWidget(remove);
+		v->addWidget(inside_);
+		v->addWidget(load_);
+		v->addLayout(bar);
+		add->setEnabled(editable);
+		auto chosen = [this] {
+			QTreeWidgetItem *row = inside_ ? inside_->currentItem() : nullptr;
+			return row ? row->data(0, Qt::UserRole).toInt() : -1;
+		};
+		auto enable = [=] {
+			open->setEnabled(chosen() >= 0);
+			remove->setEnabled(editable && chosen() >= 0);
+		};
+		enable();
+		connect(inside_, &QTreeWidget::currentItemChanged, this, enable);
+		auto show = [this, chosen] {
+			if (chosen() >= 0)
+				emit goToItem(map_, chosen());
+		};
+		connect(inside_, &QTreeWidget::itemDoubleClicked, this, show, Qt::QueuedConnection);
+		connect(open, &QPushButton::clicked, this, show);
+		connect(add, &QPushButton::clicked, this, [this] { emit putInside(map_, item_); });
+		connect(remove, &QPushButton::clicked, this, [this, chosen] {
+			if (chosen() >= 0)
+				emit removeInside(map_, chosen());
+		});
+		editLayout_->addWidget(box);
+	}
 	makeGroup(tr("Item"), item);
 
 	// Small moves along x, y and z, for this item and those selected with it.
@@ -924,10 +992,68 @@ void ItemPanel::buildEditor()
 	}
 }
 
+void ItemPanel::fillInside()
+{
+	if (!inside_)
+		return;
+	const QTreeWidgetItem *was = inside_->currentItem();
+	const int chosen = was ? was->data(0, Qt::UserRole).toInt() : -1;
+	static const char *const places[] = {QT_TR_NOOP("shield"), QT_TR_NOOP("arm"), QT_TR_NOOP("head"), QT_TR_NOOP("body"),
+		QT_TR_NOOP("legs"), QT_TR_NOOP("weapon"), QT_TR_NOOP("back")};
+	QTreeWidgetItem *select = nullptr;
+	{
+		const QSignalBlocker hold(inside_);
+		inside_->clear();
+		const MapData &m = world_->map(map_);
+		std::function<void(QTreeWidgetItem *, int)> add = [&](QTreeWidgetItem *parent, int holder) {
+			for (int c : m.items[holder].contents)
+			{
+				const MapItem &k = m.items[c];
+				if (k.deleted)
+					continue;
+				const int family = world_->shapes().type(k.shape).family;
+				QString name = Names::itemName(*world_, map_, k);
+				if ((family == FamilyQuantity || family == FamilyReagent) && k.quality > 1)
+					name += QStringLiteral(" \u00d7 %1").arg(k.quality);
+				auto *row = new QTreeWidgetItem({name, !World::worn(k) ? QString() : k.z < 7 ? tr(places[k.z]) : tr("place %1").arg(k.z)});
+				if (const Frame *f = world_->shapes().frame(k.shape, k.frame))
+					row->setIcon(0, QIcon(QPixmap::fromImage(f->image)));
+				row->setData(0, Qt::UserRole, c);
+				row->setToolTip(0, Names::itemTooltip(*world_, map_, c));
+				if (parent)
+					parent->addChild(row);
+				else
+					inside_->addTopLevelItem(row);
+				if (c == chosen)
+					select = row;
+				add(row, c);
+			}
+		};
+		add(nullptr, item_);
+		inside_->expandAll();
+	}
+	if (select)
+		inside_->setCurrentItem(select);
+	else
+		inside_->setCurrentItem(nullptr);
+	// How much of what it can take it has.
+	const MapItem &it = world_->map(map_).items[item_];
+	const bool character = it.source == MapItem::Npc && it.parent < 0;
+	int has = 0;
+	for (int c : it.contents)
+		if (!world_->map(map_).items[c].deleted)
+			has += character ? world_->weight(map_, c) : world_->volume(map_, c);
+	const int most = world_->capacity(map_, item_);
+	const QString over = has > most ? tr(" The game would not let anyone put this much in.") : QString();
+	load_->setText((character ? tr("Weight %1 of %2.").arg(has / 10.0).arg(most / 10.0) : tr("Room taken: %1 of %2.").arg(has).arg(most)) + over);
+	load_->setWordWrap(true);
+}
+
 void ItemPanel::updateEditor()
 {
 	if (!world_ || item_ < 0)
 		return;
+	fillInside();
 	const MapItem &it = world_->map(map_).items[item_];
 	for (Field &f : fields_)
 	{

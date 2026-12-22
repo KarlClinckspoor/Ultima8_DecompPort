@@ -42,6 +42,10 @@ signals:
 	void editNpc(int npc, const NpcStats &stats);
 	void deleteItem(int map, int item);
 	void duplicateItem(int map, int item);
+	// Put the shape picked in Shapes in this item.
+	void putInside(int map, int item);
+	// Take away something this item holds.
+	void removeInside(int map, int item);
 	void showShape(int shape, int frame);
 	// Move the item (and the others selected with it) by this much.
 	void nudge(int dx, int dy, int dz);
@@ -83,6 +87,7 @@ private:
 	void buildEditor();
 	void updateEditor();
 	void fieldChanged(Field &f, int value);
+	void fillInside();
 	QTreeWidgetItem *section(const QString &title);
 	QTreeWidgetItem *row(QTreeWidgetItem *parent, const QString &field, const QString &value, int map = -1, int item = -1);
 
@@ -99,6 +104,8 @@ private:
 	QLabel *selectionNote_;
 	QLineEdit *shapeName_ = nullptr;
 	QComboBox *nudgeStep_ = nullptr;
+	QTreeWidget *inside_ = nullptr;	// what the item holds
+	QLabel *load_ = nullptr;
 	QPushButton *center_;
 	QPushButton *follow_;
 	QPushButton *findButton_;

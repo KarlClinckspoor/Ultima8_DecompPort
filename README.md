@@ -70,8 +70,6 @@ window on the right.*
 - **Glob items** (the floors and scenery a glob egg puts down) cannot be edited one by one in
   place: a glob is shared by every egg that puts it down. Break the egg apart to edit its items,
   a few eggs at a time: the items then stay loaded with the map, which holds about 7,000.
-- **What NPCs carry** (their inventory) is not editable yet. Their position, frame, flags and
-  statistics are.
 - **Names are computed, not stored.** They come from running the item's usecode in a copy of the
   interpreter, so a few items fall back to their shape's name or their usecode class.
 - **The usecode scan reads bytes, not decoded code**, and keeps only calls whose arguments are all
@@ -92,7 +90,6 @@ window on the right.*
 
 ### Planned
 
-- Editing what NPCs carry.
 - A faster, more complete usecode scan.
 
 See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for building,

@@ -57,6 +57,10 @@ public:
 	QVector<int> makeGlobs(int map, const GlobPlan &plan);
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
+	// A new item of a shape in a container or on a character, as the game would put it: worn when
+	// the character has nothing in its place, else in the backpack when there is one. Returns it, or
+	// -1 after saying why.
+	int putInside(int map, int holder, int shape, int frame);
 	// The same for several items, as one step to undo. Items that cannot be changed are left
 	// as they are (and said why); the others are changed.
 	bool moveItems(int map, const QVector<int> &items, int dx, int dy, int dz);

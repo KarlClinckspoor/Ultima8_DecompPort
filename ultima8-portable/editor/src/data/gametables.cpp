@@ -300,6 +300,18 @@ NpcStats NpcDataFile::get(int npc) const
 	return s;
 }
 
+int NpcDataFile::worn(int npc, int place) const
+{
+	return valid() ? read16(file_.constData() + at_ + npc * RecordSize + 29 + place * 2) : 0;
+}
+
+void NpcDataFile::setWorn(int npc, int place, int slot)
+{
+	const int at = at_ + npc * RecordSize + 29 + place * 2;
+	file_[at] = char(slot & 0xff);
+	file_[at + 1] = char(slot >> 8);
+}
+
 void NpcDataFile::set(int npc, const NpcStats &s)
 {
 	if (!valid() || npc < 0 || npc >= Count)

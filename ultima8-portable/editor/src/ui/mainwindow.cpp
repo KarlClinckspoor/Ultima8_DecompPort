@@ -168,6 +168,17 @@ MainWindow::MainWindow()
 		else if (!added.isEmpty() && map == view_->mapNumber())
 			view_->setSelection(added, added.last());
 	});
+	connect(panel_, &ItemPanel::putInside, this, [this](int map, int item) {
+		if (shapes_->shape() < 0)
+			statusBar()->showMessage(tr("Pick a shape in Shapes first."), 5000);
+		else if (editor_->putInside(map, item, shapes_->shape(), shapes_->frame()) >= 0)
+			panel_->showItem(world_.get(), map, item);	// the holder, not what was put in it
+	});
+	connect(panel_, &ItemPanel::removeInside, this, [this](int map, int item) {
+		const int holder = panel_->item();
+		if (editor_->deleteItem(map, item))
+			panel_->showItem(world_.get(), map, holder);
+	});
 	connect(panel_, &ItemPanel::nudge, this, [this](int dx, int dy, int dz) {
 		if (panel_->item() >= 0)
 			editor_->moveItems(panel_->map(), selectionWith(panel_->map(), panel_->item()), dx, dy, dz);

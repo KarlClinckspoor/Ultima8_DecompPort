@@ -8,6 +8,8 @@
 namespace
 {
 
+enum { BackpackShape = 529 };
+
 class EditItem : public QUndoCommand
 {
 public:
@@ -268,7 +270,7 @@ QString Editor::whyNot(int map, int item, bool forDelete) const
 	const QString why = world_->readOnlyReason(map, item);
 	if (!why.isEmpty())
 		return why;
-	if (forDelete && world_->map(map).items[item].source == MapItem::Npc)
+	if (forDelete && world_->map(map).items[item].source == MapItem::Npc && world_->map(map).items[item].parent < 0)
 		return tr("NPCs cannot be deleted or copied; move them off the map (z 251) or to another map instead.");
 	return QString();
 }
@@ -278,6 +280,8 @@ bool Editor::moveItems(int map, const QVector<int> &items, int dx, int dy, int d
 	if (items.size() == 1)
 		return moveItem(map, items.first(), dx, dy, dz);
 	return editItems(map, items, [&](MapItem &f) {
+		if (f.contained())
+			return;
 		f.x = uint16_t(std::clamp(int(f.x) + dx, 0, 0x7fff));
 		f.y = uint16_t(std::clamp(int(f.y) + dy, 0, 0x7fff));
 		f.z = uint8_t(std::clamp(int(f.z) + dz, 0, 0xfa));
@@ -397,8 +401,9 @@ QVector<int> Editor::duplicateItems(int map, const QVector<int> &items, int dx, 
 	return out;
 }
 
-bool Editor::editItem(int map, int item, const MapItem &fields, const QString &what)
+bool Editor::editItem(int map, int item, const MapItem &wanted, const QString &what)
 {
+	MapItem fields = wanted;
 	if (!world_)
 		return false;
 	const QString why = world_->readOnlyReason(map, item);
@@ -410,6 +415,27 @@ bool Editor::editItem(int map, int item, const MapItem &fields, const QString &w
 	const MapItem &now = world_->map(map).items[item];
 	if (now.sameRecord(fields))
 		return true;
+	if (now.source == MapItem::Npc && world_->holds(now) && !world_->holds(fields))
+	{
+		for (int c : now.contents)
+			if (!world_->map(map).items[c].deleted)
+			{
+				emit refused(tr("%1 has things in it, and shape %2 is no container.").arg(world_->describe(now)).arg(fields.shape));
+				emit mapChanged(map, item);
+				return false;
+			}
+		fields.quality = 0;	// it was the slot of its first item
+	}
+	if (World::worn(fields) && now.parent >= 0)
+	{
+		const int other = world_->wearing(map, now.parent, fields.z);
+		if (other >= 0 && other != item)
+		{
+			emit refused(tr("%1 is worn there. Take it off first.").arg(world_->describe(world_->map(map).items[other])));
+			emit mapChanged(map, item);	// shows what it is
+			return false;
+		}
+	}
 	undo_.push(new EditItem(this, map, item, now, fields, what));
 	return true;
 }
@@ -419,6 +445,8 @@ bool Editor::moveItem(int map, int item, int dx, int dy, int dz)
 	if (!world_ || (dx == 0 && dy == 0 && dz == 0))
 		return false;
 	MapItem f = world_->map(map).items[item];
+	if (f.contained())
+		return false;	// it has no place on the map
 	f.x = uint16_t(std::clamp(int(f.x) + dx, 0, 0x7fff));
 	f.y = uint16_t(std::clamp(int(f.y) + dy, 0, 0x7fff));
 	f.z = uint8_t(std::clamp(int(f.z) + dz, 0, 0xfa));
@@ -719,7 +747,7 @@ bool Editor::deleteItem(int map, int item)
 		emit refused(why);
 		return false;
 	}
-	if (world_->map(map).items[item].source == MapItem::Npc)
+	if (world_->map(map).items[item].source == MapItem::Npc && world_->map(map).items[item].parent < 0)
 	{
 		emit refused(tr("NPCs cannot be deleted; move them off the map (z 251) or to another map instead."));
 		return false;
@@ -739,14 +767,59 @@ int Editor::duplicateItem(int map, int item, int dx, int dy)
 		return -1;
 	}
 	MapItem copy = world_->map(map).items[item];
-	if (copy.source == MapItem::Npc)
+	if (copy.source == MapItem::Npc && copy.parent < 0)
 	{
 		emit refused(tr("NPCs cannot be copied."));
 		return -1;
 	}
+	if (copy.contained())
+	{
+		// Not worn too, and where the game finds it a place.
+		copy.flags &= ~FlagEquipped;
+		copy.z = 0;
+		copy.y = 0;
+		return addItem(map, copy, copy.parent, tr("Copy %1").arg(world_->describe(copy)));
+	}
 	copy.x = uint16_t(std::clamp(int(copy.x) + dx, 0, 0x7fff));
 	copy.y = uint16_t(std::clamp(int(copy.y) + dy, 0, 0x7fff));
-	return addItem(map, copy, copy.contained() ? copy.parent : -1, tr("Copy %1").arg(world_->describe(copy)));
+	return addItem(map, copy, -1, tr("Copy %1").arg(world_->describe(copy)));
+}
+
+int Editor::putInside(int map, int holder, int shape, int frame)
+{
+	if (!world_)
+		return -1;
+	const MapData &d = world_->map(map);
+	const TypeInfo &t = world_->shapes().type(shape);
+	QString why = world_->readOnlyReason(map, holder);
+	if (why.isEmpty() && !world_->holds(d.items[holder]))
+		why = tr("%1 is no container.").arg(world_->describe(d.items[holder]));
+	if (why.isEmpty() && t.fixed)
+		why = tr("Shape %1 is fixed: it cannot be carried.").arg(shape);
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return -1;
+	}
+	MapItem it;
+	it.shape = uint16_t(shape);
+	it.frame = uint8_t(frame);
+	it.quality = t.family == FamilyQuantity || t.family == FamilyReagent ? 1 : 0;
+	int into = holder;
+	if (d.items[holder].source == MapItem::Npc && d.items[holder].parent < 0)
+	{
+		const int place = world_->wornPlace(shape);
+		if (place >= 0 && place < NpcDataFile::Worn && world_->wearing(map, holder, place) < 0)
+		{
+			it.flags = FlagEquipped;
+			it.z = uint8_t(place);
+		}
+		else
+			for (int c : d.items[holder].contents)
+				if (!d.items[c].deleted && d.items[c].shape == BackpackShape)
+					into = c;
+	}
+	return addItem(map, it, into, tr("Put %1 in %2").arg(world_->describe(it), world_->describe(d.items[into])));
 }
 
 void Editor::editNpc(int npc, const NpcStats &stats)

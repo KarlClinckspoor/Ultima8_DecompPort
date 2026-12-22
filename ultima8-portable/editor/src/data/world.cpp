@@ -635,8 +635,8 @@ QString World::readOnlyReason(int m, int item) const
 			.arg(it.parent >= 0 ? d.items[it.parent].quality : -1);
 	if (it.source == MapItem::Npc && !cache_.valid())
 		return QStringLiteral("NPCs can only be changed in a saved game that has ITEMCACH.DAT.");
-	if (it.source == MapItem::Npc && it.parent >= 0)
-		return QStringLiteral("What NPCs carry cannot be changed yet.");
+	if (it.source == MapItem::Npc && it.parent >= 0 && !npcData_.valid())
+		return QStringLiteral("What NPCs carry can only be changed in a saved game that has NPCDATA.DAT.");
 	if (it.source == MapItem::NonFixed && saveSource_.isEmpty())
 		return QStringLiteral("There is no saved game to write movable items to.");
 	return QString();
@@ -658,6 +658,7 @@ void World::markDirty(int m, int item)
 		break;
 	case MapItem::Npc:
 		cacheDirty_ = true;
+		npcsDirty_.insert(top.record);
 		break;
 	case MapItem::Glob:
 		break;
@@ -674,8 +675,6 @@ void World::setItem(int m, int item, const MapItem &fields)
 	const bool wasGlobEgg = shapes_.type(it.shape).family == FamilyGlobEgg;
 	markDirty(m, item);
 	it.copyRecord(fields);
-	if (it.source == MapItem::Npc && it.record > 0)
-		cache_.setSlot(it.record, it);
 	// A top-level item whose shape stops or starts being fixed moves to the other file.
 	if (it.parent < 0 && (it.source == MapItem::Fixed || it.source == MapItem::NonFixed))
 	{
@@ -707,6 +706,8 @@ int World::addItem(int m, MapItem item, int parent)
 	{
 		item.source = d.items[parent].source;
 		item.flags |= FlagContained;
+		if (item.source == MapItem::Npc && shapes_.type(item.shape).family == FamilyContainer)
+			item.quality = 0;	// the game keeps its first item there
 	}
 	else
 	{
@@ -727,7 +728,11 @@ void World::setDeleted(int m, int item, bool deleted)
 {
 	MapData &d = maps_[m];
 	std::function<void(int)> mark = [&](int i) {
+		// Brought back, a container has what it had when it went: not what was taken out before.
+		if (deleted ? d.items[i].deleted : d.items[i].deletedWith != item)
+			return;
 		d.items[i].deleted = deleted;
+		d.items[i].deletedWith = deleted ? item : -1;
 		for (int c : d.items[i].contents)
 			mark(c);
 	};
@@ -735,6 +740,131 @@ void World::setDeleted(int m, int item, bool deleted)
 	markDirty(m, item);
 	expandGlob(d, item);
 	d.recount();
+}
+
+int World::wearing(int m, int item, int place) const
+{
+	const MapData &d = map(m);
+	for (int c : d.items[item].contents)
+		if (!d.items[c].deleted && worn(d.items[c]) && d.items[c].z == place)
+			return c;
+	return -1;
+}
+
+int World::weight(int m, int item) const
+{
+	const MapData &d = map(m);
+	const MapItem &it = d.items[item];
+	const TypeInfo &t = shapes_.type(it.shape);
+	const int count = it.quality ? it.quality : 1;
+	int w = t.family == FamilyQuantity ? (t.weight * count + 9) / 10 : t.family == FamilyReagent ? t.weight * count : t.weight * 10;
+	if (DoorInfo::isKey(it.shape) && it.parent >= 0 && d.items[it.parent].shape == DoorInfo::KeyringShape)
+		w = 0;
+	for (int c : it.contents)
+		if (!d.items[c].deleted)
+			w += weight(m, c);
+	return w;
+}
+
+int World::volume(int m, int item) const
+{
+	const MapData &d = map(m);
+	const MapItem &it = d.items[item];
+	const TypeInfo &t = shapes_.type(it.shape);
+	const int count = it.quality ? it.quality : 1;
+	int own = t.family == FamilyQuantity ? (t.volume * count + 99) / 100 : t.family == FamilyReagent ? (t.volume * count + 9) / 10
+		: t.family == FamilyContainer && !t.volume ? 1 : t.volume;
+	if (it.flags & FlagInvisible)
+		own = 0;
+	int inside = 0;
+	for (int c : it.contents)
+		if (!d.items[c].deleted)
+			inside += volume(m, c);
+	return std::max(own, inside);
+}
+
+int World::capacity(int m, int item) const
+{
+	const MapItem &it = map(m).items[item];
+	if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && npcData_.valid())
+		return npcData_.get(it.record).str * 40;
+	const TypeInfo &t = shapes_.type(it.shape);
+	return t.family == FamilyContainer ? (t.volume ? t.volume : 32) : 0;
+}
+
+bool World::writeInventory(int m, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error) const
+{
+	const MapData &d = map(m);
+	// What was taken away first: its slots can be used again.
+	std::function<void(int)> release = [&](int i) {
+		for (int c : d.items[i].contents)
+			release(c);
+		if (d.items[i].deleted && d.items[i].record > 0)
+		{
+			cache.releaseSlot(d.items[i].record);
+			taken->insert(i, 0);
+		}
+	};
+	release(npc);
+	bool room = true;
+	std::function<int(int)> put = [&](int i) {
+		const MapItem &it = d.items[i];
+		int r = it.record;
+		if (r <= 0)
+		{
+			r = cache.takeSlot();
+			if (!r)
+			{
+				room = false;
+				return 0;
+			}
+			taken->insert(i, r);
+		}
+		cache.setSlot(r, it, holds(it));
+		std::vector<int> inside;
+		for (int c : it.contents)
+			if (!d.items[c].deleted)
+				if (const int s = put(c))
+					inside.push_back(s);
+		if (holds(it))
+			cache.setContents(r, inside);
+		return r;
+	};
+	put(npc);
+	if (!room)
+	{
+		if (error)
+			*error = QStringLiteral("The saved game has no room for more items.");
+		return false;
+	}
+	if (data.valid())
+	{
+		int places[NpcDataFile::Worn] = {};
+		for (int c : d.items[npc].contents)
+		{
+			const MapItem &it = d.items[c];
+			if (!it.deleted && worn(it) && it.z < NpcDataFile::Worn && !places[it.z])
+				places[it.z] = taken->value(c, it.record);
+		}
+		for (int p = 0; p < NpcDataFile::Worn; p++)
+			data.setWorn(d.items[npc].record, p, places[p]);
+	}
+	return true;
+}
+
+QByteArray World::rewriteInventoriesForTest(QByteArray *npcData)
+{
+	ItemCacheFile cache = cache_;
+	NpcDataFile data = npcData_;
+	for (const MapData &d : maps_)
+		for (size_t i = 0; i < d.items.size(); i++)
+			if (d.items[i].source == MapItem::Npc && d.items[i].parent < 0 && d.items[i].record > 0)
+			{
+				QHash<int, int> taken;
+				writeInventory(d.number, int(i), cache, data, &taken, nullptr);
+			}
+	*npcData = data.bytes();
+	return cache.bytes();
 }
 
 void World::setNpcStats(int npc, const NpcStats &s)
@@ -1027,6 +1157,18 @@ bool World::save(QString *error)
 			records << (nonFixedDirty_.contains(m) ? serialize(maps_[m], MapItem::NonFixed) : nonFixed.record(m));
 		QByteArray nonFixedOut = nonFixedDirty_.isEmpty() ? nonFixedFile_ : rebuildFlex(nonFixedFile_, records, false);
 		ItemCacheFile cache = cache_;
+		NpcDataFile npcs = npcData_;
+		QHash<int, QHash<int, int>> given;	// by map, the slots items were given
+		if (cache.valid())
+			for (const MapData &d : maps_)
+				for (size_t i = 0; i < d.items.size(); i++)
+				{
+					const MapItem &it = d.items[i];
+					if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && npcsDirty_.contains(it.record)
+						&& !writeInventory(d.number, int(i), cache, npcs, &given[d.number], error))
+						return false;
+				}
+		const bool npcsChanged = npcDataDirty_ || npcs.bytes() != npcData_.bytes();
 		if (reload)
 		{
 			Flex fixed;
@@ -1042,7 +1184,7 @@ bool World::save(QString *error)
 				return false;
 			if (cacheChanged && !writeFile(findEntry(saveSource_, "ITEMCACH.DAT"), cache.bytes(), error))
 				return false;
-			if (npcDataDirty_ && !writeFile(findEntry(saveSource_, "NPCDATA.DAT"), npcData_.bytes(), error))
+			if (npcsChanged && !writeFile(findEntry(saveSource_, "NPCDATA.DAT"), npcs.bytes(), error))
 				return false;
 			if (flagsDirty_)
 			{
@@ -1062,8 +1204,8 @@ bool World::save(QString *error)
 					f.second = nonFixedOut;
 				else if (f.first.compare("ITEMCACH.DAT", Qt::CaseInsensitive) == 0 && cacheChanged)
 					f.second = cache.bytes();
-				else if (f.first.compare("NPCDATA.DAT", Qt::CaseInsensitive) == 0 && npcDataDirty_)
-					f.second = npcData_.bytes();
+				else if (f.first.compare("NPCDATA.DAT", Qt::CaseInsensitive) == 0 && npcsChanged)
+					f.second = npcs.bytes();
 			}
 			if (flagsDirty_)
 			{
@@ -1084,6 +1226,11 @@ bool World::save(QString *error)
 		}
 		nonFixedFile_ = nonFixedOut;
 		cache_ = cache;
+		npcData_ = npcs;
+		npcsDirty_.clear();
+		for (auto g = given.cbegin(); g != given.cend(); ++g)
+			for (auto s = g->cbegin(); s != g->cend(); ++s)
+				maps_[g.key()].items[s.key()].record = s.value() ? s.value() : -1;
 		nonFixedDirty_.clear();
 		cacheDirty_ = false;
 		npcDataDirty_ = false;

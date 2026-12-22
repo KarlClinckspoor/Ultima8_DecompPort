@@ -110,7 +110,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 |------|------|-------|
 | Fixed items: land, walls, buildings, eggs | `STATIC/FIXED.DAT` | shared by every game |
 | Movable items | `NONFIXED.DAT` in the saved game | |
-| NPCs: where they stand, frame, flags | `ITEMCACH.DAT` in the saved game | what NPCs carry is not editable yet |
+| NPCs: where they stand, frame, flags, what they carry | `ITEMCACH.DAT` in the saved game | what they wear is in `NPCDATA.DAT` too |
 | NPC strength, dexterity, intelligence, hit points, mana, alignment, flags | `NPCDATA.DAT` in the saved game | |
 | Weapons, armour, monsters | `U8.EXE` | tables in the program's data; see below |
 | Global flags (the story so far) | `FLAG.DAT` in the saved game | written when a flag is changed; `U8SAVE.000` has none, so a new game starts with every flag 0 |

@@ -19,6 +19,8 @@
 #include "data/world.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
+#include "ui/itempanel.h"
+#include "ui/shapebrowser.h"
 #include "ui/mainwindow.h"
 #include "ui/translatedialog.h"
 #include "ui/mapview.h"
@@ -43,6 +45,7 @@
 #include <QGraphicsScene>
 #include <QPlainTextEdit>
 #include <QListWidget>
+#include <QPushButton>
 #include <QPainter>
 #include <QSignalSpy>
 #include <QRegularExpression>
@@ -50,6 +53,7 @@
 #include "data/ucode.h"
 
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -145,6 +149,7 @@ private slots:
 	void usecodeNotesFile();
 	void usecodeNaming();
 	void newMap();
+	void inventory();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -158,12 +163,12 @@ private:
 	QString data_;
 };
 
-// The tests share one copy of the game, and some save into it: each starts from the usecode and
-// the fixed items as they were.
+// The tests share one copy of the game, and some save into it: each starts from the usecode, the
+// fixed items and the saved game as they were.
 void Tests::init()
 {
 	const QDir d(data_);
-	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT"})
+	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT", "SAVEGAME/U8SAVE.000"})
 	{
 		const QString orig = d.filePath(QString::fromLatin1(file) + ".orig");
 		if (!QFile::exists(orig))
@@ -1800,6 +1805,203 @@ void Tests::newMap()
 	for (int m : again.mapNumbers())
 		if (m != map && m != 4)
 			QCOMPARE(again.map(m).items.size(), w->map(m).items.size());
+}
+
+// What characters and containers hold: written again unchanged it is the same bytes; things are
+// given, worn, copied, put in bags, taken away, undone, saved and there again.
+void Tests::inventory()
+{
+	QString error;
+	SaveFile file;
+	{
+		World w;
+		QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+		QVERIFY(file.load(w.saveSource(), &error));
+		QByteArray npcData;
+		QVERIFY(w.rewriteInventoriesForTest(&npcData) == file.file("ITEMCACH.DAT"));
+		QVERIFY(npcData == file.file("NPCDATA.DAT"));
+	}
+	MainWindow window;
+	window.resize(1400, 1000);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	Editor *editor = window.editor();
+	QStringList refused;
+	connect(editor, &Editor::refused, this, [&](const QString &why) { refused << why; });
+	const Shapes &shapes = w.shapes();
+	int weapon = -1, weapon2 = -1, coins = -1, bag = -1, scenery = -1;
+	for (int s = 1; s < 1024; s++)
+	{
+		const TypeInfo &t = shapes.type(s);
+		if (!shapes.frameCount(s))
+			continue;
+		if (!t.fixed && t.equipType == 6)
+			(weapon < 0 ? weapon : weapon2) = s;
+		if (!t.fixed && t.family == FamilyQuantity && coins < 0)
+			coins = s;
+		if (!t.fixed && t.family == FamilyContainer && t.bag && t.volume && t.weight && bag < 0)
+			bag = s;
+		if (t.fixed && scenery < 0)
+			scenery = s;
+	}
+	QVERIFY(weapon > 0 && weapon2 > 0 && coins > 0 && bag > 0 && scenery > 0);
+	auto held = [](const World &in, int map, int holder) {
+		QStringList out;
+		for (int c : in.map(map).items[holder].contents)
+		{
+			const MapItem &it = in.map(map).items[c];
+			if (!it.deleted)
+				out << QStringLiteral("%1:%2 q%3%4").arg(it.shape).arg(it.frame).arg(in.holds(it) ? 0 : it.quality)
+					.arg(World::worn(it) ? QStringLiteral(" worn %1").arg(it.z) : QString());
+		}
+		return out;
+	};
+
+	// Devon: a weapon is worn, a second is not, and he takes no scenery.
+	const int devon = npcItem(w, 3, 2);
+	QVERIFY(devon >= 0);
+	const QStringList devonHad = held(w, 3, devon);
+	const int weight = w.weight(3, devon);
+	const int first = editor->putInside(3, devon, weapon, 0);
+	QVERIFY(first >= 0);
+	QCOMPARE(w.wearing(3, devon, 5), first);
+	QVERIFY(w.weight(3, devon) == weight + w.weight(3, first));
+	const int second = editor->putInside(3, devon, weapon2, 0);
+	QVERIFY(second >= 0 && !World::worn(w.map(3).items[second]));
+	QCOMPARE(editor->putInside(3, devon, scenery, 0), -1);
+	QCOMPARE(editor->putInside(3, second, coins, 0), -1);
+	QCOMPARE(int(refused.size()), 2);
+	// Two are not worn in one place; the first off, the second can be.
+	MapItem f = w.map(3).items[second];
+	f.flags |= FlagEquipped;
+	f.z = 5;
+	QVERIFY(!editor->editItem(3, second, f, "Wear"));
+	MapItem off = w.map(3).items[first];
+	off.flags &= ~FlagEquipped;
+	off.z = 0;
+	QVERIFY(editor->editItem(3, first, off, "Off"));
+	QVERIFY(editor->editItem(3, second, f, "Wear"));
+	QCOMPARE(w.wearing(3, devon, 5), second);
+	const int copy = editor->duplicateItem(3, second, 32, 0);
+	QVERIFY(copy >= 0 && !World::worn(w.map(3).items[copy]));
+	QCOMPARE(w.map(3).items[copy].parent, devon);
+	// A bag with coins in it; coins alone.
+	const int sack = editor->putInside(3, devon, bag, 0);
+	const int gold = editor->putInside(3, sack, coins, 0);
+	QVERIFY(sack >= 0 && gold >= 0);
+	MapItem much = w.map(3).items[gold];
+	much.quality = 150;
+	QVERIFY(editor->editItem(3, gold, much, "150"));
+	const int loose = editor->putInside(3, sack, coins, 0);
+	// Taken out, the bag thrown away and brought back: what was taken out stays out.
+	QVERIFY(editor->deleteItem(3, loose));
+	QVERIFY(editor->deleteItem(3, sack));
+	editor->undo()->undo();
+	QVERIFY(!w.map(3).items[gold].deleted && w.map(3).items[loose].deleted);
+	QVERIFY(!editor->deleteItem(3, devon));
+	// A bag with something in it stays a bag, and what is carried is not moved about the map.
+	MapItem notBag = w.map(3).items[sack];
+	notBag.shape = uint16_t(coins);
+	QVERIFY(!editor->editItem(3, sack, notBag, "No bag"));
+	QVERIFY(!editor->moveItem(3, second, 0, 0, 1));
+
+	// The Avatar: into the backpack, but for what is worn.
+	int avatarMap = -1, avatar = -1, pack = -1;
+	for (int m : w.mapNumbers())
+		if (npcItem(w, m, 1) >= 0)
+			avatar = npcItem(w, avatarMap = m, 1);
+	QVERIFY(avatar >= 0);
+	for (int c : w.map(avatarMap).items[avatar].contents)
+		if (w.map(avatarMap).items[c].shape == 529)
+			pack = c;
+	QVERIFY(pack >= 0);
+	const int purse = editor->putInside(avatarMap, avatar, coins, 0);
+	QCOMPARE(w.map(avatarMap).items[purse].parent, pack);
+	const int sword = editor->putInside(avatarMap, avatar, weapon, 0);
+	QCOMPARE(w.wearing(avatarMap, avatar, 5), sword);
+
+	// The panel shows it, and its buttons do it.
+	window.goToItem(avatarMap, avatar, true);
+	QCoreApplication::processEvents();
+	auto carried = [&]() -> QTreeWidget * {	// made again whenever the panel shows another item
+		for (QTreeWidget *t : window.itemPanel()->findChildren<QTreeWidget *>())
+			if (t->columnCount() == 2 && t->headerItem()->text(1) == "Worn" && t->isVisible())
+				return t;
+		return nullptr;
+	};
+	QTreeWidget *list = carried();
+	QVERIFY(list);
+	QCOMPARE(list->topLevelItemCount(), int(held(w, avatarMap, avatar).size()));
+	auto button = [&](const QString &text) -> QPushButton * {
+		for (QPushButton *b : window.itemPanel()->findChildren<QPushButton *>())
+			if (b->text() == text && b->isVisible())
+				return b;
+		return nullptr;
+	};
+	window.shapeBrowser()->showShape(coins, 0);
+	QVERIFY(button("Add the Picked Shape"));
+	button("Add the Picked Shape")->click();
+	QCOMPARE(int(held(w, avatarMap, pack).size()), 2);
+	QCOMPARE(window.itemPanel()->item(), avatar);
+	QCoreApplication::processEvents();
+	QTest::qWait(300);
+	if (qEnvironmentVariableIsSet("U8_INVENTORY_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_INVENTORY_SHOT"));
+	list = carried();
+	QVERIFY(list);
+	QTreeWidgetItemIterator at(list);
+	while (*at && (*at)->data(0, Qt::UserRole).toInt() != purse)
+		++at;
+	QVERIFY(*at);
+	list->setCurrentItem(*at);
+	QVERIFY(button("Remove") && button("Remove")->isEnabled());
+	button("Remove")->click();
+	QVERIFY(w.map(avatarMap).items[purse].deleted);
+	QCOMPARE(window.itemPanel()->item(), avatar);
+
+	// Saved and loaded: the same, and the game's own lists hold together.
+	const QStringList devonHas = held(w, 3, devon), avatarHas = held(w, avatarMap, avatar), packHas = held(w, avatarMap, pack);
+	QCOMPARE(int(devonHas.size()), int(devonHad.size()) + 4);
+	QVERIFY(window.save());
+	auto check = [&](const QStringList &devonWants, const QStringList &sackWants) {
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		const int d = npcItem(again, 3, 2), a = npcItem(again, avatarMap, 1);
+		QCOMPARE(held(again, 3, d), devonWants);
+		QCOMPARE(held(again, avatarMap, a), avatarHas);
+		for (int c : again.map(3).items[d].contents)
+			if (again.map(3).items[c].shape == bag)
+				QCOMPARE(held(again, 3, c), sackWants);
+		SaveFile saved;
+		QVERIFY(saved.load(again.saveSource(), &error));
+		QByteArray npcData;
+		QVERIFY(again.rewriteInventoriesForTest(&npcData) == saved.file("ITEMCACH.DAT"));
+		QVERIFY(npcData == saved.file("NPCDATA.DAT"));
+		NpcDataFile npcs;
+		QVERIFY(npcs.parse(npcData));
+		const int worn = again.wearing(3, d, 5);
+		QCOMPARE(npcs.worn(2, 5), worn < 0 ? 0 : again.map(3).items[worn].record);
+	};
+	check(devonHas, {QStringLiteral("%1:0 q150").arg(coins)});
+	if (qEnvironmentVariableIsSet("U8_INVENTORY_OUT"))
+		QVERIFY(QFile::copy(w.saveSource(), qEnvironmentVariable("U8_INVENTORY_OUT")));
+	// Undone after the save, and saved: slots are given back; done again, they are taken again.
+	const int steps = editor->undo()->index();
+	while (editor->undo()->canUndo())
+		editor->undo()->undo();
+	QCOMPARE(held(w, 3, devon), devonHad);
+	QVERIFY(window.save());
+	{
+		World again;
+		QVERIFY(again.load(data_, QString(), &error));
+		QCOMPARE(held(again, 3, npcItem(again, 3, 2)), devonHad);
+	}
+	while (editor->undo()->index() < steps)
+		editor->undo()->redo();
+	QCOMPARE(held(w, avatarMap, pack), packHas);
+	QVERIFY(window.save());
+	check(devonHas, {QStringLiteral("%1:0 q150").arg(coins)});
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

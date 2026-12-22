@@ -26,8 +26,15 @@ public:
 	int mapIn() const;
 	bool slotFree(int r) const { return z(r) == ZFree; }
 	MapItem slot(int r) const;
-	// Writes the item's fields into slot r (not its links: next, or x of a contained item).
-	void setSlot(int r, const MapItem &item);
+	// Writes the item's fields into slot r, but not its links: next, x of a contained item, and
+	// what holder says is a container's quality (its first item).
+	void setSlot(int r, const MapItem &item, bool holder);
+	// A free slot for a new item (ItemCache::create), or 0 when there is none; and a slot freed
+	// (what it held is not).
+	int takeSlot();
+	void releaseSlot(int r);
+	// Makes these taken, in this order, all that holder has in it.
+	void setContents(int holder, const std::vector<int> &taken);
 
 	// A region's items in list order, and a container's contents in list order.
 	std::vector<int> chain(int rx, int ry) const;

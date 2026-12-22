@@ -59,6 +59,7 @@ struct MapItem
 	int parent = -1;	// the container holding it, or the glob egg that made it
 	std::vector<int> contents;
 	bool deleted = false;	// kept in the list so other items' indices stay put
+	int deletedWith = -1;	// the item whose deletion took it: itself, or what held it
 
 	bool contained() const { return flags & FlagContained; }
 	bool flipped() const { return flags & FlagFlipped; }
@@ -210,6 +211,24 @@ public:
 
 	ExeTables &exeTables() { return exe_; }
 	const ExeTables &exeTables() const { return exe_; }
+	// ---- What characters and containers hold ----
+	// Whether things can be put in the item.
+	bool holds(const MapItem &item) const { return shapes_.type(item.shape).family == FamilyContainer; }
+	// An item worn by the character that has it: in one of eight places, its z.
+	static bool worn(const MapItem &item) { return item.contained() && (item.flags & FlagEquipped); }
+	// The place an item of the shape is worn in (0 shield, 1 arm, 2 head, 3 body, 4 legs, 5 weapon), or -1.
+	int wornPlace(int shape) const { return shapes_.type(shape).equipType - 1; }
+	// What the item wears in a place, or -1.
+	int wearing(int map, int item, int place) const;
+	// Its weight and all it holds, in tenths of a stone (Item::getWeightIncludingContents); and the
+	// room it takes (Container::getTotalContentsVolume).
+	int weight(int map, int item) const;
+	int volume(int map, int item) const;
+	// The most a character can carry (strength x 40, in the same tenths), or the room in a container.
+	int capacity(int map, int item) const;
+	// For tests: ITEMCACH.DAT and NPCDATA.DAT with every character's things written again.
+	QByteArray rewriteInventoriesForTest(QByteArray *npcData);
+
 	bool hasNpcData() const { return npcData_.valid(); }
 	NpcStats npcStats(int npc) const { return npcData_.get(npc); }
 	void setNpcStats(int npc, const NpcStats &s);
@@ -245,6 +264,9 @@ private:
 		bool fileSizeField);
 	bool writeFile(const QString &path, const QByteArray &bytes, QString *error);
 	bool backup(const QString &path, QString *error);
+	// Puts a character and all it holds in the item taken, and what it wears in its record. taken
+	// gets the slot each of the map's items is given (0: none any more).
+	bool writeInventory(int map, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error) const;
 
 	QString dataDir_;
 	QString staticDir_;
@@ -277,6 +299,7 @@ private:
 	QSet<int> fixedDirty_;
 	QSet<int> nonFixedDirty_;
 	bool cacheDirty_ = false;
+	QSet<int> npcsDirty_;		// characters (their taken) that changed, or whose things did
 	bool npcDataDirty_ = false;
 	QByteArray flags_ = QByteArray(FlagFileSize, '\0');
 	bool flagsInSave_ = false;

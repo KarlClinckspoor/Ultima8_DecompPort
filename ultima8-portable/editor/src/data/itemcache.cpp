@@ -89,7 +89,7 @@ MapItem ItemCacheFile::slot(int r) const
 	return it;
 }
 
-void ItemCacheFile::setSlot(int r, const MapItem &it)
+void ItemCacheFile::setSlot(int r, const MapItem &it, bool holder)
 {
 	if (!(it.flags & FlagContained))
 		s16(ArrX, r, it.x);
@@ -98,7 +98,8 @@ void ItemCacheFile::setSlot(int r, const MapItem &it)
 	s16(ArrShape, r, it.shape);
 	s8(ArrFrame, r, it.frame);
 	s16(ArrStatus, r, it.flags);
-	s16(ArrQuality, r, it.quality);
+	if (!holder)
+		s16(ArrQuality, r, it.quality);
 	s8(ArrNpcNum, r, it.npcNum);
 	s8(ArrMapNum, r, it.mapNum);
 }
@@ -147,6 +148,40 @@ void ItemCacheFile::linkToFree(int r)
 		setHead(ListLastFree, uint16_t(r));
 	setHead(ListFirstFree, uint16_t(r));
 	setHead(ListFreeCount, uint16_t(int16_t(head(ListFreeCount)) + 1));
+}
+
+int ItemCacheFile::takeSlot()
+{
+	const int r = head(ListFirstFree);
+	if (int16_t(head(ListFreeCount)) <= 0 || r < Npcs || r >= Slots)
+		return 0;
+	if (r == head(ListLastFree))
+		setHead(ListLastFree, 0);
+	setHead(ListFirstFree, w16(ArrNext, r));
+	setHead(ListFreeCount, uint16_t(int16_t(head(ListFreeCount)) - 1));
+	for (int a : {int(ArrX), int(ArrY), int(ArrShape), int(ArrStatus), int(ArrQuality), int(ArrNext)})
+		s16(a, r, 0);
+	for (int a : {int(ArrZ), int(ArrFrame), int(ArrNpcNum), int(ArrMapNum)})
+		s8(a, r, 0);
+	return r;
+}
+
+void ItemCacheFile::releaseSlot(int r)
+{
+	s16(ArrStatus, r, 0);
+	linkToFree(r);
+	s8(ArrZ, r, ZFree);
+}
+
+void ItemCacheFile::setContents(int holder, const std::vector<int> &taken)
+{
+	s16(ArrQuality, holder, taken.empty() ? 0 : uint16_t(taken.front()));
+	for (size_t i = 0; i < taken.size(); i++)
+	{
+		s16(ArrX, taken[i], uint16_t(holder));
+		s16(ArrStatus, taken[i], w16(ArrStatus, taken[i]) | FlagContained);
+		s16(ArrNext, taken[i], i + 1 < taken.size() ? uint16_t(taken[i + 1]) : 0);
+	}
 }
 
 // ItemCache::destroy: the contents go first, then the item.
