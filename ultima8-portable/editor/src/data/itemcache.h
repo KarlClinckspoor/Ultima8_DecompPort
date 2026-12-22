@@ -19,6 +19,9 @@ public:
 	enum { Slots = 9216, Npcs = 256, Regions = 64, ZGone = 0xfb, ZFree = 0xfe };
 
 	bool parse(const QByteArray &file);
+	// The same as the running game has it in memory: record 0 and then record 1 (port/livestate.cpp).
+	bool setMemory(const QByteArray &memory);
+	static int memorySize();
 	bool valid() const { return valid_; }
 	QByteArray bytes() const { return file_; }
 

@@ -5,6 +5,7 @@
 #include "phapi.h"
 #include "SPANKER.H"
 #include "journey.h"
+#include "live.h"
 
 unsigned char Spanky::profiling = 0;
 unsigned char Spanky::initialized = 0;
@@ -34,6 +35,7 @@ void Spanky::dosSetRealProtVec(short vector, PIHANDLER handler, REALPTR real, PI
 void Spanky::checkProfiler(void)
 {
 	port_journey_pass();
+	port_live_pass();
 }
 
 void Spanky::toggleProfiler(void)

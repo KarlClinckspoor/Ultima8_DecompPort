@@ -73,6 +73,20 @@ int ItemCacheFile::mapIn() const
 	return valid_ ? int16_t(head(ListMapIn)) : -1;
 }
 
+int ItemCacheFile::memorySize()
+{
+	return Slots * SlotBytes + ListBytes;
+}
+
+bool ItemCacheFile::setMemory(const QByteArray &memory)
+{
+	valid_ = memory.size() == memorySize();
+	file_ = memory;
+	slots_ = 0;
+	lists_ = Slots * SlotBytes;
+	return valid_;
+}
+
 MapItem ItemCacheFile::slot(int r) const
 {
 	MapItem it;

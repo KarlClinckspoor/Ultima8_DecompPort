@@ -291,7 +291,7 @@ when they differ from the original ones.
   decompiled sources; what is inferred rather than read plainly from the code is brown, with a
   tooltip saying why. The map's tooltip, the right-click list and the search results describe
   each item in plain words, and every field in the Item window has a tooltip.
-- **File > Test in the Port** (F5) saves, then starts the port (`Ultima8` beside `u8edit` or one
+- **File > Test in the Port** (F5) saves, then starts the port (`u8port` beside `u8edit` or one
   level up, or the one chosen with File > Choose the Port Program) on a home folder of its own
   holding only the edited saved game, so it begins a new game from what was saved.
 

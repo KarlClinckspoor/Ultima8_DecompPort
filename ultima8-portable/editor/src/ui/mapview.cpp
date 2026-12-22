@@ -250,13 +250,62 @@ bool MapView::standingAt(int &x, int &y, int &z) const
 	if (!pointerInside_)
 		return false;
 	// Standing on what is under the pointer.
+	placeUnder(pointer_, hovered_, x, y, z);
+	return true;
+}
+
+void MapView::placeUnder(QPointF widget, int item, int &x, int &y, int &z) const
+{
+	const auto &items = render_.world()->map(render_.mapNumber()).items;
 	z = 0;
-	if (hovered_ >= 0 && hovered_ < int(items.size()))
-		z = std::min(250, items[hovered_].z + render_.world()->shapes().type(items[hovered_].shape).zSize * 8);
-	const QPointF w = MapRender::toWorld(toMap(pointer_), z);
+	if (item >= 0 && item < int(items.size()))
+		z = std::min(249, items[item].z + render_.world()->shapes().type(items[item].shape).zSize * 8);
+	const QPointF w = MapRender::toWorld(toMap(widget), z);
 	x = std::clamp(int(w.x()), 0, 0x7fff);
 	y = std::clamp(int(w.y()), 0, 0x7fff);
-	return true;
+}
+
+void MapView::setLive(const LiveOverlay &live)
+{
+	const bool shown = live_.map == mapNumber() || live.map == mapNumber();
+	live_ = live;
+	if (shown)
+		update();
+}
+
+int MapView::liveAt(QPointF widget) const
+{
+	if (live_.map != mapNumber() || !render_.world())
+		return -1;
+	const QPoint at = toMap(widget).toPoint();
+	const auto entries = MapRender::arrange(render_.world()->shapes(), live_.items);
+	for (auto e = entries.rbegin(); e != entries.rend(); ++e)
+		if (e->rect.contains(at))
+			return e->item;
+	return -1;
+}
+
+void MapView::drawLive(QPainter &p) const
+{
+	const QColor live(90, 255, 120);
+	p.setBrush(Qt::NoBrush);
+	for (const MapRender::Entry &e : MapRender::arrange(render_.world()->shapes(), live_.items))
+	{
+		MapRender::paintEntry(p, e, e.editor || e.invisible ? 0.3 : 0.95);
+		p.setPen(QPen(live, 1 / zoom_));
+		MapRender::paintBox(p, e);
+	}
+	p.setBrush(Qt::NoBrush);
+	const QRectF screen = MapRender::playerScreen(live_.cx, live_.cy, live_.cz);
+	const QPointF at = MapRender::toScreen(live_.x, live_.y, live_.z);
+	const qreal r = 9 / zoom_;
+	for (const QPen &pen : {QPen(QColor(0, 0, 0, 160), 4 / zoom_), QPen(live, 2 / zoom_)})
+	{
+		p.setPen(pen);
+		p.drawRect(screen);
+		p.drawEllipse(at, r, r / 2);
+		p.drawLine(at - QPointF(0, 3 * r), at);
+	}
 }
 
 void MapView::startPlacing(int shape, int frame, int quality)
@@ -446,6 +495,8 @@ void MapView::draw(QPainter &p, QSize size)
 	ov.related = related_;
 	ov.standing = options_.playerView && standingAt(ov.x, ov.y, ov.z);
 	render_.paintOverlays(p, area, options_, zoom_, ov);
+	if (live_.map == mapNumber() && render_.world())
+		drawLive(p);
 	if (movingItems)
 	{
 		const auto &items = render_.world()->map(render_.mapNumber()).items;
@@ -613,6 +664,14 @@ bool MapView::event(QEvent *e)
 		return QWidget::event(e);
 	auto *help = static_cast<QHelpEvent *>(e);
 	const World *world = render_.world();
+	if (const int i = world && drag_ == None ? liveAt(help->pos()) : -1; i >= 0)
+	{
+		const MapItem &it = live_.items[i];
+		QToolTip::showText(help->globalPos(), tr("In the running game: %1\nshape %2, frame %3, at %4, %5, %6; slot %7")
+			.arg(Names::itemName(*world, live_.map, it)).arg(it.shape).arg(it.frame).arg(it.x).arg(it.y).arg(it.z)
+			.arg(it.record), this);
+		return true;
+	}
 	const int item = world && drag_ == None ? pickAt(help->pos()) : -1;
 	if (item < 0)
 	{
@@ -634,9 +693,16 @@ void MapView::showPickMenu(QPoint widget)
 	const auto &all = world->map(render_.mapNumber()).items;
 	QMenu menu(this);
 	menu.setToolTipsVisible(true);
+	auto play = [&] {
+		int x, y, z;
+		placeUnder(QPointF(widget), pickAt(QPointF(widget)), x, y, z);
+		connect(menu.addAction(tr("Play from Here (%1, %2, %3)").arg(x).arg(y).arg(z)), &QAction::triggered, this,
+			[this, x, y, z] { emit playRequested(x, y, z); });
+	};
 	if (items.empty())
 	{
 		menu.addAction(tr("Nothing here"))->setEnabled(false);
+		play();
 		menu.exec(mapToGlobal(widget));
 		return;
 	}
@@ -684,6 +750,8 @@ void MapView::showPickMenu(QPoint widget)
 			emit itemClicked(selected_);
 		});
 	}
+	menu.addSeparator();
+	play();
 	menu.addSection(tr("Ctrl+click an item to add it to the selection"));
 	menu.exec(mapToGlobal(widget));
 	setHighlight(-1);

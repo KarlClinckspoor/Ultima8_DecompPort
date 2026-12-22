@@ -14,6 +14,9 @@
 #include <QTemporaryDir>
 #include <QMessageBox>
 #include <QTimer>
+#include <QLabel>
+#include <QTcpSocket>
+#include <QtEndian>
 #include <QtTest>
 
 #include "data/itemcache.h"
@@ -34,6 +37,7 @@
 #include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/itemlist.h"
+#include "ui/livelink.h"
 #include "ui/spriteeditor.h"
 #include "ui/shapetype.h"
 #include "data/sprites.h"
@@ -172,6 +176,8 @@ private slots:
 	void npcToAnotherMap();
 	void unfinishedScene();
 	void startingThePort();
+	void liveLink();
+	void liveGame();
 
 private:
 	QTemporaryDir temp_;
@@ -3551,6 +3557,173 @@ void Tests::makeGlobs()
 	for (int k = 0; k < 4; k++)
 		editor->undo()->undo();
 	QVERIFY(window.save());
+}
+
+// A game made of a socket: only the one with the token is heard, its messages arriving in pieces; the map
+// follows it, the items not where the map has them and its flags are shown and nothing is changed; the
+// Avatar is sent somewhere only when the player has control; and its end clears it all.
+void Tests::liveLink()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World *w = window.world();
+	window.openMap(w->mapNumbers().contains(5) ? 5 : w->mapNumbers().last());
+	QVERIFY(window.mapView()->mapNumber() != 3);
+	LiveLink *live = window.live();
+	QSignalSpy started(live, &LiveLink::started), ended(live, &LiveLink::ended), arrived(live, &LiveLink::arrived);
+	live->wantState(true);
+	QVERIFY(live->listen());
+	auto frame = [](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		return f + kind + data;
+	};
+	QByteArray heard;
+	auto hears = [&](QTcpSocket &game, const QByteArray &line) {
+		return QTest::qWaitFor([&] {
+			heard += game.readAll();
+			return heard.contains(line);
+		}, 3000);
+	};
+
+	QTcpSocket stranger;
+	stranger.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(stranger.waitForConnected());
+	stranger.write(frame('T', "guess"));
+	QTRY_COMPARE(stranger.state(), QAbstractSocket::UnconnectedState);
+	QVERIFY(!live->connected());
+
+	QTcpSocket game;
+	game.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(game.waitForConnected());
+	const QByteArray hello = frame('T', live->token().toUtf8()) + frame('H', "version 1\ngame u8\nmode play\ndata /d\nhome /a b/c\n");
+	game.write(hello.left(7));
+	game.flush();
+	QTest::qWait(50);
+	QCOMPARE(started.size(), 0);
+	game.write(hello.mid(7));
+	QTRY_COMPARE(live->home(), QStringLiteral("/a b/c"));
+	QCOMPARE(started.size(), 1);
+	QVERIFY(hears(game, "state 1\n"));
+
+	// The introduction: no control yet, so the Avatar is not sent.
+	live->goTo(4, 100, 200, 8);
+	game.write(frame('B', "") + frame('W', "3 14303 4823 8 14295 4815 28 155 0"));
+	QTRY_COMPARE(window.mapView()->mapNumber(), 3);
+	QCOMPARE(window.mapView()->live().x, 14303);
+	const QPointF at = MapRender::toScreen(14303, 4823, 8);
+	QVERIFY(QLineF(window.mapView()->center(), at).length() < 2);
+	QTest::qWait(50);
+	heard += game.readAll();
+	QVERIFY(!heard.contains("goto"));
+	game.write(frame('W', "3 14303 4823 8 14295 4815 28 156 1"));
+	QVERIFY(hears(game, "goto 4 100 200 8\n"));
+	game.write(frame('A', "refused goto the game is paused"));
+	QTest::qWait(50);
+	QVERIFY(live->going());
+	game.write(frame('A', "done goto"));
+	QTRY_COMPARE(arrived.size(), 1);
+	QVERIFY(!live->going());
+
+	// The memory: the Avatar, an item as the map has it, and the same one moved.
+	const MapItem *fixed = nullptr;
+	for (const MapItem &i : w->map(3).items)
+		if (i.onMap() && i.source == MapItem::Fixed)
+			fixed = &i;
+	QVERIFY(fixed);
+	QByteArray memory(ItemCacheFile::memorySize(), 0);
+	const int count = ItemCacheFile::Slots;
+	auto put = [&](int column, int slot, int v, int bytes) {
+		for (int b = 0; b < bytes; b++)
+			memory[column * count + slot * bytes + b] = char(v >> 8 * b);
+	};
+	auto item = [&](int slot, int shape, int x, int y, int z, int next) {
+		put(0, slot, x, 2);
+		put(2, slot, y, 2);
+		put(4, slot, z, 1);
+		put(5, slot, shape, 2);
+		put(14, slot, next, 2);
+	};
+	item(1, 1, 14303, 4823, 8, 300);
+	item(300, fixed->shape, fixed->x, fixed->y, fixed->z, 301);
+	item(301, fixed->shape, fixed->x ^ 32, fixed->y, fixed->z, 0);
+	memory[count * 16] = 3;			// the map
+	memory[count * 16 + 10] = 1;	// region 0, 0 begins with the Avatar
+	QByteArray flags(1024, 0);
+	flags[31] = char(0x10);			// flag 252
+	const QByteArray before = w->flagBytes();
+	game.write(frame('S', memory + flags));
+	QTRY_COMPARE(window.mapView()->live().items.size(), 2);
+	QCOMPARE(window.mapView()->live().items[0].source, MapItem::Npc);
+	QCOMPARE(window.mapView()->live().items[1].record, 301);
+	QVERIFY(!w->dirty());
+	QCOMPARE(w->flagBytes(), before);
+	QTableWidget *table = window.findChild<FlagsView *>()->findChild<QTableWidget *>();
+	QVERIFY(!table->isColumnHidden(7));
+	bool seen = false;
+	for (int i = 0; i < table->rowCount(); i++)
+		if (table->item(i, 0)->text() == "252" && table->item(i, 1)->text() == "1")
+		{
+			QCOMPARE(table->item(i, 7)->text(), QStringLiteral("1"));
+			seen = true;
+		}
+	QVERIFY(seen);
+
+	game.disconnectFromHost();
+	QTRY_COMPARE(ended.size(), 1);
+	QCOMPARE(window.mapView()->live().map, -1);
+	QVERIFY(table->isColumnHidden(7));
+
+	// The last save is the newest but the one the game started from.
+	QTemporaryDir home;
+	QVERIFY(QDir(home.path()).mkpath("SAVEGAME"));
+	QVERIFY(MainWindow::lastSave(home.path()).isEmpty());
+	int age = 30;
+	for (const char *name : {"U8SAVE.002", "U8SAVE.001", "U8SAVE.000"})
+	{
+		QFile f(home.filePath(QStringLiteral("SAVEGAME/") + name));
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		QVERIFY(f.setFileTime(QDateTime::currentDateTime().addSecs(-(age -= 10)), QFileDevice::FileModificationTime));
+	}
+	QVERIFY(MainWindow::lastSave(home.path()).endsWith("U8SAVE.001"));
+}
+
+// The real port, when U8_PORT names it, on a recorded walk (U8_REPLAY, a session that starts from a new game):
+// the map goes along to where it ends, and the port refuses to change what it replays.
+void Tests::liveGame()
+{
+	const QString port = qEnvironmentVariable("U8_PORT"), replay = qEnvironmentVariable("U8_REPLAY");
+	if (port.isEmpty() || replay.isEmpty())
+		QSKIP("Set U8_PORT to u8port and U8_REPLAY to a recording.");
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(qEnvironmentVariable("U8_DATA"), QString(), &error), qPrintable(error));
+	LiveLink *live = window.live();
+	QSignalSpy started(live, &LiveLink::started), ended(live, &LiveLink::ended), arrived(live, &LiveLink::arrived);
+	QTemporaryDir home;
+	QVERIFY(live->listen());
+	QVERIFY2(MainWindow::startPort(port, {"--data", QDir(qEnvironmentVariable("U8_DATA")).absolutePath(), "--home",
+		home.path(), "--hidden", "--no-audio", "--replay", replay, "--link", QString::number(live->port())},
+		home.filePath("log"), &error, live->token()), qPrintable(error));
+	QTRY_COMPARE_WITH_TIMEOUT(started.size(), 1, 5000);
+	QTRY_VERIFY_WITH_TIMEOUT(live->playing() && live->items().valid() && live->where().free, 60000);
+	live->goTo(4, 100, 100, 0);
+	QTest::qWait(1500);
+	QCOMPARE(live->mode(), QStringLiteral("replay"));
+	QVERIFY(live->going() && arrived.isEmpty());
+	QCOMPARE(window.mapView()->mapNumber(), live->where().map);
+	QVERIFY(!window.mapView()->live().items.isEmpty());
+	QVERIFY(window.mapView()->live().items.size() < 1000);
+	if (qEnvironmentVariableIsSet("U8_MAP_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_MAP_SHOT") + "-live.png");
+	qInfo("%d items not as the map has them", int(window.mapView()->live().items.size()));
+	QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+	QVERIFY(!window.world()->dirty());
 }
 
 QTEST_MAIN(Tests)

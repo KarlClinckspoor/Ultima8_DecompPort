@@ -19,6 +19,8 @@ public:
 	explicit FlagsView(Editor *editor, QWidget *parent = nullptr);
 	// Builds the table again from the world.
 	void reload();
+	// The flags in the running game's memory, in a column of their own; none hides it.
+	void setLive(const QByteArray &flags);
 	// Shows only the flags this class uses.
 	void showClass(const QString &className);
 	// Shows only this flag.
@@ -55,4 +57,5 @@ private:
 	QTableWidget *table_;
 	QVector<Row> rows_;
 	bool filling_ = false;
+	QByteArray live_;
 };

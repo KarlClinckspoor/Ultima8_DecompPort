@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Check the live view's link (docs/LIVE-VIEW.md): replay sessions of tests/replay without an editor and with one
+listening, asking for everything and telling the Avatar to go elsewhere, and compare what the two runs leave.
+
+    python3 tools/livecheck.py --data GAME [--port build/u8port] [SESSION...]
+
+Then a new game, in which the Avatar is told to go to another map and must arrive. Without a SESSION: devon, teleport and saves. Only sessions that start from a new game work. Needs the game's files.
+"""
+import argparse, os, socket, struct, subprocess, sys, tempfile, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import journeycheck as jc
+
+STATE = 9216 * 16 + 2 + 8 + 2 * 64 * 64 * 2 + 8 * 2 + 1024
+
+
+class Editor(threading.Thread):
+    """Listens as u8edit does; the frames by kind."""
+
+    def __init__(self, commands=()):
+        super().__init__(daemon=True)
+        self.server = socket.create_server(('127.0.0.1', 0))
+        self.port = self.server.getsockname()[1]
+        self.commands, self.frames, self.sock = commands, [], None
+
+    def read(self, sock, n):
+        data = b''
+        while len(data) < n:
+            more = sock.recv(n - len(data))
+            if not more:
+                raise EOFError
+            data += more
+        return data
+
+    def run(self):
+        sock = self.sock = self.server.accept()[0]
+        try:
+            for c in self.commands:
+                sock.sendall(c.encode() + b'\n')
+            while True:
+                n, kind = struct.unpack('<IB', self.read(sock, 5))
+                self.frames.append((chr(kind), self.read(sock, n)))
+        except (EOFError, ConnectionError):
+            pass
+
+    def of(self, kind):
+        return [p for k, p in self.frames if k == kind]
+
+
+def check(port, data, session, tmp):
+    outs = [tmp / f'{session}-{k}' for k in ('off', 'on', 'off2')]
+    editor = Editor(['state 1', 'goto 4 100 100 0', 'nonsense'])
+    editor.start()
+    for k, out in enumerate(outs):
+        out.mkdir()
+        rc = jc.play(port, data, session, out, False, ['--link', str(editor.port)] if k == 1 else [])
+        if rc:
+            return [f'the replay ended with {rc}']
+    editor.join(5)
+    own = jc.differing(outs[0], outs[2])
+    bad = [f'{n} is not the same with an editor listening' for n in jc.differing(outs[0], outs[1]) if n not in own]
+    where = [[int(x) for x in w.split()] for w in editor.of('W')]
+    state, hello = editor.of('S'), editor.of('H')
+    if editor.of('T') != [b'check'] or editor.frames[0][0] != 'T':
+        bad.append('the first frame is not the token')
+    if len(hello) != 1 or b'mode replay\n' not in hello[0] or not hello[0].startswith(b'version 1\ngame u8\n'):
+        bad.append(f'the hello is {hello}')
+    if not where or any(len(w) != 9 or not 0 < w[0] < 256 for w in where):
+        bad.append(f'odd places: {where[:3]}')
+    if not state or any(len(s) != STATE for s in state):
+        bad.append(f'{len(state)} states of {sorted({len(s) for s in state})} bytes, not {STATE}')
+    elif where:
+        x, y = (struct.unpack_from('<H', state[-1], a * 9216 * 2 + 2)[0] for a in (0, 1))
+        if not any(w[1:3] == [x, y] for w in where):
+            bad.append(f'the Avatar is at {x}, {y} in the last state and never in the places')
+    answers = b' | '.join(editor.of('A')).decode()
+    if 'refused goto a session being' not in answers or 'refused nonsense' not in answers:
+        bad.append(f'the answers are {answers}')
+    return bad or (len(where), len(state), where[-1])
+
+
+PLACE = [4, 12103, 17591, 48]       # where teleport ends, a floor to stand on
+
+
+def travel(port, data, tmp):
+    """A new game played by an input script, the Avatar told to go to PLACE as soon as they can act."""
+    home = tmp / 'play'
+    home.mkdir()
+    keys = [(200, 'esc'), (2200, 'esc'), (5200, 'esc'), (8200, 'esc'), (11200, 'a'), (11600, 'enter')]
+    keys += [(t, 'esc') for t in range(14000, 40000, 1500)]
+    script = tmp / 'keys'
+    lines = [f'{t} key {k}' for t, k in keys]
+    for i, t in enumerate(range(14700, 40000, 1000)):       # Devon's talk: the answers, "Goodbye." among them
+        at = ('240 61', '160 61', '145 57', '160 51')[i % 4]
+        lines += [f'{t} move {at}', f'{t + 200} mdown {at} left', f'{t + 400} mup {at} left']
+    script.write_text('\n'.join(sorted(lines, key=lambda line: int(line.split()[0]))) + '\n')
+    editor = Editor()
+    editor.start()
+    game = subprocess.Popen([str(port), '--data', str(data), '--home', str(home), '--hidden', '--no-audio',
+                             '--input-script', str(script), '--link', str(editor.port), '--exit-after', '45000'],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        told, end = 0, time.time() + 45
+        while time.time() < end and game.poll() is None:
+            time.sleep(0.25)
+            where = [[int(x) for x in w.split()] for w in editor.of('W')]
+            if b'done goto' in editor.of('A'):
+                if where[-1][:4] == PLACE:
+                    return len(where), told, where[-1]
+            elif where and editor.sock:
+                editor.sock.sendall(('goto %d %d %d %d\n' % tuple(PLACE)).encode())
+                told += 1
+        return [f'the Avatar never came to {PLACE}: {set(editor.of("A"))}, {where[-1:]}']
+    finally:
+        game.kill()
+        game.wait()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--data', required=True, type=Path)
+    ap.add_argument('--port', default=jc.ROOT / 'build' / 'u8port', type=Path)
+    ap.add_argument('sessions', nargs='*')
+    args = ap.parse_args()
+    os.environ['U8PORT_LINK_TOKEN'] = 'check'
+    failed = False
+    with tempfile.TemporaryDirectory() as t, ThreadPoolExecutor(2) as pool:
+        names = args.sessions if args.sessions else ['devon', 'teleport', 'saves']
+        for name, r in zip(names, pool.map(lambda n: check(args.port.resolve(), args.data.resolve(), n, Path(t)), names)):
+            print(f'{name}: {r[0]} places, {r[1]} states; the last {r[2]}; the run is the same without the editor'
+                  if isinstance(r, tuple) else '\n'.join(f'{name}: {b}' for b in r[:10]))
+            failed |= not isinstance(r, tuple)
+        r = travel(args.port.resolve(), args.data.resolve(), Path(t))
+        print(f'goto: told {r[1]} times, then at {r[2]}' if isinstance(r, tuple) else f'goto: {r[0]}')
+        failed |= not isinstance(r, tuple)
+    sys.exit(failed)
+
+
+if __name__ == '__main__':
+    main()

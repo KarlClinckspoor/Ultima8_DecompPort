@@ -255,6 +255,8 @@ public:
 	int flag(int bit, int width) const;
 	void setFlag(int bit, int width, int value);
 	const QByteArray &flagBytes() const { return flags_; }
+	// A flag of any such bytes (the running game's).
+	static int flagIn(const QByteArray &bytes, int bit, int width);
 
 	bool dirty() const;
 	// What a save would write, for asking the user.

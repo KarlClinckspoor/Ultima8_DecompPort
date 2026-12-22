@@ -27,6 +27,7 @@ class GlobPicker;
 class ItemPanel;
 class MapView;
 class ManualView;
+class LiveLink;
 class Minimap;
 class ScenesView;
 class SearchPanel;
@@ -47,7 +48,8 @@ public:
 	bool openMap(int map);
 	// Begins an empty map and shows it; false when the number is taken or no map's.
 	// Runs the port and leaves it running; false, with what it said, when it stops at once with an error.
-	static bool startPort(const QString &program, const QStringList &args, const QString &log, QString *error);
+	static bool startPort(const QString &program, const QStringList &args, const QString &log, QString *error,
+		const QString &token = QString());
 	bool newMap(int map, const QString &name = QString());
 	void goToItem(int map, int item, bool details);
 	MapView *mapView() const { return view_; }
@@ -56,6 +58,9 @@ public:
 	GameDataView *gameData() const { return gameData_; }
 	ShapeBrowser *shapeBrowser() const { return shapes_; }
 	Editor *editor() const { return editor_; }
+	LiveLink *live() const { return live_; }
+	// The last save of this home folder but the one a new game starts from; empty for none.
+	static QString lastSave(const QString &home);
 	QTabWidget *tabs() const { return tabs_; }
 	UsecodeView *usecodeView() const { return usecodeView_; }
 	GlobPicker *globPicker() const { return globPicker_; }
@@ -109,7 +114,15 @@ private:
 	bool askToSave(const QString &before);
 	void mapChanged(int map, int item);
 	void editAction(int action);
+	// Starts the port on a new game made from what was saved, with the link to it. When one is running it
+	// asks about it first.
 	void testInPort();
+	bool startGame();
+	// The Avatar is put there: in the running game, or in one started for it.
+	void playFrom(int map, int x, int y, int z);
+	void openLastSave();
+	void liveMoved();
+	void showLive();
 	// The map's selection when it holds item on map, else just item.
 	QVector<int> selectionWith(int map, int item) const;
 	// The items on this map that go with the selected one: the doors a key opens, a door's keys,
@@ -151,6 +164,11 @@ private:
 	QDockWidget *details_;
 	QLabel *status_;
 	QLabel *zoomLabel_;
+	LiveLink *live_;
+	QLabel *liveLabel_;
+	QAction *follow_ = nullptr, *showState_ = nullptr;
+	QPoint followed_;			// where the Avatar was when the view last went there
+	QString testHome_;			// the last game's home folder
 	QSpinBox *roof_;
 	QComboBox *snap_;
 	QAction *fixed_, *nonFixed_, *globs_, *npcs_, *eggs_, *invisible_, *ranges_, *labels_, *heights_, *collision_, *globBorders_, *playerView_;

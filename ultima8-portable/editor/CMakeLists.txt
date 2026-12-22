@@ -6,7 +6,7 @@
 #   cmake -S editor -B build/editor -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/editor
 #
-# It needs Qt 6 (Widgets), 6.2 or newer. -DU8EDIT_TESTS=ON also builds u8edit-tests (needs Qt
+# It needs Qt 6 (Widgets and Network), 6.2 or newer. -DU8EDIT_TESTS=ON also builds u8edit-tests (needs Qt
 # Test), which edits a copy of the game data given in U8_DATA.
 cmake_minimum_required(VERSION 3.19)
 project(u8edit LANGUAGES CXX)
@@ -17,7 +17,7 @@ set(CMAKE_AUTOMOC ON)
 
 option(U8EDIT_TESTS "Build u8edit-tests" OFF)
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Network)
 
 add_library(u8edit_core STATIC
 	src/data/disasm.cpp
@@ -77,6 +77,8 @@ add_library(u8edit_core STATIC
 	src/ui/graphview.h
 	src/ui/itempanel.cpp
 	src/ui/itempanel.h
+	src/ui/livelink.cpp
+	src/ui/livelink.h
 	src/ui/mainwindow.cpp
 	src/ui/mainwindow.h
 	src/ui/manualview.cpp
@@ -115,7 +117,7 @@ add_library(u8edit_core STATIC
 target_include_directories(u8edit_core PUBLIC src)
 # The manual (Help > Manual), built into the program.
 qt_add_resources(u8edit_core manual PREFIX /manual BASE manual FILES manual/manual.html)
-target_link_libraries(u8edit_core PUBLIC Qt6::Widgets)
+target_link_libraries(u8edit_core PUBLIC Qt6::Widgets Qt6::Network)
 
 add_executable(u8edit WIN32 MACOSX_BUNDLE src/main.cpp)
 target_link_libraries(u8edit PRIVATE u8edit_core)

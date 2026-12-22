@@ -21,7 +21,7 @@
 namespace
 {
 
-enum Column { ColFlag, ColBits, ColValue, ColName, ColReaders, ColWriters, ColNotes, ColCount };
+enum Column { ColFlag, ColBits, ColValue, ColName, ColReaders, ColWriters, ColNotes, ColLive, ColCount };
 
 QString key(int bit, int width, const char *what)
 {
@@ -105,7 +105,9 @@ FlagsView::FlagsView(Editor *editor, QWidget *parent)
 	table_ = new QTableWidget;
 	table_->setColumnCount(ColCount);
 	table_->setHorizontalHeaderLabels({tr("Flag"), tr("Bits"), tr("Value"), tr("Name"), tr("Read by"),
-		tr("Written by"), tr("Notes")});
+		tr("Written by"), tr("Notes"), tr("In the game")});
+	table_->horizontalHeader()->moveSection(ColLive, ColName);
+	table_->setColumnHidden(ColLive, true);
 	table_->verticalHeader()->setVisible(false);
 	table_->verticalHeader()->setDefaultSectionSize(table_->fontMetrics().height() + 6);
 	table_->setAlternatingRowColors(true);
@@ -190,6 +192,7 @@ void FlagsView::fill()
 		table_->setItem(i, ColReaders, fixedCell(r.readers.join(", ")));
 		table_->setItem(i, ColWriters, fixedCell(r.writers.join(", ")));
 		table_->setItem(i, ColNotes, new QTableWidgetItem(settings.value(key(r.bit, r.width, "notes")).toString()));
+		table_->setItem(i, ColLive, numberCell(World::flagIn(live_, r.bit, r.width), false));
 	}
 	table_->resizeColumnsToContents();
 	table_->setColumnWidth(ColName, std::max(table_->columnWidth(ColName), 220));
@@ -264,6 +267,25 @@ void FlagsView::flagChanged(int bit)
 	Q_UNUSED(bit);	// flags of different widths share bits: refresh them all
 	for (int i = 0; i < rows_.size(); i++)
 		table_->item(i, ColValue)->setData(Qt::DisplayRole, w->flag(rows_[i].bit, rows_[i].width));
+	filling_ = false;
+}
+
+void FlagsView::setLive(const QByteArray &flags)
+{
+	if (flags == live_)
+		return;
+	live_ = flags;
+	filling_ = true;
+	for (int i = 0; i < rows_.size(); i++)
+	{
+		QTableWidgetItem *c = table_->item(i, ColLive);
+		const int v = World::flagIn(live_, rows_[i].bit, rows_[i].width);
+		c->setData(Qt::DisplayRole, v);
+		QFont f = table_->font();
+		f.setBold(!live_.isEmpty() && v != table_->item(i, ColValue)->data(Qt::DisplayRole).toInt());
+		c->setFont(f);
+	}
+	table_->setColumnHidden(ColLive, live_.isEmpty());
 	filling_ = false;
 }
 

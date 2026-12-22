@@ -15,6 +15,8 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
+#include <QProcessEnvironment>
+#include <QTimer>
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QMenu>
@@ -40,6 +42,7 @@
 #include "ui/globpicker.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
+#include "ui/livelink.h"
 #include "ui/manualview.h"
 #include "ui/mapview.h"
 #include "ui/minimap.h"
@@ -111,11 +114,33 @@ MainWindow::MainWindow()
 	status_ = new QLabel;
 	zoomLabel_ = new QLabel;
 	statusBar()->addWidget(status_, 1);
+	liveLabel_ = new QLabel;
+	statusBar()->addPermanentWidget(liveLabel_);
 	statusBar()->addPermanentWidget(zoomLabel_);
+	live_ = new LiveLink(this);
 
 	buildDocks();
 	buildMenus();
 
+	connect(live_, &LiveLink::started, this, &MainWindow::showLive);
+	connect(live_, &LiveLink::moved, this, &MainWindow::liveMoved);
+	connect(live_, &LiveLink::stateChanged, this, [this] {
+		flags_->setLive(live_->flags());
+		liveMoved();
+	});
+	connect(live_, &LiveLink::arrived, this, [this] {
+		statusBar()->showMessage(tr("The Avatar is there."), 5000);
+	});
+	connect(live_, &LiveLink::ended, this, [this] {
+		flags_->setLive(QByteArray());
+		view_->setLive(LiveOverlay());
+		showLive();
+	});
+	// A game that goes into a menu says nothing: the label finds out by itself.
+	auto *look = new QTimer(this);
+	connect(look, &QTimer::timeout, this, &MainWindow::showLive);
+	look->start(1000);
+	connect(view_, &MapView::playRequested, this, [this](int x, int y, int z) { playFrom(view_->mapNumber(), x, y, z); });
 	connect(view_, &MapView::itemClicked, this, [this](int item) {
 		if (item >= 0)
 			showDetails(view_->mapNumber(), item);
@@ -758,6 +783,35 @@ void MainWindow::buildMenus()
 	entry(file, tr("&Export View as Image..."), this, [this] { exportView(); });
 	file->addSeparator();
 	entry(file, tr("&Quit"), this, [this] { close(); }, QKeySequence::Quit);
+
+	QMenu *game = menuBar()->addMenu(tr("&Game"));
+	entry(game, tr("&Start, or Start Again, with What Was Saved (F5)"), this, [this] { testInPort(); });
+	entry(game, tr("&Play from Here"), this, [this] {
+		int x, y, z;
+		if (view_->standingAt(x, y, z))
+			playFrom(view_->mapNumber(), x, y, std::min(z, 249));
+		else
+			statusBar()->showMessage(tr("Select an item, or point at a place on the map: the Avatar is put there."), 8000);
+	}, QKeySequence(Qt::SHIFT | Qt::Key_F5));
+	game->addSeparator();
+	auto check = [&](const QString &text, const QString &setting) {
+		QAction *a = game->addAction(text);
+		a->setCheckable(true);
+		a->setChecked(QSettings().value(setting, true).toBool());
+		connect(a, &QAction::toggled, this, [setting](bool on) { QSettings().setValue(setting, on); });
+		return a;
+	};
+	follow_ = check(tr("&Follow the Avatar"), "live/follow");
+	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+	connect(follow_, &QAction::toggled, this, [this] {
+		followed_ = QPoint(-1, -1);
+		liveMoved();
+	});
+	showState_ = check(tr("Show What &Changed in the Game"), "live/state");
+	live_->wantState(showState_->isChecked());
+	connect(showState_, &QAction::toggled, live_, &LiveLink::wantState);
+	game->addSeparator();
+	entry(game, tr("Open the Running Game's &Last Save"), this, [this] { openLastSave(); });
 
 	QMenu *edit = menuBar()->addMenu(tr("&Edit"));
 	QAction *undo = editor_->undo()->createUndoAction(this, tr("&Undo"));
@@ -1501,10 +1555,111 @@ void MainWindow::testInPort()
 {
 	if (!world_)
 		return;
-	if (!askToSave(tr("testing")))
+	const bool running = live_->connected();
+	const LiveLink::Where at = live_->where();
+	if (!askToSave(tr("testing")) || world_->dirty())
 		return;
-	if (world_->dirty())
+	bool back = false;
+	if (running && live_->connected())
+	{
+		QMessageBox box(QMessageBox::Question, tr("U8 Editor"), tr("The game is running. Start it again from what was "
+			"saved? What was done in it since its last save is lost."), QMessageBox::Cancel, this);
+		QPushButton *here = at.map > 0 ? box.addButton(tr("Start &Again Where the Avatar Is"), QMessageBox::AcceptRole) : nullptr;
+		QPushButton *anew = box.addButton(tr("Start &Again"), QMessageBox::AcceptRole);
+		box.setDefaultButton(here ? here : anew);
+		box.exec();
+		if (box.clickedButton() != here && box.clickedButton() != anew)
+			return;
+		back = here && box.clickedButton() == here;
+	}
+	if (startGame() && back)
+		live_->goTo(at.map, at.x, at.y, at.z);
+}
+
+void MainWindow::playFrom(int map, int x, int y, int z)
+{
+	if (!world_)
 		return;
+	if (!live_->connected())
+	{
+		if (!askToSave(tr("testing")) || world_->dirty() || !startGame())
+			return;
+	}
+	else if (world_->dirty())
+		statusBar()->showMessage(tr("The running game does not have the changes made since it started (F5 starts it again)."), 8000);
+	live_->goTo(map, x, y, z);
+	showLive();
+}
+
+QString MainWindow::lastSave(const QString &home)
+{
+	if (home.isEmpty())
+		return QString();
+	for (const QFileInfo &f : QDir(QDir(home).filePath("SAVEGAME")).entryInfoList({"U8SAVE.*"}, QDir::Files, QDir::Time))
+		if (f.suffix() != QLatin1String("000"))
+			return f.filePath();
+	return QString();
+}
+
+void MainWindow::openLastSave()
+{
+	const QString save = lastSave(testHome_);
+	if (!world_ || save.isEmpty())
+	{
+		QMessageBox::information(this, tr("U8 Editor"), tr("No game was saved in a game started from here. Save in the game, "
+			"then open it with this."));
+		return;
+	}
+	if (!askToSave(tr("opening another saved game")))
+		return;
+	QString error;
+	if (!loadWorld(world_->dataDir(), save, &error))
+		QMessageBox::warning(this, tr("U8 Editor"), error);
+	else
+		statusBar()->showMessage(tr("Opened %1. F5 starts a new game from it.").arg(QDir::toNativeSeparators(save)), 10000);
+}
+
+void MainWindow::liveMoved()
+{
+	const LiveLink::Where &w = live_->where();
+	if (!world_ || !live_->playing())
+		return;
+	const QPoint at(w.x, w.y);
+	if (follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton
+		&& (view_->mapNumber() != w.map || at != followed_) && openMap(w.map))
+	{
+		followed_ = at;
+		view_->centerOn(MapRender::toScreen(w.x, w.y, w.z));
+	}
+	LiveOverlay o;
+	o.map = w.map;
+	o.x = w.x;
+	o.y = w.y;
+	o.z = w.z;
+	o.cx = w.cx;
+	o.cy = w.cy;
+	o.cz = w.cz;
+	if (view_->mapNumber() == w.map)
+		o.items = live_->changed(*world_, w.map);
+	view_->setLive(o);
+	showLive();
+}
+
+void MainWindow::showLive()
+{
+	const LiveLink::Where &w = live_->where();
+	QString text;
+	if (live_->going())
+		text = tr("Game: the Avatar goes there once the player has control");
+	else if (live_->playing())
+		text = tr("Game: %1, %2, %3, %4").arg(Names::mapShort(w.map)).arg(w.x).arg(w.y).arg(w.z);
+	else if (live_->connected())
+		text = tr("Game: in a menu, or loading");
+	liveLabel_->setText(text);
+}
+
+bool MainWindow::startGame()
+{
 	// The port of source/ (u8port): beside the editor, or where build puts it. The older port, Ultima8,
 	// takes other options.
 #ifdef Q_OS_WIN
@@ -1525,14 +1680,22 @@ void MainWindow::testInPort()
 	{
 		program = QFileDialog::getOpenFileName(this, tr("Where is the port (%1)?").arg(name));
 		if (program.isEmpty())
-			return;
+			return false;
 	}
 	QSettings().setValue("portProgram", program);
 
-	QDir home(QDir::temp().filePath("u8edit-test-home"));
+	// A folder of its own, but not the one the game still runs in, nor the one the open save is in.
+	const QString save = world_->saveSource();
+	QDir home;
+	for (int i = 1; ; i++)
+	{
+		home.setPath(QDir::temp().filePath(i == 1 ? QStringLiteral("u8edit-test-home") : QStringLiteral("u8edit-test-home-%1").arg(i)));
+		if (!(live_->connected() && home.path() == testHome_) && !(save + '/').startsWith(home.path() + '/'))
+			break;
+	}
+	live_->quitGame();
 	home.removeRecursively();
 	home.mkpath("SAVEGAME");
-	const QString save = world_->saveSource();
 	const QString start = home.filePath("SAVEGAME/U8SAVE.000");
 	if (!save.isEmpty() && QFileInfo(save).isDir())
 	{
@@ -1545,20 +1708,40 @@ void MainWindow::testInPort()
 	}
 	else if (!save.isEmpty())
 		QFile::copy(save, start);
+	testHome_ = home.path();
+	followed_ = QPoint(-1, -1);
+	QStringList args = {"--data", world_->dataDir(), "--home", home.path()};
+	const QString log = home.filePath("port.log");
 	QString error;
-	if (!startPort(program, {"--data", world_->dataDir(), "--home", home.path()}, home.filePath("port.log"), &error))
+	bool ok = false;
+	if (live_->listen())
+		ok = startPort(program, args + QStringList{"--link", QString::number(live_->port())}, log, &error, live_->token());
+	const bool linked = ok;
+	// A port from before the link takes no such option.
+	if (!ok)
+		ok = startPort(program, args, log, &error);
+	if (!ok)
 		QMessageBox::warning(this, tr("U8 Editor"), error);
 	else
-		statusBar()->showMessage(tr("Started the port on a new game from the saved files."), 8000);
+		statusBar()->showMessage(linked ? tr("Started the port on a new game from the saved files.")
+			: tr("Started the port on a new game from the saved files, without the link to it: this port has none."), 8000);
+	return ok;
 }
 
-bool MainWindow::startPort(const QString &program, const QStringList &args, const QString &log, QString *error)
+bool MainWindow::startPort(const QString &program, const QStringList &args, const QString &log, QString *error,
+	const QString &token)
 {
 	// Without a parent: closing the editor leaves the game running.
 	auto *port = new QProcess;
 	port->setStandardOutputFile(log);
 	port->setStandardErrorFile(log, QIODevice::Append);
 	port->setStandardInputFile(QProcess::nullDevice());
+	if (!token.isEmpty())
+	{
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert("U8PORT_LINK_TOKEN", token);
+		port->setProcessEnvironment(env);
+	}
 	port->start(program, args);
 	// One that cannot play says so at once.
 	const bool ended = !port->waitForStarted(5000) || port->waitForFinished(1500);

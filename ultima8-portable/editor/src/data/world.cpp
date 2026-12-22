@@ -985,9 +985,14 @@ bool World::dirty() const
 
 int World::flag(int bit, int width) const
 {
-	if (bit < 0 || width < 1 || width > 16 || bit / 8 + 4 > flags_.size())
+	return flagIn(flags_, bit, width);
+}
+
+int World::flagIn(const QByteArray &bytes, int bit, int width)
+{
+	if (bit < 0 || width < 1 || width > 16 || bit / 8 + 4 > bytes.size())
 		return 0;
-	const char *p = flags_.constData() + bit / 8;
+	const char *p = bytes.constData() + bit / 8;
 	const uint32_t word = read32(p);
 	const uint32_t mask = ((1u << width) - 1) << (bit & 7);
 	return int(int16_t((word & mask) >> (bit & 7)));

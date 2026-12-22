@@ -15,12 +15,13 @@ EVENTS = {'new', 'start', 'step', 'save', 'restore', 'teleport', 'level', 'get',
           'death', 'resurrect', 'ending'}
 
 
-def play(port, data, session, out, log):
+def play(port, data, session, out, log, more=()):
     shutil.copytree(data / 'SAVEGAME', out / 'SAVEGAME')
     for p in out.rglob('*'):
         p.chmod(p.stat().st_mode | 0o200)
     cmd = [str(port), '--data', str(data), '--home', str(out), '--hidden', '--no-audio', '--replay',
            str(ROOT / 'tests' / 'replay' / f'{session}.rec')]
+    cmd += more
     if log:
         cmd += ['--journey', str(out.parent / f'{out.name}.jsonl')]
     with open(out.parent / f'{out.name}.log', 'w') as f:

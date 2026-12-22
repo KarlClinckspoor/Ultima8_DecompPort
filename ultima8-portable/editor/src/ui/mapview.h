@@ -9,6 +9,16 @@
 
 #include "ui/maprender.h"
 
+// What a running game shows on the map: where the Avatar and the screen are, and the items that are not
+// as the map has them (LiveLink).
+struct LiveOverlay
+{
+	int map = -1;
+	int x = 0, y = 0, z = 0;		// the Avatar
+	int cx = 0, cy = 0, cz = 0;		// the camera
+	QVector<MapItem> items;
+};
+
 class MapView : public QWidget
 {
 	Q_OBJECT
@@ -42,6 +52,11 @@ public:
 	// what is under the pointer. False when there is no such place.
 	bool standingAt(int &x, int &y, int &z) const;
 	void stopPlacing();
+	// Drawn over the map it is on; none with map -1.
+	void setLive(const LiveOverlay &live);
+	const LiveOverlay &live() const { return live_; }
+	// A mouse button is held or a shape is being placed: no time to change the map.
+	bool busy() const { return drag_ != None || placing_; }
 	bool placing() const { return placing_; }
 	void setPlaceBlock(QSize columnsRows);
 	// The items a click would place now (empty when the pointer is off the map).
@@ -89,6 +104,8 @@ signals:
 	void placeRequested(const QVector<MapItem> &items);
 	void placingStopped();
 	void actionRequested(int action);
+	// Play the game with the Avatar here.
+	void playRequested(int x, int y, int z);
 	void viewChanged();
 	void overviewChanged();
 	void status(const QString &text);
@@ -107,6 +124,11 @@ protected:
 
 private:
 	void draw(QPainter &p, QSize size);
+	void drawLive(QPainter &p) const;
+	// The running game's item drawn at the pointer, or -1.
+	int liveAt(QPointF widget) const;
+	// The place on top of what is under the pointer.
+	void placeUnder(QPointF widget, int item, int &x, int &y, int &z) const;
 	QPointF toMap(QPointF widget) const;
 	void remakeOverview();
 	// The move a drag of the mouse by delta (widget pixels) stands for, in world units.
@@ -119,6 +141,7 @@ private:
 	const XRay *activeXRay() const { return xray_.on && xrayInside_ ? &xray_ : nullptr; }
 
 	MapRender render_;
+	LiveOverlay live_;
 	LayerOptions options_;
 	XRay xray_;
 	bool xrayInside_ = false;
