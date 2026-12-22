@@ -99,6 +99,8 @@ void MapView::setOptions(const LayerOptions &o)
 	old.eggRanges = o.eggRanges;
 	old.labels = o.labels;
 	old.heights = o.heights;
+	old.globBorders = o.globBorders;
+	old.playerView = o.playerView;
 	if (old != o)
 		remakeOverview();
 	update();
@@ -225,13 +227,46 @@ void MapView::showItem(int item, bool sel)
 		setPrimary(item);
 }
 
-void MapView::startPlacing(int shape, int frame)
+bool MapView::standingAt(int &x, int &y, int &z) const
+{
+	if (!render_.world())
+		return false;
+	const auto &items = render_.world()->map(render_.mapNumber()).items;
+	if (placing_)
+	{
+		x = place_.x;
+		y = place_.y;
+		z = place_.z;
+		return placeValid_;
+	}
+	if (selected_ >= 0 && selected_ < int(items.size()) && items[selected_].onMap())
+	{
+		const bool moving = drag_ == MoveItem && moved_;
+		x = std::clamp(items[selected_].x + (moving ? dragDx_ : 0), 0, 0x7fff);
+		y = std::clamp(items[selected_].y + (moving ? dragDy_ : 0), 0, 0x7fff);
+		z = std::clamp(items[selected_].z + (moving ? dragDz_ : 0), 0, 0xfa);
+		return true;
+	}
+	if (!pointerInside_)
+		return false;
+	// Standing on what is under the pointer.
+	z = 0;
+	if (hovered_ >= 0 && hovered_ < int(items.size()))
+		z = std::min(250, items[hovered_].z + render_.world()->shapes().type(items[hovered_].shape).zSize * 8);
+	const QPointF w = MapRender::toWorld(toMap(pointer_), z);
+	x = std::clamp(int(w.x()), 0, 0x7fff);
+	y = std::clamp(int(w.y()), 0, 0x7fff);
+	return true;
+}
+
+void MapView::startPlacing(int shape, int frame, int quality)
 {
 	placing_ = true;
 	placeValid_ = false;
 	place_ = MapItem();
 	place_.shape = uint16_t(shape);
 	place_.frame = uint8_t(frame);
+	place_.quality = uint16_t(quality);
 	placeLift_ = 0;
 	setCursor(Qt::CrossCursor);
 	updatePlacement(mapFromGlobal(QCursor::pos()));
@@ -409,6 +444,7 @@ void MapView::draw(QPainter &p, QSize size)
 	ov.hovered = drag_ == None ? hovered_ : -1;
 	ov.highlight = highlight_;
 	ov.related = related_;
+	ov.standing = options_.playerView && standingAt(ov.x, ov.y, ov.z);
 	render_.paintOverlays(p, area, options_, zoom_, ov);
 	if (movingItems)
 	{
@@ -426,7 +462,12 @@ void MapView::draw(QPainter &p, QSize size)
 	{
 		const QVector<MapItem> items = placement();
 		for (const MapItem &it : items)
+		{
+			// A glob egg shows what it would put down.
+			if (render_.world()->shapes().type(it.shape).family == FamilyGlobEgg)
+				render_.paintGroupGhost(p, render_.world()->globItems(it.quality, it), 0.8);
 			render_.paintGhost(p, it, 0.7, zoom_);
+		}
 		// The heights stay on while placing: the new item's, as well as those of what is under it.
 		if (options_.heights && !items.isEmpty())
 			render_.paintItemHeights(p, items.last(), zoom_);
@@ -497,6 +538,8 @@ void MapView::mousePressEvent(QMouseEvent *e)
 void MapView::mouseMoveEvent(QMouseEvent *e)
 {
 	const QPointF here = e->position();
+	pointer_ = here;
+	pointerInside_ = true;
 	if (xray_.on)
 	{
 		xray_.center = toMap(here);
@@ -542,6 +585,8 @@ void MapView::mouseMoveEvent(QMouseEvent *e)
 	const QPointF m = toMap(here);
 	QString text;
 	const int item = pickAt(here);
+	if (options_.playerView && selected_ < 0)
+		update();
 	if (item != hovered_)
 	{
 		hovered_ = item;
@@ -697,6 +742,7 @@ void MapView::leaveEvent(QEvent *)
 	if (placing_)
 		placeValid_ = false;
 	xrayInside_ = false;
+	pointerInside_ = false;
 	if (hovered_ >= 0)
 		hovered_ = -1;
 	update();

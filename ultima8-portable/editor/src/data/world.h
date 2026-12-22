@@ -2,6 +2,7 @@
 // the statistics the game keeps elsewhere. It can be changed and written back.
 #pragma once
 
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QVector>
@@ -153,6 +154,10 @@ public:
 	// GLOB.FLX: its records (a 16-bit count, then x, y, z, a 16-bit shape and a frame an item).
 	int globCount() const { return globs_.count(); }
 	QByteArray globRecord(int glob) const { return globs_.record(glob); }
+	// The items glob puts down for an egg at this place.
+	QVector<MapItem> globItems(int glob, const MapItem &egg) const;
+	// How many glob eggs, on every map, have each glob.
+	QHash<int, int> globUses() const;
 	// Puts bytes in glob's record (empty bytes empty it), and makes the items of every glob egg of
 	// that glob again.
 	void setGlobRecord(int glob, const QByteArray &bytes);

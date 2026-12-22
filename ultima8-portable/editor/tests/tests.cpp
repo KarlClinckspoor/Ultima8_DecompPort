@@ -22,6 +22,7 @@
 #include "ui/gamedata.h"
 #include "ui/itempanel.h"
 #include "ui/shapebrowser.h"
+#include "ui/globpicker.h"
 #include "ui/mainwindow.h"
 #include "ui/translatedialog.h"
 #include "ui/mapview.h"
@@ -160,6 +161,7 @@ private slots:
 	void sprites();
 	void breakApartGlob();
 	void makeGlobs();
+	void globViews();
 
 private:
 	QTemporaryDir temp_;
@@ -2729,6 +2731,173 @@ static QVector<QVector<int>> globItemsOf(const World &w, int map, int egg)
 			out << QVector<int>{g.x, g.y, g.z, g.shape, g.frame};
 	std::sort(out.begin(), out.end());
 	return out;
+}
+
+// The globs as pictures, placed and given to an egg; the border around each glob egg; the player's
+// view. U8_GLOB_SHOT=<file> saves pictures (file, and file with .picker before its ending).
+void Tests::globViews()
+{
+	MainWindow window;
+	window.resize(1500, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	const auto &items = w.map(3).items;
+	MapView *view = window.mapView();
+	GlobPicker *picker = window.globPicker();
+
+	// Every glob that holds something is listed, but 0, which the game takes for none.
+	picker->window()->show();
+	int full = 0, busiest = 0;
+	const QHash<int, int> uses = w.globUses();
+	for (int g = 1; g < w.globCount(); g++)
+		full += w.globRecord(g).size() > 2;
+	for (auto u = uses.cbegin(); u != uses.cend(); ++u)
+		if (u.key() > 0 && u.value() > uses.value(busiest))
+			busiest = u.key();
+	QCOMPARE(picker->model()->rowCount(), full);
+	QVERIFY(w.globItems(0, MapItem()).isEmpty());
+	picker->setFilter(QString::number(busiest));
+	QCOMPARE(picker->model()->rowCount(), 1);
+	QCOMPARE(picker->model()->globAt(0), busiest);
+	const int shape = w.globItems(busiest, MapItem()).first().shape;
+	picker->setFilter(QStringLiteral("shape:%1").arg(shape));
+	QVERIFY(picker->model()->rowOf(busiest) >= 0 && picker->model()->rowCount() < full);
+	// showGlob clears a filter that hides the glob.
+	picker->setFilter(QStringLiteral("nothing has this name"));
+	QCOMPARE(picker->model()->rowCount(), 0);
+	picker->showGlob(busiest);
+	QCOMPARE(picker->glob(), busiest);
+	const QImage picture = MapRender::picture(w.shapes(), w.globItems(busiest, MapItem()), QSize(128, 128));
+	QSet<QRgb> colors;
+	for (int y = 0; y < 128; y++)
+		for (int x = 0; x < 128; x++)
+			colors << picture.pixel(x, y);
+	QVERIFY(colors.size() > 5);
+
+	// Placed: the egg has the glob and puts its items down; undo takes both away.
+	picker->window()->hide();
+	view->setZoom(1);
+	emit picker->placeRequested(busiest);
+	const QPoint at = view->rect().center();
+	QTest::mouseMove(view, at + QPoint(3, 3));
+	QTest::mouseMove(view, at);
+	QCOMPARE(view->placement().size(), 1);
+	QCOMPARE(int(view->placement().first().quality), busiest);
+	const QImage ghost = view->grabView();
+	if (const QString shot = qEnvironmentVariable("U8_GLOB_SHOT"); !shot.isEmpty())
+		QVERIFY(ghost.save(QString(shot).replace(QStringLiteral(".png"), QStringLiteral(".placing.png"))));
+	const size_t before = items.size();
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at);
+	QTest::keyClick(view, Qt::Key_Escape);
+	int egg = -1;
+	for (size_t i = before; i < items.size() && egg < 0; i++)
+		if (items[i].source != MapItem::Glob)
+			egg = int(i);
+	QVERIFY(egg >= 0);
+	QCOMPARE(int(items[egg].quality), busiest);
+	QCOMPARE(int(globItemsOf(w, 3, egg).size()), int(w.globItems(busiest, items[egg]).size()));
+
+	// Given to an egg, also with one of the items it put down selected.
+	int other = -1;
+	for (int i = 0; i < picker->model()->rowCount() && other < 0; i++)
+		if (picker->model()->globAt(i) != busiest)
+			other = picker->model()->globAt(i);
+	int part = -1;
+	for (size_t i = 0; i < items.size() && part < 0; i++)
+		if (!items[i].deleted && items[i].source == MapItem::Glob && items[i].parent == egg)
+			part = int(i);
+	QVERIFY(other > 0 && part >= 0);
+	view->select(part);
+	emit picker->useRequested(other);
+	QCOMPARE(int(items[egg].quality), other);
+	QCOMPARE(int(globItemsOf(w, 3, egg).size()), int(w.globItems(other, items[egg]).size()));
+	window.editor()->undo()->undo();
+	QCOMPARE(int(items[egg].quality), busiest);
+	window.editor()->undo()->undo();
+	QVERIFY(items[egg].deleted && globItemsOf(w, 3, egg).isEmpty());
+
+	// Each egg has a border, and all it puts down stands inside.
+	MapRender r;
+	r.build(w, 3);
+	int eggs = 0;
+	for (size_t i = 0; i < items.size(); i++)
+	{
+		const bool isEgg = items[i].onMap() && items[i].source != MapItem::Glob &&
+			w.shapes().type(items[i].shape).family == FamilyGlobEgg;
+		if (!isEgg)
+			continue;
+		eggs++;
+		QVERIFY(r.globBorder(int(i)).size() >= 2);
+	}
+	QVERIFY(eggs > 100);
+	QHash<int, QRectF> boxes;
+	for (const auto &e : r.entries())
+		if (items[e.item].source == MapItem::Glob)
+		{
+			const int owner = items[e.item].parent;
+			if (!boxes.contains(owner))
+				boxes[owner] = r.globBorder(owner).boundingRect().adjusted(-0.01, -0.01, 0.01, 0.01);
+			QVERIFY(boxes[owner].contains(QPointF(e.sx, e.sy)));
+			QVERIFY(boxes[owner].contains(QPointF(e.sx - e.xd, e.sy - e.xd / 2.0 - e.zd)));
+		}
+
+	// The player's view: 320 by 200 around the place, and the regions the game runs (fifteen rows
+	// of three or four, less the corners).
+	QCOMPARE(MapRender::playerScreen(4096, 4096, 8), QRectF(-160, 1024 - 8 - 100, 320, 200));
+	// The camera is on the middle of the Avatar's box.
+	const TypeInfo &avatar = w.shapes().type(1);
+	int cx = 4096, cy = 4096, cz = 8;
+	MapRender::toCamera(w.shapes(), cx, cy, cz);
+	QCOMPARE(cx, 4096 - avatar.xSize * 4);
+	QCOMPARE(cz, 8 + avatar.zSize * 4);
+	int running = 0;
+	for (int x = 0; x < 64; x++)
+		for (int y = 0; y < 64; y++)
+			running += MapRender::regionRuns(x, y, 16384, 16384);
+	int wanted = 0;
+	for (int sum = -7; sum <= 7; sum++)
+		for (int diff = -3; diff <= 3; diff++)
+			wanted += !((sum + diff) & 1) && !(std::abs(sum) == 7 && std::abs(diff) == 3);
+	QCOMPARE(running, wanted);
+	int x, y, z;
+	view->select(egg = -1);
+	QTest::mouseMove(view, at + QPoint(5, 5));
+	QVERIFY(view->standingAt(x, y, z));
+	const QPointF seen = MapRender::toScreen(x, y, z);
+	const QPointF under = view->visibleArea().center() + QPointF(5, 5) / view->zoom();
+	QVERIFY(std::abs(seen.x() - under.x()) <= 2 && std::abs(seen.y() - under.y()) <= 2);
+	int npc = -1;
+	for (size_t i = 0; i < items.size() && npc < 0; i++)
+		if (items[i].onMap() && items[i].source == MapItem::Npc)
+			npc = int(i);
+	QVERIFY(npc >= 0);
+	view->showItem(npc, true);
+	QVERIFY(view->standingAt(x, y, z));
+	QCOMPARE(x, int(items[npc].x));
+	QCOMPARE(z, int(items[npc].z));
+
+	// Both change the picture, and only while they are on.
+	view->setZoom(0.6);
+	const QImage plain = view->grabView();
+	LayerOptions o = view->options();
+	o.globBorders = true;
+	view->setOptions(o);
+	const QImage borders = view->grabView();
+	QVERIFY(borders != plain);
+	o.playerView = true;
+	view->setOptions(o);
+	QVERIFY(view->grabView() != borders);
+	if (const QString shot = qEnvironmentVariable("U8_GLOB_SHOT"); !shot.isEmpty())
+	{
+		QVERIFY(view->grabView().save(shot));
+		QVERIFY(picker->grab().save(QString(shot).replace(QStringLiteral(".png"), QStringLiteral(".picker.png"))));
+	}
+	o.globBorders = o.playerView = false;
+	view->setOptions(o);
+	QCOMPARE(view->grabView(), plain);
 }
 
 // Fixed items made into globs, one a region: the eggs put down the same items, the originals go,

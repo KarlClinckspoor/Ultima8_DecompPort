@@ -26,6 +26,8 @@ struct LayerOptions
 	int roof = 255;				// items without the draw flag show only below this height
 	qreal opacity[4] = {1, 1, 1, 1};	// of fixed, movable, glob and NPC items (MapItem::Source)
 	bool heights = false;		// the bottom and top of the selected and pointed at items
+	bool globBorders = false;	// a border around each glob egg and what it puts down
+	bool playerView = false;	// what the player sees, and what the game runs, from a place
 	bool collision = false;		// each item as the box the game moves and collides with, not its picture
 
 	bool operator==(const LayerOptions &o) const;
@@ -51,6 +53,8 @@ struct Overlay
 	int hovered = -1;			// under the pointer
 	int highlight = -1;			// named in a list being looked at
 	QVector<int> related;		// the doors a key opens, the keys of a door, an egg's partner
+	bool standing = false;		// with playerView: the Avatar would be at this place
+	int x = 0, y = 0, z = 0;
 };
 
 class MapRender
@@ -76,6 +80,19 @@ public:
 	void build(const World &world, int map);
 	int mapNumber() const { return map_; }
 	const World *world() const { return world_; }
+	// Items by themselves (a glob's), drawn as large as fits in size but no larger than life.
+	static QImage picture(const Shapes &shapes, const QVector<MapItem> &items, QSize size);
+	// The screen (320 by 200) when the camera is on this place, in screen pixels of the map
+	// (Camera::move_to).
+	static QRectF playerScreen(int x, int y, int z);
+	// Moves a place the Avatar stands at to where the camera is then: the middle of the Avatar's
+	// box, not its feet (Camera::position).
+	static void toCamera(const Shapes &shapes, int &x, int &y, int &z);
+	// Whether the game runs the 512-unit region (rx, ry) while the camera is at x, y: its glob
+	// eggs put down, its items moving (RegionRectangle::isNeeded).
+	static bool regionRuns(int rx, int ry, int x, int y);
+	// The border around a glob egg and what it puts down, in screen pixels; empty for others.
+	QPolygonF globBorder(int egg) const;
 	QRect bounds() const { return bounds_; }
 	const std::vector<Entry> &entries() const { return entries_; }
 	// The entry drawing item, or -1.
@@ -87,7 +104,9 @@ public:
 	void paint(QPainter &p, const QRectF &area, const LayerOptions &o, const QSet<int> &skip = QSet<int>(),
 		const XRay *xray = nullptr) const;
 	// One item drawn by itself where its fields put it, over the rest, with its outline.
-	void paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale) const;
+	void paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale, bool outline = true) const;
+	// Items not on the map, over the rest, in the order they hide each other.
+	void paintGroupGhost(QPainter &p, const QVector<MapItem> &items, qreal opacity) const;
 	// The bottom and top of an item that need not be on the map (one being placed).
 	void paintItemHeights(QPainter &p, const MapItem &item, qreal scale) const;
 	// Egg ranges and labels, the selected items' outlines, heights, and the lines from teleport
@@ -119,6 +138,9 @@ private:
 	enum { Cell = 256 };
 	void sort();
 	void index();
+	void findGlobs();
+	void paintGlobBorders(QPainter &p, const QRectF &area, qreal scale, const Overlay &ov) const;
+	void paintPlayerView(QPainter &p, qreal scale, const Overlay &ov) const;
 	void paintHeights(QPainter &p, const Entry &e, const MapItem &it, qreal scale) const;
 	std::vector<int> candidates(const QRect &area) const;
 
@@ -127,6 +149,13 @@ private:
 	QRect bounds_;
 	std::vector<Entry> entries_;		// in drawing order
 	std::vector<int> entryOfItem_;
+	struct GlobBorder
+	{
+		int egg = -1;
+		QPolygonF line;
+		QRectF rect;
+	};
+	std::vector<GlobBorder> globBorders_;
 	int cellsX_ = 0, cellsY_ = 0;
 	std::vector<std::vector<int>> cells_;	// entry numbers, ascending
 };

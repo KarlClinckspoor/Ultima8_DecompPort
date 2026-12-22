@@ -13,7 +13,7 @@ bool LayerOptions::operator==(const LayerOptions &o) const
 {
 	return fixed == o.fixed && nonFixed == o.nonFixed && globs == o.globs && npcs == o.npcs &&
 		editorItems == o.editorItems && invisible == o.invisible && eggRanges == o.eggRanges &&
-		labels == o.labels && roof == o.roof && heights == o.heights && collision == o.collision &&
+		labels == o.labels && globBorders == o.globBorders && playerView == o.playerView && roof == o.roof && heights == o.heights && collision == o.collision &&
 		std::equal(std::begin(opacity), std::end(opacity), std::begin(o.opacity));
 }
 
@@ -85,6 +85,7 @@ void MapRender::build(const World &world, int map)
 		bounds_ = QRect(-512, 4096 - 256, 1024, 512);
 	sort();
 	index();
+	findGlobs();
 }
 
 int MapRender::entryOf(int item) const
@@ -442,7 +443,7 @@ static MapRender::Entry entryFor(const Shapes &shapes, const MapItem &it)
 
 static void outlineBox(QPainter &p, const MapRender::Entry &e);
 
-void MapRender::paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale) const
+void MapRender::paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale, bool outline) const
 {
 	if (!world_)
 		return;
@@ -452,6 +453,8 @@ void MapRender::paintGhost(QPainter &p, const MapItem &item, qreal opacity, qrea
 	p.setOpacity(opacity);
 	p.drawImage(e.rect.topLeft(), e.flip ? e.frame->flipped : e.frame->image);
 	p.setOpacity(1);
+	if (!outline)
+		return;
 	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(QColor(120, 220, 255), 1.5 / scale));
 	outlineBox(p, e);
@@ -583,10 +586,237 @@ static void outlineBox(QPainter &p, const MapRender::Entry &e)
 	p.drawLine(txy, tx);
 }
 
+QImage MapRender::picture(const Shapes &shapes, const QVector<MapItem> &items, QSize size)
+{
+	QImage img(size, QImage::Format_ARGB32_Premultiplied);
+	img.fill(QColor(16, 16, 20));
+	MapRender r;
+	for (const MapItem &it : items)
+	{
+		const Entry e = entryFor(shapes, it);
+		if (!e.frame)
+			continue;
+		r.entries_.push_back(e);
+		r.bounds_ = r.bounds_.united(e.rect);
+	}
+	if (r.bounds_.isEmpty())
+		return img;
+	r.sort();
+	QPainter p(&img);
+	const qreal s = std::min({1.0, size.width() / qreal(r.bounds_.width()), size.height() / qreal(r.bounds_.height())});
+	p.setRenderHint(QPainter::SmoothPixmapTransform, s < 1);
+	p.translate(size.width() / 2.0, size.height() / 2.0);
+	p.scale(s, s);
+	p.translate(-QRectF(r.bounds_).center());
+	for (const Entry &e : r.entries_)
+		drawEntry(p, e, 1);
+	return img;
+}
+
+void MapRender::paintGroupGhost(QPainter &p, const QVector<MapItem> &items, qreal opacity) const
+{
+	if (!world_)
+		return;
+	MapRender r;
+	for (const MapItem &it : items)
+	{
+		const Entry e = entryFor(world_->shapes(), it);
+		if (!e.frame)
+			continue;
+		r.entries_.push_back(e);
+		r.bounds_ = r.bounds_.united(e.rect);
+	}
+	if (r.bounds_.isEmpty())
+		return;
+	r.sort();
+	for (const Entry &e : r.entries_)
+		drawEntry(p, e, opacity);
+}
+
+QRectF MapRender::playerScreen(int x, int y, int z)
+{
+	return QRectF((x >> 2) - (y >> 2) - 160, (x >> 3) + (y >> 3) - z - 100, 320, 200);
+}
+
+void MapRender::toCamera(const Shapes &shapes, int &x, int &y, int &z)
+{
+	const TypeInfo &t = shapes.type(1);
+	// TypeFlag::getFootpad's display list units, taken from world x and y as they are.
+	x = std::max(0, x - (t.xSize * 8 >> 1));
+	y = std::max(0, y - (t.ySize * 8 >> 1));
+	z = std::min(255, z + (t.zSize * 8 >> 1));
+}
+
+bool MapRender::regionRuns(int rx, int ry, int x, int y)
+{
+	if (rx < 0 || rx >= 64 || ry < 0 || ry >= 64)
+		return false;
+	const int cx = x >> 9, cy = y >> 9;
+	const int sum = std::abs(rx + ry - cx - cy), diff = std::abs(rx - ry - cx + cy);
+	// The corners are left out.
+	return sum <= 7 && diff <= 3 && !(sum == 7 && diff == 3);
+}
+
+// The smallest convex outline around points.
+static QPolygonF hullOf(QVector<QPointF> pts)
+{
+	std::sort(pts.begin(), pts.end(), [](const QPointF &a, const QPointF &b) {
+		return a.x() < b.x() || (a.x() == b.x() && a.y() < b.y());
+	});
+	pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
+	if (pts.size() < 3)
+		return QPolygonF(pts);
+	auto turn = [](const QPointF &o, const QPointF &a, const QPointF &b) {
+		return (a.x() - o.x()) * (b.y() - o.y()) - (a.y() - o.y()) * (b.x() - o.x());
+	};
+	QPolygonF hull;
+	for (int pass = 0; pass < 2; pass++)
+	{
+		const int start = int(hull.size());
+		for (const QPointF &q : pts)
+		{
+			while (hull.size() >= start + 2 && turn(hull[hull.size() - 2], hull.last(), q) <= 0)
+				hull.removeLast();
+			hull << q;
+		}
+		hull.removeLast();	// the other pass starts with it
+		std::reverse(pts.begin(), pts.end());
+	}
+	return hull;
+}
+
+void MapRender::findGlobs()
+{
+	globBorders_.clear();
+	const auto &items = world_->map(map_).items;
+	QHash<int, QVector<QPointF>> corners;
+	for (const Entry &e : entries_)
+	{
+		const MapItem &it = items[e.item];
+		const int egg = it.source == MapItem::Glob ? it.parent : e.family == FamilyGlobEgg ? e.item : -1;
+		if (egg < 0)
+			continue;
+		QVector<QPointF> &pts = corners[egg];
+		const qreal xd = e.xd, yd = e.yd, zd = e.zd;
+		for (const QPointF &d : {QPointF(0, 0), QPointF(-xd, -xd / 2), QPointF(yd, -yd / 2), QPointF(yd - xd, -(xd + yd) / 2)})
+			pts << QPointF(e.sx, e.sy) + d << QPointF(e.sx, e.sy - zd) + d;
+	}
+	for (auto c = corners.cbegin(); c != corners.cend(); ++c)
+	{
+		GlobBorder b;
+		b.egg = c.key();
+		b.line = hullOf(c.value());
+		b.rect = b.line.boundingRect();
+		globBorders_.push_back(b);
+	}
+	std::sort(globBorders_.begin(), globBorders_.end(), [](const GlobBorder &a, const GlobBorder &b) { return a.egg < b.egg; });
+}
+
+QPolygonF MapRender::globBorder(int egg) const
+{
+	for (const GlobBorder &b : globBorders_)
+		if (b.egg == egg)
+			return b.line;
+	return QPolygonF();
+}
+
+void MapRender::paintGlobBorders(QPainter &p, const QRectF &area, qreal scale, const Overlay &ov) const
+{
+	const auto &items = world_->map(map_).items;
+	auto eggOf = [&](int i) {
+		if (i < 0 || i >= int(items.size()))
+			return -1;
+		return items[i].source == MapItem::Glob ? items[i].parent : i;
+	};
+	const int chosen = eggOf(ov.primary), under = eggOf(ov.hovered);
+	const GlobBorder *last[2] = {nullptr, nullptr};
+	auto draw = [&](const GlobBorder &b, int strong) {
+		// The same glob has the same color everywhere; neighbours mostly differ.
+		QColor c = QColor::fromHsv(items[b.egg].quality * 67 % 360, 170, 255);
+		if (strong)
+		{
+			QColor fill = c;
+			fill.setAlpha(45);
+			p.setBrush(fill);
+		}
+		else
+			p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(c, (strong ? 3 : 1.3) / scale));
+		p.drawPolygon(b.line);
+		// Where the egg itself is.
+		if (const int e = entryOf(b.egg); e >= 0)
+		{
+			p.setBrush(c);
+			p.setPen(Qt::NoPen);
+			p.drawEllipse(QPointF(entries_[e].sx, entries_[e].sy), 2.5 / scale, 2.5 / scale);
+		}
+	};
+	for (const GlobBorder &b : globBorders_)
+	{
+		if (!b.rect.adjusted(-2, -2, 2, 2).intersects(area))
+			continue;
+		if (b.egg == chosen)
+			last[1] = &b;
+		else if (b.egg == under)
+			last[0] = &b;
+		else
+			draw(b, 0);
+	}
+	for (const GlobBorder *b : last)
+		if (b)
+			draw(*b, 1);
+	p.setBrush(Qt::NoBrush);
+}
+
+void MapRender::paintPlayerView(QPainter &p, qreal scale, const Overlay &ov) const
+{
+	if (!ov.standing)
+		return;
+	const QColor running(255, 170, 60), seen(255, 255, 255);
+	// The edges between a region that runs and one that does not, on the ground at the place.
+	QVector<QLineF> edges;
+	int x = ov.x, y = ov.y, z = ov.z;
+	toCamera(world_->shapes(), x, y, z);
+	const int cx = x >> 9, cy = y >> 9;
+	for (int rx = cx - 5; rx <= cx + 5; rx++)
+		for (int ry = cy - 5; ry <= cy + 5; ry++)
+		{
+			if (!regionRuns(rx, ry, x, y))
+				continue;
+			const qreal x0 = rx * 512, y0 = ry * 512, x1 = x0 + 512, y1 = y0 + 512;
+			auto edge = [&](int nx, int ny, qreal ax, qreal ay, qreal bx, qreal by) {
+				if (!regionRuns(nx, ny, x, y))
+					edges << QLineF(toScreen(ax, ay, ov.z), toScreen(bx, by, ov.z));
+			};
+			edge(rx - 1, ry, x0, y0, x0, y1);
+			edge(rx + 1, ry, x1, y0, x1, y1);
+			edge(rx, ry - 1, x0, y0, x1, y0);
+			edge(rx, ry + 1, x0, y1, x1, y1);
+		}
+	p.setPen(QPen(QColor(0, 0, 0, 200), 6 / scale));
+	p.drawLines(edges);
+	p.setPen(QPen(running, 3 / scale));
+	p.drawLines(edges);
+	const QRectF screen = playerScreen(x, y, z);
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(QColor(0, 0, 0, 160), 4 / scale));
+	p.drawRect(screen);
+	p.setPen(QPen(seen, 2 / scale));
+	p.drawRect(screen);
+	// Where the Avatar stands.
+	const QPointF at = toScreen(ov.x, ov.y, ov.z);
+	p.drawLine(at - QPointF(5, 0) / scale, at + QPointF(5, 0) / scale);
+	p.drawLine(at - QPointF(0, 5) / scale, at + QPointF(0, 5) / scale);
+}
+
 void MapRender::paintOverlays(QPainter &p, const QRectF &area, const LayerOptions &o, qreal scale, const Overlay &ov) const
 {
 	const MapData &m = world_->map(map_);
 	const qreal pen = 1.0 / scale;
+	if (o.globBorders)
+		paintGlobBorders(p, area, scale, ov);
+	if (o.playerView)
+		paintPlayerView(p, scale, ov);
 	if (o.editorItems && (o.eggRanges || o.labels))
 	{
 		QFont font = p.font();

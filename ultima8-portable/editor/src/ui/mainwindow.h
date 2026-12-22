@@ -22,6 +22,7 @@ class Editor;
 class FlagsView;
 class GameDataView;
 class ItemList;
+class GlobPicker;
 class ItemPanel;
 class MapView;
 class ManualView;
@@ -54,6 +55,7 @@ public:
 	Editor *editor() const { return editor_; }
 	QTabWidget *tabs() const { return tabs_; }
 	UsecodeView *usecodeView() const { return usecodeView_; }
+	GlobPicker *globPicker() const { return globPicker_; }
 	ScenesView *scenesView() const { return scenes_; }
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
@@ -86,6 +88,10 @@ private:
 	void buildDocks();
 	void fillMapList();
 	void askNewMap();
+	// The globs as pictures, in a window of their own.
+	void showGlobs();
+	// The glob egg selected, or the one that put down the selected item; -1 for none.
+	int selectedGlobEgg() const;
 	void updateMapRow(int map);
 	void applyOptions();
 	void chooseDataDir();
@@ -127,6 +133,8 @@ private:
 	QWidget *searchWindow_;
 	ItemList *itemList_;
 	QDockWidget *itemsDock_;
+	GlobPicker *globPicker_ = nullptr;
+	QWidget *globWindow_ = nullptr;
 	ManualView *manual_ = nullptr;
 	ScenesView *scenes_ = nullptr;
 	std::function<void(const MapItem &)> picked_;	// a click on the map is a place for this, not an item
@@ -136,7 +144,7 @@ private:
 	QLabel *zoomLabel_;
 	QSpinBox *roof_;
 	QComboBox *snap_;
-	QAction *fixed_, *nonFixed_, *globs_, *npcs_, *eggs_, *invisible_, *ranges_, *labels_, *heights_, *collision_;
+	QAction *fixed_, *nonFixed_, *globs_, *npcs_, *eggs_, *invisible_, *ranges_, *labels_, *heights_, *collision_, *globBorders_, *playerView_;
 	QAction *xray_, *fullNames_;
 	QSpinBox *xrayHeight_, *xrayRadius_;
 	QSlider *xrayOpacity_[4];

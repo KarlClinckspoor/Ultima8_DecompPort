@@ -111,6 +111,8 @@ Fade.</p>
 <tr><td>Ctrl+F</td><td>search</td></tr>
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
+<tr><td>Ctrl+Shift+G</td><td>the globs, as pictures</td></tr>
+<tr><td>G, V</td><td>glob borders; the player's view</td></tr>
 <tr><td>Ctrl+I</td><td>the Item window</td></tr>
 <tr><td>F1</td><td>this manual</td></tr>
 </table>
@@ -157,6 +159,12 @@ the world</a>). Try 40 or so inside houses.</li>
 beside it is faded there. <b>Fade</b> sets how much of each layer still shows inside the circle,
 as Opacity does for the whole map; at the left, a layer is left out. A click inside the circle
 passes over what is faded, so what is underneath can be picked.</li>
+<li><b>Glob Borders</b> (G) draws a border around every glob egg and the items it puts down, with a dot where
+the egg stands. The same glob has the same color everywhere. The selected group, and the one under the
+pointer, are filled in.</li>
+<li><b>Player's View</b> (V) shows what the player sees standing at the selected item, or at the pointer when
+nothing is selected. The white box is the screen, 320 by 200. The orange line is the area the game
+runs around it: inside, glob eggs are put down and items move; outside, nothing does.</li>
 <li><b>Heights</b> (H) draws the bottom (blue) and top (orange) of the selected items and of the
 item under the pointer, labelled with their heights. The top is z plus the shape's height.</li>
 </ul>
@@ -686,6 +694,10 @@ used. The ways to change one are:</p>
 <li>Move, copy or delete the <b>egg</b> (the items move with its region, not exactly with it: each
 item goes at the region's corner + 1 + 2 &times; its x and y, and at its z + the egg's z), or give it
 another glob number in the Item window.</li>
+<li><b>Edit &gt; Globs</b> (Ctrl+Shift+G) shows every glob as a picture. Find one by number, by a shape in it
+(<code>shape:82</code>) or by a shape's name, then <b>Place on the Map</b>, or <b>Give to the Selected Egg</b>.
+The Item window's <b>Choose the Glob from Pictures</b> opens it too. While placing, the map shows where the items
+will go: always from the corner of the 512-unit region, wherever in it the egg is.</li>
 <li><b>Edit &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
 egg and puts its items on the map as items of their own, where they were, to change one by one.
 One undo puts the egg back. They then stay loaded the whole time the map is, counting against the

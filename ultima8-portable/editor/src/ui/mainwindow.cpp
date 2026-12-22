@@ -36,6 +36,7 @@
 #include "ui/edits.h"
 #include "ui/flagsview.h"
 #include "ui/gamedata.h"
+#include "ui/globpicker.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
 #include "ui/manualview.h"
@@ -209,6 +210,32 @@ MainWindow::MainWindow()
 		if (editor_->deleteItem(map, item))
 			panel_->showItem(world_.get(), map, holder);
 	});
+	connect(panel_, &ItemPanel::pickGlob, this, [this](int map, int item) {
+		if (map != view_->mapNumber() || view_->selected() != item)
+			goToItem(map, item, true);
+		showGlobs();
+	});
+	connect(globPicker_, &GlobPicker::placeRequested, this, [this](int glob) {
+		const int egg = world_ ? world_->globEggShape() : -1;
+		if (view_->mapNumber() < 0 || egg < 0)
+			return;
+		activateWindow();
+		tabs_->setCurrentWidget(view_);
+		view_->startPlacing(egg, 0, glob);
+	});
+	connect(globPicker_, &GlobPicker::useRequested, this, [this](int glob) {
+		const int egg = selectedGlobEgg();
+		if (egg < 0)
+			return;
+		const int map = view_->mapNumber();
+		MapItem it = world_->map(map).items[egg];
+		it.quality = uint16_t(glob);
+		// What the egg had put down goes, and with it a selection of one of those items.
+		if (view_->selected() != egg)
+			goToItem(map, egg, true);
+		editor_->editItem(map, egg, it, tr("Give glob %1 to the egg").arg(glob));
+	});
+	connect(view_, &MapView::selectionChanged, this, [this] { globPicker_->setEgg(view_->mapNumber(), selectedGlobEgg()); });
 	connect(panel_, &ItemPanel::nudge, this, [this](int dx, int dy, int dz) {
 		if (panel_->item() >= 0)
 			editor_->moveItems(panel_->map(), selectionWith(panel_->map(), panel_->item()), dx, dy, dz);
@@ -272,6 +299,7 @@ MainWindow::MainWindow()
 		view_->refresh();
 		panel_->refresh();
 		shapes_->refreshShape();
+		globPicker_->shapesChanged();
 		updateTitle();
 	});
 	// Names can follow flags (a person's name once the Avatar has met them).
@@ -312,6 +340,7 @@ MainWindow::~MainWindow()
 	// The lists show the world, which goes before the widgets do.
 	itemList_->setWorld(nullptr);
 	search_->setWorld(nullptr);
+	globPicker_->setWorld(nullptr);
 	scenes_->leave();
 }
 
@@ -374,6 +403,27 @@ void MainWindow::makeGlobs(bool ask)
 	const QVector<int> eggs = editor_->makeGlobs(map, plan);
 	if (!eggs.isEmpty())
 		view_->setSelection(eggs, eggs.last());
+}
+
+int MainWindow::selectedGlobEgg() const
+{
+	const int map = view_->mapNumber(), item = view_->selected();
+	if (!world_ || map < 0 || item < 0)
+		return -1;
+	const auto &items = world_->map(map).items;
+	const int egg = items[item].source == MapItem::Glob ? items[item].parent : item;
+	return egg >= 0 && world_->shapes().type(items[egg].shape).family == FamilyGlobEgg ? egg : -1;
+}
+
+void MainWindow::showGlobs()
+{
+	const int egg = selectedGlobEgg();
+	globPicker_->setEgg(view_->mapNumber(), egg);
+	globWindow_->show();
+	globWindow_->raise();
+	globWindow_->activateWindow();
+	if (egg >= 0)
+		globPicker_->showGlob(world_->map(view_->mapNumber()).items[egg].quality);
 }
 
 void MainWindow::breakApartGlob(bool ask)
@@ -549,6 +599,15 @@ void MainWindow::buildDocks()
 	searchWindow_->resize(720, 520);
 	searchWindow_->restoreGeometry(QSettings().value("searchWindow/geometry").toByteArray());
 
+	// The globs as pictures, too.
+	globPicker_ = new GlobPicker;
+	globWindow_ = new QWidget(this, Qt::Window);
+	globWindow_->setWindowTitle(tr("Globs"));
+	auto *globLayout = new QVBoxLayout(globWindow_);
+	globLayout->setContentsMargins(0, 0, 0, 0);
+	globLayout->addWidget(globPicker_);
+	globWindow_->resize(780, 640);
+
 	// The Item window: a dock beside Shapes and Search, or floating where it was left (the
 	// window's state, docks included, is kept when the editor closes).
 	details_ = new QDockWidget(tr("Item"), this);
@@ -640,6 +699,7 @@ void MainWindow::buildMenus()
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
 	entry(edit, tr("&New Map..."), this, [this] { askNewMap(); });
+	entry(edit, tr("&Globs..."), this, [this] { showGlobs(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
 	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
 	entry(edit, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
 	entry(edit, tr("Shape &Sprite..."), this, [this] {
@@ -666,7 +726,7 @@ void MainWindow::buildMenus()
 	keys->addAction(tr("Page Up/Down: up and down by 8 (Shift or Alt: by 1)"))->setEnabled(false);
 	keys->addAction(tr("Delete: delete; Ctrl+D: copy; F: flip; [ and ]: frame"))->setEnabled(false);
 	keys->addAction(tr("P: place the shape picked in Shapes; I: pick the selected item's shape"))->setEnabled(false);
-	keys->addAction(tr("H: heights; X: see through around the pointer; C: collision boxes"))->setEnabled(false);
+	keys->addAction(tr("H: heights; X: see through around the pointer; C: collision boxes; G: glob borders; V: the player's view"))->setEnabled(false);
 
 	QToolBar *bar = addToolBar(tr("Layers"));
 	bar->setObjectName("layers");
@@ -703,6 +763,13 @@ void MainWindow::buildMenus()
 		"TYPEFLAG.DAT size), not its picture: solid items orange, the rest blue and faint, what can be stood on "
 		"with a green top (C)"));
 	collision_->setShortcut(QKeySequence(Qt::Key_C));
+	globBorders_ = toggle(tr("Glob Borders"), d.globBorders, tr("A border around every glob egg and the items it puts "
+		"down, with a dot where the egg is; the same glob has the same color (G)"));
+	globBorders_->setShortcut(QKeySequence(Qt::Key_G));
+	playerView_ = toggle(tr("Player's View"), d.playerView, tr("What the player sees standing at the selected item, or "
+		"at the pointer when nothing is selected: the screen in white, and in orange the area the game runs around it, "
+		"where glob eggs are put down and items move (V)"));
+	playerView_->setShortcut(QKeySequence(Qt::Key_V));
 	bar->addSeparator();
 	bar->addWidget(new QLabel(tr(" Roof below ")));
 	roof_ = new QSpinBox;
@@ -894,6 +961,8 @@ void MainWindow::applyOptions()
 	o.roof = roof_->value() == 0 ? 255 : roof_->value();
 	o.heights = heights_->isChecked();
 	o.collision = collision_->isChecked();
+	o.globBorders = globBorders_->isChecked();
+	o.playerView = playerView_->isChecked();
 	for (int i = 0; i < 4; i++)
 		o.opacity[i] = opacity_[i]->value() / 100.0;
 	ranges_->setEnabled(o.editorItems);
@@ -925,6 +994,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	view_->clear();
 	panel_->showItem(nullptr, -1, -1);
 	editor_->setWorld(nullptr);
+	globPicker_->setWorld(nullptr);
 	world_ = std::move(w);
 	editor_->setWorld(world_.get());
 	QSettings().setValue("dataDir", dataDir);
@@ -933,6 +1003,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	graphStale_ = false;
 	shapes_->setWorld(world_.get());
 	search_->setWorld(world_.get());
+	globPicker_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());
 	scenes_->reload();
@@ -1015,6 +1086,7 @@ void MainWindow::updateMapRow(int map)
 // After a change (or its undoing): draw the map again, and show the item that changed.
 void MainWindow::mapChanged(int map, int item)
 {
+	globPicker_->changed();
 	if (map != view_->mapNumber())
 		openMap(map);
 	view_->refresh();

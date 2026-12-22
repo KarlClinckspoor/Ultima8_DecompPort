@@ -47,6 +47,8 @@ signals:
 	// Take away something this item holds.
 	void removeInside(int map, int item);
 	void showShape(int shape, int frame);
+	// Pick this glob egg's glob from pictures.
+	void pickGlob(int map, int item);
 	// Move the item (and the others selected with it) by this much.
 	void nudge(int dx, int dy, int dz);
 	// A name was given to a shape.

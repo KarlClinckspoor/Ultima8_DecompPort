@@ -37,7 +37,10 @@ public:
 	// Placing: a shape follows the mouse; a click asks for it to be put there. The wheel raises
 	// and lowers it (Ctrl+wheel zooms). A generic shape (floors, ground) is placed as a block of
 	// columns x rows copies, side by side.
-	void startPlacing(int shape, int frame);
+	void startPlacing(int shape, int frame, int quality = 0);
+	// Where the player's view is drawn from: what is being placed, else the selected item, else
+	// what is under the pointer. False when there is no such place.
+	bool standingAt(int &x, int &y, int &z) const;
 	void stopPlacing();
 	bool placing() const { return placing_; }
 	void setPlaceBlock(QSize columnsRows);
@@ -127,6 +130,8 @@ private:
 	QVector<int> selection_;
 	QVector<int> related_;
 	int hovered_ = -1;
+	bool pointerInside_ = false;
+	QPointF pointer_;	// in the widget
 	int highlight_ = -1;
 	int snap_ = 32;
 

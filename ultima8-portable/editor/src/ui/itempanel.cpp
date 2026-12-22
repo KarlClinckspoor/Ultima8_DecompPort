@@ -828,6 +828,13 @@ void ItemPanel::buildEditor()
 	}
 	if (!special.empty())
 		makeGroup(specialTitle, special);
+	if (t.family == FamilyGlobEgg && it.source != MapItem::Glob)
+	{
+		auto *pick = new QPushButton(tr("Choose the Glob from Pictures..."));
+		pick->setEnabled(editable);
+		connect(pick, &QPushButton::clicked, this, [this] { emit pickGlob(map_, item_); });
+		editLayout_->addWidget(pick);
+	}
 
 	// What it holds.
 	if (world_->holds(it) && it.source != MapItem::Glob)

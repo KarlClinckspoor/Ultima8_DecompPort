@@ -414,18 +414,16 @@ void World::loadFromCache(MapData &map)
 // is in, x and y in 2 unit steps and z over the egg's (GlobExpander::expand, item/glob.cpp).
 // A glob record is a 16-bit count, then x, y, z, a 16-bit shape and a frame for each item.
 // The glob's items are made again from the egg as it is now; the old ones are dropped.
-void World::expandGlob(MapData &map, int e)
+QVector<MapItem> World::globItems(int glob, const MapItem &egg) const
 {
-	for (MapItem &it : map.items)
-		if (it.source == MapItem::Glob && it.parent == e)
-			it.deleted = true;
-	const MapItem egg = map.items[e];
-	if (!egg.onMap() || egg.source == MapItem::Glob || shapes_.type(egg.shape).family != FamilyGlobEgg)
-		return;
-	const char *g = globs_.data(egg.quality);
-	const int size = globs_.size(egg.quality);
+	QVector<MapItem> out;
+	// ItemCache::loadRegion takes glob 0 for none.
+	if (glob <= 0 || glob >= globs_.count())
+		return out;
+	const char *g = globs_.data(glob);
+	const int size = globs_.size(glob);
 	if (!g || size < 2)
-		return;
+		return out;
 	const int count = read16(g);
 	const uint16_t x0 = (egg.x & ~0x1ff) + 1;
 	const uint16_t y0 = (egg.y & ~0x1ff) + 1;
@@ -441,9 +439,34 @@ void World::expandGlob(MapData &map, int e)
 		it.flags = FlagDisposable | FlagFastOnly;
 		it.source = MapItem::Glob;
 		it.record = i;
+		if (it.shape < 2048)
+			out << it;
+	}
+	return out;
+}
+
+QHash<int, int> World::globUses() const
+{
+	QHash<int, int> uses;
+	for (const MapData &m : maps_)
+		for (const MapItem &it : m.items)
+			if (it.source != MapItem::Glob && it.onMap() && shapes_.type(it.shape).family == FamilyGlobEgg)
+				uses[it.quality]++;
+	return uses;
+}
+
+void World::expandGlob(MapData &map, int e)
+{
+	for (MapItem &it : map.items)
+		if (it.source == MapItem::Glob && it.parent == e)
+			it.deleted = true;
+	const MapItem egg = map.items[e];
+	if (!egg.onMap() || egg.source == MapItem::Glob || shapes_.type(egg.shape).family != FamilyGlobEgg)
+		return;
+	const QVector<MapItem> items = globItems(egg.quality, egg);
+	for (MapItem it : items)
+	{
 		it.parent = e;
-		if (it.shape >= 2048)
-			continue;
 		map.items.push_back(it);
 	}
 }

@@ -193,6 +193,11 @@ when they differ from the original ones.
     and roofs.
   - Heights (H) draws the bottom (blue) and top (orange) of the selected items and the one under
     the pointer, with their heights.
+  - Glob Borders (G) draws a border around every glob egg and the items it puts down. Player's View
+    (V) shows the 320 by 200 screen the player sees from the selected item or the pointer, and the
+    area the game runs around it.
+  - Edit > Globs (Ctrl+Shift+G) shows every glob as a picture, to place one or give it to the
+    selected glob egg.
   - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
     solid items orange, the rest faint blue, what can be stood on with a green top.
   - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets

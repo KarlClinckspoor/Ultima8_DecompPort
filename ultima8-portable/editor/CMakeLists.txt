@@ -69,6 +69,8 @@ add_library(u8edit_core STATIC
 	src/ui/flagsview.h
 	src/ui/gamedata.cpp
 	src/ui/gamedata.h
+	src/ui/globpicker.cpp
+	src/ui/globpicker.h
 	src/ui/graphview.cpp
 	src/ui/graphview.h
 	src/ui/itempanel.cpp
