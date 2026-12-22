@@ -133,6 +133,26 @@ private:
 	QByteArray before_, after_;
 };
 
+// SetGlobRecord by itself: the views hear of it.
+class EditGlob : public QUndoCommand
+{
+public:
+	EditGlob(Editor *e, int glob, const QByteArray &after, const QString &text)
+		: QUndoCommand(text), e_(e), glob_(glob), before_(e->world()->globRecord(glob)), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QByteArray &record)
+	{
+		e_->world()->setGlobRecord(glob_, record);
+		e_->notifyGlob(glob_);
+	}
+	Editor *e_;
+	int glob_;
+	QByteArray before_, after_;
+};
+
 class Group : public QUndoCommand
 {
 public:
@@ -696,6 +716,64 @@ Editor::GlobPlan Editor::planGlobs(int map, const QVector<int> &items) const
 	if (plan.globs.isEmpty() && plan.error.isEmpty())
 		plan.error = tr("None of the selected items can go in a glob.");
 	return plan;
+}
+
+bool Editor::editGlob(int glob, const QVector<MapItem> &items, const QString &what)
+{
+	if (!world_ || glob <= 0 || glob >= world_->globCount())
+		return false;
+	if (items.size() > 0x7fff)
+	{
+		emit refused(tr("A glob holds at most 32767 items."));
+		return false;
+	}
+	// What is there already may stay as it is; what comes new has to be something a glob can keep.
+	QSet<int> had;
+	for (const MapItem &it : world_->globItems(glob, MapItem()))
+		had << it.shape;
+	for (const MapItem &it : items)
+	{
+		if (had.contains(it.shape))
+			continue;
+		const TypeInfo &t = world_->shapes().type(it.shape);
+		QString why;
+		if (it.shape == 0 || it.shape >= 2048 || world_->shapes().frameCount(it.shape) == 0)
+			why = tr("it has no picture");
+		else if (t.isEgg())
+			why = tr("it is an egg, and a glob keeps no quality to say what it does");
+		else if (t.family == FamilyContainer)
+			why = tr("it is a container, and a glob keeps nothing inside it");
+		if (!why.isEmpty())
+		{
+			emit refused(tr("Shape %1 cannot go in a glob: %2.").arg(it.shape).arg(why));
+			return false;
+		}
+	}
+	const QByteArray record = World::encodeGlob(items, MapItem());
+	if (record == world_->globRecord(glob))
+		return true;
+	undo_.push(new EditGlob(this, glob, record, what));
+	return true;
+}
+
+int Editor::copyGlobFor(int map, int egg)
+{
+	if (!world_)
+		return -1;
+	MapItem it = world_->map(map).items[egg];
+	const QString why = whyNot(map, egg, false);
+	const int free = world_->freeGlob();
+	if (!why.isEmpty() || free < 0)
+	{
+		emit refused(!why.isEmpty() ? why : tr("GLOB.FLX has no free glob left."));
+		return -1;
+	}
+	const QVector<MapItem> items = world_->globItems(it.quality, MapItem());
+	undo_.beginMacro(tr("Copy glob %1 to %2 for one egg").arg(it.quality).arg(free));
+	it.quality = uint16_t(free);
+	const bool done = editGlob(free, items, QString()) && editItem(map, egg, it, QString());
+	undo_.endMacro();
+	return done ? free : -1;
 }
 
 QVector<int> Editor::makeGlobs(int map, const GlobPlan &plan)

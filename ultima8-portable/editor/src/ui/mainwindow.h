@@ -22,6 +22,7 @@ class Editor;
 class FlagsView;
 class GameDataView;
 class ItemList;
+class GlobEditor;
 class GlobPicker;
 class ItemPanel;
 class MapView;
@@ -56,6 +57,11 @@ public:
 	QTabWidget *tabs() const { return tabs_; }
 	UsecodeView *usecodeView() const { return usecodeView_; }
 	GlobPicker *globPicker() const { return globPicker_; }
+	// Puts the shape down where the open tab is: in the glob being edited, else on the map.
+	void placeShape(int shape, int frame);
+	// Opens a glob in the Glob Editor tab (-1: a new one).
+	void editGlob(int glob, int item = -1);
+	GlobEditor *globEditor() const { return globEditor_; }
 	ScenesView *scenesView() const { return scenes_; }
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
@@ -135,6 +141,7 @@ private:
 	QDockWidget *itemsDock_;
 	GlobPicker *globPicker_ = nullptr;
 	QWidget *globWindow_ = nullptr;
+	GlobEditor *globEditor_ = nullptr;
 	ManualView *manual_ = nullptr;
 	ScenesView *scenes_ = nullptr;
 	std::function<void(const MapItem &)> picked_;	// a click on the map is a place for this, not an item

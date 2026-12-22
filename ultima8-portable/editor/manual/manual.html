@@ -112,6 +112,7 @@ Fade.</p>
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
 <tr><td>Ctrl+Shift+G</td><td>the globs, as pictures</td></tr>
+<tr><td>Ctrl+E</td><td>the Glob Editor tab, with the selected egg's glob</td></tr>
 <tr><td>G, V</td><td>glob borders; the player's view</td></tr>
 <tr><td>Ctrl+I</td><td>the Item window</td></tr>
 <tr><td>F1</td><td>this manual</td></tr>
@@ -688,9 +689,19 @@ them away when it goes; they are never saved. <span style="color:#b0702c" title=
 the shipped FIXED.DAT holds 31,250 glob eggs that stand for 584,340 items, seven times the file's
 size, and a map such as 4 would need far more items than the game's 8,960 item slots if they were
 all loaded at once. One glob is reused in many places (glob 1757 over 5,600 times).</p>
-<p>So a glob item cannot be edited by itself: changing it would change every place that glob is
+<p>So a glob item cannot be edited on the map: changing it changes every place that glob is
 used. The ways to change one are:</p>
 <ul>
+<li>The <b>Glob Editor</b> tab (Ctrl+E, or <b>Edit the Glob</b> in the Item window of a glob egg or of one of its
+items) shows a glob alone in its 512-unit region. Double-click a shape in Shapes and click to put it
+down (flat floors go as a block); drag, the arrow keys and Page Up/Down move what is selected, [ and ]
+change the frame, Ctrl+D copies and Delete deletes, or type in the boxes at the right. A line above says
+how many eggs put the glob down: a change shows at all of them. <b>Copy for the Selected Egg</b> gives
+the egg selected on the map a glob of its own first. Eggs and containers cannot go in.</li>
+<li><b>New</b> there (or <b>Edit &gt; New Glob</b>) begins an empty glob in a number nothing uses, and <b>New as a
+Copy</b> one with the same items. <b>Place on the Map</b> then puts a glob egg with it where you click. A glob
+that is empty and has no egg counts as free, so fill it or place it before making another. GLOB.FLX has
+3,072 numbers and no more, about half of them free.</li>
 <li>Move, copy or delete the <b>egg</b> (the items move with its region, not exactly with it: each
 item goes at the region's corner + 1 + 2 &times; its x and y, and at its z + the egg's z), or give it
 another glob number in the Item window.</li>
@@ -743,7 +754,7 @@ on a map.</li>
 <li><b>World coordinates</b> run from 0 to 32,767; heights from 0 to 250.</li>
 <li><b>Shapes</b>: 2048 at most (TYPEFLAG.DAT is exactly 2048 records); 855 to 1023 are free, and
 from 1024 a shape's usecode class is also a character's or an egg's.</li>
-<li><b>Globs</b>: GLOB.FLX has 3,072 records, about a third of them empty; at most 512 are in memory at
+<li><b>Globs</b>: GLOB.FLX has 3,072 records, about half of them empty; at most 512 are in memory at
 once.</li>
 <li><b>Movable items</b> added to <code>U8SAVE.000</code> appear only in new games: each saved game
 keeps its own NONFIXED.DAT. Fixed items (FIXED.DAT) show in every game.</li>

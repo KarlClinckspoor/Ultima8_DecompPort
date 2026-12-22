@@ -80,6 +80,11 @@ public:
 	void build(const World &world, int map);
 	int mapNumber() const { return map_; }
 	const World *world() const { return world_; }
+	// Items not on a map, in the order they are drawn; an entry's item is its place in the list.
+	static std::vector<Entry> arrange(const Shapes &shapes, const QVector<MapItem> &items);
+	static void paintEntry(QPainter &p, const Entry &e, qreal opacity);
+	// The box the item takes up, with the painter's pen.
+	static void paintBox(QPainter &p, const Entry &e);
 	// Items by themselves (a glob's), drawn as large as fits in size but no larger than life.
 	static QImage picture(const Shapes &shapes, const QVector<MapItem> &items, QSize size);
 	// The screen (320 by 200) when the camera is on this place, in screen pixels of the map

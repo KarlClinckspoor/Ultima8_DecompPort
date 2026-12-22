@@ -63,6 +63,8 @@ public:
 signals:
 	void placeRequested(int glob);
 	void useRequested(int glob);
+	void editRequested(int glob);
+	void newRequested();
 
 protected:
 	void showEvent(QShowEvent *) override;
@@ -80,6 +82,7 @@ private:
 	QLabel *info_;
 	QPushButton *place_;
 	QPushButton *use_;
+	QPushButton *edit_;
 	QTimer *later_;
 	int glob_ = -1;
 	int eggMap_ = -1, egg_ = -1;

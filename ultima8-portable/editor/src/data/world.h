@@ -158,6 +158,8 @@ public:
 	QVector<MapItem> globItems(int glob, const MapItem &egg) const;
 	// How many glob eggs, on every map, have each glob.
 	QHash<int, int> globUses() const;
+	// The first glob that holds nothing and no egg names, but not this one; -1 when there is none.
+	int freeGlob(int but = -1) const;
 	// Puts bytes in glob's record (empty bytes empty it), and makes the items of every glob egg of
 	// that glob again.
 	void setGlobRecord(int glob, const QByteArray &bytes);

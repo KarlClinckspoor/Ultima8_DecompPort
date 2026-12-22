@@ -30,6 +30,7 @@ folder:
 | `usecodeNotesFile` | names and comments follow moved, changed and translated code, undo, and another EUSECODE.FLX |
 | `usecodeNaming` | F2 on a variable, a routine and a flag |
 | `newMap` | an empty map begun, filled with the mouse, undone, saved and loaded |
+| `globEditor` | a new glob filled, moved, copied and changed by mouse and keys, placed on the map; a shared glob changed at every egg or copied for one; eggs and containers refused; undone, saved and read back; the window closed with changes not saved |
 | `globViews` | the globs as pictures: listed, filtered, placed, given to an egg, undone; the border around every glob egg holds its items; the player's view against the game's camera and region rules |
 | `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
 | `inventory` | every character's things written again are the same bytes; things given, worn, copied, put in bags, taken away, undone, saved and loaded |
@@ -41,6 +42,8 @@ window.
 `U8_SCENE_SHOT=<file.png>` makes `scenes` save a picture of its tab.
 
 `U8_GLOB_SHOT=<file.png>` makes `globViews` save pictures of the borders, the picker and a glob being placed.
+
+`U8_GLOBEDIT_SHOT=<file.png>` makes `globEditor` save a picture of its tab.
 
 `U8_NEWMAP_OUT=<file>` makes `newMap` write its FIXED.DAT: map 1 has a floor from 15360 to 16384. In a copy of the
 game folder, the session `teleport` with its four recorded numbers changed to 15871, 15871, 0, 1 puts the Avatar on it.

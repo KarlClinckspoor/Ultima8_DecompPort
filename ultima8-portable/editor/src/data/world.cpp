@@ -445,6 +445,15 @@ QVector<MapItem> World::globItems(int glob, const MapItem &egg) const
 	return out;
 }
 
+int World::freeGlob(int but) const
+{
+	const QSet<int> used = globsInUse();
+	for (int g = 1; g < globs_.count(); g++)
+		if (g != but && !used.contains(g) && globs_.size(g) <= 2)
+			return g;
+	return -1;
+}
+
 QHash<int, int> World::globUses() const
 {
 	QHash<int, int> uses;
@@ -457,17 +466,26 @@ QHash<int, int> World::globUses() const
 
 void World::expandGlob(MapData &map, int e)
 {
-	for (MapItem &it : map.items)
-		if (it.source == MapItem::Glob && it.parent == e)
-			it.deleted = true;
+	// What it had put down goes; the places are used again, so that editing does not pile them up.
+	std::vector<size_t> places;
+	for (size_t i = 0; i < map.items.size(); i++)
+		if (map.items[i].source == MapItem::Glob && map.items[i].parent == e)
+		{
+			map.items[i].deleted = true;
+			places.push_back(i);
+		}
 	const MapItem egg = map.items[e];
 	if (!egg.onMap() || egg.source == MapItem::Glob || shapes_.type(egg.shape).family != FamilyGlobEgg)
 		return;
 	const QVector<MapItem> items = globItems(egg.quality, egg);
+	size_t next = 0;
 	for (MapItem it : items)
 	{
 		it.parent = e;
-		map.items.push_back(it);
+		if (next < places.size())
+			map.items[places[next++]] = it;
+		else
+			map.items.push_back(it);
 	}
 }
 
@@ -666,8 +684,8 @@ QString World::readOnlyReason(int m, int item) const
 		return QStringLiteral("No item.");
 	const MapItem &it = d.items[item];
 	if (it.source == MapItem::Glob)
-		return QStringLiteral("This item is part of glob %1, which its glob egg places. Change or move the egg, or "
-			"break it apart (Edit > Break Apart the Glob Egg) to edit its items one by one.")
+		return QStringLiteral("This item is part of glob %1, which its glob egg places. Edit the Glob changes "
+			"it everywhere it is used; or change or move the egg, or break it apart (Edit > Break Apart the Glob Egg) to edit its items one by one.")
 			.arg(it.parent >= 0 ? d.items[it.parent].quality : -1);
 	if (it.source == MapItem::Npc && !cache_.valid())
 		return QStringLiteral("NPCs can only be changed in a saved game that has ITEMCACH.DAT.");

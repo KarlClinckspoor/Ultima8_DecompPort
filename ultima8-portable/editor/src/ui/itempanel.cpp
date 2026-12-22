@@ -835,6 +835,13 @@ void ItemPanel::buildEditor()
 		connect(pick, &QPushButton::clicked, this, [this] { emit pickGlob(map_, item_); });
 		editLayout_->addWidget(pick);
 	}
+	if (t.family == FamilyGlobEgg || it.source == MapItem::Glob)
+	{
+		auto *edit = new QPushButton(tr("Edit the Glob..."));
+		edit->setToolTip(tr("Change the items the glob egg puts down, in the Glob Editor"));
+		connect(edit, &QPushButton::clicked, this, [this] { emit editGlob(map_, item_); });
+		editLayout_->addWidget(edit);
+	}
 
 	// What it holds.
 	if (world_->holds(it) && it.source != MapItem::Glob)

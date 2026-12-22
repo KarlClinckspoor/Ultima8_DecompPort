@@ -586,51 +586,59 @@ static void outlineBox(QPainter &p, const MapRender::Entry &e)
 	p.drawLine(txy, tx);
 }
 
+std::vector<MapRender::Entry> MapRender::arrange(const Shapes &shapes, const QVector<MapItem> &items)
+{
+	MapRender r;
+	for (int i = 0; i < items.size(); i++)
+	{
+		Entry e = entryFor(shapes, items[i]);
+		if (!e.frame)
+			continue;
+		e.item = i;
+		r.entries_.push_back(e);
+		r.bounds_ = r.bounds_.united(e.rect);
+	}
+	if (!r.bounds_.isEmpty())
+		r.sort();
+	return r.entries_;
+}
+
+void MapRender::paintEntry(QPainter &p, const Entry &e, qreal opacity)
+{
+	drawEntry(p, e, opacity);
+}
+
+void MapRender::paintBox(QPainter &p, const Entry &e)
+{
+	outlineBox(p, e);
+}
+
 QImage MapRender::picture(const Shapes &shapes, const QVector<MapItem> &items, QSize size)
 {
 	QImage img(size, QImage::Format_ARGB32_Premultiplied);
 	img.fill(QColor(16, 16, 20));
-	MapRender r;
-	for (const MapItem &it : items)
-	{
-		const Entry e = entryFor(shapes, it);
-		if (!e.frame)
-			continue;
-		r.entries_.push_back(e);
-		r.bounds_ = r.bounds_.united(e.rect);
-	}
-	if (r.bounds_.isEmpty())
+	const std::vector<Entry> entries = arrange(shapes, items);
+	QRect bounds;
+	for (const Entry &e : entries)
+		bounds = bounds.united(e.rect);
+	if (bounds.isEmpty())
 		return img;
-	r.sort();
 	QPainter p(&img);
-	const qreal s = std::min({1.0, size.width() / qreal(r.bounds_.width()), size.height() / qreal(r.bounds_.height())});
+	const qreal s = std::min({1.0, size.width() / qreal(bounds.width()), size.height() / qreal(bounds.height())});
 	p.setRenderHint(QPainter::SmoothPixmapTransform, s < 1);
 	p.translate(size.width() / 2.0, size.height() / 2.0);
 	p.scale(s, s);
-	p.translate(-QRectF(r.bounds_).center());
-	for (const Entry &e : r.entries_)
+	p.translate(-QRectF(bounds).center());
+	for (const Entry &e : entries)
 		drawEntry(p, e, 1);
 	return img;
 }
 
 void MapRender::paintGroupGhost(QPainter &p, const QVector<MapItem> &items, qreal opacity) const
 {
-	if (!world_)
-		return;
-	MapRender r;
-	for (const MapItem &it : items)
-	{
-		const Entry e = entryFor(world_->shapes(), it);
-		if (!e.frame)
-			continue;
-		r.entries_.push_back(e);
-		r.bounds_ = r.bounds_.united(e.rect);
-	}
-	if (r.bounds_.isEmpty())
-		return;
-	r.sort();
-	for (const Entry &e : r.entries_)
-		drawEntry(p, e, opacity);
+	if (world_)
+		for (const Entry &e : arrange(world_->shapes(), items))
+			drawEntry(p, e, opacity);
 }
 
 QRectF MapRender::playerScreen(int x, int y, int z)

@@ -55,6 +55,12 @@ public:
 	GlobPlan planGlobs(int map, const QVector<int> &items) const;
 	// Carries out a plan as one step to undo; returns the new glob eggs.
 	QVector<int> makeGlobs(int map, const GlobPlan &plan);
+	// Changes what a glob puts down, at every egg that has it. The items are as for an egg at
+	// 0, 0, 0 (World::globItems). Eggs and containers are refused: a glob keeps no quality or contents.
+	bool editGlob(int glob, const QVector<MapItem> &items, const QString &what);
+	// Gives a glob egg a copy of its glob; returns the copy's number, or -1.
+	int copyGlobFor(int map, int egg);
+	void notifyGlob(int glob) { emit globChanged(glob); }
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// A new item of a shape in a container or on a character, as the game would put it: worn when
@@ -99,6 +105,7 @@ signals:
 	void tablesChanged();
 	void flagChanged(int bit);
 	void shapeChanged(int shape);
+	void globChanged(int glob);
 	void usecodeChanged(int classId);
 	void refused(const QString &why);
 

@@ -49,6 +49,8 @@ signals:
 	void showShape(int shape, int frame);
 	// Pick this glob egg's glob from pictures.
 	void pickGlob(int map, int item);
+	// Change what the glob of this egg, or this item's glob, puts down.
+	void editGlob(int map, int item);
 	// Move the item (and the others selected with it) by this much.
 	void nudge(int dx, int dy, int dz);
 	// A name was given to a shape.

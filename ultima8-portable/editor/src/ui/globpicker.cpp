@@ -121,6 +121,15 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 		"Double-click a glob does the same."));
 	use_ = new QPushButton(tr("Give to the Selected Egg"));
 	use_->setToolTip(tr("The glob egg selected on the map puts this glob down instead of its own"));
+	edit_ = new QPushButton(tr("Edit..."));
+	edit_->setToolTip(tr("Change what this glob puts down, in the Glob Editor"));
+	auto *fresh = new QPushButton(tr("New..."));
+	fresh->setToolTip(tr("An empty glob, in the Glob Editor"));
+	connect(edit_, &QPushButton::clicked, this, [this] {
+		if (glob_ > 0)
+			emit editRequested(glob_);
+	});
+	connect(fresh, &QPushButton::clicked, this, &GlobPicker::newRequested);
 	later_ = new QTimer(this);
 	later_->setSingleShot(true);
 	later_->setInterval(200);
@@ -152,6 +161,8 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	top->addWidget(count_);
 	auto *bottom = new QHBoxLayout;
 	bottom->addWidget(info_, 1);
+	bottom->addWidget(fresh);
+	bottom->addWidget(edit_);
 	bottom->addWidget(use_);
 	bottom->addWidget(place_);
 	auto *v = new QVBoxLayout(this);
@@ -240,5 +251,6 @@ void GlobPicker::updateInfo()
 		text += (text.isEmpty() ? QString() : QStringLiteral(" ")) + tr("A glob egg is selected on map %1.").arg(eggMap_);
 	info_->setText(text);
 	place_->setEnabled(world_ && glob_ > 0);
+	edit_->setEnabled(world_ && glob_ > 0);
 	use_->setEnabled(world_ && glob_ > 0 && egg_ >= 0);
 }

@@ -116,7 +116,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Global flags (the story so far) | `FLAG.DAT` in the saved game | written when a flag is changed; `U8SAVE.000` has none, so a new game starts with every flag 0 |
 | Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
-| Globs made from placed items | `STATIC/GLOB.FLX` | shared by every game; only free globs are written |
+| Globs: what glob eggs put down, new ones, and ones made from placed items | `STATIC/GLOB.FLX` | shared by every game; changing a glob changes it at every egg that has it |
 | Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it; flags' names are in the editor's settings |
 | Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`; the game's own scenes cannot be opened as steps |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
@@ -127,7 +127,8 @@ File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version conti
 A new item goes in `FIXED.DAT` when its shape is fixed (`TYPEFLAG.DAT`), else in
 `NONFIXED.DAT`; an item put in a container goes where the container is. Changing an item's shape
 moves it between the files when that changes. Glob items (the floors and scenery a glob egg puts
-down) cannot be edited one by one: change, move or delete the glob egg, pick another glob, or
+down) cannot be edited on the map: change the glob in the Glob Editor tab (Ctrl+E), which changes it
+at every egg that has it, or for one egg after giving it a copy; move or delete the glob egg, pick another glob, or
 break the egg apart (Edit > Break Apart the Glob Egg), which puts its items on the map as items of
 their own. They then stay loaded with the map and count against what it can hold, and the
 GLOBSWAP and REGWIPER routines treat them as placed items. Edit > Make Globs from the Selection
@@ -197,7 +198,7 @@ when they differ from the original ones.
     (V) shows the 320 by 200 screen the player sees from the selected item or the pointer, and the
     area the game runs around it.
   - Edit > Globs (Ctrl+Shift+G) shows every glob as a picture, to place one or give it to the
-    selected glob egg.
+    selected glob egg. The Glob Editor tab (Ctrl+E) edits one item by item, or makes a new one.
   - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
     solid items orange, the rest faint blue, what can be stood on with a green top.
   - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets

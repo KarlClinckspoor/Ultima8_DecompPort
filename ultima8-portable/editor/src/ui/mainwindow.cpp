@@ -36,6 +36,7 @@
 #include "ui/edits.h"
 #include "ui/flagsview.h"
 #include "ui/gamedata.h"
+#include "ui/globeditor.h"
 #include "ui/globpicker.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
@@ -100,6 +101,8 @@ MainWindow::MainWindow()
 	tabs_->addTab(usecodeView_, tr("Usecode"));
 	scenes_ = new ScenesView(editor_);
 	tabs_->addTab(scenes_, tr("Scenes"));
+	globEditor_ = new GlobEditor(editor_);
+	tabs_->addTab(globEditor_, tr("Glob Editor"));
 	tabs_->setDocumentMode(true);
 	setCentralWidget(tabs_);
 
@@ -175,13 +178,10 @@ MainWindow::MainWindow()
 	connect(shapes_, &ShapeBrowser::propertiesRequested, this, &MainWindow::editShapeProperties);
 	connect(shapes_, &ShapeBrowser::spriteRequested, this, &MainWindow::editSprite);
 	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
+	globEditor_->canvas()->setPlaceBlock(shapes_->block());
+	connect(shapes_, &ShapeBrowser::blockChanged, globEditor_->canvas(), &GlobCanvas::setPlaceBlock);
 	connect(view_, &MapView::actionRequested, this, &MainWindow::editAction);
-	connect(shapes_, &ShapeBrowser::placeRequested, this, [this](int shape, int frame) {
-		if (view_->mapNumber() < 0)
-			return;
-		tabs_->setCurrentWidget(view_);
-		view_->startPlacing(shape, frame);
-	});
+	connect(shapes_, &ShapeBrowser::placeRequested, this, &MainWindow::placeShape);
 	connect(panel_, &ItemPanel::goToItem, this, [this](int map, int item) { goToItem(map, item, true); });
 	connect(panel_, &ItemPanel::editItem, this, [this](int map, int item, const MapItem &f, const QString &what) {
 		editor_->editItem(map, item, f, what);
@@ -215,6 +215,48 @@ MainWindow::MainWindow()
 			goToItem(map, item, true);
 		showGlobs();
 	});
+	connect(panel_, &ItemPanel::editGlob, this, [this](int map, int item) {
+		const auto &items = world_->map(map).items;
+		const bool part = items[item].source == MapItem::Glob;
+		if (map != view_->mapNumber() || view_->selected() != item)
+			goToItem(map, item, true);
+		editGlob(items[part ? items[item].parent : item].quality, part ? items[item].record : -1);
+	});
+	connect(globPicker_, &GlobPicker::editRequested, this, [this](int glob) {
+		activateWindow();
+		editGlob(glob);
+	});
+	connect(globPicker_, &GlobPicker::newRequested, this, [this] {
+		activateWindow();
+		editGlob(-1);
+	});
+	connect(globEditor_, &GlobEditor::placeRequested, globPicker_, &GlobPicker::placeRequested);
+	connect(globEditor_, &GlobEditor::pickRequested, this, [this] {
+		showGlobs();
+		if (globEditor_->glob() > 0)
+			globPicker_->showGlob(globEditor_->glob());
+	});
+	connect(globEditor_, &GlobEditor::copyForEggRequested, this, [this] {
+		const int egg = selectedGlobEgg();
+		if (egg < 0)
+			return;
+		if (const int glob = editor_->copyGlobFor(view_->mapNumber(), egg); glob > 0)
+			globEditor_->openGlob(glob);
+	});
+	connect(globEditor_, &GlobEditor::status, this, [this](const QString &text) { statusBar()->showMessage(text, 10000); });
+	// What a glob puts down changed, on every map that has it.
+	connect(editor_, &Editor::globChanged, this, [this] {
+		view_->refresh();
+		panel_->refresh();
+		itemList_->itemsChanged();
+		globPicker_->changed();
+		globEditor_->reload();
+		updateRelated();
+		for (int map : world_->mapNumbers())
+			updateMapRow(map);
+		graphStale_ = true;
+		updateTitle();
+	});
 	connect(globPicker_, &GlobPicker::placeRequested, this, [this](int glob) {
 		const int egg = world_ ? world_->globEggShape() : -1;
 		if (view_->mapNumber() < 0 || egg < 0)
@@ -235,7 +277,10 @@ MainWindow::MainWindow()
 			goToItem(map, egg, true);
 		editor_->editItem(map, egg, it, tr("Give glob %1 to the egg").arg(glob));
 	});
-	connect(view_, &MapView::selectionChanged, this, [this] { globPicker_->setEgg(view_->mapNumber(), selectedGlobEgg()); });
+	connect(view_, &MapView::selectionChanged, this, [this] {
+		globPicker_->setEgg(view_->mapNumber(), selectedGlobEgg());
+		globEditor_->setEgg(view_->mapNumber(), selectedGlobEgg());
+	});
 	connect(panel_, &ItemPanel::nudge, this, [this](int dx, int dy, int dz) {
 		if (panel_->item() >= 0)
 			editor_->moveItems(panel_->map(), selectionWith(panel_->map(), panel_->item()), dx, dy, dz);
@@ -300,6 +345,7 @@ MainWindow::MainWindow()
 		panel_->refresh();
 		shapes_->refreshShape();
 		globPicker_->shapesChanged();
+		globEditor_->reload();
 		updateTitle();
 	});
 	// Names can follow flags (a person's name once the Avatar has met them).
@@ -337,10 +383,15 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+	// With changes not saved, the undo stack tells of being clean as it goes, after the world has.
+	editor_->undo()->disconnect(this);
+	editor_->disconnect(this);
+	editor_->setWorld(nullptr);
 	// The lists show the world, which goes before the widgets do.
 	itemList_->setWorld(nullptr);
 	search_->setWorld(nullptr);
 	globPicker_->setWorld(nullptr);
+	globEditor_->setWorld(nullptr);
 	scenes_->leave();
 }
 
@@ -413,6 +464,30 @@ int MainWindow::selectedGlobEgg() const
 	const auto &items = world_->map(map).items;
 	const int egg = items[item].source == MapItem::Glob ? items[item].parent : item;
 	return egg >= 0 && world_->shapes().type(items[egg].shape).family == FamilyGlobEgg ? egg : -1;
+}
+
+void MainWindow::placeShape(int shape, int frame)
+{
+	if (tabs_->currentWidget() == globEditor_ && globEditor_->glob() > 0)
+	{
+		globEditor_->canvas()->startPlacing(shape, frame);
+		return;
+	}
+	if (view_->mapNumber() < 0)
+		return;
+	tabs_->setCurrentWidget(view_);
+	view_->startPlacing(shape, frame);
+}
+
+void MainWindow::editGlob(int glob, int item)
+{
+	if (!world_)
+		return;
+	tabs_->setCurrentWidget(globEditor_);
+	if (glob > 0)
+		globEditor_->openGlob(glob, item);
+	else if (glob < 0)
+		globEditor_->newGlob(false);
 }
 
 void MainWindow::showGlobs()
@@ -676,13 +751,16 @@ void MainWindow::buildMenus()
 	edit->addAction(redo);
 	edit->addSeparator();
 	entry(edit, tr("Place the Shape"), this, [this] {
-		if (shapes_->shape() >= 0 && view_->mapNumber() >= 0)
-		{
-			tabs_->setCurrentWidget(view_);
-			view_->startPlacing(shapes_->shape(), shapes_->frame());
-		}
+		if (shapes_->shape() >= 0)
+			placeShape(shapes_->shape(), shapes_->frame());
 	}, QKeySequence(Qt::Key_P));
 	entry(edit, tr("Pick the Selected Item's Shape"), this, [this] {
+		if (tabs_->currentWidget() == globEditor_)
+		{
+			if (const GlobCanvas *c = globEditor_->canvas(); !c->selection().isEmpty())
+				shapes_->showShape(c->items()[c->selection().last()].shape, c->items()[c->selection().last()].frame);
+			return;
+		}
 		if (view_->selected() >= 0)
 		{
 			const MapItem &it = world_->map(view_->mapNumber()).items[view_->selected()];
@@ -700,6 +778,7 @@ void MainWindow::buildMenus()
 	});
 	entry(edit, tr("&New Map..."), this, [this] { askNewMap(); });
 	entry(edit, tr("&Globs..."), this, [this] { showGlobs(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+	entry(edit, tr("New G&lob..."), this, [this] { editGlob(-1); });
 	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
 	entry(edit, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
 	entry(edit, tr("Shape &Sprite..."), this, [this] {
@@ -787,10 +866,12 @@ void MainWindow::buildMenus()
 	snap_->setToolTip(tr("Moves and placing go in steps of this many world units (a floor tile is 128 or 256)"));
 	connect(snap_, &QComboBox::currentIndexChanged, this, [this] {
 		view_->setSnap(snap_->currentData().toInt());
+		globEditor_->canvas()->setSnap(snap_->currentData().toInt());
 		QSettings().setValue("snap", snap_->currentData().toInt());
 	});
 	snap_->setCurrentIndex(std::max(0, snap_->findData(QSettings().value("snap", 32).toInt())));
 	view_->setSnap(snap_->currentData().toInt());
+	globEditor_->canvas()->setSnap(snap_->currentData().toInt());
 	bar->addWidget(snap_);
 
 	// A menu of one slider for each layer (fixed, movable, globs, NPCs), as a toolbar button; the
@@ -899,6 +980,12 @@ void MainWindow::buildMenus()
 	entry(viewMenu, tr("&Game Data"), this, [this] { tabs_->setCurrentWidget(gameData_); }, QKeySequence(Qt::CTRL | Qt::Key_G));
 	entry(viewMenu, tr("&Flags"), this, [this] { tabs_->setCurrentWidget(flags_); }, QKeySequence(Qt::CTRL | Qt::Key_L));
 	entry(viewMenu, tr("&Scenes"), this, [this] { tabs_->setCurrentWidget(scenes_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
+	entry(viewMenu, tr("Glob &Editor"), this, [this] {
+		if (const int egg = selectedGlobEgg(); egg >= 0)
+			editGlob(world_->map(view_->mapNumber()).items[egg].quality);
+		else
+			tabs_->setCurrentWidget(globEditor_);
+	}, QKeySequence(Qt::CTRL | Qt::Key_E));
 	entry(viewMenu, tr("&Usecode"), this, [this] { tabs_->setCurrentWidget(usecodeView_); }, QKeySequence(Qt::CTRL | Qt::Key_U));
 	viewMenu->addSeparator();
 	fullNames_ = viewMenu->addAction(tr("F&ull Names"));
@@ -995,6 +1082,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	panel_->showItem(nullptr, -1, -1);
 	editor_->setWorld(nullptr);
 	globPicker_->setWorld(nullptr);
+	globEditor_->setWorld(nullptr);
 	world_ = std::move(w);
 	editor_->setWorld(world_.get());
 	QSettings().setValue("dataDir", dataDir);
@@ -1004,6 +1092,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	shapes_->setWorld(world_.get());
 	search_->setWorld(world_.get());
 	globPicker_->setWorld(world_.get());
+	globEditor_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());
 	scenes_->reload();
@@ -1090,6 +1179,8 @@ void MainWindow::mapChanged(int map, int item)
 	if (map != view_->mapNumber())
 		openMap(map);
 	view_->refresh();
+	globEditor_->setEgg(view_->mapNumber(), selectedGlobEgg());
+	globEditor_->reload();
 	if (item >= 0)
 	{
 		view_->setPrimary(world_->map(map).root(item));

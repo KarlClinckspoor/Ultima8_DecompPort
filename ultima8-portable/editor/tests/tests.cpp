@@ -22,6 +22,7 @@
 #include "ui/gamedata.h"
 #include "ui/itempanel.h"
 #include "ui/shapebrowser.h"
+#include "ui/globeditor.h"
 #include "ui/globpicker.h"
 #include "ui/mainwindow.h"
 #include "ui/translatedialog.h"
@@ -162,6 +163,7 @@ private slots:
 	void breakApartGlob();
 	void makeGlobs();
 	void globViews();
+	void globEditor();
 
 private:
 	QTemporaryDir temp_;
@@ -173,7 +175,7 @@ private:
 void Tests::init()
 {
 	const QDir d(data_);
-	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT", "SAVEGAME/U8SAVE.000"})
+	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT", "STATIC/GLOB.FLX", "SAVEGAME/U8SAVE.000"})
 	{
 		const QString orig = d.filePath(QString::fromLatin1(file) + ".orig");
 		if (!QFile::exists(orig))
@@ -2731,6 +2733,218 @@ static QVector<QVector<int>> globItemsOf(const World &w, int map, int egg)
 			out << QVector<int>{g.x, g.y, g.z, g.shape, g.frame};
 	std::sort(out.begin(), out.end());
 	return out;
+}
+
+// The Glob Editor tab: a new glob filled by mouse, its items moved, copied, changed and deleted,
+// placed on the map, a shared glob changed at every egg or copied for one, what a glob cannot keep
+// refused, all undone, and saved. U8_GLOBEDIT_SHOT=<file> saves a picture of the window.
+void Tests::globEditor()
+{
+	MainWindow window;
+	window.resize(1500, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	const auto &items = w.map(3).items;
+	GlobEditor *tab = window.globEditor();
+	GlobCanvas *canvas = tab->canvas();
+	QUndoStack *undo = window.editor()->undo();
+
+	// A new one is empty and nobody's.
+	window.editGlob(-1);
+	const int fresh = tab->glob();
+	QVERIFY(fresh > 0 && !w.globsInUse().contains(fresh) && w.globItems(fresh, MapItem()).isEmpty());
+	QVERIFY(canvas->isVisible());
+	QCOMPARE(undo->count(), 0);
+
+	// Floors put down as a block, and one thing on them.
+	int floor = -1, thing = -1, container = -1;
+	for (int s = 1; s < w.shapes().count(); s++)
+	{
+		const TypeInfo &t = w.shapes().type(s);
+		if (!w.shapes().frame(s, 0))
+			continue;
+		if (floor < 0 && t.family == FamilyGeneric && t.fixed && t.xSize == 4 && t.ySize == 4 && t.zSize == 0)
+			floor = s;
+		if (thing < 0 && t.family == FamilyGeneric && t.zSize >= 2 && t.xSize == 1 && t.ySize == 1 && w.shapes().frame(s, 1))
+			thing = s;
+		if (container < 0 && t.family == FamilyContainer)
+			container = s;
+	}
+	QVERIFY(floor > 0 && thing > 0 && container > 0);
+	canvas->setPlaceBlock(QSize(2, 2));
+	canvas->setSnap(32);
+	window.placeShape(floor, 0);
+	QVERIFY(canvas->placing());
+	QTest::mouseMove(canvas, canvas->widgetAt(300, 300, 0));
+	QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->widgetAt(383, 383, 0));
+	QCOMPARE(canvas->items().size(), 4);
+	QCOMPARE(canvas->selection().size(), 4);
+	QCOMPARE(int(canvas->items().last().x), 383);
+	QCOMPARE(int(canvas->items().first().x), 383 - 128);
+	QCOMPARE(w.globItems(fresh, MapItem()).size(), 4);
+	QTest::keyClick(canvas, Qt::Key_Escape);
+	QVERIFY(!canvas->placing());
+	window.placeShape(thing, 0);
+	QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->widgetAt(351, 351, 0));
+	QTest::keyClick(canvas, Qt::Key_Escape);
+	QCOMPARE(canvas->items().size(), 5);
+	QCOMPARE(canvas->selection(), QVector<int>{4});
+	QCOMPARE(int(canvas->items()[4].z), 0);
+
+	// Keys move it, no further than the region; the frame turns; a copy; gone.
+	const MapItem at = canvas->items()[4];
+	QTest::keyClick(canvas, Qt::Key_Right);
+	QCOMPARE(int(canvas->items()[4].x), at.x + 32);
+	QTest::keyClick(canvas, Qt::Key_PageUp);
+	QCOMPARE(int(canvas->items()[4].z), 8);
+	for (int i = 0; i < 20; i++)
+		QTest::keyClick(canvas, Qt::Key_Right);
+	QCOMPARE(int(canvas->items()[4].x), 511);
+	QTest::keyClick(canvas, Qt::Key_BracketRight);
+	QCOMPARE(int(canvas->items()[4].frame), 1);
+	QTest::keyClick(canvas, Qt::Key_D, Qt::ControlModifier);
+	QCOMPARE(canvas->items().size(), 6);
+	QCOMPARE(int(canvas->items()[5].x), 511 - 32);
+	QTest::keyClick(canvas, Qt::Key_Delete);
+	QCOMPARE(canvas->items().size(), 5);
+
+	// A drag moves what is under the pointer, as one step.
+	const int steps = undo->count();
+	canvas->setSelection({4});
+	const MapItem was = canvas->items()[4];
+	const Frame *frame = w.shapes().frame(was.shape, was.frame);
+	QPoint grip;
+	for (int y = 0; y < frame->height && grip.isNull(); y++)
+		for (int x = 0; x < frame->width && grip.isNull(); x++)
+			if (frame->hit(x + frame->left(false), y + frame->top(), false))
+				grip = QPoint(x + frame->left(false), y + frame->top());
+	const QPoint from = canvas->widgetAt(was.x, was.y, was.z);
+	const qreal zoom = (canvas->widgetAt(512, 0, 0).x() - canvas->widgetAt(0, 0, 0).x()) / 128.0;
+	const QPoint hold = from + (QPointF(grip) * zoom + QPointF(zoom, zoom) / 2).toPoint();
+	const QPoint to = hold + canvas->widgetAt(was.x - 128, was.y, was.z) - from;
+	QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, hold);
+	QTest::mouseMove(canvas, (hold + to) / 2);
+	QTest::mouseMove(canvas, to);
+	QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, to);
+	QCOMPARE(int(canvas->items()[4].x), was.x - 128);
+	QCOMPARE(int(canvas->items()[4].y), int(was.y));
+	QCOMPARE(undo->count(), steps + 1);
+	if (const QString shot = qEnvironmentVariable("U8_GLOBEDIT_SHOT"); !shot.isEmpty())
+		QVERIFY(window.grab().save(shot));
+
+	// Eggs and containers do not go in.
+	for (int bad : {w.globEggShape(), container})
+	{
+		QVector<MapItem> more = canvas->items();
+		MapItem it;
+		it.shape = uint16_t(bad);
+		it.x = it.y = 1;
+		more << it;
+		QVERIFY(!window.editor()->editGlob(fresh, more, QString()));
+	}
+	QCOMPARE(w.globItems(fresh, MapItem()).size(), 5);
+
+	// On the map: the egg puts down what was made, and what is changed later.
+	emit tab->placeRequested(fresh);
+	MapView *view = window.mapView();
+	const QPoint middle = view->rect().center();
+	QTest::mouseMove(view, middle + QPoint(3, 3));
+	const size_t before = items.size();
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, middle);
+	QTest::keyClick(view, Qt::Key_Escape);
+	int egg = -1;
+	for (size_t i = before; i < items.size() && egg < 0; i++)
+		if (items[i].source != MapItem::Glob)
+			egg = int(i);
+	QVERIFY(egg >= 0);
+	QCOMPARE(globItemsOf(w, 3, egg).size(), 5);
+	window.editGlob(fresh, 0);
+	QCOMPARE(canvas->selection(), QVector<int>{0});
+	canvas->deleteSelected();
+	QCOMPARE(globItemsOf(w, 3, egg).size(), 4);
+
+	// A glob many eggs share: changed at each, or copied for one.
+	const QHash<int, int> uses = w.globUses();
+	int busiest = 1, shared = 0;
+	for (auto u = uses.cbegin(); u != uses.cend(); ++u)
+		if (u.key() > 0 && u.value() > uses.value(busiest))
+			busiest = u.key();
+	QHash<int, int> here;
+	for (const MapItem &it : items)
+		if (it.onMap() && it.source != MapItem::Glob && it.quality > 0 && w.shapes().type(it.shape).family == FamilyGlobEgg &&
+			++here[it.quality] > here.value(shared))
+			shared = it.quality;
+	QElapsedTimer timer;
+	window.editGlob(busiest);
+	canvas->setSelection({0});
+	timer.start();
+	canvas->deleteSelected();
+	qInfo("glob %d, put down by %d eggs, changed in %lld ms", busiest, uses.value(busiest), timer.elapsed());
+	undo->undo();
+	QVector<int> eggs;
+	for (size_t i = 0; i < items.size(); i++)
+		if (items[i].onMap() && items[i].source != MapItem::Glob && items[i].quality == shared &&
+			w.shapes().type(items[i].shape).family == FamilyGlobEgg)
+			eggs << int(i);
+	QVERIFY(eggs.size() > 1);
+	const int count = int(w.globItems(shared, MapItem()).size());
+	const size_t places = items.size();
+	window.editGlob(shared);
+	canvas->setSelection({0});
+	canvas->deleteSelected();
+	QCOMPARE(globItemsOf(w, 3, eggs[0]).size(), count - 1);
+	QCOMPARE(globItemsOf(w, 3, eggs[1]).size(), count - 1);
+	undo->undo();
+	QCOMPARE(globItemsOf(w, 3, eggs[1]).size(), count);
+	QCOMPARE(items.size(), places);		// the same places, used again
+	view->select(eggs[0]);
+	const QByteArray record = w.globRecord(shared);
+	emit tab->copyForEggRequested();
+	const int own = tab->glob();
+	QVERIFY(own != shared);
+	QCOMPARE(int(items[eggs[0]].quality), own);
+	QCOMPARE(w.globRecord(own), record);
+	canvas->setSelection({0});
+	canvas->deleteSelected();
+	QCOMPARE(globItemsOf(w, 3, eggs[0]).size(), count - 1);
+	QCOMPARE(globItemsOf(w, 3, eggs[1]).size(), count);
+
+	// Saved and read again; then all of it undone.
+	const QByteArray made = w.globRecord(fresh);
+	const QVector<QVector<int>> down = globItemsOf(w, 3, egg);
+	QVERIFY(window.save());
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QCOMPARE(again.globCount(), w.globCount());
+		QCOMPARE(again.globRecord(fresh), made);
+		QCOMPARE(again.globRecord(own), w.globRecord(own));
+		QCOMPARE(again.globRecord(shared), record);
+		int found = -1;
+		const auto &a = again.map(3).items;
+		for (size_t i = 0; i < a.size(); i++)
+			if (a[i].onMap() && a[i].source == MapItem::Fixed && a[i].quality == fresh &&
+				again.shapes().type(a[i].shape).family == FamilyGlobEgg)
+				found = int(i);
+		QVERIFY(found >= 0);
+		QCOMPARE(globItemsOf(again, 3, found), down);
+	}
+	QCOMPARE(down.size(), 4);
+	while (undo->canUndo())
+		undo->undo();
+	QVERIFY(w.globRecord(fresh).size() <= 2 && w.globRecord(own).size() <= 2);
+	QCOMPARE(w.globRecord(shared), record);
+	QVERIFY(items[egg].deleted);
+	while (undo->canRedo())
+		undo->redo();
+	QCOMPARE(w.globRecord(fresh), made);
+	QCOMPARE(globItemsOf(w, 3, egg), down);
+	// The window goes with changes not saved, as when they are discarded.
+	undo->undo();
+	QVERIFY(!undo->isClean() && w.dirty());
 }
 
 // The globs as pictures, placed and given to an egg; the border around each glob egg; the player's
