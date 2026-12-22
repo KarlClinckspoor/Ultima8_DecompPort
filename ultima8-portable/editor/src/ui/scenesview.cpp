@@ -1,0 +1,833 @@
+#include "ui/scenesview.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QEvent>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include "data/world.h"
+#include "ui/edits.h"
+#include "ui/flagsview.h"
+#include "ui/names.h"
+
+enum { UsecodeEggShape = 73, AvatarShape = 1, FlagBits = 0x400 * 8 };
+
+static const char *const directions[8] = {QT_TR_NOOP("up and right"), QT_TR_NOOP("right"), QT_TR_NOOP("down and right"),
+	QT_TR_NOOP("down"), QT_TR_NOOP("down and left"), QT_TR_NOOP("left"), QT_TR_NOOP("up and left"), QT_TR_NOOP("up")};
+
+static QString kindTitle(SceneStep::Kind k)
+{
+	switch (k)
+	{
+	case SceneStep::Walk: return ScenesView::tr("Walk");
+	case SceneStep::Place: return ScenesView::tr("Put Somewhere at Once");
+	case SceneStep::Turn: return ScenesView::tr("Turn");
+	case SceneStep::Animate: return ScenesView::tr("Do an Animation");
+	case SceneStep::Say: return ScenesView::tr("Say");
+	case SceneStep::Wait: return ScenesView::tr("Wait");
+	case SceneStep::CameraTo: return ScenesView::tr("Move the View to a Place");
+	case SceneStep::CameraOn: return ScenesView::tr("Move the View to a Character");
+	case SceneStep::FadeOut: return ScenesView::tr("Fade Out");
+	case SceneStep::FadeIn: return ScenesView::tr("Fade In");
+	case SceneStep::Music: return ScenesView::tr("Play Music");
+	case SceneStep::Sound: return ScenesView::tr("Play a Sound");
+	case SceneStep::SetFlag: return ScenesView::tr("Set a Flag");
+	case SceneStep::Code: return ScenesView::tr("Usecode");
+	case SceneStep::KindCount: break;
+	}
+	return QString();
+}
+
+ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), editor_(editor)
+{
+	list_ = new QListWidget;
+	list_->setToolTip(tr("The scenes in this game's usecode"));
+	auto *add = new QPushButton(tr("New"));
+	add->setToolTip(tr("A new scene, in a usecode egg class the game does not use"));
+	delete_ = new QPushButton(tr("Delete"));
+	auto *left = new QWidget;
+	auto *lv = new QVBoxLayout(left);
+	lv->setContentsMargins(0, 0, 0, 0);
+	auto *lb = new QHBoxLayout;
+	lb->addWidget(add);
+	lb->addWidget(delete_);
+	lv->addWidget(list_, 1);
+	lv->addLayout(lb);
+	connect(add, &QPushButton::clicked, this, [this] { newScene(); });
+	connect(delete_, &QPushButton::clicked, this, &ScenesView::deleteScene);
+	connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+		if (!filling_ && row >= 0)
+			showScene(list_->item(row)->data(Qt::UserRole).toInt());
+	});
+
+	page_ = new QWidget;
+	auto *v = new QVBoxLayout(page_);
+	v->setContentsMargins(0, 0, 0, 0);
+	auto *top = new QHBoxLayout;
+	name_ = new QLineEdit;
+	name_->setMaxLength(8);
+	name_->setMaximumWidth(120);
+	name_->setToolTip(tr("The class's name in the usecode: up to 8 letters, digits and _"));
+	once_ = new QCheckBox(tr("Plays once"));
+	once_->setToolTip(tr("Remembered in a global flag nothing else uses; otherwise it plays each time the Avatar comes to its egg"));
+	if_ = new QCheckBox(tr("Only when flag"));
+	ifFlag_ = new QSpinBox;
+	ifFlag_->setRange(0, FlagBits - 1);
+	ifFlag_->setKeyboardTracking(false);
+	ifValue_ = new QComboBox;
+	ifValue_->addItems({tr("is off"), tr("is on")});
+	top->addWidget(new QLabel(tr("Name")));
+	top->addWidget(name_);
+	top->addWidget(once_);
+	top->addWidget(if_);
+	top->addWidget(ifFlag_);
+	top->addWidget(ifValue_);
+	top->addStretch(1);
+	v->addLayout(top);
+	connect(name_, &QLineEdit::editingFinished, this, [this] {
+		const QString n = name_->text().trimmed().toUpper();
+		if (filling_ || scene_.classId < 0 || n == scene_.name)
+			return;
+		scene_.name = n;
+		commit(tr("Name scene %1").arg(n));
+	});
+	connect(once_, &QCheckBox::toggled, this, [this](bool on) {
+		if (!filling_)
+			setOnce(on);
+	});
+	auto condition = [this] {
+		if (filling_ || scene_.classId < 0)
+			return;
+		scene_.ifFlag = if_->isChecked() ? ifFlag_->value() : -1;
+		scene_.ifValue = ifValue_->currentIndex();
+		commit(tr("Change when scene %1 plays").arg(scene_.name));
+	};
+	connect(if_, &QCheckBox::toggled, this, condition);
+	connect(ifFlag_, &QSpinBox::valueChanged, this, [this, condition] { if (if_->isChecked()) condition(); });
+	connect(ifValue_, &QComboBox::currentIndexChanged, this, [this, condition] { if (if_->isChecked()) condition(); });
+
+	steps_ = new QListWidget;
+	steps_->setAlternatingRowColors(true);
+	auto *bar = new QHBoxLayout;
+	auto *addStepButton = new QToolButton;
+	addStepButton->setText(tr("Add Step"));
+	addStepButton->setPopupMode(QToolButton::InstantPopup);
+	auto *menu = new QMenu(addStepButton);
+	for (int k = 0; k < SceneStep::KindCount; k++)
+	{
+		if (k == SceneStep::Wait || k == SceneStep::CameraTo || k == SceneStep::Music || k == SceneStep::SetFlag)
+			menu->addSeparator();
+		menu->addAction(kindTitle(SceneStep::Kind(k)), this, [this, k] { addStep(SceneStep::Kind(k)); });
+	}
+	addStepButton->setMenu(menu);
+	bar->addWidget(addStepButton);
+	auto tool = [&](const QString &text, const QString &tip, std::function<void()> does) {
+		auto *b = new QToolButton;
+		b->setText(text);
+		b->setToolTip(tip);
+		connect(b, &QToolButton::clicked, this, does);
+		bar->addWidget(b);
+		stepButtons_ << b;
+	};
+	tool(tr("Up"), tr("The step sooner"), [this] { moveStep(-1); });
+	tool(tr("Down"), tr("The step later"), [this] { moveStep(1); });
+	tool(tr("Copy"), tr("The step again, after it"), [this] { copyStep(); });
+	tool(tr("Remove"), tr("Take the step out"), [this] { removeStep(); });
+	bar->addStretch(1);
+	auto *stepsSide = new QWidget;
+	auto *sv = new QVBoxLayout(stepsSide);
+	sv->setContentsMargins(0, 0, 0, 0);
+	sv->addLayout(bar);
+	sv->addWidget(steps_, 1);
+	auto *formSide = new QWidget;
+	formPlace_ = new QVBoxLayout(formSide);
+	formPlace_->setContentsMargins(0, 0, 0, 0);
+	formPlace_->addStretch(1);
+	auto *middle = new QSplitter;
+	middle->addWidget(stepsSide);
+	middle->addWidget(formSide);
+	middle->setStretchFactor(0, 3);
+	middle->setStretchFactor(1, 2);
+	middle->setSizes({600, 320});
+	v->addWidget(middle, 1);
+	connect(steps_, &QListWidget::currentRowChanged, this, [this] {
+		if (!filling_)
+			buildForm();
+	});
+
+	state_ = new QLabel;
+	state_->setWordWrap(true);
+	state_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	v->addWidget(state_);
+	auto *bottom = new QHBoxLayout;
+	auto *egg = new QPushButton(tr("Put Its Egg on the Map..."));
+	egg->setToolTip(tr("The scene plays when the Avatar comes near its egg. Click on the map where it goes"));
+	goEgg_ = new QPushButton(tr("Go to Its Egg"));
+	auto *code = new QPushButton(tr("Usecode"));
+	code->setToolTip(tr("The usecode the steps make"));
+	bottom->addWidget(egg);
+	bottom->addWidget(goEgg_);
+	bottom->addWidget(code);
+	bottom->addStretch(1);
+	v->addLayout(bottom);
+	connect(egg, &QPushButton::clicked, this, [this] {
+		if (!finish())
+			return;
+		pickEgg_ = true;
+		emit pickPlace(mapAt(0), UsecodeEggShape, 0);
+	});
+	connect(goEgg_, &QPushButton::clicked, this, [this] {
+		const auto e = Scenes::eggs(*world(), scene_.classId);
+		if (!e.isEmpty())
+			emit goToItem(e.first().first, e.first().second);
+	});
+	connect(code, &QPushButton::clicked, this, [this] {
+		if (finish())
+			emit showUsecode(scene_.classId);
+	});
+
+	auto *split = new QSplitter;
+	split->addWidget(left);
+	split->addWidget(page_);
+	split->setStretchFactor(1, 1);
+	split->setSizes({180, 1000});
+	auto *all = new QVBoxLayout(this);
+	all->setContentsMargins(4, 4, 4, 4);
+	all->addWidget(split);
+	page_->setEnabled(false);
+}
+
+const World *ScenesView::world() const
+{
+	return editor_->world();
+}
+
+void ScenesView::readCast()
+{
+	if (!castStale_ || !world())
+		return;
+	castStale_ = false;
+	cast_ = Scenes::characters(*world());
+	names_.clear();
+	for (int m : world()->mapNumbers())
+		for (const MapItem &it : world()->map(m).items)
+			if (!it.deleted && it.source == MapItem::Npc && it.parent < 0 && it.record > 0)
+				names_.insert(it.record, it.record == 1 ? tr("the Avatar") : Names::itemName(*world(), m, it));
+}
+
+QString ScenesView::who(int npc) const
+{
+	const QString n = names_.value(npc);
+	return n.isEmpty() ? tr("character %1").arg(npc) : n;
+}
+
+int ScenesView::mapAt(int step) const
+{
+	for (int k = std::min(step, int(scene_.steps.size()) - 1); k >= 0; k--)
+		if (scene_.steps[k].kind == SceneStep::Place && scene_.steps[k].who == 1)
+			return scene_.steps[k].map;
+	const auto e = world() && scene_.classId >= 0 ? Scenes::eggs(*world(), scene_.classId) : QVector<QPair<int, int>>();
+	return e.isEmpty() ? -1 : e.first().first;
+}
+
+QString ScenesView::describe(const SceneStep &s) const
+{
+	const QString at = QStringLiteral("%1, %2, %3").arg(s.x).arg(s.y).arg(s.z);
+	QString out;
+	switch (s.kind)
+	{
+	case SceneStep::Walk: out = tr("%1 walks to %2").arg(who(s.who), at); break;
+	case SceneStep::Place: out = tr("%1 is put at %2 on map %3").arg(who(s.who), at, Names::mapShort(s.map)); break;
+	case SceneStep::Turn:
+		out = s.a >= 0 ? tr("%1 turns %2").arg(who(s.who), tr(directions[s.a & 7])) : tr("%1 turns to %2").arg(who(s.who), who(s.b));
+		break;
+	case SceneStep::Animate:
+	{
+		const QString n = Scenes::animationName(s.a);
+		out = tr("%1: %2").arg(who(s.who), n.isEmpty() ? tr("animation %1").arg(s.a) : n);
+		if (s.b > 1)
+			out += tr(", %1 times").arg(s.b);
+		break;
+	}
+	case SceneStep::Say: out = tr("%1 says \u201c%2\u201d").arg(who(s.who), s.text.simplified()); break;
+	case SceneStep::Wait: out = tr("Wait %1 seconds").arg(s.a / 10.0); break;
+	case SceneStep::CameraTo: out = tr("The view moves to %1 in %2 seconds").arg(at).arg(s.a / 10.0); break;
+	case SceneStep::CameraOn: out = tr("The view moves to %1 in %2 seconds, and follows").arg(who(s.who)).arg(s.a / 10.0); break;
+	case SceneStep::FadeOut: out = s.a ? tr("The screen fades to white") : tr("The screen fades to black"); break;
+	case SceneStep::FadeIn: out = s.a ? tr("The screen comes back from white") : tr("The screen comes back from black"); break;
+	case SceneStep::Music: out = tr("Music %1").arg(s.a); break;
+	case SceneStep::Sound: out = tr("Sound %1").arg(s.a); break;
+	case SceneStep::SetFlag:
+	{
+		const QString n = FlagsView::flagName(s.a, 1);
+		out = tr("Flag %1 is set %2").arg(n.isEmpty() ? QString::number(s.a) : QStringLiteral("%1 (%2)").arg(s.a).arg(n), s.b ? tr("on") : tr("off"));
+		break;
+	}
+	case SceneStep::Code: out = tr("Usecode: %1").arg(s.text.simplified()); break;
+	case SceneStep::KindCount: break;
+	}
+	if (!s.wait && SceneStep::canWait(s.kind))
+		out += tr(" \u2014 while the next step goes on");
+	return out;
+}
+
+int ScenesView::step() const
+{
+	return steps_->currentRow();
+}
+
+QString ScenesView::state() const
+{
+	return state_->text();
+}
+
+void ScenesView::fillScenes()
+{
+	const bool was = filling_;
+	filling_ = true;
+	list_->clear();
+	if (world())
+	{
+		const auto &all = world()->ucNotes().scenes();
+		for (auto s = all.cbegin(); s != all.cend(); ++s)
+		{
+			auto *row = new QListWidgetItem(tr("%1 (%2)").arg(s.value()["name"].toString()).arg(s.key()), list_);
+			row->setData(Qt::UserRole, s.key());
+			if (s.key() == scene_.classId)
+				list_->setCurrentItem(row);
+		}
+	}
+	filling_ = was;
+}
+
+void ScenesView::reload()
+{
+	if (committing_)
+		return;
+	castStale_ = true;
+	const int row = step();
+	scene_.classId = scene_.classId >= 0 && world() && world()->ucNotes().scenes().contains(scene_.classId) ? scene_.classId
+		: world() && !world()->ucNotes().scenes().isEmpty() ? world()->ucNotes().scenes().firstKey() : -1;
+	text_ = nullptr;	// what was being typed is gone with the change
+	made_ = true;
+	fillScenes();
+	showScene(scene_.classId, std::max(0, row));
+}
+
+void ScenesView::leave()
+{
+	filling_ = true;	// the lists tell of their rows as they go
+	text_ = nullptr;
+	scene_ = Scene();
+	made_ = true;
+}
+
+void ScenesView::itemsChanged()
+{
+	castStale_ = true;
+	if (isVisible())
+		showState();
+}
+
+void ScenesView::showScene(int classId, int step)
+{
+	if (classId != scene_.classId && scene_.classId >= 0 && !finish())
+	{
+		// The one with something wrong stays, or what was typed would be lost.
+		fillScenes();
+		return;
+	}
+	const bool there = world() && world()->ucNotes().scenes().contains(classId);
+	scene_ = there ? Scene::fromJson(classId, world()->ucNotes().scenes()[classId]) : Scene();
+	made_ = true;
+	badStep_ = -1;
+	problem_.clear();
+	byHand_ = there && Scenes::changedByHand(world()->usecode(), world()->ucNotes(), scene_);
+	readCast();
+	filling_ = true;
+	page_->setEnabled(there);
+	delete_->setEnabled(there);
+	name_->setText(scene_.name);
+	once_->setChecked(scene_.onceFlag >= 0);
+	if_->setChecked(scene_.ifFlag >= 0);
+	ifFlag_->setValue(std::max(0, scene_.ifFlag));
+	ifValue_->setCurrentIndex(scene_.ifValue ? 1 : 0);
+	for (int r = 0; r < list_->count(); r++)
+		if (list_->item(r)->data(Qt::UserRole).toInt() == classId)
+			list_->setCurrentRow(r);
+	filling_ = false;
+	fillSteps(step);
+	buildForm();
+	showState();
+}
+
+void ScenesView::fillSteps(int row)
+{
+	readCast();
+	filling_ = true;
+	steps_->clear();
+	for (int k = 0; k < scene_.steps.size(); k++)
+		steps_->addItem(QStringLiteral("%1. %2").arg(k + 1).arg(describe(scene_.steps[k])));
+	steps_->setCurrentRow(std::min(row, int(scene_.steps.size()) - 1));
+	filling_ = false;
+}
+
+void ScenesView::showState()
+{
+	if (!world() || scene_.classId < 0)
+	{
+		state_->setText(tr("A scene is a list of steps: who walks where, who says what, when the screen fades. New makes one."));
+		return;
+	}
+	QStringList lines;
+	if (!problem_.isEmpty())
+		lines << QStringLiteral("<span style='color:#e05040'>%1</span>").arg((badStep_ >= 0 ? tr("Step %1: %2. Nothing was changed in the usecode.")
+			.arg(badStep_ + 1).arg(problem_) : problem_).toHtmlEscaped());
+	if (byHand_)
+		lines << tr("Its usecode was changed in Source since. Changing it here makes it again from the steps.");
+	for (const QString &w : Scenes::warnings(*world(), scene_))
+		lines << w.toHtmlEscaped();
+	goEgg_->setEnabled(!Scenes::eggs(*world(), scene_.classId).isEmpty());
+	state_->setText(lines.isEmpty() ? tr("Ready to play.") : lines.join(QStringLiteral("<br>")));
+	for (int k = 0; k < stepButtons_.size(); k++)
+		stepButtons_[k]->setEnabled(step() >= 0);
+}
+
+bool ScenesView::commit(const QString &what)
+{
+	if (!world() || scene_.classId < 0)
+		return false;
+	if (byHand_)
+	{
+		if (QMessageBox::question(this, tr("Scene %1").arg(scene_.name), tr("The usecode of this scene was changed in Source. Making it again "
+			"from the steps loses those changes (Undo brings them back). Go on?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+			!= QMessageBox::Yes)
+		{
+			text_ = nullptr;
+			showScene(scene_.classId, step());
+			return false;
+		}
+		byHand_ = false;
+	}
+	QByteArray file;
+	UcNotes notes;
+	problem_.clear();
+	made_ = Scenes::build(world()->usecode(), world()->ucNotes(), scene_, &file, &notes, &problem_, &badStep_);
+	if (made_)
+	{
+		committing_ = true;
+		editor_->editUsecode(scene_.classId, file, notes, what);
+		committing_ = false;
+		fillScenes();
+	}
+	const int row = step();
+	fillSteps(row);
+	showState();
+	return made_;
+}
+
+bool ScenesView::finish()
+{
+	if (text_)
+	{
+		const int k = step();
+		if (k >= 0 && scene_.steps[k].text != text_->toPlainText())
+		{
+			scene_.steps[k].text = text_->toPlainText();
+			commit(tr("Change step %1 of scene %2").arg(k + 1).arg(scene_.name));
+		}
+	}
+	return made_;
+}
+
+int ScenesView::newScene()
+{
+	if (!world() || !finish())
+		return -1;
+	const QVector<int> free = Scenes::freeClasses(world()->usecode());
+	if (free.isEmpty())
+	{
+		emit editor_->refused(tr("There is no usecode egg class left for a scene."));
+		return -1;
+	}
+	scene_ = Scene();
+	scene_.classId = free.first();
+	int n = 1;
+	do
+		scene_.name = QStringLiteral("SCENE%1").arg(n++);
+	while (!Scenes::whyNotName(world()->usecode(), scene_.classId, scene_.name).isEmpty());
+	scene_.onceFlag = Scenes::freeFlag(world()->usecode(), world()->ucNotes());
+	byHand_ = false;
+	text_ = nullptr;
+	const int c = scene_.classId;
+	if (!commit(tr("New scene %1").arg(scene_.name)))
+		return -1;
+	showScene(c);
+	return c;
+}
+
+void ScenesView::deleteScene()
+{
+	if (!world() || scene_.classId < 0)
+		return;
+	QByteArray file;
+	UcNotes notes;
+	QString error;
+	if (!Scenes::remove(world()->usecode(), world()->ucNotes(), scene_.classId, &file, &notes, &error))
+	{
+		emit editor_->refused(error);
+		return;
+	}
+	text_ = nullptr;
+	made_ = true;
+	editor_->editUsecode(scene_.classId, file, notes, tr("Delete scene %1").arg(scene_.name));
+}
+
+void ScenesView::setOnce(bool once)
+{
+	if (!world() || scene_.classId < 0 || once == (scene_.onceFlag >= 0))
+		return;
+	scene_.onceFlag = once ? Scenes::freeFlag(world()->usecode(), world()->ucNotes()) : -1;
+	commit(once ? tr("Play scene %1 once").arg(scene_.name) : tr("Play scene %1 each time").arg(scene_.name));
+}
+
+void ScenesView::addStep(SceneStep::Kind kind)
+{
+	if (scene_.classId < 0 || !finish())
+		return;
+	const int at = step() + 1;
+	SceneStep s;
+	s.kind = kind;
+	// Who acted last, and where they are.
+	for (int k = at - 1; k >= 0 && s.who == 1; k--)
+		if (SceneStep::hasWho(scene_.steps[k].kind))
+		{
+			s.who = scene_.steps[k].who;
+			break;
+		}
+	readCast();
+	const int here = mapAt(at - 1);
+	s.map = here >= 0 ? here : cast_.value(1);
+	if (SceneStep::hasPlace(kind))
+	{
+		bool found = false;
+		for (int k = at - 1; k >= 0 && !found; k--)
+			if (SceneStep::hasPlace(scene_.steps[k].kind))
+			{
+				s.x = scene_.steps[k].x;
+				s.y = scene_.steps[k].y;
+				s.z = scene_.steps[k].z;
+				found = true;
+			}
+		const auto eggs = Scenes::eggs(*world(), scene_.classId);
+		if (!found && !eggs.isEmpty())
+		{
+			const MapItem &e = world()->map(eggs.first().first).items[eggs.first().second];
+			s.x = e.x;
+			s.y = e.y;
+			s.z = e.z;
+		}
+	}
+	switch (kind)
+	{
+	case SceneStep::Walk: s.b = 1; break;
+	case SceneStep::Turn: s.a = -1; s.b = s.who == 1 ? 2 : 1; break;
+	case SceneStep::Animate: s.a = 47; s.b = 1; break;
+	case SceneStep::Wait: s.a = 10; break;
+	case SceneStep::CameraTo:
+	case SceneStep::CameraOn: s.a = 10; break;
+	case SceneStep::Say: s.text = tr("..."); break;
+	case SceneStep::Code: s.text = QStringLiteral("// usecode"); break;
+	case SceneStep::SetFlag: s.a = scene_.ifFlag >= 0 ? scene_.ifFlag : 0; s.b = 1; break;
+	default: break;
+	}
+	scene_.steps.insert(at, s);
+	fillSteps(at);
+	commit(tr("Add a step to scene %1").arg(scene_.name));
+	buildForm();
+}
+
+void ScenesView::moveStep(int by)
+{
+	const int k = step(), to = k + by;
+	if (k < 0 || to < 0 || to >= scene_.steps.size() || !finish())
+		return;
+	scene_.steps.move(k, to);
+	fillSteps(to);
+	commit(tr("Move a step of scene %1").arg(scene_.name));
+	buildForm();
+}
+
+void ScenesView::copyStep()
+{
+	const int k = step();
+	if (k < 0 || !finish())
+		return;
+	scene_.steps.insert(k + 1, scene_.steps[k]);
+	fillSteps(k + 1);
+	commit(tr("Copy a step of scene %1").arg(scene_.name));
+	buildForm();
+}
+
+void ScenesView::removeStep()
+{
+	const int k = step();
+	if (k < 0)
+		return;
+	text_ = nullptr;	// with something wrong in it or not
+	scene_.steps.remove(k);
+	fillSteps(std::min(k, int(scene_.steps.size()) - 1));
+	commit(tr("Remove a step of scene %1").arg(scene_.name));
+	buildForm();
+}
+
+void ScenesView::setStep(int index, const SceneStep &s)
+{
+	if (index < 0 || index >= scene_.steps.size() || scene_.steps[index] == s)
+		return;
+	scene_.steps[index] = s;
+	commit(tr("Change step %1 of scene %2").arg(index + 1).arg(scene_.name));
+	buildForm();
+}
+
+void ScenesView::changed(const QString &what, const std::function<void(SceneStep &)> &change)
+{
+	const int k = step();
+	if (filling_ || k < 0)
+		return;
+	SceneStep s = scene_.steps[k];
+	change(s);
+	if (s == scene_.steps[k])
+		return;
+	scene_.steps[k] = s;
+	commit(what.isEmpty() ? tr("Change step %1 of scene %2").arg(k + 1).arg(scene_.name) : what);
+}
+
+QComboBox *ScenesView::whoBox(int now, const std::function<void(SceneStep &, int)> &set)
+{
+	auto *box = new QComboBox;
+	for (auto c = cast_.cbegin(); c != cast_.cend(); ++c)
+		box->addItem(tr("%1 \u00b7 %2 (map %3)").arg(c.key()).arg(who(c.key())).arg(c.value()), c.key());
+	int row = box->findData(now);
+	if (row < 0)
+	{
+		box->insertItem(0, tr("%1 \u00b7 not in this saved game").arg(now), now);
+		row = 0;
+	}
+	box->setCurrentIndex(row);
+	box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	connect(box, &QComboBox::activated, this, [this, box, set] { changed(QString(), [&](SceneStep &s) { set(s, box->currentData().toInt()); }); });
+	return box;
+}
+
+QSpinBox *ScenesView::number(int now, int min, int max, const std::function<void(SceneStep &, int)> &set)
+{
+	auto *box = new QSpinBox;
+	box->setRange(min, max);
+	box->setKeyboardTracking(false);
+	box->setValue(now);
+	connect(box, &QSpinBox::valueChanged, this, [this, set](int v) { changed(QString(), [&](SceneStep &s) { set(s, v); }); });
+	return box;
+}
+
+void ScenesView::buildForm()
+{
+	text_ = nullptr;
+	if (form_)
+	{
+		form_->hide();
+		form_->deleteLater();
+		form_ = nullptr;
+	}
+	const int k = step();
+	for (QToolButton *b : stepButtons_)
+		b->setEnabled(k >= 0);
+	if (k < 0 || k >= scene_.steps.size() || !world())
+		return;
+	readCast();
+	const SceneStep s = scene_.steps[k];
+	auto *box = new QGroupBox(tr("Step %1: %2").arg(k + 1).arg(kindTitle(s.kind)));
+	form_ = box;
+	auto *f = new QFormLayout(box);
+	f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	if (SceneStep::hasWho(s.kind))
+		f->addRow(tr("Who"), whoBox(s.who, [](SceneStep &t, int v) { t.who = v; }));
+	if (SceneStep::hasPlace(s.kind))
+	{
+		f->addRow(tr("X"), number(s.x, 0, 0x7fff, [](SceneStep &t, int v) { t.x = v; }));
+		f->addRow(tr("Y"), number(s.y, 0, 0x7fff, [](SceneStep &t, int v) { t.y = v; }));
+		f->addRow(tr("Z"), number(s.z, 0, 250, [](SceneStep &t, int v) { t.z = v; }));
+		if (s.kind == SceneStep::Place)
+			f->addRow(tr("Map"), number(s.map, 0, 255, [](SceneStep &t, int v) { t.map = v; }));
+		auto *pick = new QPushButton(tr("Pick on the Map..."));
+		pick->setToolTip(tr("Click on the map where it is; right-click or Esc to stop"));
+		f->addRow(pick);
+		connect(pick, &QPushButton::clicked, this, [this, k] {
+			pickEgg_ = false;
+			const SceneStep &t = scene_.steps[k];
+			int shape = AvatarShape, frame = 0;
+			if (SceneStep::hasWho(t.kind) && cast_.contains(t.who))
+				for (const MapItem &it : world()->map(cast_.value(t.who)).items)
+					if (!it.deleted && it.source == MapItem::Npc && it.parent < 0 && it.record == t.who)
+					{
+						shape = it.shape;
+						frame = it.frame;
+					}
+			emit pickPlace(t.kind == SceneStep::Place ? t.map : mapAt(k), shape, frame);
+		});
+	}
+	auto check = [&](const QString &label, bool on, const QString &tip, std::function<void(SceneStep &, bool)> set) {
+		auto *c = new QCheckBox(label);
+		c->setChecked(on);
+		c->setToolTip(tip);
+		connect(c, &QCheckBox::toggled, this, [this, set](bool v) { changed(QString(), [&](SceneStep &t) { set(t, v); }); });
+		f->addRow(c);
+	};
+	auto choice = [&](const QString &label, const QStringList &items, int now, std::function<void(SceneStep &, int)> set) {
+		auto *c = new QComboBox;
+		c->addItems(items);
+		c->setCurrentIndex(now);
+		connect(c, &QComboBox::activated, this, [this, set](int v) { changed(QString(), [&](SceneStep &t) { set(t, v); }); });
+		f->addRow(label, c);
+		return c;
+	};
+	auto seconds = [&](const QString &label) {
+		auto *b = new QDoubleSpinBox;
+		b->setRange(0.1, 60);
+		b->setDecimals(1);
+		b->setSingleStep(0.5);
+		b->setKeyboardTracking(false);
+		b->setSuffix(tr(" s"));
+		b->setValue(s.a / 10.0);
+		connect(b, &QDoubleSpinBox::valueChanged, this, [this](double v) { changed(QString(), [&](SceneStep &t) { t.a = qRound(v * 10); }); });
+		f->addRow(label, b);
+	};
+	auto words = [&](const QString &tip, bool code) {
+		text_ = new QPlainTextEdit(s.text);
+		text_->setToolTip(tip);
+		if (code)
+		{
+			QFont mono(QStringLiteral("monospace"));
+			mono.setStyleHint(QFont::TypeWriter);
+			text_->setFont(mono);
+			text_->setLineWrapMode(QPlainTextEdit::NoWrap);
+		}
+		text_->installEventFilter(this);
+		f->addRow(text_);
+	};
+	switch (s.kind)
+	{
+	case SceneStep::Walk:
+		check(tr("End exactly there"), s.b, tr("If the way is blocked, they are put there when they can get no nearer"), [](SceneStep &t, bool v) { t.b = v; });
+		break;
+	case SceneStep::Turn:
+	{
+		QStringList d{tr("towards...")};
+		for (const char *n : directions)
+			d << tr(n);
+		auto *other = whoBox(s.b > 0 ? s.b : 1, [](SceneStep &t, int v) { t.b = v; });
+		other->setEnabled(s.a < 0);
+		choice(tr("To"), d, s.a + 1, [other](SceneStep &t, int v) {
+			t.a = v - 1;
+			t.b = v ? 0 : other->currentData().toInt();
+			other->setEnabled(v == 0);
+		});
+		f->addRow(QString(), other);
+		break;
+	}
+	case SceneStep::Animate:
+	{
+		int shape = -1;
+		if (cast_.contains(s.who))
+			for (const MapItem &it : world()->map(cast_.value(s.who)).items)
+				if (!it.deleted && it.source == MapItem::Npc && it.parent < 0 && it.record == s.who)
+					shape = it.shape;
+		const QSet<int> has = world()->animations(shape);
+		auto *c = new QComboBox;
+		for (int a = 0; a < 64; a++)
+			if (has.contains(a) && !Scenes::animationName(a).isEmpty())
+				c->addItem(Scenes::animationName(a), a);
+		if (c->findData(s.a) < 0)
+			c->insertItem(0, tr("%1 (they have none: nothing happens)").arg(Scenes::animationName(s.a)), s.a);
+		c->setCurrentIndex(c->findData(s.a));
+		c->setToolTip(tr("The animations this character's shape has"));
+		connect(c, &QComboBox::activated, this, [this, c] { changed(QString(), [&](SceneStep &t) { t.a = c->currentData().toInt(); }); });
+		f->addRow(tr("Animation"), c);
+		f->addRow(tr("Times"), number(std::max(1, s.b), 1, 100, [](SceneStep &t, int v) { t.b = v; }));
+		break;
+	}
+	case SceneStep::Say:
+		words(tr("What they say, over their head. A * starts a new page"), false);
+		break;
+	case SceneStep::Wait: seconds(tr("For")); break;
+	case SceneStep::CameraTo:
+	case SceneStep::CameraOn: seconds(tr("In")); break;
+	case SceneStep::FadeOut:
+	case SceneStep::FadeIn:
+		choice(s.kind == SceneStep::FadeOut ? tr("To") : tr("From"), {tr("black"), tr("white")}, s.a ? 1 : 0, [](SceneStep &t, int v) { t.a = v; });
+		break;
+	case SceneStep::Music: f->addRow(tr("Tune"), number(s.a, 0, 127, [](SceneStep &t, int v) { t.a = v; })); break;
+	case SceneStep::Sound: f->addRow(tr("Sound"), number(s.a, 0, 0x7fff, [](SceneStep &t, int v) { t.a = v; })); break;
+	case SceneStep::SetFlag:
+		f->addRow(tr("Flag"), number(s.a, 0, FlagBits - 1, [](SceneStep &t, int v) { t.a = v; }));
+		choice(tr("To"), {tr("off"), tr("on")}, s.b ? 1 : 0, [](SceneStep &t, int v) { t.b = v; });
+		break;
+	case SceneStep::Code:
+		words(tr("Lines of usecode, as in Usecode > Source"), true);
+		break;
+	default: break;
+	}
+	if (SceneStep::canWait(s.kind))
+		check(tr("Wait for it to end"), s.wait, tr("Off: the next step starts at the same time"), [](SceneStep &t, bool v) { t.wait = v; });
+	formPlace_->insertWidget(0, box);
+}
+
+bool ScenesView::eventFilter(QObject *o, QEvent *e)
+{
+	if (text_ && o == text_ && e->type() == QEvent::FocusOut)
+		finish();
+	return QWidget::eventFilter(o, e);
+}
+
+void ScenesView::placePicked(int map, int x, int y, int z)
+{
+	if (!world() || scene_.classId < 0)
+		return;
+	if (pickEgg_)
+	{
+		pickEgg_ = false;
+		MapItem egg;
+		egg.shape = UsecodeEggShape;
+		egg.quality = uint16_t(scene_.classId - UsecodeEggClassBase);
+		egg.x = uint16_t(x);
+		egg.y = uint16_t(y);
+		egg.z = uint8_t(z);
+		egg.npcNum = 0x22;	// 64 units each way
+		editor_->addItem(map, egg, -1, tr("Put the egg of scene %1 on the map").arg(scene_.name));
+		showState();
+		return;
+	}
+	changed(QString(), [&](SceneStep &s) {
+		s.x = x;
+		s.y = y;
+		s.z = z;
+		if (s.kind == SceneStep::Place)
+			s.map = map;
+	});
+	buildForm();
+}

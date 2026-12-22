@@ -1,0 +1,112 @@
+// The Scenes tab: cutscenes as lists of steps (data/scene.h), made into usecode as they are changed.
+#pragma once
+
+#include <QMap>
+#include <QWidget>
+
+#include <functional>
+
+#include "data/scene.h"
+
+class Editor;
+class QCheckBox;
+class QComboBox;
+class QFormLayout;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QToolButton;
+class QVBoxLayout;
+
+class ScenesView : public QWidget
+{
+	Q_OBJECT
+
+public:
+	explicit ScenesView(Editor *editor, QWidget *parent = nullptr);
+	// The usecode changed, or another game was opened.
+	void reload();
+	// Items were changed: who is where, and the eggs.
+	void itemsChanged();
+	// Takes in what is being typed; false when a scene has something wrong and is not in the usecode.
+	bool finish();
+	// A place was chosen on the map (pickPlace).
+	void placePicked(int map, int x, int y, int z);
+
+	// The window is closing: nothing is looked at any more.
+	void leave();
+
+	const Scene &scene() const { return scene_; }
+	int step() const;
+	void showScene(int classId, int step = 0);
+	// A new scene in the first free class; its class, or -1.
+	int newScene();
+	void deleteScene();
+	// Adds a step after the one shown, filled in from the steps before it.
+	void addStep(SceneStep::Kind kind);
+	void moveStep(int by);
+	void copyStep();
+	void removeStep();
+	void setStep(int index, const SceneStep &step);
+	void setOnce(bool once);
+	QString state() const;
+	// A step in words: "Devon walks to 11775, 7167, 48".
+	QString describe(const SceneStep &step) const;
+
+signals:
+	// Choose a place on a map (-1: the one shown), with this shape at the pointer.
+	void pickPlace(int map, int shape, int frame);
+	void goToItem(int map, int item);
+	void showUsecode(int classId);
+
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+
+private:
+	const World *world() const;
+	// Makes the scene's usecode; false with what is wrong shown.
+	bool commit(const QString &what);
+	void fillScenes();
+	void fillSteps(int row);
+	void buildForm();
+	void showState();
+	void changed(const QString &what, const std::function<void(SceneStep &)> &change);
+	QString who(int npc) const;
+	QComboBox *whoBox(int now, const std::function<void(SceneStep &, int)> &set);
+	QSpinBox *number(int now, int min, int max, const std::function<void(SceneStep &, int)> &set);
+	// The map the scene plays on, as far as is known: its egg's, or where the Avatar was placed.
+	int mapAt(int step) const;
+	void readCast();
+
+	Editor *editor_;
+	Scene scene_;
+	bool made_ = true;	// the scene shown is what the usecode has
+	bool committing_ = false;
+	bool filling_ = false;
+	bool byHand_ = false;	// its class was changed in Source
+	int badStep_ = -1;
+	QString problem_;
+	QMap<int, int> cast_;	// characters and their maps
+	QMap<int, QString> names_;
+	bool castStale_ = true;
+	bool pickEgg_ = false;	// the place being picked is the egg's
+
+	QListWidget *list_;
+	QPushButton *delete_;
+	QWidget *page_;
+	QLineEdit *name_;
+	QCheckBox *once_;
+	QCheckBox *if_;
+	QSpinBox *ifFlag_;
+	QComboBox *ifValue_;
+	QListWidget *steps_;
+	QVector<QToolButton *> stepButtons_;
+	QVBoxLayout *formPlace_;
+	QWidget *form_ = nullptr;
+	QPlainTextEdit *text_ = nullptr;
+	QLabel *state_;
+	QPushButton *goEgg_;
+};

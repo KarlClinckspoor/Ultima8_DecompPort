@@ -161,6 +161,33 @@ int eventNumber(const QString &name)
 
 }
 
+QByteArray blankClass(const Usecode &u, int classId, const QString &name, QString *error)
+{
+	QByteArray base = u.file();
+	if (classId < 0 || classId >= u.classCount())
+	{
+		if (error)
+			*error = QObject::tr("class %1 is not in the file").arg(classId);
+		return QByteArray();
+	}
+	// The table of record 1: 4 bytes of events and 9 of name a class.
+	const int row = int(read32(base.constData() + 0x80 + 8)) + classId * 13;
+	put32(base, row, 0);
+	const QByteArray letters = name.toLatin1().left(8);
+	for (int i = 0; i < 9; i++)
+		base[row + 4 + i] = i < letters.size() ? letters[i] : '\0';
+	QByteArray record;
+	if (!name.isEmpty())
+	{
+		// As in most of the game's classes. It reads only the code after them.
+		record = QByteArray(12 + 0x80, '\0');
+		put32(record, 0, uint32_t(record.size() + 168));
+		put32(record, 4, uint32_t(record.size()));
+		put32(record, 8, uint32_t(record.size() + 86));
+	}
+	return Language::replaceUsecodeClasses(base, {{classId, record}}, error);
+}
+
 QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, int *references, QString *error)
 {
 	auto fail = [&](const QString &why) {
@@ -240,6 +267,9 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 					break;
 				return s.at + (offset - s.start);
 			}
+		// A class made from nothing (blankClass) begins with its first routine, where it always did.
+		if (c->second.spans.empty() && offset == 0x80)
+			return offset;
 		bad = QObject::tr("something refers to %1::%2, which is inside a routine that changed").arg(cls).arg(offset, 4, 16, QLatin1Char('0'));
 		return offset;
 	};

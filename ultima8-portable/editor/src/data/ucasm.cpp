@@ -106,6 +106,8 @@ QString label(int offset)
 	return QStringLiteral("L%1").arg(offset, 4, 16, QLatin1Char('0'));
 }
 
+}
+
 QString quoted(const QByteArray &bytes)
 {
 	QString out = QStringLiteral("\"");
@@ -124,6 +126,9 @@ QString quoted(const QByteArray &bytes)
 	}
 	return out + QChar('"');
 }
+
+namespace
+{
 
 // The bytes of a quoted string; false if it is not one.
 bool unquote(const QString &token, QByteArray *out)

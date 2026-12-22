@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QMainWindow>
 
 #include <memory>
@@ -24,6 +26,7 @@ class ItemPanel;
 class MapView;
 class ManualView;
 class Minimap;
+class ScenesView;
 class SearchPanel;
 class ShapeBrowser;
 class TransitionGraph;
@@ -51,6 +54,7 @@ public:
 	Editor *editor() const { return editor_; }
 	QTabWidget *tabs() const { return tabs_; }
 	UsecodeView *usecodeView() const { return usecodeView_; }
+	ScenesView *scenesView() const { return scenes_; }
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
 	void showManual(const QString &anchor);
@@ -124,6 +128,8 @@ private:
 	ItemList *itemList_;
 	QDockWidget *itemsDock_;
 	ManualView *manual_ = nullptr;
+	ScenesView *scenes_ = nullptr;
+	std::function<void(const MapItem &)> picked_;	// a click on the map is a place for this, not an item
 	UsecodeView *usecodeView_;
 	QDockWidget *details_;
 	QLabel *status_;

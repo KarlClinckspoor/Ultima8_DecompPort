@@ -6,6 +6,7 @@
 
 #include <QByteArray>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -47,12 +48,18 @@ public:
 	// A global flag's name, or empty.
 	using FlagName = std::function<QString(int bit, int width)>;
 
-	bool operator==(const UcNotes &o) const { return classes_ == o.classes_ && lost_ == o.lost_; }
+	bool operator==(const UcNotes &o) const { return classes_ == o.classes_ && lost_ == o.lost_ && scenes_ == o.scenes_; }
 	bool operator!=(const UcNotes &o) const { return !(*this == o); }
-	bool empty() const { return classes_.isEmpty() && lost_.isEmpty(); }
+	bool empty() const { return classes_.isEmpty() && lost_.isEmpty() && scenes_.isEmpty(); }
 	// Notes on routines the usecode does not have (another EUSECODE.FLX was put in its place). They
 	// are kept in the file, for when it does.
 	int lost() const { return int(lost_.size()); }
+
+	// The scenes, by class (Scene::toJson); an empty one takes it away.
+	const QMap<int, QJsonObject> &scenes() const { return scenes_; }
+	void setScene(int classId, const QJsonObject &scene);
+	// Drops the names and comments of a class.
+	void forget(int classId) { classes_.remove(classId); }
 
 	QString routineName(int classId, int start) const;
 	QString varName(int classId, int start, const QString &var) const;
@@ -100,4 +107,5 @@ private:
 
 	QMap<int, Class> classes_;
 	QJsonArray lost_;
+	QMap<int, QJsonObject> scenes_;
 };

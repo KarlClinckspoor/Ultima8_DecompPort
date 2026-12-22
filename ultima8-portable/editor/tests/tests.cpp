@@ -17,6 +17,7 @@
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
+#include "data/scene.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
 #include "ui/itempanel.h"
@@ -24,6 +25,7 @@
 #include "ui/mainwindow.h"
 #include "ui/translatedialog.h"
 #include "ui/mapview.h"
+#include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/itemlist.h"
 #include "ui/spriteeditor.h"
@@ -150,6 +152,7 @@ private slots:
 	void usecodeNaming();
 	void newMap();
 	void inventory();
+	void scenes();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -2002,6 +2005,167 @@ void Tests::inventory()
 	QCOMPARE(held(w, avatarMap, pack), packHas);
 	QVERIFY(window.save());
 	check(devonHas, {QStringLiteral("%1:0 q150").arg(coins)});
+}
+
+// Scenes: made step by step in their tab, with places picked on the map; the usecode follows, comes
+// back with undo, and is refused when a step is wrong; saved and loaded.
+void Tests::scenes()
+{
+	QString error;
+	MainWindow window;
+	window.resize(1500, 1000);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QVERIFY(window.openMap(3));
+	const World &w = *window.world();
+	Editor *editor = window.editor();
+	ScenesView *view = window.scenesView();
+	const QByteArray original = w.usecode().file();
+	const QVector<int> free = Scenes::freeClasses(w.usecode());
+	QVERIFY(free.size() > 100);
+	const int flag = Scenes::freeFlag(w.usecode(), w.ucNotes());
+	QVERIFY(flag > 0);
+
+	// Every kind of step compiles, waited for and not.
+	const int c = view->newScene();
+	QCOMPARE(c, free.first());
+	QCOMPARE(w.usecode().className(c), QStringLiteral("SCENE1"));
+	QCOMPARE(w.usecode().events(c), 1u << 7);
+	QCOMPARE(view->scene().onceFlag, flag);
+	for (int k = 0; k < SceneStep::KindCount; k++)
+	{
+		view->addStep(SceneStep::Kind(k));
+		QCOMPARE(view->scene().steps.size(), k + 1);
+		QVERIFY2(view->finish(), qPrintable(SceneStep::canWait(SceneStep::Kind(k)) ? view->state() : Scenes::kindName(SceneStep::Kind(k))));
+		SceneStep s = view->scene().steps[k];
+		s.wait = false;
+		view->setStep(k, s);
+		QVERIFY(view->finish());
+		QVERIFY(!view->describe(s).isEmpty());
+	}
+	QVERIFY(Scene::fromJson(c, w.ucNotes().scenes()[c]) == view->scene());
+	QVERIFY(!Scenes::changedByHand(w.usecode(), w.ucNotes(), view->scene()));
+	// Two undos a step, one for the scene: the file as it was.
+	while (editor->undo()->canUndo())
+		editor->undo()->undo();
+	QVERIFY(w.usecode().file() == original);
+	QVERIFY(w.ucNotes().empty());
+	QCOMPARE(view->scene().classId, -1);
+
+	// A small one. Its egg and a place, picked on the map.
+	QCOMPARE(view->newScene(), c);
+	QVERIFY(view->state().contains("egg"));
+	const int devon = npcItem(w, 3, 2);
+	MapView *map = window.mapView();
+	window.goToItem(3, devon, false);
+	QApplication::processEvents();
+	const QPoint middle = map->rect().center();
+	auto button = [&](const QString &text) -> QPushButton * {
+		for (QPushButton *b : view->findChildren<QPushButton *>())
+			if (b->text() == text && !b->isHidden())
+				return b;
+		return nullptr;
+	};
+	auto click = [&](const QString &text, QPoint at) {
+		QPushButton *b = button(text);
+		QVERIFY(b);
+		b->click();
+		QVERIFY(map->placing());
+		QApplication::processEvents();
+		QTest::mouseMove(map, at);
+		QTest::mouseClick(map, Qt::LeftButton, Qt::NoModifier, at);
+		QVERIFY(!map->placing());
+	};
+	const size_t items = w.map(3).items.size();
+	click("Put Its Egg on the Map...", middle);
+	QCOMPARE(w.map(3).items.size(), items + 1);
+	QCOMPARE(int(w.map(3).items.back().quality), c - 1151);
+	QCOMPARE(Scenes::eggs(w, c).size(), 1);
+	QCOMPARE(view->state(), QStringLiteral("Ready to play."));
+	view->addStep(SceneStep::Walk);
+	SceneStep s = view->scene().steps[0];
+	s.who = 2;
+	view->setStep(0, s);
+	click("Pick on the Map...", middle + QPoint(60, 40));
+	QCOMPARE(w.map(3).items.size(), items + 1);	// a place, not an item
+	QVERIFY(view->scene().steps[0].x != s.x || view->scene().steps[0].y != s.y);
+	view->addStep(SceneStep::Say);
+	QCOMPARE(view->scene().steps[1].who, 2);	// who acted last
+	s = view->scene().steps[1];
+	s.text = QStringLiteral("I say \"hello\" \\ and\nthat\u2019s all.");
+	view->setStep(1, s);
+	QVERIFY(w.usecode().record(c).contains("I say \"hello\" \\ and that's all."));
+	QCOMPARE(view->state(), QStringLiteral("Ready to play."));
+	view->addStep(SceneStep::FadeOut);
+	QVERIFY(view->state().contains("black"));
+	QCOMPARE(view->step(), 2);
+	view->moveStep(-2);
+	QCOMPARE(view->scene().steps[0].kind, SceneStep::FadeOut);
+	view->addStep(SceneStep::FadeIn);
+	QCOMPARE(view->state(), QStringLiteral("Ready to play."));
+	if (qEnvironmentVariableIsSet("U8_SCENE_SHOT"))
+	{
+		window.findChild<QTabWidget *>()->setCurrentWidget(view);
+		view->showScene(c, 2);
+		QTest::qWait(300);
+		window.grab().save(qEnvironmentVariable("U8_SCENE_SHOT"));
+	}
+
+	// Usecode with a mistake is told of by its step, changes nothing, and holds back the save.
+	view->addStep(SceneStep::Code);
+	const int bad = view->step();
+	const QByteArray good = w.usecode().file();
+	s = view->scene().steps[bad];
+	s.text = QStringLiteral("playSFX(3);\nnonsense(1);");
+	view->setStep(bad, s);
+	QVERIFY(!view->finish());
+	QVERIFY2(view->state().contains(QStringLiteral("Step %1:").arg(bad + 1)), qPrintable(view->state()));
+	QVERIFY(w.usecode().file() == good);
+	QVERIFY(!window.save());
+	s.text = QStringLiteral("playSFX(3);\nif (flag[41]) {\n    playMusic(5);\n}");
+	view->setStep(bad, s);
+	QVERIFY(view->finish());
+	// An animation the game halts on is refused.
+	view->addStep(SceneStep::Animate);
+	s = view->scene().steps[view->step()];
+	s.a = 11;
+	view->setStep(view->step(), s);
+	QVERIFY(!view->finish());
+	view->removeStep();
+	QVERIFY(view->finish());
+	QVERIFY(w.animations(1).contains(2) && w.animations(1).size() > 20 && w.animations(2000).isEmpty());
+
+	// Started from another class: the call is still right after the scene changes, and holds the scene.
+	const int key = DoorInfo::KeyShape;
+	const QString text = Ucdecomp::classText(w.usecode().record(key), key, &w.usecode(), &error)
+		+ QStringLiteral("\nroutine play {\n    long arg_6;\n    temp = spawn %1::0080(arg_6);\n}\n").arg(c);
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	QVERIFY2(Uclink::apply(w.usecode(), key, text, &r, &problems), qPrintable(problems.value(0).text));
+	QVERIFY(editor->editUsecode(key, r.file, "Call the scene"));
+	view->addStep(SceneStep::Wait);
+	QVERIFY2(view->finish(), qPrintable(view->state()));
+	QCOMPARE(w.usecode().eventOffset(c, 7), 0x80);
+	view->deleteScene();
+	QVERIFY(w.usecode().hasClass(c));
+	// Changed in Source: told, until it is made again.
+	QString changed = Ucdecomp::classText(w.usecode().record(c), c, &w.usecode(), &error);
+	changed.replace("playMusic(5)", "playMusic(6)");
+	QVERIFY(Uclink::apply(w.usecode(), c, changed, &r, &problems));
+	QVERIFY(editor->editUsecode(c, r.file, "By hand"));
+	QVERIFY(view->state().contains("Source"));
+	editor->undo()->undo();
+	QVERIFY(!view->state().contains("Source"));
+
+	const Scene scene = view->scene();
+	const QByteArray file = w.usecode().file();
+	QVERIFY(window.save());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(again.usecode().file() == file);
+	QVERIFY(Scene::fromJson(c, again.ucNotes().scenes()[c]) == scene);
+	QVERIFY(!Scenes::changedByHand(again.usecode(), again.ucNotes(), scene));
+	QCOMPARE(Scenes::eggs(again, c).size(), 1);
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

@@ -63,6 +63,9 @@ struct Piece
 	bool added = false;
 	int event = -1;		// of a new routine
 };
+// The file with the class emptied of routines and named so, to be filled by apply; with no name, with
+// no class there at all. Empty with *error when it cannot.
+QByteArray blankClass(const Usecode &u, int classId, const QString &name, QString *error);
 // The file with these routines replaced and added, by class. Empty with *error when a class grows
 // past 64K or something refers to the inside of a changed routine.
 QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, int *references, QString *error);

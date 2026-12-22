@@ -118,6 +118,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 | Globs made from placed items | `STATIC/GLOB.FLX` | shared by every game; only free globs are written |
 | Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it; flags' names are in the editor's settings |
+| Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`; the game's own scenes cannot be opened as steps |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.

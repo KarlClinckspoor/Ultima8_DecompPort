@@ -43,6 +43,7 @@
 #include "ui/minimap.h"
 #include "ui/names.h"
 #include "ui/itemlist.h"
+#include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/shapetype.h"
 #include "ui/spriteeditor.h"
@@ -96,6 +97,8 @@ MainWindow::MainWindow()
 	tabs_->addTab(flags_, tr("Flags"));
 	usecodeView_ = new UsecodeView;
 	tabs_->addTab(usecodeView_, tr("Usecode"));
+	scenes_ = new ScenesView(editor_);
+	tabs_->addTab(scenes_, tr("Scenes"));
 	tabs_->setDocumentMode(true);
 	setCentralWidget(tabs_);
 
@@ -129,6 +132,14 @@ MainWindow::MainWindow()
 	connect(view_, &MapView::placeRequested, this, [this](const QVector<MapItem> &items) {
 		if (items.isEmpty())
 			return;
+		if (picked_)
+		{
+			const auto picked = std::move(picked_);
+			picked_ = nullptr;
+			view_->stopPlacing();
+			picked(items.first());
+			return;
+		}
 		const QString what = items.size() == 1 ? tr("Place %1").arg(world_->describe(items.first()))
 			: tr("Place a block of %n %1", nullptr, int(items.size())).arg(world_->describe(items.first()));
 		const QVector<int> added = editor_->addItems(view_->mapNumber(), items, what);
@@ -141,6 +152,25 @@ MainWindow::MainWindow()
 			view_->setSelection(added, added.last());
 	});
 	view_->setPlaceBlock(shapes_->block());
+	connect(view_, &MapView::placingStopped, this, [this] { picked_ = nullptr; });
+	connect(scenes_, &ScenesView::pickPlace, this, [this](int map, int shape, int frame) {
+		if (map >= 0 && map != view_->mapNumber())
+			openMap(map);
+		if (view_->mapNumber() < 0)
+			return;
+		tabs_->setCurrentWidget(view_);
+		view_->startPlacing(shape, frame);
+		picked_ = [this](const MapItem &at) {
+			tabs_->setCurrentWidget(scenes_);
+			scenes_->placePicked(view_->mapNumber(), at.x, at.y, at.z);
+		};
+	});
+	connect(scenes_, &ScenesView::goToItem, this, [this](int map, int item) { goToItem(map, item, true); });
+	connect(scenes_, &ScenesView::showUsecode, this, [this](int classId) {
+		tabs_->setCurrentWidget(usecodeView_);
+		usecodeView_->showClass(classId);
+		usecodeView_->setSourceMode(true);
+	});
 	connect(shapes_, &ShapeBrowser::propertiesRequested, this, &MainWindow::editShapeProperties);
 	connect(shapes_, &ShapeBrowser::spriteRequested, this, &MainWindow::editSprite);
 	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
@@ -260,6 +290,7 @@ MainWindow::MainWindow()
 	});
 	connect(editor_, &Editor::usecodeChanged, this, [this] {
 		usecodeView_->usecodeChanged();
+		scenes_->reload();
 		graphStale_ = true;
 		flags_->reload();
 		panel_->refresh();
@@ -281,6 +312,7 @@ MainWindow::~MainWindow()
 	// The lists show the world, which goes before the widgets do.
 	itemList_->setWorld(nullptr);
 	search_->setWorld(nullptr);
+	scenes_->leave();
 }
 
 void MainWindow::editShapeProperties(int shape, int frame)
@@ -799,6 +831,7 @@ void MainWindow::buildMenus()
 	entry(viewMenu, tr("&Transitions"), this, [this] { tabs_->setCurrentWidget(graph_); }, QKeySequence(Qt::CTRL | Qt::Key_T));
 	entry(viewMenu, tr("&Game Data"), this, [this] { tabs_->setCurrentWidget(gameData_); }, QKeySequence(Qt::CTRL | Qt::Key_G));
 	entry(viewMenu, tr("&Flags"), this, [this] { tabs_->setCurrentWidget(flags_); }, QKeySequence(Qt::CTRL | Qt::Key_L));
+	entry(viewMenu, tr("&Scenes"), this, [this] { tabs_->setCurrentWidget(scenes_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
 	entry(viewMenu, tr("&Usecode"), this, [this] { tabs_->setCurrentWidget(usecodeView_); }, QKeySequence(Qt::CTRL | Qt::Key_U));
 	viewMenu->addSeparator();
 	fullNames_ = viewMenu->addAction(tr("F&ull Names"));
@@ -902,6 +935,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	search_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());
+	scenes_->reload();
 	gameData_->reload();
 	flags_->reload();
 	if (!world_->notes().isEmpty())
@@ -995,6 +1029,7 @@ void MainWindow::mapChanged(int map, int item)
 	else
 		panel_->refresh();
 	usecodeView_->itemsChanged();
+	scenes_->itemsChanged();
 	itemList_->itemsChanged();
 	updateRelated();
 	updateMapRow(map);
@@ -1253,6 +1288,12 @@ bool MainWindow::save()
 		tabs_->setCurrentWidget(usecodeView_);
 		usecodeView_->setSourceMode(true);
 		statusBar()->showMessage(tr("Not saved: the usecode text has something to put right."), 10000);
+		return false;
+	}
+	if (world_ && !scenes_->finish())
+	{
+		tabs_->setCurrentWidget(scenes_);
+		statusBar()->showMessage(tr("Not saved: a scene has something to put right."), 10000);
 		return false;
 	}
 	if (!world_ || !world_->dirty())

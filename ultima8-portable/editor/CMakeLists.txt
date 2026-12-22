@@ -32,6 +32,8 @@ add_library(u8edit_core STATIC
 	src/data/itemcache.h
 	src/data/itemnames.cpp
 	src/data/itemnames.h
+	src/data/scene.cpp
+	src/data/scene.h
 	src/data/shapes.cpp
 	src/data/sprites.cpp
 	src/data/sprites.h
@@ -86,6 +88,8 @@ add_library(u8edit_core STATIC
 	src/ui/itemlist.h
 	src/ui/itemquery.cpp
 	src/ui/itemquery.h
+	src/ui/scenesview.cpp
+	src/ui/scenesview.h
 	src/ui/searchpanel.cpp
 	src/ui/searchpanel.h
 	src/ui/minimap.h

@@ -77,6 +77,8 @@ window on the right.*
 - **Usecode** is edited as C-like text, but 17 routines are only shown as assembly and cannot be
   changed, and a class cannot be made for a shape that has none. After changing usecode, start a
   new game: a saved game remembers running scripts by their place in the code.
+- **Scenes** (cutscenes made as a list of steps) are new ones only: the game's own are changed as
+  usecode, and the intro and ending movies are not edited.
 - **Weapon, armour and monster tables** are found by what editing leaves alone, so they work on the
   retail U8.EXE and may not on a differently patched one.
 - **No sound or music editing.** Music is chosen by MUSIC items on the map, which can be placed.

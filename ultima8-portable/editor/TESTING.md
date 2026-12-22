@@ -30,11 +30,14 @@ folder:
 | `usecodeNotesFile` | names and comments follow moved, changed and translated code, undo, and another EUSECODE.FLX |
 | `usecodeNaming` | F2 on a variable, a routine and a flag |
 | `newMap` | an empty map begun, filled with the mouse, undone, saved and loaded |
+| `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
 | `inventory` | every character's things written again are the same bytes; things given, worn, copied, put in bags, taken away, undone, saved and loaded |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
 
 `U8_INVENTORY_OUT=<file>` makes `inventory` write its saved game, and `U8_INVENTORY_SHOT=<file.png>` a picture of the
 window.
+
+`U8_SCENE_SHOT=<file.png>` makes `scenes` save a picture of its tab.
 
 `U8_NEWMAP_OUT=<file>` makes `newMap` write its FIXED.DAT: map 1 has a floor from 15360 to 16384. In a copy of the
 game folder, the session `teleport` with its four recorded numbers changed to 15871, 15871, 0, 1 puts the Avatar on it.

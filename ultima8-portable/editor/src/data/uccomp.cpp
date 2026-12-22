@@ -229,7 +229,8 @@ private:
 	}
 
 	// The routine a call or a spawn names is there, and gets the arguments its code reaches.
-	void checkCall(const QString &target, int bytes) const
+	// extra: what may be of those bytes and not be given (a spawn's object pointer when it has none).
+	void checkCall(const QString &target, int bytes, int extra = 0) const
 	{
 		if (!sigs_)
 			return;
@@ -239,7 +240,7 @@ private:
 		const int most = std::max(it->needs, it->passed);
 		if (bytes < it->needs)
 			bad(QObject::tr("%1 needs %2 bytes of arguments and gets %3 (a word is 2, a long or a pointer 4)").arg(target).arg(it->needs).arg(bytes));
-		if (bytes > most)
+		if (bytes - extra > most)
 			bad(QObject::tr("%1 takes %2 bytes of arguments and gets %3 (a word is 2, a long or a pointer 4)").arg(target).arg(most).arg(bytes));
 	}
 
@@ -720,7 +721,9 @@ private:
 			if (sigs_ && e->k.empty())
 				bad(QObject::tr("a spawn's first argument is the object it runs for (0 for none)"));
 			pushed = arguments(e->k, all, &hoisted) - 4;
-			checkCall(target, pushed - hoisted + 4);
+			// With no object (0), the routine's first argument is what comes after it.
+			const bool none = !e->k.empty() && e->k[0]->kind == Expr::Const && e->k[0]->v == 0;
+			checkCall(target, pushed - hoisted + 4, none ? 4 : 0);
 			if (sigs_ && sigs_->routines.value(target).borrows)
 				bad(QObject::tr("%1 runs after this routine has freed the string or list it is given: declare it `own` there").arg(target));
 			below_ = nullptr;
@@ -728,7 +731,7 @@ private:
 			byte(0x57);
 			byte(pushed - hoisted);
 			noAdjust = pushed == hoisted;
-			byte(e->k[0]->kind == Expr::Const && e->k[0]->v == 0 ? 0 : 2);
+			byte(none ? 0 : 2);
 			word(target.section(QStringLiteral("::"), 0, 0).toInt());
 			word(target.section(QStringLiteral("::"), 1, 1).toInt(nullptr, 16));
 		}

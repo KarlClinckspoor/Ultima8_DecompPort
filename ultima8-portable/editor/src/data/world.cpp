@@ -199,6 +199,18 @@ bool World::startMap(int m)
 	return true;
 }
 
+// AnimFile::getAnimHeader: a 32-bit offset a shape, to 64 offsets of animations, 0 for none.
+QSet<int> World::animations(int shape) const
+{
+	QSet<int> out;
+	auto at = [&](qint64 o) { return o >= 0 && o + 4 <= animFile_.size() ? read32(animFile_.constData() + o) : 0; };
+	if (const uint32_t header = at(qint64(shape) * 4))
+		for (int a = 0; a < 64; a++)
+			if (at(qint64(header) + a * 4))
+				out.insert(a);
+	return out;
+}
+
 bool World::load(const QString &dataDir, const QString &savePath, QString *error)
 {
 	names_.reset();
@@ -234,6 +246,7 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 				"written for. They are kept in %2.\n").arg(ucNotes_.lost()).arg(QFileInfo(notesPath_).fileName());
 	}
 	ucNotesSaved_ = ucNotes_;
+	animFile_ = readAll(findEntry(staticDir_, "ANIM.DAT"));
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
 	Flex fixed;

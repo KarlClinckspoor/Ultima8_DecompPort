@@ -187,6 +187,8 @@ public:
 	bool startMap(int map);
 	const QVector<Transition> &transitions() const;
 	QString dataDir() const { return dataDir_; }
+	// The animations a shape has (ANIM.DAT), by number (AnimSet).
+	QSet<int> animations(int shape) const;
 	QString saveSource() const { return saveSource_; }
 	QString notes() const { return notes_; }
 
@@ -270,6 +272,7 @@ private:
 
 	QString dataDir_;
 	QString staticDir_;
+	QByteArray animFile_;
 	QString saveSource_;
 	bool saveIsDir_ = false;
 	QString notes_;

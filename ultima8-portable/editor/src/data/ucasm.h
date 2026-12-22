@@ -32,6 +32,9 @@ class Usecode;
 namespace Ucasm
 {
 
+// Bytes as a string of the language: in quotes, with \" \\ and \xNN.
+QString quoted(const QByteArray &bytes);
+
 // A class's flex record (its 12 byte header, then the event table and instructions) as text;
 // empty with *error set if it cannot be decoded.
 QString print(const QByteArray &record, int classId, const Usecode *names, QString *error);

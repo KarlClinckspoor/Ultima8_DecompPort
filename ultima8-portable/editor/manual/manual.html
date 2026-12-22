@@ -74,6 +74,7 @@ the named people standing on it. Double-click a name, or press F2, to name a map
 dock like the others: drag its title bar to put it elsewhere, or out of the window; double-click
 the title bar to float it or dock it again.</li>
 <li><b>Usecode</b> (Ctrl+U): the game's scripts, class by class (<a href="#usecode">The usecode</a>).</li>
+<li><b>Scenes</b> (Ctrl+Shift+S): cutscenes made as lists of steps (<a href="#usecode">The usecode</a>).</li>
 </ul>
 <p>Where the docks are, and whether they float, is kept when the editor closes. View &gt; Reset the
 Layout puts them back where they start.</p>
@@ -109,6 +110,7 @@ Fade.</p>
 <tr><td>X</td><td>X-ray around the pointer</td></tr>
 <tr><td>Ctrl+F</td><td>search</td></tr>
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
+<tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
 <tr><td>Ctrl+I</td><td>the Item window</td></tr>
 <tr><td>F1</td><td>this manual</td></tr>
 </table>
@@ -580,6 +582,33 @@ or after a routine. The text is made again from the code, so a line may come bac
 settings). Keep the two together when you copy or share your usecode. Each routine's notes know it by
 its instructions: put another EUSECODE.FLX there and they show on the routines it has too. The rest are
 kept in the file, not shown, for when it has them again.</p>
+<h3>Scenes</h3>
+<p>The <b>Scenes</b> tab (Ctrl+Shift+S) makes cutscenes in the game's world without writing usecode. A scene is a
+list of steps, done one after the other:</p>
+<ul>
+<li><b>New</b> makes one, and <b>Add Step</b> adds to it: someone walks, turns, does an animation, says something
+or is put somewhere at once; wait; move the view; fade the screen; music, a sound; set a flag; or lines of
+usecode of your own. <b>Pick on the Map</b> takes a place from a click.</li>
+<li><b>Put Its Egg on the Map</b> says where it starts: it plays when the Avatar comes within 64 units of the
+egg (its ranges are in the Item window) and within 48 of its height. The egg goes in the saved game that is
+open: for new games, <code>U8SAVE.000</code>.</li>
+<li><b>Plays once</b> remembers it in a global flag that nothing else uses. <b>Only when flag</b> holds it back
+until the story is there.</li>
+<li>With <b>Wait for it to end</b> off, the next step starts at the same time: two people walk together, or one
+talks while walking.</li>
+<li>Under the list the editor says what would go wrong: a character who is on another map (put them there
+first), a screen left black, a scene with no egg.</li>
+</ul>
+<p>While it plays the player has no control of the Avatar; at the end they have it back, and the view returns
+to the Avatar. Characters stop what they were doing to take part, and go back to it when the
+hour's schedule next moves them. Only the animations the character's shape has are offered.</p>
+<p>Each change makes the scene's usecode again and is one step to undo. The usecode is in a class of its own (a
+usecode egg type the game leaves empty), so it works in the port and is written for the original game too; see it
+with <b>Usecode</b>. The steps are kept in <code>EUSECODE.notes.json</code>: without that file the scene
+still plays but cannot be changed as steps. A scene changed in Source is made again from its steps, after
+asking, when you next change it here.</p>
+<p>To start a scene from other usecode, such as a conversation, write <code>temp = spawn 1164::0080(arg_6);</code>
+with the scene's class number; its start is always at 0080. The game's own scenes cannot be opened as steps.</p>
 <h3>The machine</h3>
 <p>The usecode is a stack machine: values are pushed, operations take them off and push their
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push

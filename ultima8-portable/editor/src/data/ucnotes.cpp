@@ -666,6 +666,14 @@ QString UcNotes::named(const QString &message, int classId, int line, const Read
 	return words.map(message, false);
 }
 
+void UcNotes::setScene(int classId, const QJsonObject &scene)
+{
+	if (scene.isEmpty())
+		scenes_.remove(classId);
+	else
+		scenes_.insert(classId, scene);
+}
+
 QByteArray UcNotes::toJson(const Usecode &u) const
 {
 	QMap<int, QJsonObject> classes;
@@ -746,6 +754,13 @@ QByteArray UcNotes::toJson(const Usecode &u) const
 	root["about"] = QStringLiteral("The names and comments given to the usecode beside this file, by the U8 editor. The game does not read it.");
 	root["format"] = 1;
 	root["classes"] = all;
+	if (!scenes_.isEmpty())
+	{
+		QJsonObject scenes;
+		for (auto s = scenes_.cbegin(); s != scenes_.cend(); ++s)
+			scenes[QString::number(s.key())] = s.value();
+		root["scenes"] = scenes;
+	}
 	return QJsonDocument(root).toJson();
 }
 
@@ -760,6 +775,9 @@ bool UcNotes::fromJson(const QByteArray &bytes, const Usecode &u, QString *error
 			*error = parse.error != QJsonParseError::NoError ? parse.errorString() : QObject::tr("it is of a kind this editor does not know");
 		return false;
 	}
+	const QJsonObject scenes = root["scenes"].toObject();
+	for (auto s = scenes.begin(); s != scenes.end(); ++s)
+		setScene(s.key().toInt(), s.value().toObject());
 	const QJsonObject all = root["classes"].toObject();
 	for (auto c = all.begin(); c != all.end(); ++c)
 	{
