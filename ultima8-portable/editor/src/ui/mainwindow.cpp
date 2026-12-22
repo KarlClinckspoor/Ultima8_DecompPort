@@ -53,6 +53,7 @@
 #include "ui/globeditor.h"
 #include "ui/globpicker.h"
 #include "ui/graphview.h"
+#include "ui/importdialog.h"
 #include "ui/itempanel.h"
 #include "ui/livelink.h"
 #include "ui/manualview.h"
@@ -1148,6 +1149,7 @@ void MainWindow::buildMenus()
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
 	entry(edit, tr("&New Map..."), this, [this] { askNewMap(); });
+	entry(edit, tr("I&mport a Map..."), this, [this] { askImportMap(); });
 	entry(edit, tr("&Globs..."), this, [this] { showGlobs(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
 	entry(edit, tr("New G&lob..."), this, [this] { editGlob(-1); });
 	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
@@ -1986,6 +1988,43 @@ bool MainWindow::newMap(int map, const QString &name)
 	statusBar()->showMessage(tr("Map %1 is empty. Pick a shape in Shapes and press P to put it down; the map is written once "
 		"something is on it.").arg(map), 15000);
 	return true;
+}
+
+bool MainWindow::importMap(const MapImport &plan)
+{
+	if (!world_ || !editor_->importMap(plan))
+		return false;
+	tabs_->setCurrentWidget(view_);
+	openMap(plan.to);
+	statusBar()->showMessage(tr("Imported map %1. Nothing leads to it yet but what did before; Check the Mod (Ctrl+K) tells what is missing.")
+		.arg(plan.to), 15000);
+	return true;
+}
+
+void MainWindow::askImportMap()
+{
+	// The plan is made of the usecode as it is, not of what is still being typed.
+	if (!world_ || !finishTyping(tr("Nothing was imported")))
+		return;
+	QSettings s;
+	const QString dir = QFileDialog::getExistingDirectory(this, tr("The other copy of the game (with STATIC and USECODE)"),
+		s.value("import/folder", world_->dataDir()).toString());
+	if (dir.isEmpty())
+		return;
+	auto there = std::make_unique<World>();
+	QString error;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const bool ok = there->load(dir, QString(), &error);
+	QApplication::restoreOverrideCursor();
+	if (!ok)
+	{
+		QMessageBox::warning(this, tr("Import a Map"), error);
+		return;
+	}
+	s.setValue("import/folder", dir);
+	ImportDialog d(*world_, std::move(there), this);
+	if (d.exec() == QDialog::Accepted)
+		importMap(d.plan());
 }
 
 void MainWindow::askNewMap()

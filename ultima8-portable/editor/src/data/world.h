@@ -197,6 +197,8 @@ public:
 	void setShapeType(int shape, const TypeInfo &type);
 	// Puts new frames in a shape (U8SHAPES.FLX); false, with error, when they cannot be written.
 	bool setShapeFrames(int shape, const QVector<Frame> &frames, QString *error);
+	// The same with records of another U8SHAPES.FLX, by shape (Shapes::setRecords).
+	bool setShapeRecords(const QMap<int, QByteArray> &records);
 	const Usecode &usecode() const { return usecode_; }
 	// Puts another EUSECODE.FLX (Uclink's) in place of the one loaded.
 	bool setUsecodeFile(const QByteArray &file, QString *error);

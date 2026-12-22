@@ -54,6 +54,16 @@ bool cut(const QString &text, int classId, QVector<Section> *out, QVector<Proble
 // Offsets in the text (1404::15e7) are those of u. False with the problems when it cannot.
 bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVector<Problem> *problems);
 
+// Where a class's routines start in its code, in the order they are in.
+QVector<int> routines(const QByteArray &record);
+// The routines a class calls or starts, its own too.
+struct Reference
+{
+	int at;			// in the record: a word of the class, then one of the routine's start
+	int classId, offset;
+};
+QVector<Reference> references(const QByteArray &record);
+
 // One routine's place in a class: new code for the one at start, or a new routine (start is then
 // a number no routine of the class has, which calls to it use).
 struct Piece

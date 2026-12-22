@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "data/clip.h"
+#include "data/importmap.h"
 #include "data/modfile.h"
 #include "data/recovery.h"
 #include "data/world.h"
@@ -92,6 +93,8 @@ public:
 	void copyItems(bool cut);
 	// What is on the clipboard under the pointer, to be put down with a click; or at once, where it was copied.
 	void pasteItems(bool same);
+	// Brings a map as planned, and shows it; false after saying why.
+	bool importMap(const MapImport &plan);
 	// Game > What Changed: compares with the original, and shows the list.
 	void showChanges();
 	ChangesView *changesView() const { return changes_; }
@@ -202,6 +205,7 @@ private:
 	void pasted(int dx, int dy, int dz);
 	Clip pasting_;
 	QVector<QAction *> clipActions_;	// only with the map in front: elsewhere the keys are the text's
+	void askImportMap();
 	void askExportMod();
 	void askApplyMod();
 	// What is being typed in the usecode's Source page and in a scene becomes part of the world; false

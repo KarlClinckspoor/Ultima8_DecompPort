@@ -16,7 +16,7 @@
 #include "data/gamefiles.h"
 #include "data/itemcache.h"
 #include "data/language.h"
-#include "data/ucode.h"
+#include "data/uclink.h"
 #include "data/world.h"
 
 namespace Mod
@@ -352,34 +352,13 @@ static Outcome change(const QJsonObject &o, const QByteArray &now, const QByteAr
 
 // ---- Usecode ----
 
-// Where a class's routines start, in the order they are in.
-static QVector<int> routines(const QByteArray &record)
-{
-	QVector<int> out;
-	std::vector<Ucode::Instruction> ins;
-	if (record.size() <= 12 + 0x80 || !Ucode::decode(record.mid(12), &ins, nullptr))
-		return out;
-	out << 0x80;
-	for (const Ucode::Instruction &i : ins)
-		if (i.op == 0x79)
-			out << i.at + i.size;
-	return out;
-}
-
 // The routines of other classes a class calls or starts.
 static QMap<int, QSet<int>> calls(const QByteArray &record, int self)
 {
 	QMap<int, QSet<int>> out;
-	std::vector<Ucode::Instruction> ins;
-	const QByteArray code = record.mid(12);
-	if (code.size() <= 0x80 || !Ucode::decode(code, &ins, nullptr))
-		return out;
-	for (const Ucode::Instruction &i : ins)
-	{
-		const int at = i.op == 0x11 || i.op == 0x58 ? i.at + 1 : i.op == 0x57 ? i.at + 3 : -1;
-		if (at >= 0 && read16(code.constData() + at) != self)
-			out[read16(code.constData() + at)].insert(read16(code.constData() + at + 2));
-	}
+	for (const Uclink::Reference &r : Uclink::references(record))
+		if (r.classId != self)
+			out[r.classId].insert(r.offset);
 	return out;
 }
 
@@ -680,7 +659,7 @@ static QJsonObject fileChanges(const QString &path, Kind kind, const QByteArray 
 			const auto made = calls(b[n], n - 2);
 			for (auto c = made.cbegin(); c != made.cend(); ++c)
 			{
-				const QVector<int> starts = routines(b.value(c.key() + 2));
+				const QVector<int> starts = Uclink::routines(b.value(c.key() + 2));
 				QJsonObject at;
 				for (int offset : c.value())
 					at[QString::number(offset)] = int(starts.indexOf(offset));
@@ -861,7 +840,7 @@ static QByteArray changed(const QJsonObject &o, Kind kind, const QByteArray &now
 		QHash<int, QVector<int>> now2, then;
 		auto starts = [&](QHash<int, QVector<int>> &known, const QVector<QByteArray> &in, int c) {
 			if (!known.contains(c))
-				known.insert(c, routines(in.value(c + 2)));
+				known.insert(c, Uclink::routines(in.value(c + 2)));
 			return known.value(c);
 		};
 		QMap<QPair<int, int>, bool> bad;

@@ -39,6 +39,8 @@ add_library(u8edit_core STATIC
 	src/data/itemcache.cpp
 	src/data/language.cpp
 	src/data/language.h
+	src/data/importmap.cpp
+	src/data/importmap.h
 	src/data/itemcache.h
 	src/data/itemnames.cpp
 	src/data/itemnames.h
@@ -93,6 +95,8 @@ add_library(u8edit_core STATIC
 	src/ui/globpicker.h
 	src/ui/graphview.cpp
 	src/ui/graphview.h
+	src/ui/importdialog.cpp
+	src/ui/importdialog.h
 	src/ui/itempanel.cpp
 	src/ui/itempanel.h
 	src/ui/livelink.cpp

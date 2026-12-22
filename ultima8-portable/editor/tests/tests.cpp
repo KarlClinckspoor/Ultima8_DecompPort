@@ -5,6 +5,7 @@
 // The files are read and written back unchanged, then the main window is driven as a user would:
 // select, drag, undo, place, delete, change a weapon, save; and what was saved is read again.
 
+#include <QComboBox>
 #include <QCheckBox>
 #include <QCryptographicHash>
 #include <QDir>
@@ -37,6 +38,7 @@
 #include "ui/checkview.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
+#include "ui/importdialog.h"
 #include "ui/itempanel.h"
 #include "ui/shapebrowser.h"
 #include "ui/globeditor.h"
@@ -193,6 +195,7 @@ private slots:
 	void recovery();
 	void checkTheMod();
 	void copyPaste();
+	void importMap();
 	void modDifferences();
 	void modFile();
 	void modsTogether();
@@ -4388,6 +4391,200 @@ void Tests::copyPaste()
 	QVERIFY(!copy->isEnabled() && !paste->isEnabled());
 	window.tabs()->setCurrentWidget(view);
 	QVERIFY(copy->isEnabled());
+}
+
+// A map from another copy of the game, with what it needs; and one whose numbers are taken here.
+void Tests::importMap()
+{
+	QString error;
+	const QString other = temp_.filePath("clean");
+	QVERIFY(cleanCopy(data_, other));
+	const int shape = 900, spare = 901, egg = 200, map = 5;	// numbers the game has free
+	const int scene = UsecodeEggClassBase + egg;
+	// A class of the game's own that is called from elsewhere, copied: its calls go to other classes.
+	auto copyClass = [&](World &w, int from, int to) {
+		const Usecode &u = w.usecode();
+		QByteArray file = u.file(), record = u.record(from);
+		for (const Uclink::Reference &r : Uclink::references(record))
+			if (r.classId == from)
+			{
+				record[r.at] = char(to & 0xff);
+				record[r.at + 1] = char(to >> 8);
+			}
+		const int rows = int(read32(file.constData() + 0x80 + 8));
+		file.replace(rows + to * 13, 13, file.mid(rows + from * 13, 13));
+		return w.setUsecodeFile(Language::replaceUsecodeClasses(file, {{to, record}}, &error), &error);
+	};
+	auto addShape = [&](World &w, int from, int to) {
+		Flex f;
+		f.setData(w.shapes().shapeFile(), QString(), nullptr);
+		w.setShapeType(to, w.shapes().type(from));
+		return w.setShapeRecords({{to, f.record(from)}});
+	};
+	int usecodeEgg = -1, calling = -1;
+	int at = 0, eggs = 0;
+	World there;
+	QVERIFY2(there.load(other, QString(), &error), qPrintable(error));
+	for (int s = 1; s < 1024 && usecodeEgg < 0; s++)
+		if (there.shapes().type(s).family == FamilyUsecodeEgg)
+			usecodeEgg = s;
+	for (int c = UsecodeEggClassBase; c < there.usecode().classCount() && calling < 0; c++)
+		for (const Uclink::Reference &r : Uclink::references(there.usecode().record(c)))
+			if (r.classId != c && r.offset > 0x80 && there.usecode().hasClass(r.classId))
+				calling = c;
+	QVERIFY(usecodeEgg > 0 && calling > 0);
+	Editor te;
+	te.setWorld(&there);
+	QVERIFY(addShape(there, 115, shape) && addShape(there, 115, spare));	// a barrel by other numbers
+	QVERIFY2(copyClass(there, DoorInfo::KeyShape, shape), qPrintable(error));
+	QVERIFY2(copyClass(there, calling, scene), qPrintable(error));
+	const int glob = there.freeGlob();
+	QByteArray record("\1\0\1\1\0\0\0\0", 8);
+	record[5] = char(spare & 0xff);
+	record[6] = char(spare >> 8);
+	there.setGlobRecord(glob, record);
+	auto put = [&](int s, int quality, int frame = 0, int mapNum = 0) {
+		MapItem it;
+		it.shape = uint16_t(s);
+		it.quality = uint16_t(quality);
+		it.frame = uint8_t(frame);
+		it.mapNum = uint8_t(mapNum);
+		it.x = uint16_t(2048 + 64 * at++);
+		it.y = 2048;
+		eggs++;
+		return te.addItem(map, it, -1, "put");
+	};
+	int teleport = -1;
+	for (int s = 1; s < 1024 && teleport < 0; s++)
+		if (there.shapes().type(s).family == FamilyTeleportEgg)
+			teleport = s;
+	put(shape, 3);
+	put(usecodeEgg, egg);
+	put(there.globEggShape(), glob);
+	put(teleport, 7, 0, map);
+	put(teleport, 7, 0, 3);
+	GameNames n;
+	n.setMap(map, "Their city");
+	n.setShape(shape, "their barrel");
+	there.setGameNames(n);
+	QVERIFY2(there.save(&error), qPrintable(error));
+
+	// Onto the game as it came: what is missing keeps its number.
+	World here;
+	QVERIFY2(here.load(data_, QString(), &error), qPrintable(error));
+	const QVector<int> free = MapImport::freeNumbers(here);
+	QVERIFY(!free.contains(map) && !free.isEmpty());
+	const int to = free.last();
+	QVERIFY(!MapImport::plan(here, there, map, map).error.isEmpty());
+	QVERIFY(!MapImport::plan(here, there, free.first(), to).error.isEmpty());
+	const MapImport plain = MapImport::plan(here, there, map, to);
+	QVERIFY2(plain.error.isEmpty(), qPrintable(plain.error));
+	qInfo("%s", qPrintable((plain.brings + plain.notes).join('\n')));
+	QCOMPARE(QStringList(plain.brings + plain.notes).filter("otherwise there").size(), 0);
+	QCOMPARE(plain.shapeNumbers.value(shape), shape);
+	QCOMPARE(plain.classNumbers.value(scene), scene);
+	QCOMPARE(plain.globs.size(), 1);
+	const QByteArray usecodeBefore = here.usecode().file(), shapesBefore = here.shapes().shapeFile(), typesBefore = here.shapes().typeFile();
+	Editor he;
+	he.setWorld(&here);
+	QVERIFY(he.importMap(plain));
+	QCOMPARE(he.undo()->count(), 1);
+	QCOMPARE(here.savedItemCount(to), int(plain.clip.items.size()));
+	QCOMPARE(here.gameNames()->maps.value(to), QStringLiteral("Their city"));
+	QCOMPARE(here.usecode().record(scene), there.usecode().record(scene));
+	QCOMPARE(here.usecode().className(shape), there.usecode().className(shape));
+	QCOMPARE(here.usecode().events(scene), there.usecode().events(scene));
+	auto find = [](const World &w, int m, const std::function<bool(const MapItem &)> &is) {
+		int count = 0;
+		for (const MapItem &i : w.map(m).items)
+			count += !i.deleted && is(i);
+		return count;
+	};
+	QCOMPARE(find(here, to, [&](const MapItem &i) { return i.shape == teleport && i.frame == 0 && i.quality == 7 && i.mapNum == to; }), 1);
+	QCOMPARE(find(here, to, [&](const MapItem &i) { return i.source == MapItem::Glob && i.shape == spare; }), 1);
+	QCOMPARE(find(here, to, [](const MapItem &i) { return i.source == MapItem::Npc; }), 0);
+	he.undo()->undo();
+	QVERIFY(here.map(to).empty() && !here.mapNumbers().contains(to));
+	QVERIFY(here.usecode().file() == usecodeBefore && here.shapes().shapeFile() == shapesBefore && here.shapes().typeFile() == typesBefore);
+	QVERIFY(here.gameNames()->empty());
+	he.undo()->redo();
+	QVERIFY2(here.save(&error), qPrintable(error));
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QCOMPARE(again.savedItemCount(to), int(plain.clip.items.size()));
+	QCOMPARE(find(again, to, [&](const MapItem &i) { return i.source == MapItem::Glob && i.shape == spare; }), 1);
+
+	// Onto a copy with a mod that took the same numbers for other things, and moved what is called.
+	init();
+	World taken;
+	QVERIFY2(taken.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(addShape(taken, 68, shape) && addShape(taken, 68, spare));
+	QVERIFY(copyClass(taken, 68, shape));
+	QVERIFY(copyClass(taken, 1409, scene));
+	taken.setGlobRecord(glob, QByteArray("\1\0\1\1\0\1\0\0", 8));
+	Editor ke;
+	ke.setWorld(&taken);
+	MapItem uses;
+	uses.shape = uint16_t(taken.globEggShape());
+	uses.quality = uint16_t(glob);
+	uses.x = uses.y = 5000;
+	QVERIFY(ke.addItem(3, uses, -1, "egg") >= 0);
+	int moved = -1;
+	for (const Uclink::Reference &r : Uclink::references(there.usecode().record(calling)))
+		if (r.classId != calling && r.offset > 0x80 && moved < 0)
+			if (const QByteArray file = longerString(taken.usecode(), r.classId, " and more"); !file.isEmpty())
+			{
+				moved = r.classId;
+				QVERIFY(taken.setUsecodeFile(file, &error));
+			}
+	QVERIFY2(taken.save(&error), qPrintable(error));	// so that the original is known
+	const MapImport other2 = MapImport::plan(taken, there, map, to);
+	QVERIFY2(other2.error.isEmpty(), qPrintable(other2.error));
+	qInfo("class %d calls %d, moved %d\n%s", scene, calling, moved, qPrintable((other2.brings + other2.notes).join('\n')));
+	const int s2 = other2.shapeNumbers.value(shape), spare2 = other2.shapeNumbers.value(spare), c2 = other2.classNumbers.value(scene);
+	QVERIFY(s2 != shape && spare2 != spare && s2 != spare2 && c2 != scene && s2 < 1024);
+	QCOMPARE(other2.classNumbers.value(shape), s2);
+	QVERIFY(ke.importMap(other2));
+	QVERIFY(taken.usecode().hasClass(s2) && taken.usecode().hasClass(c2));
+	QCOMPARE(find(taken, to, [&](const MapItem &i) { return i.shape == s2 && i.quality == 3; }), 1);
+	QCOMPARE(find(taken, to, [&](const MapItem &i) { return i.shape == usecodeEgg && i.quality == c2 - UsecodeEggClassBase; }), 1);
+	QCOMPARE(find(taken, to, [&](const MapItem &i) { return i.source == MapItem::Glob && i.shape == spare2; }), 1);
+	QCOMPARE(find(taken, to, [&](const MapItem &i) { return i.source == MapItem::Glob && i.shape == spare; }), 0);
+	// Every call goes to the routine it went to there, wherever that is here.
+	for (const auto &pair : {qMakePair(scene, c2), qMakePair(shape, s2)})
+	{
+		const auto was = Uclink::references(there.usecode().record(pair.first)), is = Uclink::references(taken.usecode().record(pair.second));
+		QCOMPARE(is.size(), was.size());
+		for (int i = 0; i < is.size(); i++)
+		{
+			QCOMPARE(is[i].classId, other2.classNumbers.value(was[i].classId, was[i].classId));
+			QCOMPARE(Uclink::routines(taken.usecode().record(is[i].classId)).indexOf(is[i].offset),
+				Uclink::routines(there.usecode().record(was[i].classId)).indexOf(was[i].offset));
+			if (was[i].classId == moved)
+				QVERIFY(other2.notes.filter("usecode class").size() == 1);
+		}
+	}
+	QCOMPARE(taken.globRecord(glob), QByteArray("\1\0\1\1\0\1\0\0", 8));	// theirs is still theirs
+
+	// The window.
+	init();
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	auto load = std::make_unique<World>();
+	QVERIFY(load->load(other, QString(), &error));
+	ImportDialog dialog(*window.world(), std::move(load));
+	dialog.from()->setCurrentIndex(dialog.from()->findData(map));
+	QCOMPARE(dialog.to()->findData(map), -1);
+	QVERIFY2(dialog.plan().error.isEmpty(), qPrintable(dialog.plan().error));
+	if (const QString shot = qEnvironmentVariable("U8_IMPORT_SHOT"); !shot.isEmpty())
+	{
+		dialog.show();
+		dialog.grab().save(shot);
+	}
+	QVERIFY(window.importMap(dialog.plan()));
+	QCOMPARE(window.mapView()->mapNumber(), dialog.plan().to);
+	QVERIFY(window.save());
 }
 
 // A change of every kind made into a mod, and put on a clean copy: the same game.

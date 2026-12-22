@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "data/clip.h"
+#include "data/importmap.h"
 #include "data/world.h"
 
 struct TableSnapshot
@@ -85,6 +86,8 @@ public:
 	// Puts copied items on the map, moved by this much, as one step to undo; returns those that are on the
 	// map itself (none, after saying why, when it cannot). A glob the game does not have comes along.
 	QVector<int> paste(int map, const Clip &clip, int dx, int dy, int dz);
+	// Carries out a plan as one step to undo; false after saying why.
+	bool importMap(const MapImport &plan);
 	// Copies, with what they hold; their indices, in the order of items.
 	QVector<int> duplicateItems(int map, const QVector<int> &items, int dx, int dy);
 	void editNpc(int npc, const NpcStats &stats);

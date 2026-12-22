@@ -206,6 +206,8 @@ when they differ from the original ones.
     it). Ctrl+Shift+V puts it at once at the coordinates it was copied from. With a glob egg among the items they
     move in steps of 512, the globs' own; a glob the other game does not have comes along under a free number.
     Characters and the single items of a glob are not copied.
+  - Edit > Import a Map brings a whole map from another copy of the game under a free number, with the globs,
+    shapes and usecode classes this one lacks, renumbered where the numbers are taken. Characters stay behind.
   - Snap (toolbar) sets the step for moves and placing, in world units.
   - The layer buttons show and hide fixed, glob, movable and NPC items, eggs (with where each
     hatches and what it does), and invisible items. "Roof below" hides what is above a height,

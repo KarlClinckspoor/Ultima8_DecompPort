@@ -1548,6 +1548,14 @@ bool World::putAside(const QString &path, QString *error)
 	return false;
 }
 
+bool World::setShapeRecords(const QMap<int, QByteArray> &records)
+{
+	if (!shapes_.setRecords(records))
+		return false;
+	shapesDirty_ = true;
+	return true;
+}
+
 bool World::setUsecodeFile(const QByteArray &file, QString *error)
 {
 	const QByteArray before = usecode_.file();

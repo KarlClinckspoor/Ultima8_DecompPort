@@ -168,21 +168,32 @@ bool Shapes::setFrames(int shape, const QVector<Frame> &frames, QString *error)
 	const QByteArray record = Sprites::encodeShape(shape, frames, error);
 	if (record.isEmpty())
 		return false;
+	return setRecords({{shape, record}});
+}
+
+bool Shapes::setRecords(const QMap<int, QByteArray> &changed)
+{
 	QVector<QByteArray> records;
 	for (int i = 0; i < flex_.count(); i++)
-		records << (i == shape ? record : flex_.record(i));
+		records << changed.value(i, flex_.record(i));
 	const QByteArray &old = flex_.bytes();
 	const bool sizeField = old.size() >= 0x60 && read32(old.constData() + 0x5c) == uint32_t(old.size());
 	const QByteArray file = buildFlex(old, records, sizeField);
 	QMutexLocker hold(&lock_);
-	if (!flex_.setData(file, QStringLiteral("U8SHAPES.FLX"), error))
+	if (!flex_.setData(file, QStringLiteral("U8SHAPES.FLX"), nullptr))
 		return false;
 	// What was drawn from the old frames may still point at them.
-	for (auto &f : frames_[shape])
-		if (f)
-			replaced_.push_back(std::move(f));
-	frames_[shape].clear();
-	tried_[shape] = false;
+	for (auto c = changed.cbegin(); c != changed.cend(); ++c)
+	{
+		const int shape = c.key();
+		if (shape < 0 || shape >= int(frames_.size()))
+			continue;
+		for (auto &f : frames_[shape])
+			if (f)
+				replaced_.push_back(std::move(f));
+		frames_[shape].clear();
+		tried_[shape] = false;
+	}
 	return true;
 }
 

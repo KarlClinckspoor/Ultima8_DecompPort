@@ -812,6 +812,15 @@ German games play their own usecode file, which the editor does not change.</li>
 
 <a name="limits"></a>
 <h2>27. New maps and other new content: the limits</h2>
+<p><b>A map from another game folder.</b> Edit &gt; Import a Map asks for another copy of the game (a mod's, say), then which of
+its maps, and the number it gets here. The window lists what comes along before anything is done: the items, and the
+globs, shapes and usecode classes this game does not have. When both have something new under one number, the other
+game's gets a free one, and the items, globs and code that use it are changed to match. When one of the games only changed
+something of the original, this game's is used and the window says so; for shapes, tick the box to bring theirs under new
+numbers. The whole import is one step to undo.</p>
+<p>Characters stay behind, and a monster this game does not have comes without statistics and animations. Teleport eggs to other
+maps keep the numbers those maps have there, so change them after importing those maps. Map numbers written in the usecode are
+not changed either. Then run Check the Mod (Ctrl+K).</p>
 <ul>
 <li><b>Maps</b> are numbered 1 to 255 (map 0 holds the characters). FIXED.DAT and NONFIXED.DAT
 already have a record for every number, most of them empty, so a new map only fills an empty one.

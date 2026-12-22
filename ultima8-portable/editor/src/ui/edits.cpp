@@ -85,8 +85,8 @@ private:
 class EditShapeType : public QUndoCommand
 {
 public:
-	EditShapeType(Editor *e, int shape, const TypeInfo &before, const TypeInfo &after, const QString &text)
-		: QUndoCommand(text), e_(e), shape_(shape), before_(before), after_(after) {}
+	EditShapeType(Editor *e, int shape, const TypeInfo &before, const TypeInfo &after, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), shape_(shape), before_(before), after_(after) {}
 	void redo() override { set(after_); }
 	void undo() override { set(before_); }
 
@@ -153,6 +153,31 @@ private:
 	Editor *e_;
 	int glob_;
 	QByteArray before_, after_;
+};
+
+// Shapes as another U8SHAPES.FLX has them.
+class SetShapeRecords : public QUndoCommand
+{
+public:
+	SetShapeRecords(Editor *e, const QMap<int, QByteArray> &after, QUndoCommand *group) : QUndoCommand(group), e_(e), after_(after)
+	{
+		Flex f;
+		f.setData(e->world()->shapes().shapeFile(), QString(), nullptr);
+		for (auto s = after.cbegin(); s != after.cend(); ++s)
+			before_.insert(s.key(), f.record(s.key()));
+	}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QMap<int, QByteArray> &records)
+	{
+		e_->world()->setShapeRecords(records);
+		for (auto s = records.cbegin(); s != records.cend(); ++s)
+			e_->notifyShape(s.key());
+	}
+	Editor *e_;
+	QMap<int, QByteArray> before_, after_;
 };
 
 // An item with all it holds: one step, and what it holds goes and comes back with it.
@@ -290,8 +315,8 @@ private:
 class EditUsecode : public QUndoCommand
 {
 public:
-	EditUsecode(Editor *e, int classId, const QByteArray &after, const UcNotes &notes, const QString &text)
-		: QUndoCommand(text), e_(e), class_(classId), file_(e->world()->usecode().file(), after),
+	EditUsecode(Editor *e, int classId, const QByteArray &after, const UcNotes &notes, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), class_(classId), file_(e->world()->usecode().file(), after),
 		notesBefore_(e->world()->ucNotes()), notesAfter_(notes) {}
 	void redo() override { set(true, notesAfter_); }
 	void undo() override { set(false, notesBefore_); }
@@ -336,8 +361,8 @@ private:
 class StartMap : public QUndoCommand
 {
 public:
-	StartMap(Editor *e, int map, const QString &name, const QString &text)
-		: QUndoCommand(text), e_(e), map_(map), name_(name), before_(*e->world()->gameNames()) {}
+	StartMap(Editor *e, int map, const QString &name, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), map_(map), name_(name), before_(*e->world()->gameNames()) {}
 	void redo() override
 	{
 		e_->world()->startMap(map_);
@@ -367,8 +392,8 @@ private:
 class EditNames : public QUndoCommand
 {
 public:
-	EditNames(Editor *e, const GameNames &after, const QString &text)
-		: QUndoCommand(text), e_(e), before_(*e->world()->gameNames()), after_(after) {}
+	EditNames(Editor *e, const GameNames &after, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), before_(*e->world()->gameNames()), after_(after) {}
 	void redo() override { e_->setNames(after_); }
 	void undo() override { e_->setNames(before_); }
 
@@ -1090,6 +1115,38 @@ int Editor::duplicateItem(int map, int item, int dx, int dy)
 	auto *c = new AddTree(this, map, tree, copy.contained() ? copy.parent : -1, tr("Copy %1").arg(world_->describe(copy)));
 	undo_.push(c);
 	return c->index();
+}
+
+bool Editor::importMap(const MapImport &plan)
+{
+	if (!world_)
+		return false;
+	Usecode check;
+	QString why = plan.error;
+	if (why.isEmpty() && !plan.usecode.isNull())
+		check.setData(plan.usecode, &why);
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return false;
+	}
+	auto *group = new Group(this, tr("Import map %1").arg(plan.to));
+	// The shapes' flags first: they say which file an item goes in.
+	if (!plan.shapes.isEmpty())
+		new SetShapeRecords(this, plan.shapes, group);
+	for (auto t = plan.types.cbegin(); t != plan.types.cend(); ++t)
+		new EditShapeType(this, t.key(), world_->shapes().type(t.key()), t.value(), QString(), group);
+	if (!plan.usecode.isNull())
+		new EditUsecode(this, plan.classNumbers.cbegin().value(), plan.usecode, world_->ucNotes(), QString(), group);
+	for (auto g = plan.globs.cbegin(); g != plan.globs.cend(); ++g)
+		new SetGlobRecord(this, g.key(), g.value(), group);
+	new StartMap(this, plan.to, QString(), QString(), group);
+	if (plan.names != *world_->gameNames())
+		new EditNames(this, plan.names, QString(), group);
+	for (int r : plan.clip.roots())
+		new AddTree(this, plan.to, treeOf(plan.clip, r), -1, QString(), group);
+	undo_.push(group);
+	return true;
 }
 
 QVector<int> Editor::paste(int map, const Clip &clip, int dx, int dy, int dz)

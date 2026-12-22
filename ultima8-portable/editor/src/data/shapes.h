@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QImage>
+#include <QMap>
 #include <QMutex>
 #include <QString>
 #include <QVector>
@@ -91,6 +92,8 @@ public:
 	// Puts these frames in place of the shape's (Sprites::encodeShape); false, with error, when they
 	// cannot be written. Frames handed out before stay valid until the shapes are loaded again.
 	bool setFrames(int shape, const QVector<Frame> &frames, QString *error);
+	// Puts these records, as another U8SHAPES.FLX has them, in place of the shapes'; an empty one: no shape.
+	bool setRecords(const QMap<int, QByteArray> &records);
 	// U8SHAPES.FLX as it should be written.
 	const QByteArray &shapeFile() const { return flex_.bytes(); }
 	const TypeInfo &type(int shape) const;

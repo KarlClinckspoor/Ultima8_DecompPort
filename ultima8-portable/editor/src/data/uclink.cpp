@@ -188,6 +188,31 @@ QByteArray blankClass(const Usecode &u, int classId, const QString &name, QStrin
 	return Language::replaceUsecodeClasses(base, {{classId, record}}, error);
 }
 
+QVector<int> routines(const QByteArray &record)
+{
+	QVector<int> out;
+	std::vector<Ucode::Instruction> ins;
+	if (record.size() <= 12 + 0x80 || !Ucode::decode(record.mid(12), &ins, nullptr))
+		return out;
+	out << 0x80;
+	for (const Ucode::Instruction &i : ins)
+		if (i.op == 0x79)
+			out << i.at + i.size;
+	return out;
+}
+
+QVector<Reference> references(const QByteArray &record)
+{
+	QVector<Reference> out;
+	std::vector<Ucode::Instruction> ins;
+	if (record.size() <= 12 + 0x80 || !Ucode::decode(record.mid(12), &ins, nullptr))
+		return out;
+	for (const Ucode::Instruction &i : ins)
+		if (const int at = i.op == 0x11 || i.op == 0x58 ? i.at + 13 : i.op == 0x57 ? i.at + 15 : 0)
+			out.append({at, read16(record.constData() + at), read16(record.constData() + at + 2)});
+	return out;
+}
+
 QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, int *references, QString *error)
 {
 	auto fail = [&](const QString &why) {
