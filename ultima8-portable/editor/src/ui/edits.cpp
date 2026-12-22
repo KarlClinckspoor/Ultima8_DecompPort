@@ -286,26 +286,44 @@ class StartMap : public QUndoCommand
 {
 public:
 	StartMap(Editor *e, int map, const QString &name, const QString &text)
-		: QUndoCommand(text), e_(e), map_(map), name_(name), before_(Names::mapName(map)) {}
+		: QUndoCommand(text), e_(e), map_(map), name_(name), before_(*e->world()->gameNames()) {}
 	void redo() override
 	{
 		e_->world()->startMap(map_);
 		if (!name_.isEmpty())
-			Names::setMapName(map_, name_);
+		{
+			GameNames n = before_;
+			n.setMap(map_, name_);
+			e_->setNames(n);
+		}
 		e_->notifyMaps();
 	}
 	void undo() override
 	{
 		e_->world()->dropMap(map_);
 		if (!name_.isEmpty())
-			Names::setMapName(map_, before_);
+			e_->setNames(before_);
 		e_->notifyMaps();
 	}
 
 private:
 	Editor *e_;
 	int map_;
-	QString name_, before_;
+	QString name_;
+	GameNames before_;
+};
+
+class EditNames : public QUndoCommand
+{
+public:
+	EditNames(Editor *e, const GameNames &after, const QString &text)
+		: QUndoCommand(text), e_(e), before_(*e->world()->gameNames()), after_(after) {}
+	void redo() override { e_->setNames(after_); }
+	void undo() override { e_->setNames(before_); }
+
+private:
+	Editor *e_;
+	GameNames before_, after_;
 };
 
 class EditFlag : public QUndoCommand
@@ -348,7 +366,48 @@ Editor::Editor(QObject *parent) : QObject(parent)
 void Editor::setWorld(World *world)
 {
 	world_ = world;
+	Names::use(world ? world->gameNames() : nullptr);
 	undo_.clear();
+}
+
+void Editor::setNames(const GameNames &names)
+{
+	const bool flags = names.flags != world_->gameNames()->flags;
+	world_->setGameNames(names);
+	emit namesChanged(flags);
+}
+
+void Editor::editNames(const GameNames &after, const QString &what)
+{
+	if (world_ && after != *world_->gameNames())
+		undo_.push(new EditNames(this, after, what));
+}
+
+void Editor::nameMap(int map, const QString &name)
+{
+	if (!world_)
+		return;
+	GameNames n = *world_->gameNames();
+	n.setMap(map, name);
+	editNames(n, tr("Name map %1").arg(map));
+}
+
+void Editor::nameShape(int shape, const QString &name)
+{
+	if (!world_)
+		return;
+	GameNames n = *world_->gameNames();
+	n.setShape(shape, name);
+	editNames(n, tr("Name shape %1").arg(shape));
+}
+
+void Editor::nameFlag(int bit, int width, const GameNames::Flag &flag)
+{
+	if (!world_)
+		return;
+	GameNames n = *world_->gameNames();
+	n.setFlag(bit, width, flag);
+	editNames(n, tr("Name flag %1").arg(bit));
 }
 
 void Editor::notifyMap(int map, int item)

@@ -54,7 +54,7 @@ signals:
 	// Move the item (and the others selected with it) by this much.
 	void nudge(int dx, int dy, int dz);
 	// A name was given to a shape.
-	void namesChanged();
+	void shapeNamed(int shape, const QString &name);
 	// Search the whole game for this (SearchPanel).
 	void find(const QString &query);
 	// Show this usecode class, at an event's routine (-1: the top).

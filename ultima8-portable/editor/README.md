@@ -117,7 +117,8 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 | Globs: what glob eggs put down, new ones, and ones made from placed items | `STATIC/GLOB.FLX` | shared by every game; changing a glob changes it at every egg that has it |
-| Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it; flags' names are in the editor's settings |
+| Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it |
+| Names of maps, shapes and flags, and notes on flags | `u8edit-names.json` in the game's folder | the game does not read it |
 | Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`; the game's own scenes cannot be opened as steps |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
@@ -166,7 +167,7 @@ when they differ from the original ones.
 ## Using it
 
 - **Maps** (left): every map with items, with counts and the number of teleport eggs leading out.
-  Double-click a name (or press F2) to name a map; names are kept in the editor's settings and
+  Double-click a name (or press F2) to name a map; names are saved beside the game, in `u8edit-names.json`, and
   show wherever the map is named (egg labels, the Item window, search results, the graph).
   People lists the named NPCs standing on the map, to tell maps apart. File > Export Names and
   Import Names write and read the map and shape names as a text file (`map 5 = name`,
@@ -276,7 +277,7 @@ when they differ from the original ones.
   window's Usecode button, and its Details rows for each event, open an item's class there.
 - **Flags** (View > Flags, Ctrl+L): every global flag the usecode reads or writes (445 of
   them), with its value in the open saved game, the classes that read and write it, and a name
-  and notes of your own (kept in the editor's settings, for you only; a few the editor knows
+  and notes of your own (saved in `u8edit-names.json` too; a few the editor knows
   are filled in, greyed). Type a value to change it; it is saved to the saved game's
   `FLAG.DAT`. Search by number, name, notes or class, or show only the flags that are not 0.
   Double-click a flag's number or its classes for every place the usecode uses it, with the

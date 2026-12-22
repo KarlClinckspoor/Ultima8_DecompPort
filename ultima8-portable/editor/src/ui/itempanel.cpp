@@ -779,14 +779,13 @@ void ItemPanel::buildEditor()
 			form->addRow(tr("In this save"), new QLabel(now.isEmpty() ? tr("(none)") : now));
 		shapeName_ = new QLineEdit(Names::shapeName(it.shape));
 		shapeName_->setPlaceholderText(tr("a name for every item of shape %1").arg(it.shape));
-		shapeName_->setToolTip(tr("Kept in the editor's settings; File > Export Names shares it"));
+		shapeName_->setToolTip(tr("Saved beside the game, in u8edit-names.json"));
 		form->addRow(tr("Shape name"), shapeName_);
 		const int shape = it.shape;
 		connect(shapeName_, &QLineEdit::editingFinished, this, [this, shape] {
 			if (!shapeName_ || shapeName_->text().trimmed() == Names::shapeName(shape))
 				return;
-			Names::setShapeName(shape, shapeName_->text());
-			emit namesChanged();
+			emit shapeNamed(shape, shapeName_->text());
 		});
 		editLayout_->addWidget(box);
 	}

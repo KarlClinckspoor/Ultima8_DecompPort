@@ -317,7 +317,12 @@ MainWindow::MainWindow()
 		if (panel_->item() >= 0)
 			editor_->moveItems(panel_->map(), selectionWith(panel_->map(), panel_->item()), dx, dy, dz);
 	});
-	connect(panel_, &ItemPanel::namesChanged, this, &MainWindow::namesChanged);
+	connect(panel_, &ItemPanel::shapeNamed, editor_, &Editor::nameShape);
+	connect(editor_, &Editor::namesChanged, this, [this](bool flags) {
+		namesChanged();
+		if (flags)
+			usecodeView_->source()->usecodeChanged();
+	});
 	connect(panel_, &ItemPanel::find, this, [this](const QString &query) {
 		showSearch(query);
 	});
@@ -389,11 +394,6 @@ MainWindow::MainWindow()
 	// Scripts: names, transitions and who uses a flag are read from them.
 	usecodeView_->setEditor(editor_);
 	// A flag's name shows in the scripts, and can be given there.
-	connect(flags_, &FlagsView::nameChanged, usecodeView_, [this] { usecodeView_->source()->usecodeChanged(); });
-	connect(usecodeView_->source(), &UsecodeSource::flagNamed, this, [this] {
-		usecodeView_->source()->usecodeChanged();
-		flags_->reload();
-	});
 	connect(editor_, &Editor::usecodeChanged, this, [this] {
 		usecodeView_->usecodeChanged();
 		scenes_->reload();
@@ -673,8 +673,7 @@ void MainWindow::buildDocks()
 		if (fillingList_ || column != NameColumn)
 			return;
 		const int map = it->data(MapColumn, Qt::UserRole).toInt();
-		Names::setMapName(map, it->text(NameColumn));
-		namesChanged();
+		editor_->nameMap(map, it->text(NameColumn));
 	});
 	auto *mapsDock = new QDockWidget(tr("Maps"), this);
 	mapsDock->setObjectName("maps");
@@ -1155,6 +1154,8 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	globPicker_->setWorld(nullptr);
 	globEditor_->setWorld(nullptr);
 	world_ = std::move(w);
+	if (!world_->hasNamesFile())
+		world_->adoptGameNames(Names::fromSettings());
 	editor_->setWorld(world_.get());
 	QSettings().setValue("dataDir", dataDir);
 	fillMapList();
@@ -1419,11 +1420,14 @@ void MainWindow::importNames()
 		return;
 	QString error;
 	int count = 0;
-	if (!Names::read(path, &count, &error))
+	if (!world_)
+		return;
+	GameNames names = *world_->gameNames();
+	if (!Names::read(path, &names, &count, &error))
 		QMessageBox::warning(this, tr("U8 Editor"), tr("Could not read %1: %2").arg(path, error));
 	else
 		statusBar()->showMessage(tr("Read %n name(s) from %1.", nullptr, count).arg(path), 8000);
-	namesChanged();
+	editor_->editNames(names, tr("Import names"));
 }
 
 bool MainWindow::newMap(int map, const QString &name)

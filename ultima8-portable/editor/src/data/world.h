@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "data/flex.h"
+#include "data/gamenames.h"
 #include "data/gametables.h"
 #include "data/itemnames.h"
 #include "data/itemcache.h"
@@ -202,6 +203,12 @@ public:
 	QSet<int> animations(int shape) const;
 	QString saveSource() const { return saveSource_; }
 	QString notes() const { return notes_; }
+	// The user's names (u8edit-names.json). Shared, for the views that show them.
+	std::shared_ptr<const GameNames> gameNames() const { return gameNames_; }
+	void setGameNames(const GameNames &names) { *gameNames_ = names; }
+	bool hasNamesFile() const;
+	// Names kept elsewhere before there was a file: they are not a change, and are written with the next save.
+	void adoptGameNames(const GameNames &names) { *gameNames_ = gameNamesSaved_ = names; }
 
 	// The usecode class an item runs (spawnUnk): its NPC class, usecode egg class or shape.
 	int classOf(const MapItem &item) const;
@@ -298,6 +305,13 @@ private:
 	QString notesPath_;
 	bool notesUnread_ = false;	// the file is there and could not be read: kept when saving
 	UcNotes ucNotes_, ucNotesSaved_;
+	std::shared_ptr<GameNames> gameNames_ = std::make_shared<GameNames>();
+	GameNames gameNamesSaved_;
+	bool gameNamesUnread_ = false;	// as notesUnread_
+	QString namesPath() const;
+	// Puts a file of the user's that could not be read aside, under a name of its own.
+	static bool putAside(const QString &path, QString *error);
+	static bool writeNew(const QString &path, const QByteArray &bytes, QString *error);
 	QSet<int> started_;		// maps that stay in the list with nothing on them
 	Usecode usecode_;
 	Flex globs_;

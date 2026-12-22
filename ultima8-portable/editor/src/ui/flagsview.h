@@ -26,14 +26,9 @@ public:
 	// Shows only this flag.
 	void showFlag(int bit) { showClass(QString::number(bit)); }
 
-	// The name and notes kept for a flag, by this user (QSettings); the name falls back to
-	// one the editor knows.
+	// The name given to a flag (GameNames); it falls back to one the editor knows.
 	static QString flagName(int bit, int width);
 	static QString defaultName(int bit, int width);
-	static void setFlagName(int bit, int width, const QString &name);
-
-signals:
-	void nameChanged(int bit);
 
 private:
 	struct Row
@@ -45,6 +40,7 @@ private:
 	};
 
 	void fill();
+	void showNames();
 	void filter();
 	void cellChanged(int row, int column);
 	void showUses(int row);

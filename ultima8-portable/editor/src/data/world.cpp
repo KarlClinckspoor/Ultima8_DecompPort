@@ -246,6 +246,15 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 				"written for. They are kept in %2.\n").arg(ucNotes_.lost()).arg(QFileInfo(notesPath_).fileName());
 	}
 	ucNotesSaved_ = ucNotes_;
+	*gameNames_ = GameNames();
+	gameNamesUnread_ = false;
+	if (QString why; hasNamesFile() && !gameNames_->fromJson(readAll(namesPath()), &why))
+	{
+		gameNamesUnread_ = true;
+		notes_ += QStringLiteral("The names in %1 could not be read: %2. Saving new ones will put it aside as .unread.\n")
+			.arg(namesPath(), why);
+	}
+	gameNamesSaved_ = *gameNames_;
 	animFile_ = readAll(findEntry(staticDir_, "ANIM.DAT"));
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
@@ -980,7 +989,7 @@ bool World::dirty() const
 {
 	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
 		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_
-		|| ucNotes_ != ucNotesSaved_;
+		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_;
 }
 
 int World::flag(int bit, int width) const
@@ -1138,6 +1147,8 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("USECODE/EUSECODE.FLX");
 	if (ucNotes_ != ucNotesSaved_)
 		out << QStringLiteral("USECODE/EUSECODE.notes.json");
+	if (*gameNames_ != gameNamesSaved_)
+		out << QStringLiteral("u8edit-names.json");
 	return out;
 }
 
@@ -1381,28 +1392,55 @@ bool World::save(QString *error)
 	}
 	if (notes)
 	{
-		// Each one that could not be read is kept, under a name of its own.
-		QString aside = notesPath_ + QStringLiteral(".unread");
-		for (int n = 2; QFile::exists(aside); n++)
-			aside = notesPath_ + QStringLiteral(".unread%1").arg(n);
-		if (notesUnread_ && QFile::exists(notesPath_) && !QFile::rename(notesPath_, aside))
-		{
-			if (error)
-				*error = QStringLiteral("Cannot put %1 aside").arg(notesPath_);
+		if (notesUnread_ && !putAside(notesPath_, error))
 			return false;
-		}
 		notesUnread_ = false;
-		QSaveFile f(notesPath_);
-		const QByteArray bytes = ucNotes_.toJson(usecode_);
-		if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
-		{
-			if (error)
-				*error = QStringLiteral("Cannot write %1: %2").arg(notesPath_, f.errorString());
+		if (!writeNew(notesPath_, ucNotes_.toJson(usecode_), error))
 			return false;
-		}
 		ucNotesSaved_ = ucNotes_;
 	}
+	if (*gameNames_ != gameNamesSaved_ || (!gameNames_->empty() && !hasNamesFile()))
+	{
+		if (gameNamesUnread_ && !putAside(namesPath(), error))
+			return false;
+		gameNamesUnread_ = false;
+		if (!writeNew(namesPath(), gameNames_->toJson(), error))
+			return false;
+		gameNamesSaved_ = *gameNames_;
+	}
 	return true;
+}
+
+QString World::namesPath() const
+{
+	return QDir(dataDir_).filePath(QStringLiteral("u8edit-names.json"));
+}
+
+bool World::hasNamesFile() const
+{
+	return QFile::exists(namesPath());
+}
+
+bool World::putAside(const QString &path, QString *error)
+{
+	QString aside = path + QStringLiteral(".unread");
+	for (int n = 2; QFile::exists(aside); n++)
+		aside = path + QStringLiteral(".unread%1").arg(n);
+	if (!QFile::exists(path) || QFile::rename(path, aside))
+		return true;
+	if (error)
+		*error = QStringLiteral("Cannot put %1 aside").arg(path);
+	return false;
+}
+
+bool World::writeNew(const QString &path, const QByteArray &bytes, QString *error)
+{
+	QSaveFile f(path);
+	if (f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit())
+		return true;
+	if (error)
+		*error = QStringLiteral("Cannot write %1: %2").arg(path, f.errorString());
+	return false;
 }
 
 bool World::setUsecodeFile(const QByteArray &file, QString *error)

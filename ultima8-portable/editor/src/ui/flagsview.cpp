@@ -9,7 +9,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMap>
-#include <QSettings>
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -17,16 +16,12 @@
 #include <algorithm>
 
 #include "ui/edits.h"
+#include "ui/names.h"
 
 namespace
 {
 
 enum Column { ColFlag, ColBits, ColValue, ColName, ColReaders, ColWriters, ColNotes, ColLive, ColCount };
-
-QString key(int bit, int width, const char *what)
-{
-	return QStringLiteral("flags/%1.%2/%3").arg(bit).arg(width).arg(QLatin1String(what));
-}
 
 QTableWidgetItem *fixedCell(const QString &text)
 {
@@ -73,16 +68,8 @@ QString FlagsView::defaultName(int bit, int width)
 
 QString FlagsView::flagName(int bit, int width)
 {
-	const QString name = QSettings().value(key(bit, width, "name")).toString();
+	const QString name = Names::flag(bit, width).name;
 	return name.isEmpty() ? defaultName(bit, width) : name;
-}
-
-void FlagsView::setFlagName(int bit, int width, const QString &name)
-{
-	if (name.isEmpty() || name == defaultName(bit, width))
-		QSettings().remove(key(bit, width, "name"));
-	else
-		QSettings().setValue(key(bit, width, "name"), name);
 }
 
 FlagsView::FlagsView(Editor *editor, QWidget *parent)
@@ -119,7 +106,7 @@ FlagsView::FlagsView(Editor *editor, QWidget *parent)
 	v->addWidget(table_, 1);
 
 	auto *hint = new QLabel(tr("Double-click a flag's number or its classes to see where the usecode reads and "
-		"writes it. Names and notes are kept for you; values are saved to the saved game's FLAG.DAT."));
+		"writes it. Names and notes are saved beside the game, in u8edit-names.json; values are saved to the saved game's FLAG.DAT."));
 	hint->setWordWrap(true);
 	v->addWidget(hint);
 
@@ -131,6 +118,10 @@ FlagsView::FlagsView(Editor *editor, QWidget *parent)
 			showUses(row);
 	});
 	connect(editor_, &Editor::flagChanged, this, &FlagsView::flagChanged);
+	connect(editor_, &Editor::namesChanged, this, [this](bool flags) {
+		if (flags)
+			showNames();
+	});
 }
 
 void FlagsView::reload()
@@ -173,7 +164,6 @@ void FlagsView::fill()
 			.arg(w->flagsInSave() ? QString()
 				: tr(", which has no FLAG.DAT: every flag starts at 0, as in a new game. A changed value "
 					"is saved as a new FLAG.DAT, and a new game started from this saved game starts with it")));
-	QSettings settings;
 	table_->setRowCount(rows_.size());
 	for (int i = 0; i < rows_.size(); i++)
 	{
@@ -181,19 +171,14 @@ void FlagsView::fill()
 		table_->setItem(i, ColFlag, numberCell(r.bit, false));
 		table_->setItem(i, ColBits, numberCell(r.width, false));
 		table_->setItem(i, ColValue, numberCell(w ? w->flag(r.bit, r.width) : 0, canSave));
-		const QString own = settings.value(key(r.bit, r.width, "name")).toString();
-		auto *name = new QTableWidgetItem(own.isEmpty() ? defaultName(r.bit, r.width) : own);
-		if (own.isEmpty() && !defaultName(r.bit, r.width).isEmpty())
-		{
-			name->setForeground(palette().color(QPalette::PlaceholderText));
-			name->setToolTip(tr("What the editor knows of this flag; type to name it yourself."));
-		}
-		table_->setItem(i, ColName, name);
+		table_->setItem(i, ColName, new QTableWidgetItem);
 		table_->setItem(i, ColReaders, fixedCell(r.readers.join(", ")));
 		table_->setItem(i, ColWriters, fixedCell(r.writers.join(", ")));
-		table_->setItem(i, ColNotes, new QTableWidgetItem(settings.value(key(r.bit, r.width, "notes")).toString()));
+		table_->setItem(i, ColNotes, new QTableWidgetItem);
 		table_->setItem(i, ColLive, numberCell(World::flagIn(live_, r.bit, r.width), false));
 	}
+	showNames();
+	filling_ = true;
 	table_->resizeColumnsToContents();
 	table_->setColumnWidth(ColName, std::max(table_->columnWidth(ColName), 220));
 	table_->setColumnWidth(ColReaders, std::min(table_->columnWidth(ColReaders), 260));
@@ -236,18 +221,13 @@ void FlagsView::cellChanged(int row, int column)
 	if (filling_ || row < 0 || row >= rows_.size())
 		return;
 	const Row &r = rows_[row];
-	QSettings settings;
-	if (column == ColName)
+	if (column == ColName || column == ColNotes)
 	{
-		QTableWidgetItem *c = table_->item(row, column);
-		if (c->text() == defaultName(r.bit, r.width))
-			settings.remove(key(r.bit, r.width, "name"));
-		else
-			settings.setValue(key(r.bit, r.width, "name"), c->text());
-		emit nameChanged(r.bit);
+		// The name the editor knows is not one of the user's.
+		const QString name = table_->item(row, ColName)->text();
+		editor_->nameFlag(r.bit, r.width, {name == defaultName(r.bit, r.width) ? QString() : name, table_->item(row, ColNotes)->text()});
+		showNames();
 	}
-	else if (column == ColNotes)
-		settings.setValue(key(r.bit, r.width, "notes"), table_->item(row, column)->text());
 	else if (column == ColValue)
 	{
 		bool ok = false;
@@ -267,6 +247,24 @@ void FlagsView::flagChanged(int bit)
 	Q_UNUSED(bit);	// flags of different widths share bits: refresh them all
 	for (int i = 0; i < rows_.size(); i++)
 		table_->item(i, ColValue)->setData(Qt::DisplayRole, w->flag(rows_[i].bit, rows_[i].width));
+	filling_ = false;
+}
+
+void FlagsView::showNames()
+{
+	filling_ = true;
+	for (int i = 0; i < rows_.size(); i++)
+	{
+		const Row &r = rows_[i];
+		const GameNames::Flag own = Names::flag(r.bit, r.width);
+		const QString known = defaultName(r.bit, r.width);
+		QTableWidgetItem *name = table_->item(i, ColName);
+		name->setText(own.name.isEmpty() ? known : own.name);
+		const bool given = !own.name.isEmpty() || known.isEmpty();
+		name->setData(Qt::ForegroundRole, given ? QVariant() : QVariant(QBrush(palette().color(QPalette::PlaceholderText))));
+		name->setToolTip(given ? QString() : tr("What the editor knows of this flag; type to name it yourself."));
+		table_->item(i, ColNotes)->setText(own.notes);
+	}
 	filling_ = false;
 }
 

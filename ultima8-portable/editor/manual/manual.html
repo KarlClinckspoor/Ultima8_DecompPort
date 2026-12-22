@@ -191,8 +191,10 @@ that looks for one particular value of a flag may take a different branch</span>
 Item window also give the name in the open saved game when it differs.</p>
 <p>Items whose usecode has no look routine (most scenery) go by the name given to their shape
 in the Item window's Name box, else by their usecode class made readable ("DOOR_NS" is "door ns").
-Map and shape names are kept in the editor's settings; File &gt; Export Names and Import Names
-write and read them as a text file of <code>map 5 = name</code> and <code>shape 82 = name</code>
+Map, shape and flag names are saved with everything else, in <code>u8edit-names.json</code> in the game's
+folder (the game does not read it), and go with it when the folder is copied. Names an older editor kept in its
+settings are shown, and written there with the next save. File &gt; Export Names and Import Names
+write and read those of maps and shapes as a text file of <code>map 5 = name</code> and <code>shape 82 = name</code>
 lines, to share with a mod.</p>
 
 <a name="search"></a>

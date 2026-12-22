@@ -20,6 +20,7 @@
 #include "data/world.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
+#include "ui/names.h"
 
 namespace
 {
@@ -356,8 +357,9 @@ bool UsecodeSource::rename(const QString &name, QString *error)
 	QString shown = name;
 	if (n.kind == Named::Flag)
 	{
-		FlagsView::setFlagName(n.bit, n.width, name.simplified());
-		emit flagNamed(n.bit);
+		GameNames::Flag flag = Names::flag(n.bit, n.width);
+		flag.name = name.simplified() == FlagsView::defaultName(n.bit, n.width) ? QString() : name.simplified();
+		editor_->nameFlag(n.bit, n.width, flag);
 		goToWord(at, QStringLiteral("flag"));
 		return true;
 	}

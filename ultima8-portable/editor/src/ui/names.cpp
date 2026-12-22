@@ -17,63 +17,57 @@ namespace Names
 namespace
 {
 
-// The names given, read from the settings once: a search asks for a name for every item in
-// the game, and on Windows each settings read is a registry read.
-struct Given
+// The open game's names; none is open at first.
+std::shared_ptr<const GameNames> &current()
 {
-	QHash<int, QString> maps, shapes;
-	bool fullNames = true;
-};
-
-Given &given()
-{
-	static Given g = [] {
-		Given n;
-		QSettings s;
-		for (auto [group, names] : {std::pair{"mapNames", &n.maps}, std::pair{"shapeNames", &n.shapes}})
-		{
-			s.beginGroup(QLatin1String(group));
-			for (const QString &key : s.childKeys())
-			{
-				bool ok = false;
-				const int number = key.toInt(&ok);
-				if (ok)
-					names->insert(number, s.value(key).toString());
-			}
-			s.endGroup();
-		}
-		n.fullNames = s.value(QStringLiteral("fullNames"), true).toBool();
-		return n;
-	}();
-	return g;
+	static std::shared_ptr<const GameNames> names = std::make_shared<GameNames>();
+	return names;
 }
 
-void setGiven(QHash<int, QString> &names, const char *group, int number, const QString &name)
+// Read from the settings once: on Windows each read is a registry read.
+bool &full()
 {
+	static bool on = QSettings().value(QStringLiteral("fullNames"), true).toBool();
+	return on;
+}
+
+}
+
+void use(std::shared_ptr<const GameNames> names)
+{
+	current() = names ? std::move(names) : std::make_shared<GameNames>();
+}
+
+GameNames fromSettings()
+{
+	GameNames n;
 	QSettings s;
-	const QString key = QStringLiteral("%1/%2").arg(QLatin1String(group)).arg(number);
-	if (name.trimmed().isEmpty())
+	s.beginGroup(QStringLiteral("mapNames"));
+	for (const QString &key : s.childKeys())
+		n.setMap(key.toInt(), s.value(key).toString());
+	s.endGroup();
+	s.beginGroup(QStringLiteral("shapeNames"));
+	for (const QString &key : s.childKeys())
+		n.setShape(key.toInt(), s.value(key).toString());
+	s.endGroup();
+	s.beginGroup(QStringLiteral("flags"));
+	for (const QString &key : s.childGroups())
 	{
-		names.remove(number);
-		s.remove(key);
+		const QStringList at = key.split('.');
+		if (at.size() == 2)
+			n.setFlag(at[0].toInt(), at[1].toInt(), {s.value(key + "/name").toString(), s.value(key + "/notes").toString()});
 	}
-	else
-	{
-		names.insert(number, name.trimmed());
-		s.setValue(key, name.trimmed());
-	}
+	return n;
 }
 
+GameNames::Flag flag(int bit, int width)
+{
+	return current()->flags.value({bit, width});
 }
 
 QString mapName(int map)
 {
-	return given().maps.value(map);
-}
-
-void setMapName(int map, const QString &name)
-{
-	setGiven(given().maps, "mapNames", map, name);
+	return current()->maps.value(map);
 }
 
 QString mapLabel(int map)
@@ -92,23 +86,18 @@ QString mapShort(int map)
 
 QString shapeName(int shape)
 {
-	return given().shapes.value(shape);
-}
-
-void setShapeName(int shape, const QString &name)
-{
-	setGiven(given().shapes, "shapeNames", shape, name);
+	return current()->shapes.value(shape);
 }
 
 bool fullNames()
 {
-	return given().fullNames;
+	return full();
 }
 
-void setFullNames(bool full)
+void setFullNames(bool on)
 {
-	given().fullNames = full;
-	QSettings().setValue(QStringLiteral("fullNames"), full);
+	full() = on;
+	QSettings().setValue(QStringLiteral("fullNames"), on);
 }
 
 QString itemName(const World &world, int map, const MapItem &item)
@@ -264,20 +253,15 @@ bool write(const QString &path, QString *error)
 	QTextStream out(&f);
 	out.setEncoding(QStringConverter::Utf8);
 	out << "# u8edit names: map N = name, shape N = name\n";
-	QSettings s;
-	for (const char *group : {"mapNames", "shapeNames"})
-	{
-		s.beginGroup(QLatin1String(group));
-		QStringList keys = s.childKeys();
-		std::sort(keys.begin(), keys.end(), [](const QString &a, const QString &b) { return a.toInt() < b.toInt(); });
-		for (const QString &k : keys)
-			out << (group[0] == 'm' ? "map " : "shape ") << k << " = " << s.value(k).toString() << "\n";
-		s.endGroup();
-	}
+	const GameNames &n = *current();
+	for (auto i = n.maps.begin(); i != n.maps.end(); ++i)
+		out << "map " << i.key() << " = " << i.value() << "\n";
+	for (auto i = n.shapes.begin(); i != n.shapes.end(); ++i)
+		out << "shape " << i.key() << " = " << i.value() << "\n";
 	return true;
 }
 
-bool read(const QString &path, int *count, QString *error)
+bool read(const QString &path, GameNames *names, int *count, QString *error)
 {
 	QFile f(path);
 	if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -290,6 +274,7 @@ bool read(const QString &path, int *count, QString *error)
 	in.setEncoding(QStringConverter::Utf8);
 	static const QRegularExpression line(QStringLiteral("^\\s*(map|shape)\\s+(\\d+)\\s*=\\s*(.*)$"),
 		QRegularExpression::CaseInsensitiveOption);
+	GameNames read = *names;
 	int n = 0, lineNo = 0;
 	while (!in.atEnd())
 	{
@@ -305,11 +290,12 @@ bool read(const QString &path, int *count, QString *error)
 			return false;
 		}
 		if (m.captured(1).toLower() == QLatin1String("map"))
-			setMapName(m.captured(2).toInt(), m.captured(3));
+			read.setMap(m.captured(2).toInt(), m.captured(3));
 		else
-			setShapeName(m.captured(2).toInt(), m.captured(3));
+			read.setShape(m.captured(2).toInt(), m.captured(3));
 		n++;
 	}
+	*names = read;
 	if (count)
 		*count = n;
 	return true;

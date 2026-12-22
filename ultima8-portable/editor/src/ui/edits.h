@@ -64,6 +64,12 @@ public:
 	// Begins an empty map; false when the number is taken or no map's.
 	bool startMap(int map, const QString &name);
 	void notifyMaps() { emit mapsChanged(); }
+	// The user's names; nothing when they are the same.
+	void editNames(const GameNames &after, const QString &what);
+	void nameMap(int map, const QString &name);
+	void nameShape(int shape, const QString &name);
+	void nameFlag(int bit, int width, const GameNames::Flag &flag);
+	void setNames(const GameNames &names);	// for the commands
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// A new item of a shape in a container or on a character, as the game would put it: worn when
@@ -109,6 +115,7 @@ signals:
 	void flagChanged(int bit);
 	void shapeChanged(int shape);
 	void globChanged(int glob);
+	void namesChanged(bool flags);	// flags: also those of flags
 	void mapsChanged();	// a map was begun, or that was undone
 	void usecodeChanged(int classId);
 	void refused(const QString &why);

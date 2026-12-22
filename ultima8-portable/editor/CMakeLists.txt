@@ -24,6 +24,8 @@ add_library(u8edit_core STATIC
 	src/data/disasm.h
 	src/data/flex.cpp
 	src/data/flex.h
+	src/data/gamenames.cpp
+	src/data/gamenames.h
 	src/data/gametables.cpp
 	src/data/gametables.h
 	src/data/itemcache.cpp

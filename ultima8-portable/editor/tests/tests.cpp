@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QMessageBox>
 #include <QTimer>
+#include <QSettings>
 #include <QLabel>
 #include <QTcpSocket>
 #include <QtEndian>
@@ -176,6 +177,7 @@ private slots:
 	void npcToAnotherMap();
 	void unfinishedScene();
 	void startingThePort();
+	void gameNames();
 	void liveLink();
 	void liveGame();
 
@@ -198,7 +200,7 @@ void Tests::init()
 		QVERIFY(QFile::rename(orig, d.filePath(file)));
 	}
 	for (const char *file : {"USECODE/EUSECODE.notes.json", "USECODE/EUSECODE.notes.json.unread",
-			"USECODE/EUSECODE.notes.json.unread2"})
+			"USECODE/EUSECODE.notes.json.unread2", "u8edit-names.json", "u8edit-names.json.unread"})
 		QFile::remove(d.filePath(file));
 }
 
@@ -209,6 +211,8 @@ void Tests::initTestCase()
 	if (source.isEmpty())
 		QSKIP("Set U8_DATA to an Ultima 8 folder.");
 	QVERIFY(temp_.isValid());
+	// The settings too: neither the user's nor an earlier run's.
+	QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, temp_.filePath("settings"));
 	data_ = temp_.filePath("u8");
 	for (const char *part : {"STATIC", "USECODE", "SAVEGAME"})
 	{
@@ -1769,12 +1773,11 @@ void Tests::newMap()
 	const int map = free.first();
 	QVERIFY(!window.openMap(map));
 	QVERIFY(!window.newMap(0) && !window.newMap(3) && !window.newMap(256));
-	Names::setMapName(map, QString());	// the names are the user's, not the game's: one from an earlier run
 	QVERIFY(window.newMap(map, "The New Place"));
 	QCOMPARE(window.mapView()->mapNumber(), map);
 	QVERIFY(w->mapNumbers().contains(map));
 	QVERIFY(!w->freeMaps().contains(map));
-	QVERIFY(!w->dirty());
+	QCOMPARE(w->pendingFiles(), QStringList{"u8edit-names.json"});	// an empty map is in no file, its name is
 	QVERIFY(!window.mapView()->render().bounds().isEmpty());
 	QCoreApplication::processEvents();
 	if (qEnvironmentVariableIsSet("U8_MAP_SHOT"))
@@ -3557,6 +3560,104 @@ void Tests::makeGlobs()
 	for (int k = 0; k < 4; k++)
 		editor->undo()->undo();
 	QVERIFY(window.save());
+}
+
+// The names of maps, shapes and flags: each a step to undo and a change to save, kept in a file beside the
+// game; those from the editor's settings are taken over once, and a file that cannot be read is not lost.
+void Tests::gameNames()
+{
+	const QString path = QDir(data_).filePath("u8edit-names.json");
+	{
+		QSettings s;
+		s.setValue("mapNames/3", "Old Town");
+		s.setValue("flags/252.1/notes", "an old note");
+	}
+	MainWindow window;
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World *w = window.world();
+	QUndoStack *undo = window.editor()->undo();
+	QCOMPARE(Names::mapName(3), QStringLiteral("Old Town"));
+	QVERIFY(!w->dirty() && !QFile::exists(path));
+
+	// A map in the list, a flag's name and notes in the table.
+	QTreeWidgetItem *row = nullptr;
+	for (QTreeWidget *tree : window.findChildren<QTreeWidget *>())
+		for (int i = 0; i < tree->topLevelItemCount(); i++)
+			if (tree->topLevelItem(i)->text(1) == "Old Town")
+				row = tree->topLevelItem(i);
+	QVERIFY(row);
+	row->setText(1, "New Town");
+	QCOMPARE(Names::mapName(3), QStringLiteral("New Town"));
+	QVERIFY(w->dirty());
+	QCOMPARE(w->pendingFiles(), QStringList{"u8edit-names.json"});
+	undo->undo();
+	QCOMPARE(row->text(1), QStringLiteral("Old Town"));
+	QVERIFY(!w->dirty());
+	undo->redo();
+	QTableWidget *table = window.findChild<FlagsView *>()->findChild<QTableWidget *>();
+	int flag = -1;
+	for (int i = 0; i < table->rowCount(); i++)
+		if (table->item(i, 0)->text() == "252" && table->item(i, 1)->text() == "1")
+			flag = i;
+	QVERIFY(flag >= 0);
+	const QString known = FlagsView::defaultName(252, 1);
+	QCOMPARE(table->item(flag, 3)->text(), known);
+	QCOMPARE(table->item(flag, 6)->text(), QStringLiteral("an old note"));
+	table->item(flag, 6)->setText("a new note");
+	QVERIFY(Names::flag(252, 1).name.isEmpty());	// the editor's own name is not the user's
+	table->item(flag, 3)->setText("asked Devon");
+	QCOMPARE(FlagsView::flagName(252, 1), QStringLiteral("asked Devon"));
+	table->item(flag, 3)->setText("");
+	QCOMPARE(table->item(flag, 3)->text(), known);
+	undo->undo();
+	QCOMPARE(table->item(flag, 3)->text(), QStringLiteral("asked Devon"));
+	window.editor()->nameShape(82, " the key ");
+	QCOMPARE(Names::shapeName(82), QStringLiteral("the key"));
+	const int steps = undo->count();
+	window.editor()->nameShape(82, "the key");
+	QCOMPARE(undo->count(), steps);
+
+	QVERIFY(window.save());
+	QVERIFY(!w->dirty() && QFile::exists(path));
+	{
+		// The file and not the settings; and another window's game has its own.
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QVERIFY(*again.gameNames() == *w->gameNames());
+		QCOMPARE(again.gameNames()->maps.value(3), QStringLiteral("New Town"));
+		QCOMPARE(again.gameNames()->flags.value({252, 1}).notes, QStringLiteral("a new note"));
+	}
+
+	// The text file: read as one step.
+	const QString text = QDir(temp_.path()).filePath("names.txt");
+	QVERIFY(Names::write(text, &error));
+	GameNames read;
+	int count = 0;
+	QVERIFY(Names::read(text, &read, &count, &error));
+	QCOMPARE(count, 2);
+	QVERIFY(read.maps == w->gameNames()->maps && read.shapes == w->gameNames()->shapes);
+
+	// Damaged: said, left alone until there is something to save, then put aside.
+	{
+		QFile f(path);
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write("{ half");
+	}
+	QVERIFY(window.loadWorld(data_, QString(), &error));
+	QVERIFY(window.world()->notes().contains("u8edit-names.json"));
+	QVERIFY(window.world()->gameNames()->empty() && !window.world()->dirty());
+	window.editor()->nameMap(5, "Five");
+	QVERIFY(window.save());
+	QFile aside(path + ".unread");
+	QVERIFY(aside.open(QIODevice::ReadOnly));
+	QCOMPARE(aside.readAll(), QByteArray("{ half"));
+	{
+		QSettings s;
+		s.remove("mapNames");
+		s.remove("flags");
+	}
 }
 
 // A game made of a socket: only the one with the token is heard, its messages arriving in pieces; the map

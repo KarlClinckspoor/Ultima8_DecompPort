@@ -57,7 +57,6 @@ public:
 
 signals:
 	// A flag was named here.
-	void flagNamed(int bit);
 
 private:
 	bool compile(bool apply);
