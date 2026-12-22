@@ -13,6 +13,7 @@
 #include <direct.h>
 #endif
 #include "port.h"
+#include "journey.h"
 #include "plat.h"
 #include "protmode.h"
 #include "sound/audio.h"
@@ -239,6 +240,8 @@ static const char help_text[] =
     "  --exit-after MS        quit MS milliseconds after start\n"
     "  --record               record the session to RECORD.OUT in the home directory\n"
     "  --replay FILE          replay a recording instead of reading the clock, keyboard and mouse\n"
+"  --journey FILE         log the Hero's journey to FILE, of a replay too (docs/JOURNEY.md)\n"
+"  --no-journey           do not log it (a run with a window logs to journeys/ in the home)\n"
     "  -v                     trace (also U8PORT_TRACE=1)\n"
     "  -h, --help             this list\n"
     "\n"
@@ -259,7 +262,8 @@ int main(int argc, char *argv[])
     static char home_buf[1024], data_buf[1024];
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
-    int audio_device = 1, i;
+    const char *journey = NULL;
+    int audio_device = 1, journey_wanted = 1, i;
     uint8_t *screen;
     PlatConfig cfg;
     PlatHooks hooks;
@@ -291,6 +295,8 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--no-audio")) audio_device = 0;
         else if (!strcmp(a, "--ail-log") && i + 1 < argc) ail_log = argv[++i];
         else if (!strcmp(a, "--hw-log") && i + 1 < argc) hw_log = argv[++i];
+        else if (!strcmp(a, "--journey") && i + 1 < argc) journey = argv[++i];
+        else if (!strcmp(a, "--no-journey")) journey_wanted = 0;
         else if (!strcmp(a, "-v")) port_trace = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
         else if (a[0] == '-' && a[1] == '-') usage(0);
@@ -320,6 +326,8 @@ int main(int argc, char *argv[])
         fprintf(stderr, "u8port: %s does not hold %s\n", data, PORT_GAME_DESC);
         return 1;
     }
+    if (rp_request != 1 && rp_request != 2) rp_request = 0;
+    if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
     if (plat_files_init(data, home)) {
         fprintf(stderr, "u8port: %s is not a directory (give the game's folder with --data)\n", data);
@@ -333,7 +341,6 @@ int main(int argc, char *argv[])
     /* and the text screen's, B8000h (TextSelector), for the cheat menu and the other text windows */
     vga_text_window(sel_host(0xB8000u));
     rom_font();
-    if (rp_request != 1 && rp_request != 2) rp_request = 0;
     if (replay && copy_to_home(replay, home, "REPLAY.IN")) return 1;
     audio_config(wav, roms, audio_device && !cfg.hidden);
     ail_set_logs(ail_log, hw_log);

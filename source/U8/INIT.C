@@ -47,6 +47,9 @@
 #include "WAIT.H"
 #include "SPANKER.H"
 #include "INIT.H"
+#ifndef __TURBOC__
+#include "journey.h"
+#endif
 
 #define NUM_FILES	40
 
@@ -302,6 +305,9 @@ void initSystem(CommandLineOptions options)
 	{
 		SavedGames savedGames;
 		savedGames.unpack(0);
+#ifndef __TURBOC__
+		port_journey_new();
+#endif
 	}
 
 	INIT_STEP(theSystem = new LargeGameSystem, 483);
@@ -441,6 +447,9 @@ void load(short slot)
 	theZbuffer.make();
 	Camera::setCenterOn(1);
 	theBaseCamera->show();
+#ifndef __TURBOC__
+	port_journey_loaded(slot);
+#endif
 }
 
 void save(short slot)
@@ -454,6 +463,9 @@ void save(short slot)
 
 	saveGumps();
 	Kernel::save(GamedatDir);
+#ifndef __TURBOC__
+	port_journey_saved(slot);
+#endif
 	ItemCache::itemFile->commit();
 	GlobalFlag::save(GamedatDir);
 	ItemCache::save(GamedatDir);

@@ -24,6 +24,9 @@
 #include "NPC.H"
 #include "BARKFIDG.H"
 #include "BARK.H"
+#ifndef __TURBOC__
+#include "journey.h"
+#endif
 
 // Inline in the shared headers when this file was built.
 inline Point::Point(void) {}
@@ -89,6 +92,9 @@ BarkGump::BarkGump(NewGump *parent, unsigned short referent, char *message, unsi
 	if (exclusive)
 		f_1d |= 2;
 	text = 0;
+#ifndef __TURBOC__
+	port_journey_barked(referent);
+#endif
 	fontType = (FontType)0;
 	if (Item(referent).isAvatar())
 		fontType = (FontType)6;
@@ -467,6 +473,9 @@ void InputGump::killMyself(void)
 unsigned short ask(unsigned short npc, unsigned short answers)
 {
 	InputGump *gump = new InputGump(npc, answers);
+#ifndef __TURBOC__
+	port_journey_asked();
+#endif
 	return gump->f_4e;
 }
 

@@ -1,6 +1,7 @@
 // u8edit.
 //
 //   u8edit [--data DIR] [--save FILE] [--map N]
+//   u8edit [--data DIR] --export-names FILE
 //
 // An editor for Ultima VIII's world and game data.
 //
@@ -13,13 +14,19 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
+#include <QRegularExpression>
+#include <QSet>
 #include <QSettings>
 #include <QSpinBox>
 #include <QStyleFactory>
 #include <QTabWidget>
 #include <QTimer>
 
+#include "data/world.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
 #include "ui/mainwindow.h"
@@ -48,6 +55,69 @@ static void darkPalette(QApplication &app)
 	app.setPalette(p);
 }
 
+// "1 vial of blood" as "a vial of blood", "2 vials of blood" as "vials of blood", "sword" as "a sword". The
+// game puts its plural s after a space for some.
+static QString article(QString name)
+{
+	const bool several = name.startsWith(QLatin1String("2 "));
+	const bool counted = several || name.startsWith(QLatin1String("1 "));
+	if (counted)
+		name.remove(0, 2);
+	if (name.endsWith(QLatin1String(" s")))
+		name.remove(name.size() - 2, 1);
+	static const QRegularExpression plain(QStringLiteral("^(an? |the |some |[A-Z])|(ware|s)$"));
+	static const QSet<QString> stuff = {"volcanic ash", "pumice", "obsidian", "iron", "brimstone", "daemon bone", "molten rock"};
+	if (several || stuff.contains(name) || (!counted && plain.match(name).hasMatch()))
+		return name;
+	return (QStringLiteral("aeiou").contains(name.left(1).toLower()) ? QStringLiteral("an ") : QStringLiteral("a ")) + name;
+}
+
+// What the Hero's journey (docs/JOURNEY.md) calls things: {"items": {id: [one, several]}, "people": {n: name}},
+// an item's id its shape, with a reagent's frame above it. The names are those the game gives when they are
+// looked at.
+static bool exportNames(const World &world, const QString &path)
+{
+	QJsonObject items, people;
+	for (int s = 1; s < 1024; s++)
+	{
+		const TypeInfo &t = world.shapes().type(s);
+		const int frames = world.shapes().frameCount(s);
+		if (!frames || t.fixed || t.family == FamilyGlobEgg || t.family == FamilyUsecodeEgg || t.family == FamilyMonsterEgg
+			|| t.family == FamilyTeleportEgg)
+			continue;
+		QString last;
+		for (int f = 0; f < (t.family == FamilyReagent ? frames : 1); f++)
+		{
+			MapItem it;
+			it.shape = uint16_t(s);
+			it.frame = uint8_t(f);
+			it.quality = t.family == FamilyQuantity || t.family == FamilyReagent;
+			QJsonArray name{world.itemName(0, it, true)};
+			if (name[0].toString().isEmpty() || (f && name[0].toString() == last))
+				continue;	// a heap of the reagent before: the port's log has its first frame
+			last = name[0].toString();
+			if (it.quality)
+			{
+				it.quality = 2;
+				name.append(world.itemName(0, it, true));
+			}
+			for (int k = 0; k < name.size(); k++)
+				name[k] = article(name[k].toString());
+			items.insert(QString::number(s | f << 16), name);
+		}
+	}
+	for (int m : world.mapNumbers())
+		for (const MapItem &it : world.map(m).items)
+			if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0)
+			{
+				const QString name = world.itemName(m, it, true);
+				if (!name.isEmpty())
+					people.insert(QString::number(it.record), name);
+			}
+	QFile f(path);
+	return f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(QJsonObject{{"items", items}, {"people", people}}).toJson()) > 0;
+}
+
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
@@ -73,6 +143,8 @@ int main(int argc, char **argv)
 	QCommandLineOption codeGraph("code-graph", "With --class: show it as a graph, at this event.", "event");
 	QCommandLineOption noEggs("no-eggs", "Start with eggs hidden.");
 	QCommandLineOption collision("collision", "Start with the collision view: items as their boxes.");
+	QCommandLineOption namesOut("export-names", "Write the names of items and people to this file, for Ultima Cartographer's Hero's journey, then quit.", "file");
+	cl.addOption(namesOut);
 	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs, collision});
 	cl.process(app);
 
@@ -83,6 +155,16 @@ int main(int argc, char **argv)
 		dir = QSettings().value("dataDir").toString();
 	if (dir.isEmpty())
 		dir = MainWindow::portDataDir();
+
+	if (cl.isSet(namesOut))
+	{
+		World world;
+		QString why;
+		if (world.load(dir, cl.value(save), &why) && exportNames(world, cl.value(namesOut)))
+			return 0;
+		qCritical("%s", qPrintable(why.isEmpty() ? cl.value(namesOut) + ": cannot be written" : why));
+		return 1;
+	}
 
 	MainWindow window;
 	if (cl.isSet(size))

@@ -291,7 +291,7 @@ intro.
 | `exhume/runtime/pharlap/` | the extender: linear memory, the descriptor table, `MK_FP`, `FP_SEG` and `FP_OFF` (`selmap.c`, in place of Exhume's `parmap.c`), the Phar Lap calls (`pharlap.c`, `include/phapi.h`), and finding the program's image and stack (`progmem.c`) |
 | `port/u8sel.cpp` | the game's classes over it: the selector ring and descriptor tables (`DEXT286\SELMNGR.C`, `CDESC.C`) |
 | `port/u8heap.cpp` | the protected-mode heap (`DEXT286\CPROTMEM.C`), behind `farmalloc`, `malloc` and `new` |
-| `port/spanker.cpp` | `DOSFIX32\SPANKER.C`, `DESCRIPT.C` |
+| `port/spanker.cpp` | `DOSFIX32\SPANKER.C`, `DESCRIPT.C` ; its call once a pass of the main loop keeps the Hero's journey (`docs/JOURNEY.md`) |
 | `port/biostime.cpp` | `BIOSTIME.C` |
 
 - **One block is the machine's linear memory**, low memory and extended memory, and the descriptor table is a

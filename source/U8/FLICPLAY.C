@@ -28,6 +28,9 @@
 #include "SCRATCHM.H"
 #include "INIT.H"
 #include "FLICPLAY.H"
+#ifndef __TURBOC__
+#include "journey.h"
+#endif
 
 // Inline in the shared headers when this file was built.
 inline void nameProcess(uint16 pid, char *name) { ((char **)Kernel::idStringList)[pid] = name; }
@@ -415,6 +418,9 @@ int16 playEndgame(void)
 	file.forceOpen(fileSpec(0, StaticDir, endGameFlagName, flagExtension), ReadWrite);
 	file.write(copyrightStatement, strlen(copyrightStatement) + 1);
 	file.close();
+#ifndef __TURBOC__
+	port_journey_ending();
+#endif
 	PauseGame();
 	new MainMenuProcess;
 	Kernel::setCurrentPriority(Kernel::currentPriority + 1);

@@ -40,6 +40,9 @@
 #include "ANODE.H"
 #include "KERNEL.H"
 #include "chargen.H"
+#ifndef __TURBOC__
+#include "journey.h"
+#endif
 
 #define CONTAINER_GUMP	0x43
 
@@ -1797,6 +1800,9 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			dying = TRUE;
 			npc.setHp(0);
 			npc.setDead();
+#ifndef __TURBOC__
+			port_journey_killed(referent, attacker.referent);
+#endif
 			deathAnimCall(referent);
 			if (getType() == 119 && !(effect & DMG_FIRE))
 			{

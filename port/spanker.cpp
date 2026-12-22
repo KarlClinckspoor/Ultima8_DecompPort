@@ -4,6 +4,7 @@
    extender's call, and no profile is taken: the cheat key that starts one (ANIM.C) reports it off. */
 #include "phapi.h"
 #include "SPANKER.H"
+#include "journey.h"
 
 unsigned char Spanky::profiling = 0;
 unsigned char Spanky::initialized = 0;
@@ -29,8 +30,10 @@ void Spanky::dosSetRealProtVec(short vector, PIHANDLER handler, REALPTR real, PI
 	DosSetRealProtVec(vector, handler, real, old, oldReal);
 }
 
+// Once a pass of the main loop (MAIN.C).
 void Spanky::checkProfiler(void)
 {
+	port_journey_pass();
 }
 
 void Spanky::toggleProfiler(void)
