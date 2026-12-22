@@ -210,7 +210,15 @@ void deathAnimCall(unsigned short victim)
 			if (item.isValid())
 			{
 				item.pop(x, y, z);
+#ifdef __TURBOC__
 				item.hurl(rndRange(-25, 25), rndRange(-25, 25), urandom(10) + 10, 2);
+#else
+				// BCC works out the last argument first.
+				int16 vz = urandom(10) + 10;
+				int16 vy = rndRange(-25, 25);
+				int16 vx = rndRange(-25, 25);
+				item.hurl(vx, vy, vz, 2);
+#endif
 			}
 		}
 		break;

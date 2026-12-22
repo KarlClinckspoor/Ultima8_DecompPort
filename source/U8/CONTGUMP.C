@@ -306,7 +306,16 @@ void ContainerGumpBox::draw(short x, short y)
 				continue;
 			}
 			if (!item.getGumpX() && !item.getGumpY())
+#ifdef __TURBOC__
 				item.setGumpXY(urandom(rect.width()) + 1, urandom(rect.height()) + 1);
+#else
+			{
+				// BCC works out the last argument first.
+				int16 randomY = urandom(rect.height()) + 1;
+				int16 randomX = urandom(rect.width()) + 1;
+				item.setGumpXY(randomX, randomY);
+			}
+#endif
 			gumpX = item.getGumpX();
 			gumpY = item.getGumpY();
 			if (gumpY >= 0xc0)

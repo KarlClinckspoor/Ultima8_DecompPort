@@ -415,7 +415,7 @@ void GravityTracker::process(void)
 						else if (vx < 0)
 							vx -= 4;
 						else
-							urandom(2) ? vx += 4 : vx -= 4;
+							(urandom(2) ? vx += 4 : vx) -= 4;	// so 0 or -4: BCC read "? vx += 4 : vx -= 4" this way
 					}
 					if (abs(vy) < 16)
 					{
@@ -424,7 +424,7 @@ void GravityTracker::process(void)
 						else if (vy < 0)
 							vy -= 4;
 						else
-							urandom(2) ? vy += 4 : vy -= 4;
+							(urandom(2) ? vy += 4 : vy) -= 4;	// so 0 or -4: BCC read "? vy += 4 : vy -= 4" this way
 					}
 					vz = 0;
 					sliding = 1;

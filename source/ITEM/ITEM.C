@@ -664,7 +664,14 @@ Boolean Item::legal_move(Referent &container, unsigned short)
 	if (box.can_hold(referent))
 	{
 		move(container);
+#ifdef __TURBOC__
 		setGumpXY(urandom(32), urandom(32));
+#else
+		// BCC works out the last argument first.
+		int16 gumpY = urandom(32);
+		int16 gumpX = urandom(32);
+		setGumpXY(gumpX, gumpY);
+#endif
 		return TRUE;
 	}
 	return FALSE;
@@ -2046,7 +2053,15 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 					if (lift == 0)
 						lift = 1;
 					int16 speed = spread * lift;
+#ifdef __TURBOC__
 					hurl(rndRange(-5, 5) * speed, rndRange(-5, 5) * speed, urandom(10) * lift, 2);
+#else
+					// BCC works out the last argument first.
+					int16 vz = urandom(10) * lift;
+					int16 vy = rndRange(-5, 5) * speed;
+					int16 vx = rndRange(-5, 5) * speed;
+					hurl(vx, vy, vz, 2);
+#endif
 				}
 			}
 		}

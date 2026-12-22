@@ -463,6 +463,20 @@ void shiftF1Key(void)
 		createNpc(monsters[choice]);
 }
 
+// Creates an item at a random spot up to range away from the Avatar.
+#ifdef __TURBOC__
+#define createNearAvatar(type, frame, range) \
+	createItem(type, frame, avatar.getX() + rndRange(-range, range), avatar.getY() + rndRange(-range, range), avatar.getZ())
+#else
+static unsigned char createNearAvatar(unsigned short type, unsigned short frame, int16 range)
+{
+	// BCC works out the last argument first.
+	int16 y = avatar.getY() + rndRange(-range, range);
+	int16 x = avatar.getX() + rndRange(-range, range);
+	return createItem(type, frame, x, y, avatar.getZ());
+}
+#endif
+
 // Debug: drops one of each weapon around the Avatar.
 void shiftF2Key(void)
 {
@@ -472,7 +486,7 @@ void shiftF2Key(void)
 
 	for (weapon = weapons; *weapon; weapon++)
 		for (tries = 0; tries < 10; tries++)
-			if (createItem(*weapon, 0, avatar.getX() + rndRange(-400, 400), avatar.getY() + rndRange(-400, 400), avatar.getZ()))
+			if (createNearAvatar(*weapon, 0, 400))
 				break;
 }
 
@@ -486,12 +500,12 @@ void shiftF3Key(void)
 
 	for (i = 0; bombs[i] != 0xffff; i += 2)
 		for (tries = 0; tries < 10; tries++)
-			if (createItem(bombs[i], bombs[i + 1], avatar.getX() + rndRange(-300, 300), avatar.getY() + rndRange(-300, 300), avatar.getZ()))
+			if (createNearAvatar(bombs[i], bombs[i + 1], 300))
 				break;
 	uint16 more[5] = {592, 0, 592, 4, 0xffff};
 	for (j = 0; more[j] != 0xffff; j += 2)
 		for (tries = 0; tries < 10; tries++)
-			if (createItem(more[j], more[j + 1], avatar.getX() + rndRange(-300, 300), avatar.getY() + rndRange(-300, 300), avatar.getZ()))
+			if (createNearAvatar(more[j], more[j + 1], 300))
 				break;
 }
 
@@ -531,7 +545,7 @@ void shiftF5Key(void)
 		shapeHandler->getInfo(shape, width, height, frames);
 		for (frame = 0; frame < frames; frame += 2)
 			for (tries = 0; tries < 10; tries++)
-				if (createItem(armors[i], frame, avatar.getX() + rndRange(-400, 400), avatar.getY() + rndRange(-400, 400), avatar.getZ()))
+				if (createNearAvatar(armors[i], frame, 400))
 					break;
 	}
 }

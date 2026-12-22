@@ -107,12 +107,30 @@ void GrantPeaceSpell::process(void)
 								khumash.setFrame(1);
 								createSprite(480, 0, 9, 9, 1, 1, khumash.getX() + 14,
 								             khumash.getY() + 14, khumash.getZ() + 8);
+#ifdef __TURBOC__
 								npc.hurl(x8add[dir] * rndRange(5, 25), y8add[dir] * rndRange(5, 25),
 								         rndRange(10, 25), 2);
+#else
+								// BCC works out the last argument first.
+								int16 vz = rndRange(10, 25);
+								int16 vy = y8add[dir] * rndRange(5, 25);
+								int16 vx = x8add[dir] * rndRange(5, 25);
+								npc.hurl(vx, vy, vz, 2);
+#endif
 							}
 							else
+#ifdef __TURBOC__
 								npc.hurl(x8add[dir] * rndRange(5, 10), y8add[dir] * rndRange(5, 10),
 								         rndRange(5, 10), 2);
+#else
+							{
+								// BCC works out the last argument first.
+								int16 vz = rndRange(5, 10);
+								int16 vy = y8add[dir] * rndRange(5, 10);
+								int16 vx = x8add[dir] * rndRange(5, 10);
+								npc.hurl(vx, vy, vz, 2);
+							}
+#endif
 							hit = 1;
 						}
 					}
