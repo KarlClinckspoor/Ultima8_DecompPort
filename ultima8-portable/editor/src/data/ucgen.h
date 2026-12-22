@@ -2,7 +2,7 @@
 //
 // This first version takes its choices from what the decompiler recorded in the tree (which
 // opcode made a value, what a statement hid), so it measures how much of the shipped code the
-// tree can give back, byte for byte. Rules for trees made by hand come next.
+// tree can give back, byte for byte. Uccomp compiles text (trees with nothing recorded) by rules.
 #pragma once
 
 #include <QByteArray>

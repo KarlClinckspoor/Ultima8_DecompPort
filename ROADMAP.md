@@ -210,8 +210,8 @@ compiler is not available); it only has to be correct, and tested semantically b
   unit opcode (0x5c) operands. Test: all classes of the shipped `EUSECODE.FLX` round trip
   byte for byte, and so does the Portuguese/other language packs the editor makes.
 - **W3b status (2026-11-09): decompiler in C++, `editor/src/data/ucdecomp.{h,cpp}`, test `usecodeDecompile`.**
-  **1562 of 1578 routines (99.0%)** of the shipped game decompile to C-like text; the rest stay as assembly
-  (12 `spawn_inline`, 2 stack-not-empty-at-branch, 1 `store_list_element`, 1 goto). It lifts expressions,
+  **1561 of 1578 routines (98.9%)** of the shipped game decompile to C-like text; the rest stay as assembly
+  (12 `spawn_inline`, 2 stack-not-empty-at-branch, 1 `store_list_element`, 1 goto, 1 value held across an `await`). It lifts expressions,
   `if`/`else`, `while`, endless loops, `break`/`continue`/`return`, `foreach (x in list)`,
   `foreach (item in search_...)`, `await` and `implies(A, B)`, list `^`/`-`/`in`/element. `U8_DECOMP_OUT=<dir>`
   in the test run writes every class's text for reading. The comparison opcodes in `ucasm.cpp` were
@@ -245,12 +245,31 @@ compiler is not available); it only has to be correct, and tested semantically b
   **Code generation, first version (2026-11-09):** `ucgen.{h,cpp}`, test `usecodeGenerate`. It reads its choices from what
   the decompiler recorded in the tree (the opcode that made each value, the frees and stack adjustments the
   text hides, early returns that jump part way into the cleanup, pushes nobody used). **1545 of the 1562
-  lifted routines (98.9%) generate to the shipped bytes.** What is left is 17 routines with a jump a few bytes
-  off (an extra or missing 3-byte jump or push upstream), not yet looked at one by one. This proves the tree
+  lifted routines (98.9%) generate to the shipped bytes.** The 17 that differed (2026-11-24) were all decompiler
+  errors that changed meaning, now fixed: 14 put a `return` after an inner `if`/`else` whose `else` returned (the
+  `then` part really goes on to what follows); 2 were chained `implies` that started the middle process twice (now
+  `implies(A, B, C)`, each waiting for the one before); 1 held a call's value on the stack across an `await`, which the
+  language cannot write yet, so that routine is no longer lifted. **Now 1561 lifted, all 1561 generate to the shipped
+  bytes**, and the test requires it. This proves the tree
   keeps what the code needs; it does not yet compile new code: the choices still come from recorded hints.
   The decompiler also stopped dropping `pop_temp` (a routine's return value), now `temp = expr;`, and `string_to_ptr`
-  prints `(ptr)`. Next: the rules that replace the hints (opcode from type and value, frees from declared string and
-  list locals, long constants marked), measured by how many of the 1545 still match with hints off.
+  prints `(ptr)`.
+  **Compiling by rules (2026-11-24): `uccomp.{h,cpp}`. All 1561 lifted routines, printed, parsed back and compiled
+  from the text alone, give the shipped bytes** (test `usecodeGenerate` requires it; started at 249). Nothing the
+  decompiler recorded is used. What the text gained to carry it: declarations at the top of each routine
+  (`frame N;`, `long arg_6;`, `string local_4;`, `list<2> local_7;`, `bytes<5> local_5;`, `own string arg_8;` for an
+  argument the routine takes over with `give_heap`, `own<3>` when its kind is not the type's); search tokens as `#36`;
+  a word constant that would fit a byte as four hex digits (`0x0001`, `0xffff`); values left on the stack as
+  `push x;`; a reference to a call's own argument as `&(@n)`; the first word of a block of bytes as `(word)x`; an empty
+  `else {}`; an explicit `return;` at the end (the end's own return is no longer printed). The rules: opcodes by type
+  and value (long where either side is long, a word where it does not fit a byte), stores by the declared type, the old
+  string or list freed before a store, the caller freeing strings and lists it passed (`free_*_sp`, deepest first),
+  frees of string and list locals at the end in offset order, `add_sp` after calls (a spawn with no arguments has
+  none), the finder's size after a search loop by kind (2, 3: 52; 4: 40; 5: 42; 6: 61), intrinsic overloads by argument
+  sizes, `&(x)` values pushed before the arguments. One table comes from the shipped code, as a header would: the kind
+  of result each intrinsic and routine gives (`Uccomp::signatures`, push_temp_byte / push_temp / push_temp_long).
+  Not yet: compiling new code is untested beyond this (no `ucvm` run of changed routines), errors give no line
+  numbers, and the 17 unlifted routines stay as assembly.
   Original description:
 - **W3c. Compiler (L).** Parser and checker for the language, code generator to bytecode, the
   relocations a changed function size forces (offsets inside the class, event table, class

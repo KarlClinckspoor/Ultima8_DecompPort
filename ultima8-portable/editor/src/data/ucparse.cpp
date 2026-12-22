@@ -1,6 +1,7 @@
 #include "data/ucparse.h"
 
 #include <QObject>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <stdexcept>
@@ -149,6 +150,12 @@ private:
 			if (i_ < t_.size() && t_[i_] == '(')
 			{
 				i_++;
+				if (take(QStringLiteral("@")))
+				{
+					const int64_t n = number();
+					expect(QStringLiteral(")"));
+					return make(Expr::Ref, QStringLiteral("@"), {}, n);
+				}
 				E inner = binary(0);
 				expect(QStringLiteral(")"));
 				return make(Expr::Ref, QString(), {inner});
@@ -168,6 +175,13 @@ private:
 			const QString w = word();
 			if ((w == QLatin1String("long") || w == QLatin1String("int") || w == QLatin1String("ptr")) && take(QStringLiteral(")")))
 				return make(Expr::Cast, w, {unary()});
+			if (w == QLatin1String("word") && take(QStringLiteral(")")))
+			{
+				// The first word of a block of bytes: the variable, marked.
+				auto v = std::make_shared<Expr>(*unary());
+				v->w = 1;
+				return v;
+			}
 			i_ = save + 1;
 			E inner = binary(0);
 			expect(QStringLiteral(")"));
@@ -175,6 +189,11 @@ private:
 		}
 		if (c == '"')
 			return string();
+		if (c == '#')
+		{
+			i_++;
+			return make(Expr::Const, QStringLiteral("token"), {}, number());
+		}
 		if (c.isDigit())
 		{
 			// A number, or a class::routine name ("124::10c3").
@@ -183,7 +202,12 @@ private:
 				j++;
 			if (t_.mid(j, 2) == QLatin1String("::"))
 				return named();
-			return konst(number());
+			// Four hex digits for a value that fits a byte: a word all the same.
+			const bool word = t_.mid(i_, 2) == QLatin1String("0x") && j - i_ == 6;
+			const int64_t v = number();
+			if (word && (v <= 0x7f || v >= 0xff80))
+				return make(Expr::Const, QStringLiteral("word"), {}, v >= 0xff80 ? v - 0x10000 : v);
+			return konst(v);
 		}
 		return named();
 	}
@@ -360,6 +384,15 @@ private:
 
 	S simple(const QString &text)
 	{
+		static const QRegularExpression decl(QStringLiteral("^(frame|(?:own(?:<\\d>)? )?(?:byte|int|long|string|strings|list<\\d+>|bytes<\\d+>)) (\\w+(, \\w+)*)$"));
+		const QRegularExpressionMatch dm = decl.match(text);
+		if (dm.hasMatch())
+		{
+			S s = Ucast::stmt(Stmt::Decl);
+			s->lhs = dm.captured(1);
+			s->text = dm.captured(2);
+			return s;
+		}
 		if (text.startsWith(QLatin1String("if (!")) && text.endsWith(QLatin1String(") break")))
 			return plain(text);
 		static const char *const plains[] = {"set_process_info(", "exclusive()", "suspend()", "return", "break", "continue"};
@@ -370,13 +403,22 @@ private:
 				{
 					// Both arguments must parse, as expressions.
 					ExprParser ep(text.mid(17));
-					ep.parse();
+					S s = plain(text);
+					s->cond = ep.parse();
 					ep.expect(QStringLiteral(","));
-					ep.parse();
+					s->expr = ep.parse();
 					ep.expect(QStringLiteral(")"));
+					return s;
 				}
 				return plain(text);
 			}
+		if (text.startsWith(QLatin1String("push ")))
+		{
+			// A value left on the stack, used by nothing the text shows.
+			S s = plain(text);
+			s->expr = parseExpr(text.mid(5));
+			return s;
+		}
 		if (text.startsWith(QLatin1String("await ")))
 		{
 			S s = Ucast::stmt(Stmt::Wait);
@@ -390,6 +432,8 @@ private:
 			s->cond = ep.parse();
 			ep.expect(QStringLiteral(","));
 			s->expr = ep.parse();
+			while (ep.take(QStringLiteral(",")))
+				s->chain.push_back(ep.parse());
 			ep.expect(QStringLiteral(")"));
 			return s;
 		}
@@ -414,6 +458,8 @@ private:
 		S s = Ucast::stmt(Stmt::Assign);
 		s->lhs = lhs;
 		s->expr = value;
+		if (lhs.startsWith(QChar('*')))
+			s->lhsE = parseExpr(lhs.mid(1));
 		return s;
 	}
 

@@ -345,6 +345,8 @@ private:
 				byte(int(s->opArgs[0]));
 			}
 			break;
+		case Stmt::Decl:
+			break;
 		case Stmt::Plain:
 			if (s->hidden)
 			{
@@ -355,9 +357,11 @@ private:
 				}
 				else if (s->op == 0x59)
 					byte(0x59);
-				else if (s->op == 0xff)
-					value(s->expr);
 			}
+			else if (s->op == 0x59)
+				byte(0x59);
+			else if (s->op == 0xff)
+				value(s->expr);
 			else if (s->op == 0x77)
 			{
 				value(s->cond);
@@ -403,6 +407,13 @@ private:
 			byte(0x54);
 			byte(1);
 			byte(1);
+			for (const E &c : s->chain)
+			{
+				value(c);
+				byte(0x54);
+				byte(1);
+				byte(1);
+			}
 			byte(0x12);
 			break;
 		case Stmt::Call:

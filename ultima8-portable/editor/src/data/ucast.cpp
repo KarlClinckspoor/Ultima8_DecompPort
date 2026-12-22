@@ -61,9 +61,14 @@ QString fmt(const E &e, int outer)
 	switch (e->kind)
 	{
 	case Expr::Const:
+		if (e->s == QLatin1String("token"))
+			return QStringLiteral("#%1").arg(e->v);
+		// A word that would fit a byte: four hex digits say it is a word (0x0001, 0xffff).
+		if ((e->op == 0x0b && e->v >= -128 && e->v <= 127) || e->s == QLatin1String("word"))
+			return QStringLiteral("0x%1").arg(e->v & 0xffff, 4, 16, QLatin1Char('0'));
 		return e->v > 99 ? QStringLiteral("0x%1").arg(e->v, 0, 16) : QString::number(e->v);
 	case Expr::Var:
-		return e->s;
+		return e->w == 1 ? QStringLiteral("(word)") + e->s : e->s;
 	case Expr::Str:
 	{
 		QString out = QStringLiteral("\"");
@@ -96,8 +101,19 @@ QString fmt(const E &e, int outer)
 	case Expr::Call:
 	{
 		QStringList args;
-		for (const E &a : e->k)
-			args << fmt(a);
+		for (size_t i = 0; i < e->k.size(); i++)
+		{
+			const E &a = e->k[i];
+			// A reference to one of the call's own arguments (pushed before it): &(@n).
+			int own = -1;
+			if (a->kind == Expr::Ref && !a->k.empty())
+				for (size_t j = i + 1; j < e->k.size(); j++)
+					if (e->k[j] == a->k[0])
+						own = int(j);
+			if (own < 0 && a->kind == Expr::Ref && a->s == QLatin1String("@"))
+				own = int(a->v);
+			args << (own >= 0 ? QStringLiteral("&(@%1)").arg(own) : fmt(a));
+		}
 		return QStringLiteral("%1(%2)").arg(e->s, args.join(QStringLiteral(", ")));
 	}
 	case Expr::Pid:
@@ -141,11 +157,20 @@ void render(const Block &block, int indent, QStringList *out)
 		case Stmt::Plain:
 			out->append(QStringLiteral("%1%2;").arg(p, s->text));
 			break;
+		case Stmt::Decl:
+			out->append(QStringLiteral("%1%2 %3;").arg(p, s->lhs, s->text));
+			break;
 		case Stmt::Wait:
 			out->append(QStringLiteral("%1await %2;").arg(p, fmt(s->expr)));
 			break;
 		case Stmt::Implies:
-			out->append(QStringLiteral("%1implies(%2, %3);").arg(p, fmt(s->cond), fmt(s->expr)));
+		{
+			QString more;
+			for (const E &c : s->chain)
+				more += QStringLiteral(", ") + fmt(c);
+			out->append(QStringLiteral("%1implies(%2, %3%4);").arg(p, fmt(s->cond), fmt(s->expr), more));
+			break;
+		}
 			break;
 		case Stmt::Call:
 			out->append(QStringLiteral("%1%2%3;").arg(p, s->var.isEmpty() ? QString() : s->var + QStringLiteral(" = "), fmt(s->expr)));

@@ -29,7 +29,7 @@ struct Expr
 	enum Kind { Const, Var, Str, Bin, Un, Deref, Addr, Flag, Call, Pid, Cast, Ref, Finder };
 	Kind kind = Const;
 	int64_t v = 0;		// a constant; a flag's bit; a search's local
-	int w = 0;		// a flag's width
+	int w = 0;		// a flag's width; 1 on a variable: the first word of a block of bytes
 	QString s;		// a variable's name; an operator; a call's name; a cast's type
 	QByteArray bytes;	// a string
 	std::vector<E> k;	// operands, arguments
@@ -62,13 +62,14 @@ using Block = std::vector<S>;
 
 struct Stmt
 {
-	enum Kind { Assign, Plain, Wait, Implies, Call, If, While };
+	enum Kind { Assign, Plain, Wait, Implies, Call, If, While, Decl };
 	Kind kind = Plain;
-	QString lhs;		// Assign; a foreach's variable
-	QString text;		// Plain
+	QString lhs;		// Assign; a foreach's variable; Decl: the type ("long", "list<2>"), or "frame"
+	QString text;		// Plain; Decl: the names, ", " between, or the frame's size
 	QString var;		// Call: the temporary its result is kept in, if any
 	E expr;			// Assign's value; Call; Wait; Implies' second
 	E cond;			// If, While; Implies' first
+	std::vector<E> chain;	// Implies: the processes after the second, each waiting for the one before
 	Block a;		// If: then; While: body
 	Block b;		// If: else
 	Block pre;		// While: statements the test needs first

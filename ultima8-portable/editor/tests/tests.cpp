@@ -32,6 +32,7 @@
 #include "ui/usecodegraph.h"
 #include "data/ucasm.h"
 #include "data/ucdecomp.h"
+#include "data/uccomp.h"
 #include "data/ucgen.h"
 #include "data/ucparse.h"
 
@@ -700,18 +701,30 @@ void Tests::usecodeDecompile()
 	QVERIFY(stalag.contains(QStringLiteral("while (local_2 <= 10) {")));
 	const QString keyring = Ucdecomp::classText(u.record(DoorInfo::KeyringShape), DoorInfo::KeyringShape, &u, &error);
 	QVERIFY(keyring.contains(QStringLiteral("foreach (local_2 in search_container(")));
+	// An else that returns, inside an if with no else: the then part goes on to what follows.
+	const QString avatar = Ucdecomp::classText(u.record(1025), 1025, &u, &error);
+	QVERIFY(avatar.contains(QStringLiteral("                flag[40] = 0;\n                return;\n            }\n        }\n        if (flag[41]) {")));
+	// A chain of processes, each waiting for the one before, starts each one once.
+	const QString chain = Ucdecomp::classText(u.record(1037), 1037, &u, &error);
+	QVERIFY(chain.contains(QStringLiteral("implies(spawn 1404::091c(arg_6, Item::getDirToItem(arg_6, 7), 0, 20), spawn 1404::15e7(arg_6, 47, local_4), spawn 1404::091c(")));
 }
 
 // The tree gives the code back: every lifted routine is generated again and compared with the
-// shipped bytes. (This first generator reads its choices from what the decompiler recorded.)
+// shipped bytes, all of them, twice: by Ucgen from what the decompiler recorded in the tree, and
+// by Uccomp from the text alone (printed, parsed back, compiled by rules).
+// To look at differences: U8_GEN_ROUTINE=class:start lists both codes (Ucgen);
+// U8_RULES_SHOW="<key as listed>" shows where routines of that kind differ (U8_RULES_MAX more of
+// them, U8_RULES_BEFORE more lines before, U8_RULES_BRIEF one line each);
+// U8_RULES_ROUTINE=class:start shows one routine and its text (Uccomp).
 void Tests::usecodeGenerate()
 {
 	World w;
 	QString error;
 	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
 	const Usecode &u = w.usecode();
-	int total = 0, same = 0, shown = 0;
-	QHash<QString, int> why;
+	int total = 0, same = 0, shown = 0, byRules = 0, rulesShown = 0;
+	const Uccomp::Signatures sigs = Uccomp::signatures(u);
+	QHash<QString, int> why, rulesWhy;
 	for (int k = 0; k < u.classCount(); k++)
 	{
 		if (!u.hasClass(k))
@@ -730,6 +743,65 @@ void Tests::usecodeGenerate()
 			QString gerr;
 			const QByteArray gen = Ucgen::generate(r.tree, r.hasFrame, r.frame, &gerr);
 			const QByteArray orig = code.mid(r.start, r.end - r.start);
+			{
+				// The same, by rules alone: the text parsed back, nothing the decompiler recorded.
+				Ucast::Block parsed;
+				QString cerr;
+				QByteArray made;
+				if (Ucparse::parseBlock(r.text, &parsed, &cerr))
+					made = Uccomp::compile(parsed, &sigs, &cerr);
+				if (made == orig)
+					byRules++;
+				else
+				{
+					QVector<Ucasm::Insn> sv, mv;
+					QByteArray ps(0x80, char(0)), pm(0x80, char(0));
+					ps.append(orig);
+					pm.append(made);
+					Ucasm::decodeInsns(ps, &sv, nullptr);
+					Ucasm::decodeInsns(pm, &mv, nullptr);
+					auto text = [](const QVector<Ucasm::Insn> &v, int at) {
+						if (at >= v.size())
+							return QStringLiteral("(end)");
+						QStringList a;
+						for (int64_t x : v[at].args)
+							a << QString::number(x);
+						return v[at].name + (a.isEmpty() ? QString() : QStringLiteral(" ") + a.join(QChar(',')));
+					};
+					// The first instruction that differs, other than by a jump's distance (which only
+					// moves because something after it differs).
+					auto jumps = [](const Ucasm::Insn &i) { return i.op == 0x51 || i.op == 0x52 || i.op == 0x75 || i.op == 0x76; };
+					int d = 0;
+					while (d < sv.size() && d < mv.size()
+						&& (text(sv, d) == text(mv, d) || (jumps(sv[d]) && sv[d].op == mv[d].op && (sv[d].op == 0x51 || sv[d].op == 0x52 || sv[d].args[0] == mv[d].args[0]))))
+						d++;
+					if (d == sv.size() && d == mv.size())
+						d = 0;	// only the jumps differ: show the first
+					while (d < sv.size() && d < mv.size() && text(sv, d) == text(mv, d) && d > 0)
+						d++;
+					QString rkey = made.isEmpty() ? QStringLiteral("cannot: ") + cerr.left(50)
+						: QStringLiteral("%1 / %2").arg(text(sv, d).section(QChar(' '), 0, 0), text(mv, d).section(QChar(' '), 0, 0));
+					if (!made.isEmpty() && d < sv.size() && d < mv.size() && sv[d].name == mv[d].name)
+						rkey += QStringLiteral(" (operands)");
+					rulesWhy[rkey]++;
+					const QString here = QStringLiteral("%1:%2").arg(k).arg(r.start, 4, 16, QLatin1Char('0'));
+					if ((qEnvironmentVariable("U8_RULES_SHOW") == rkey && rulesShown++ < qEnvironmentVariableIntValue("U8_RULES_MAX") + 6) || qEnvironmentVariable("U8_RULES_ROUTINE") == here)
+					{
+						QStringList ctx;
+						const int before = qEnvironmentVariableIntValue("U8_RULES_BEFORE") + 4;
+						for (int j = qMax(0, d - before); j <= d + 3; j++)
+							ctx << QStringLiteral("%1 | %2").arg(text(sv, j), -28).arg(text(mv, j));
+						if (qEnvironmentVariableIsSet("U8_RULES_BRIEF"))
+							qInfo("brief: %s ; %s ; [%s | %s] ; %s ; %s", qPrintable(d > 1 ? text(sv, d - 2) : QString()),
+								qPrintable(d > 0 ? text(sv, d - 1) : QString()), qPrintable(text(sv, d)), qPrintable(text(mv, d)),
+								qPrintable(text(sv, d + 1)), qPrintable(text(sv, d + 2)));
+						else
+							qInfo("rules: %s differs at instruction %d:\n    %s", qPrintable(here), d, qPrintable(ctx.join(QStringLiteral("\n    "))));
+						if (qEnvironmentVariable("U8_RULES_ROUTINE") == here)
+							qInfo("%s", qPrintable(r.text));
+					}
+				}
+			}
 			if (gen == orig)
 			{
 				same++;
@@ -806,7 +878,19 @@ void Tests::usecodeGenerate()
 	qInfo("%d of %d lifted routines generate to the shipped bytes; first differences: %s", same, total,
 		qPrintable(lines.join(QStringLiteral("; "))));
 	QVERIFY(total > 1500);
-	QVERIFY(same * 100 / total >= 98);
+	QCOMPARE(same, total);
+
+	// By rules alone (Uccomp from the text): how many, and where the rest first differ.
+	QList<QPair<int, QString>> rsorted;
+	for (auto it = rulesWhy.cbegin(); it != rulesWhy.cend(); ++it)
+		rsorted.append({it.value(), it.key()});
+	std::sort(rsorted.begin(), rsorted.end(), [](const auto &a, const auto &b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+	QStringList rlines;
+	for (int i = 0; i < qMin(int(rsorted.size()), 30); i++)
+		rlines << QStringLiteral("%1 %2").arg(rsorted[i].first).arg(rsorted[i].second);
+	qInfo("by rules from the text: %d of %d routines compile to the shipped bytes; first differences:\n    %s", byRules, total,
+		qPrintable(rlines.join(QStringLiteral("\n    "))));
+	QCOMPARE(byRules, total);
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

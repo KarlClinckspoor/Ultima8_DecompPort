@@ -1,9 +1,12 @@
 #include "data/ucdecomp.h"
 
 #include <QHash>
+#include <QMap>
+#include <QSet>
 #include <QObject>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -356,7 +359,12 @@ private:
 		else if (is("push_long_imm"))
 			push(mkConst(a[0], i.op, 4));
 		else if (is("push_token"))
-			push(mkConst(a[0], i.op, 1));
+		{
+			MutE t = mk(Expr::Const, i.op, 1, 'i');
+			t->v = a[0];
+			t->s = QStringLiteral("token");
+			push(t);
+		}
 		else if (is("push_local") || is("push_byte_local"))
 			push(mkVar(a[0], i.op, 2, 'i'));
 		else if (is("push_long_local"))
@@ -716,15 +724,21 @@ private:
 				fail(QStringLiteral("implies %1,%2").arg(a[0]).arg(a[1]));
 			Ent x = pop(2);
 			Ent own = pop(2);
-			if (own.e->kind != Expr::Pid)
+			if (own.implied && !stmts_.empty() && stmts_.back()->kind == Stmt::Implies
+				&& (stmts_.back()->chain.empty() ? stmts_.back()->expr : stmts_.back()->chain.back()) == own.e)
+			{
+				// The process the last implies left on the stack waits in turn: a longer chain.
+				stmts_.back()->chain.push_back(x.e);
+			}
+			else if (own.e->kind != Expr::Pid)
 			{
 				// A pid pushed just under a temporary stays on the stack: keep its push.
 				if (!stack_.empty() && stack_.back().e->kind == Expr::Pid)
 				{
 					stack_.pop_back();
-					S lone = plain(QString());
-					lone->hidden = true;
+					S lone = plain(QStringLiteral("push pid"));
 					lone->op = 0x59;
+					lone->expr = Ucast::make(Expr::Pid);
 					addStmt(lone);
 				}
 				// A started earlier waits for B: a process chain, not this process waiting.
@@ -735,6 +749,20 @@ private:
 			}
 			else
 			{
+				// A call made before the wait and used after it cannot be written before an await yet.
+				std::function<bool(const E &)> calls = [&](const E &e) {
+					if (!e)
+						return false;
+					if (e->kind == Expr::Call)
+						return true;
+					for (const E &k : e->k)
+						if (calls(k))
+							return true;
+					return false;
+				};
+				for (const Ent &held : stack_)
+					if (!held.implied && held.size() != -1 && calls(held.e))
+						fail(QStringLiteral("value held across await"));
 				S w = stmt(Stmt::Wait);
 				w->expr = x.e;
 				addStmt(w);
@@ -792,10 +820,11 @@ private:
 					fail(QStringLiteral("stack not empty at branch"));
 				const int t = target(ins);
 				const Ucasm::Insn *before = t - 1 > i ? &ins_[t - 1] : nullptr;
-				// A branch just before the end may belong to a nested if that ends at the same place.
+				// A branch just before the end may belong to a nested if that ends at the same place,
+				// or to a nested else whose then part jumps here.
 				bool nested = false;
 				for (int q = i + 1; q < t - 1 && !nested; q++)
-					if (ins_[q].name == QLatin1String("branch_false") && target(ins_[q]) == t)
+					if ((ins_[q].name == QLatin1String("branch_false") || ins_[q].name == QLatin1String("branch")) && target(ins_[q]) == t)
 						nested = true;
 				if (before && before->name == QLatin1String("branch") && !nested)
 				{
@@ -832,13 +861,31 @@ private:
 				s->cond = cond;
 				addStmt(s);
 				s->a = sub(i + 1, t, loop);
+				// A then part that ends by jumping to what follows: an else with nothing in it.
+				if (!s->a.empty() && s->a.back()->kind == Stmt::Plain && s->a.back()->hidden && s->a.back()->op == 0x52
+					&& s->a.back()->tail.empty())
+				{
+					S j = s->a.back();
+					s->a.pop_back();
+					if (!j->raw.empty() || !j->mid.empty())
+					{
+						S keep = plain(QString());
+						keep->hidden = true;
+						keep->op = 0;
+						keep->raw = j->raw;
+						keep->mid = j->mid;
+						s->a.push_back(keep);
+					}
+					s->hasElse = true;
+				}
 				i = t;
 				continue;
 			}
 			if (ins.name == QLatin1String("branch"))
 			{
 				const int t = target(ins);
-				if (t == i + 1)
+				// A jump to the next instruction shows nothing, unless it is a return (into the end).
+				if (t == i + 1 && t != retStart_)
 				{
 					S s = plain(QString());
 					s->hidden = true;
@@ -865,8 +912,10 @@ private:
 			}
 			if (ins.name == QLatin1String("return"))
 			{
+				// The routine's end, which every routine has: not shown.
 				S r = plain(QStringLiteral("return"));
 				r->op = 0x50;
+				r->hidden = true;
 				addStmt(r);
 				i++;
 				continue;
@@ -883,8 +932,7 @@ private:
 			{
 				if (x.size() == -1 || (x.e->kind == Expr::Call && x.e->s == QLatin1String("search_next")))
 					continue;
-				S p = plain(QString());
-				p->hidden = true;
+				S p = plain(QStringLiteral("push ") + fmt(x.e));
 				p->op = 0xff;
 				p->expr = x.e;
 				const size_t at = std::min(x.pos + shift, stmts_.size());
@@ -1014,6 +1062,45 @@ private:
 
 }
 
+Block declarations(const QVector<Ucasm::Insn> &body, int frame);
+
+// A word read (push_local) from a variable declared a block of bytes: marked, so the text says
+// (word)x and the compiler does not pass the whole block.
+void markWords(const Block &tree, const Block &decls)
+{
+	QSet<QString> blocks;
+	for (const S &d : decls)
+		if (d->lhs.contains(QLatin1String("bytes<")))
+			for (const QString &n : d->text.split(QStringLiteral(", ")))
+				blocks.insert(n);
+	if (blocks.isEmpty())
+		return;
+	std::function<void(const E &)> expr = [&](const E &e) {
+		if (!e)
+			return;
+		if (e->kind == Expr::Var && (e->op == 0x3e || e->op == 0x3f) && blocks.contains(e->s))
+			const_cast<Expr *>(e.get())->w = 1;
+		for (const E &k : e->k)
+			expr(k);
+		for (const E &h : e->hoist)
+			expr(h);
+	};
+	std::function<void(const Block &)> block = [&](const Block &b) {
+		for (const S &s : b)
+		{
+			expr(s->expr);
+			expr(s->cond);
+			expr(s->lhsE);
+			for (const E &c : s->chain)
+				expr(c);
+			block(s->pre);
+			block(s->a);
+			block(s->b);
+		}
+	};
+	block(tree);
+}
+
 bool decompile(const QByteArray &record, int classId, QVector<Routine> *out, QString *error)
 {
 	out->clear();
@@ -1056,6 +1143,9 @@ bool decompile(const QByteArray &record, int classId, QVector<Routine> *out, QSt
 			r.tree = d.run(lo, hi);
 			r.hasFrame = locals;
 			r.frame = locals ? int(body.first().args[0]) : 0;
+			const Block decls = declarations(body, locals ? r.frame : -1);
+			markWords(r.tree, decls);
+			r.tree.insert(r.tree.begin(), decls.begin(), decls.end());
 			QStringList lines;
 			render(r.tree, 1, &lines);
 			r.lifted = true;
@@ -1071,6 +1161,98 @@ bool decompile(const QByteArray &record, int classId, QVector<Routine> *out, QSt
 		first = last;
 	}
 	return true;
+}
+
+// What the code says each local and argument is, as declaration lines: `frame N;` first (when the
+// routine has `locals`), then a line per type with its names, arguments first.
+Block declarations(const QVector<Ucasm::Insn> &body, int frame)
+{
+	QMap<int64_t, QString> type;
+	auto set = [&](int64_t off, const QString &t) {
+		if (!type.contains(off))
+			type.insert(off, t);
+	};
+	for (const Ucasm::Insn &i : body)
+	{
+		const auto &a = i.args;
+		switch (i.op)
+		{
+		case 0x00: case 0x3e: set(a[0], QStringLiteral("byte")); break;
+		case 0x01: case 0x3f: set(a[0], QStringLiteral("int")); break;
+		case 0x02: case 0x40: set(a[0], QStringLiteral("long")); break;
+		case 0x41: case 0x62: case 0x69: case 0x76: set(a[0], QStringLiteral("string")); break;
+		case 0x43: case 0x63: set(a[0], QStringLiteral("strings")); break;
+		case 0x42: set(a[0], QStringLiteral("list<%1>").arg(a[1])); break;
+		case 0x03: case 0x45: set(a[0], QStringLiteral("bytes<%1>").arg(a[1])); break;
+		case 0x75: set(a[0], a[1] == 4 ? QStringLiteral("long") : QStringLiteral("int")); break;
+		default: break;
+		}
+	}
+	// Strings and lists are that, though push_local passes their handles; a block of bytes is
+	// that, whatever else reads part of it.
+	for (const Ucasm::Insn &i : body)
+	{
+		const auto &a = i.args;
+		switch (i.op)
+		{
+		case 0x41: case 0x62: case 0x69: case 0x76: type.insert(a[0], QStringLiteral("string")); break;
+		case 0x43: case 0x63: type.insert(a[0], QStringLiteral("strings")); break;
+		case 0x42: type.insert(a[0], QStringLiteral("list<%1>").arg(a[1])); break;
+		case 0x6c: type.insert(a[0], a[1] == 1 ? QStringLiteral("string") : a[1] == 3 ? QStringLiteral("strings") : QStringLiteral("list<2>")); break;
+		default: break;
+		}
+	}
+	for (const Ucasm::Insn &i : body)
+		if (i.op == 0x64 && !type.value(i.args[0]).startsWith(QLatin1String("list")) && type.value(i.args[0]) != QLatin1String("strings"))
+			type.insert(i.args[0], QStringLiteral("list<2>"));
+	for (const Ucasm::Insn &i : body)
+		if (i.op == 0x03 || i.op == 0x45)
+			type.insert(i.args[0], QStringLiteral("bytes<%1>").arg(i.args[1]));
+	// list_local frees say only that it is a list; push_list_local says its element size.
+	for (const Ucasm::Insn &i : body)
+		if (i.op == 0x64 && !type.contains(i.args[0]))
+			type.insert(i.args[0], QStringLiteral("list<2>"));
+	// An argument whose string or list the routine takes over (give_heap): "own".
+	for (const Ucasm::Insn &i : body)
+		if (i.op == 0x6c && type.contains(i.args[0]) && !type[i.args[0]].startsWith(QLatin1String("own")))
+		{
+			const QString &t = type[i.args[0]];
+			const int usual = t == QLatin1String("string") ? 1 : t == QLatin1String("strings") ? 3 : 2;
+			type[i.args[0]] = (i.args[1] == usual ? QStringLiteral("own ") : QStringLiteral("own<%1> ").arg(i.args[1])) + t;
+		}
+	Block out;
+	if (frame >= 0)
+	{
+		S f = stmt(Stmt::Decl);
+		f->lhs = QStringLiteral("frame");
+		f->text = QString::number(frame);
+		out.push_back(f);
+	}
+	QStringList order;
+	QHash<QString, QStringList> names;
+	auto add = [&](int64_t off) {
+		const QString &t = type[off];
+		if (!names.contains(t))
+			order << t;
+		names[t] << varNameOf(off);
+	};
+	for (auto it = type.cbegin(); it != type.cend(); ++it)
+		if (it.key() > 0)
+			add(it.key());
+	for (auto it = type.cend(); it != type.cbegin();)
+	{
+		--it;
+		if (it.key() < 0)
+			add(it.key());
+	}
+	for (const QString &t : order)
+	{
+		S d = stmt(Stmt::Decl);
+		d->lhs = t;
+		d->text = names[t].join(QStringLiteral(", "));
+		out.push_back(d);
+	}
+	return out;
 }
 
 QString classText(const QByteArray &record, int classId, const Usecode *names, QString *error)
