@@ -43,6 +43,7 @@ a brown passage for why it is not certain.</p>
 <li><a href="#sprites">Sprites</a></li>
 <li><a href="#globs">Glob eggs, and breaking them apart</a></li>
 <li><a href="#check">Check the Mod</a></li>
+<li><a href="#mods">What changed, and mods as files</a></li>
 <li><a href="#limits">New maps and other new content: the limits</a></li>
 </ol>
 
@@ -771,8 +772,33 @@ than fits in it.</li>
 <code>.orig</code> files, unless "Also what the original game has" is on. An empty list does not mean the mod works:
 nothing is played, and usecode is not followed.</p>
 
+<a name="mods"></a>
+<h2>26. What changed, and mods as files</h2>
+<p>Game &gt; What Changed compares the game being edited, saved or not, with the original (the
+<code>.orig</code> files), and lists the differences: items new, changed and gone on each map, characters, globs,
+usecode routines, shapes, weapons, armour and monsters, flags, and names. Double-click a line to go there. An item
+that moved more than about 2,000 units is listed as one gone and one new.</p>
+<p>Game &gt; Export the Mod writes those differences to one file, <code>.u8mod</code>, to give to others or to put
+on a clean copy. It has the changes only, not the game's files; what the original has nothing of, such as names and
+comments, is in it whole. Of the saved games it has the one new games start from (U8SAVE.000): what is changed in
+another saved game is not part of a mod.</p>
+<p>Game &gt; Apply a Mod puts one on the open game. Its changes are then work not saved yet: look at them, check them
+(Ctrl+K), and save. Undo does not go back past it; to take it back, open the game again without saving.</p>
+<ul>
+<li>Several mods can go on one copy when they change different things: other items of the same map, other
+shapes, other statistics. That needs the <code>.orig</code> files, so keep them.</li>
+<li>When two change the same thing (an item, a glob, a shape's pictures, a usecode class, or both what characters
+carry or where they stand), the editor says what is in the way and changes nothing. New globs, shapes and usecode classes count too: two mods
+often take the same free number.</li>
+<li>A mod changes the start of the story only for new games. Fixed items, usecode, shapes and statistics
+change in games already begun too.</li>
+<li>The maps, shapes and statistics are the same in every language of the game, the usecode is not. A usecode
+change made for the English game cannot go on a translated copy where the class's text was translated, and the French and
+German games play their own usecode file, which the editor does not change.</li>
+</ul>
+
 <a name="limits"></a>
-<h2>26. New maps and other new content: the limits</h2>
+<h2>27. New maps and other new content: the limits</h2>
 <ul>
 <li><b>Maps</b> are numbered 1 to 255 (map 0 holds the characters). FIXED.DAT and NONFIXED.DAT
 already have a record for every number, most of them empty, so a new map only fills an empty one.

@@ -3,6 +3,9 @@
 //   u8edit [--data DIR] [--save FILE] [--map N]
 //   u8edit [--data DIR] --export-names FILE
 //   u8edit [--data DIR] [--save FILE] --check
+//   u8edit [--data DIR] --changes
+//   u8edit [--data DIR] --export-mod FILE [--mod-name NAME] [--mod-author NAME] [--mod-about TEXT]
+//   u8edit [--data DIR] --apply-mod FILE
 //
 // An editor for Ultima VIII's world and game data.
 //
@@ -20,6 +23,7 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QSettings>
 #include <QSpinBox>
@@ -28,7 +32,10 @@
 #include <QTextStream>
 #include <QTimer>
 
+#include "data/changes.h"
 #include "data/check.h"
+#include "data/gamefiles.h"
+#include "data/modfile.h"
 #include "data/world.h"
 #include "ui/graphview.h"
 #include "ui/itempanel.h"
@@ -121,6 +128,65 @@ static bool exportNames(const World &world, const QString &path)
 	return f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(QJsonObject{{"items", items}, {"people", people}}).toJson()) > 0;
 }
 
+// What the game's folder has that the original has not, printed; or written as a mod; or a mod put on it.
+static int mods(const QString &dir, const QString &save, const QString &exportTo, const Mod::Info &info, const QString &applyFrom)
+{
+	World world;
+	QString why;
+	QTextStream out(stdout);
+	auto fail = [&](int code) {
+		qCritical("%s", qPrintable(why));
+		return code;
+	};
+	if (!world.load(dir, save, &why))
+		return fail(2);
+	if (!applyFrom.isEmpty())
+	{
+		QFile f(applyFrom);
+		Mod::Applied made;
+		if (!f.open(QIODevice::ReadOnly))
+			why = f.errorString();
+		if (!why.isEmpty() || !Mod::apply(world, f.readAll(), &made, &why))
+			return fail(2);
+		for (const QString &c : made.clashes)
+			out << "in the way: " << c << '\n';
+		if (!made.clashes.isEmpty())
+		{
+			out << "nothing was changed\n";
+			return 1;
+		}
+		World with;
+		World::Recovered work;
+		work.files = made.files;
+		for (auto i = made.files.cbegin(); i != made.files.cend(); ++i)
+			work.madeFrom.insert(i.key(), GameFiles::hashOf(i.key()));
+		if (!made.files.isEmpty() && (!with.load(dir, save, &why, work) || !with.save(&why)))
+			return fail(2);
+		out << made.done.size() << " changed, " << made.there.size() << " were so already\n";
+		return 0;
+	}
+	if (!exportTo.isEmpty())
+	{
+		const QByteArray mod = Mod::make(world, info, &why);
+		if (mod.isNull())
+			return fail(1);
+		QSaveFile f(exportTo);
+		if (!f.open(QIODevice::WriteOnly) || f.write(mod) != mod.size() || !f.commit())
+		{
+			why = exportTo + QStringLiteral(": ") + f.errorString();
+			return fail(2);
+		}
+		return 0;
+	}
+	QVector<Change> changes;
+	if (!Changes::find(world, &changes, &why))
+		return fail(2);
+	for (const Change &c : changes)
+		out << c.group.simplified() << ": " << Changes::kindName(c.kind).toLower() << ": " << c.what << (c.text.isEmpty() ? "" : ": ") << c.text << '\n';
+	out << changes.size() << " changes\n";
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
@@ -149,7 +215,14 @@ int main(int argc, char **argv)
 	QCommandLineOption namesOut("export-names", "Write the names of items and people to this file, for Ultima Cartographer's Hero's journey, then quit.", "file");
 	QCommandLineOption check("check", "Print what would go wrong in the game, without what the original has, then quit: 1 when there are errors.");
 	cl.addOption(namesOut);
+	QCommandLineOption changes("changes", "Print what differs from the original game (the .orig files), then quit.");
+	QCommandLineOption exportMod("export-mod", "Write what differs from the original game to this file, a mod, then quit.", "file");
+	QCommandLineOption modName("mod-name", "With --export-mod: the mod's name.", "name");
+	QCommandLineOption modAuthor("mod-author", "With --export-mod: who made it.", "name");
+	QCommandLineOption modAbout("mod-about", "With --export-mod: what it is.", "text");
+	QCommandLineOption applyMod("apply-mod", "Put this mod on the game folder and save, then quit: 1 when something is in the way.", "file");
 	cl.addOption(check);
+	cl.addOptions({changes, exportMod, modName, modAuthor, modAbout, applyMod});
 	cl.addOptions({data, save, map, at, zoom, pick, roof, size, shot, graph, tab, usecodeClass, codeGraph, noEggs, collision});
 	cl.process(app);
 
@@ -170,6 +243,9 @@ int main(int argc, char **argv)
 		qCritical("%s", qPrintable(why.isEmpty() ? cl.value(namesOut) + ": cannot be written" : why));
 		return 1;
 	}
+
+	if (cl.isSet(changes) || cl.isSet(exportMod) || cl.isSet(applyMod))
+		return mods(dir, cl.value(save), cl.value(exportMod), {cl.value(modName), cl.value(modAuthor), cl.value(modAbout)}, cl.value(applyMod));
 
 	if (cl.isSet(check))
 	{

@@ -26,11 +26,14 @@
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
+#include "data/changes.h"
 #include "data/check.h"
+#include "data/modfile.h"
 #include "data/gamefiles.h"
 #include "data/recovery.h"
 #include "data/scene.h"
 #include "ui/names.h"
+#include "ui/changesview.h"
 #include "ui/checkview.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
@@ -65,6 +68,7 @@
 #include <QPlainTextEdit>
 #include <QListWidget>
 #include <QProcess>
+#include <QRandomGenerator>
 #include <QPushButton>
 #include <QPainter>
 #include <QSignalSpy>
@@ -188,6 +192,11 @@ private slots:
 	void changedOutside();
 	void recovery();
 	void checkTheMod();
+	void modDifferences();
+	void modFile();
+	void modsTogether();
+	void modUsecode();
+	void modWindow();
 	void liveLink();
 	void liveGame();
 
@@ -201,7 +210,8 @@ private:
 void Tests::init()
 {
 	const QDir d(data_);
-	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT", "STATIC/GLOB.FLX", "SAVEGAME/U8SAVE.000"})
+	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT", "STATIC/GLOB.FLX", "STATIC/TYPEFLAG.DAT", "STATIC/U8SHAPES.FLX",
+			"U8.EXE", "SAVEGAME/U8SAVE.000"})
 	{
 		const QString orig = d.filePath(QString::fromLatin1(file) + ".orig");
 		if (!QFile::exists(orig))
@@ -253,9 +263,9 @@ void Tests::roundTrip()
 	QVERIFY(nonFixed.setData(save.file("NONFIXED.DAT"), "NONFIXED.DAT", &error));
 	for (int m = 1; m < 256; m++)
 	{
-		QCOMPARE(w.serializeForTest(m, MapItem::Fixed), fixed.record(m));
+		QCOMPARE(w.mapRecord(m, MapItem::Fixed), fixed.record(m));
 		if (!w.map(m).fromCache)
-			QCOMPARE(w.serializeForTest(m, MapItem::NonFixed), nonFixed.record(m));
+			QCOMPARE(w.mapRecord(m, MapItem::NonFixed), nonFixed.record(m));
 	}
 	QVERIFY(!w.dirty());
 }
@@ -4009,6 +4019,544 @@ void Tests::gameNames()
 // A game made of a socket: only the one with the token is heard, its messages arriving in pieces; the map
 // follows it, the items not where the map has them and its flags are shown and nothing is changed; the
 // Avatar is sent somewhere only when the player has control; and its end clears it all.
+// The pieces a mod is made of: what differs, and two changes of a map's items in one.
+void Tests::modDifferences()
+{
+	QRandomGenerator random(8);
+	auto noise = [&](int n) {
+		QByteArray b(n, 0);
+		for (char &c : b)
+			c = char(random.bounded(256));
+		return b;
+	};
+	for (int t = 0; t < 300; t++)
+	{
+		const QByteArray from = t % 3 ? noise(random.bounded(4000)) : QByteArray(random.bounded(4000), 'a');
+		QByteArray to = from;
+		int put = 0;
+		for (int k = random.bounded(6); k > 0; k--)
+		{
+			const QByteArray in = noise(random.bounded(40));
+			put += int(in.size());
+			to.replace(random.bounded(int(to.size()) + 1), random.bounded(40), in);
+		}
+		const QVector<Mod::Edit> edits = Mod::difference(from, to);
+		bool ok = false;
+		QCOMPARE(Mod::edited(from, edits, &ok), to);
+		QVERIFY(ok);
+		int carried = 0;
+		for (const Mod::Edit &e : edits)
+			carried += int(e.put.size());
+		if (t % 3)		// little more than what was put in
+			QVERIFY2(carried <= put + 60, qPrintable(QStringLiteral("%1 for %2").arg(carried).arg(put)));
+	}
+	bool ok = true;
+	for (const Mod::Edit &bad : {Mod::Edit{-1, 0, "x"}, Mod::Edit{2, 9, "x"}, Mod::Edit{0, -1, "x"}, Mod::Edit{INT_MAX, INT_MAX, "x"}})
+	{
+		Mod::edited("abc", {bad}, &ok);
+		QVERIFY(!ok);
+	}
+
+	// Items as letters: a capital is on the map, a small one in what is before it.
+	auto items = [](const QByteArray &names) {
+		QByteArray out;
+		for (char c : names)
+		{
+			QByteArray r(16, 0);
+			r[5] = c;
+			r[8] = c >= 'a' ? char(FlagContained) : 0;
+			out += r;
+		}
+		return out;
+	};
+	auto letters = [](const QByteArray &records) {
+		QByteArray out;
+		for (int i = 0; i < records.size(); i += 16)
+			out += records[i + 5];
+		return out;
+	};
+	struct Case
+	{
+		const char *base, *one, *other, *both;	// null: refused
+	};
+	for (const Case &c : {
+		Case{"ABC", "ABCD", "XABC", "XABCD"},
+		Case{"ABC", "ABCD", "ABCE", "ABCDE"},		// both at the end
+		Case{"ABC", "AC", "ABCD", "ACD"},
+		Case{"ABC", "AC", "AC", "AC"},			// the same thing done twice
+		Case{"ABC", "ADC", "AEC", nullptr},
+		Case{"AbC", "AbdC", "AbCE", "AbdCE"},
+		Case{"AbC", "C", "AbdC", nullptr},		// its container is gone
+		Case{"AC", "AbC", "AXC", "AbXC"},		// in A, and after it
+		Case{"AC", "AXC", "AbC", "AbXC"},
+		Case{"AC", "AbC", "AdC", nullptr},
+		Case{"AC", "C", "AbC", nullptr},
+		Case{"AbcD", "AcD", "AbcDE", "AcDE"},
+		Case{"", "A", "B", "AB"},
+		Case{"A", "", "AB", "B"},
+	})
+	{
+		const QByteArray got = Mod::mergeItems(items(c.base), items(c.one), items(c.other));
+		QVERIFY2(got.isNull() == !c.both && letters(got) == c.both, qPrintable(QStringLiteral("%1 %2 %3: %4").arg(c.base, c.one, c.other,
+			QString::fromLatin1(letters(got)))));
+	}
+	// One moved an item, the other the next one.
+	QByteArray one = items("AB"), other = items("AB");
+	one[0] = 1;
+	other[16] = 2;
+	const QByteArray both = Mod::mergeItems(items("AB"), one, other);
+	QVERIFY(both.size() == 32 && both[0] == 1 && both[16] == 2);
+}
+
+namespace
+{
+
+QByteArray fileBytes(const QString &path)
+{
+	QFile f(path);
+	return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// A copy of the game as the tests' copy came: only what a mod can change and what loading needs.
+bool cleanCopy(const QString &data, const QString &to)
+{
+	for (const char *part : {"STATIC", "USECODE", "SAVEGAME"})
+		if (!copyTree(find(data, part), QDir(to).filePath(part)))
+			return false;
+	const QString exe = QDir(to).filePath("U8.EXE");
+	return QFile::copy(find(data, "U8.EXE"), exe) && QFile::setPermissions(exe, QFile::permissions(exe) | QFileDevice::WriteOwner);
+}
+
+// The class's usecode with the first string of a lifted routine (from the from'th on) longer; empty when there is none.
+QByteArray longerString(const Usecode &u, int k, const QString &more)
+{
+	QString error, text = Ucdecomp::classText(u.record(k), k, &u, &error);
+	for (const QByteArray &s : Language::usecodeStrings(u.file(), &error).value(k))
+	{
+		const QString quoted = Ucast::fmt(Ucast::str(s));
+		if (s.size() < 4 || text.count(quoted) != 1)
+			continue;
+		const QString before = text.left(text.indexOf(quoted));
+		if (before.lastIndexOf(QStringLiteral("\nasm routine ")) > before.lastIndexOf(QStringLiteral("\nroutine ")))
+			continue;
+		text.replace(quoted, quoted.left(quoted.size() - 1) + more + '"');
+		Uclink::Result r;
+		QVector<Uclink::Problem> problems;
+		if (Uclink::apply(u, k, text, &r, &problems))
+			return r.file;
+	}
+	return QByteArray();
+}
+
+// Loads dir with the mod put on it and nothing saved.
+bool withMod(const QString &dir, const QByteArray &mod, World *out, Mod::Applied *made, QString *error)
+{
+	World w;
+	if (!w.load(dir, QString(), error) || !Mod::apply(w, mod, made, error))
+		return false;
+	*error = made->clashes.join('\n');
+	World::Recovered work;
+	work.files = made->files;
+	for (auto i = made->files.cbegin(); i != made->files.cend(); ++i)
+		work.madeFrom.insert(i.key(), GameFiles::hashOf(i.key()));
+	return error->isEmpty() && out->load(dir, QString(), error, work);
+}
+
+QString listed(const QVector<Change> &changes)
+{
+	QStringList out;
+	for (const Change &c : changes)
+		out << QStringLiteral("%1: %2: %3: %4").arg(c.group, Changes::kindName(c.kind), c.what, c.text);
+	return out.join('\n');
+}
+
+// The first item of the map, from one on, that is on it and from this file, and is not an egg or full.
+int plainItem(const World &w, int map, MapItem::Source source, int from = 0)
+{
+	const auto &items = w.map(map).items;
+	for (size_t i = size_t(from); i < items.size(); i++)
+		if (items[i].onMap() && items[i].source == source && items[i].contents.empty() && !w.shapes().type(items[i].shape).isEgg())
+			return int(i);
+	return -1;
+}
+
+}
+
+// A change of every kind made into a mod, and put on a clean copy: the same game.
+void Tests::modFile()
+{
+	QString error;
+	const QString other = temp_.filePath("clean");
+	QVERIFY(cleanCopy(data_, other));
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(Mod::make(w, {}, &error).isNull());
+	QVERIFY(error.contains("no mod"));
+	QVector<Change> changes;
+	QVERIFY2(Changes::find(w, &changes, &error), qPrintable(error));
+	QVERIFY2(changes.isEmpty(), qPrintable(listed(changes)));
+
+	Editor e;
+	e.setWorld(&w);
+	int expected = 0;
+	for (int m : {3, 5})	// the map the starting game is on, which is in its item cache too, and another
+	{
+		for (MapItem::Source source : {MapItem::Fixed, MapItem::NonFixed})
+		{
+			const int i = plainItem(w, m, source);
+			QVERIFY(i >= 0);
+			QVERIFY(e.moveItem(m, i, 64, 0, 8));
+			const int next = plainItem(w, m, source, i + 1);
+			MapItem copy = w.map(m).items[next];
+			copy.x = copy.y = 30000;	// far from any it could be taken for
+			QVERIFY(e.addItem(m, copy, -1, "add") >= 0);
+			QVERIFY(e.deleteItem(m, plainItem(w, m, source, next + 1)));
+			expected += 3;
+		}
+	}
+	int chest = -1;
+	for (size_t i = 0; i < w.map(5).items.size() && chest < 0; i++)
+		if (w.map(5).items[i].source == MapItem::NonFixed && w.map(5).items[i].onMap() && w.holds(w.map(5).items[i]))
+			chest = int(i);
+	QVERIFY(chest >= 0);
+	QVERIFY(e.putInside(5, chest, DoorInfo::KeyShape, 0) >= 0);
+	const int devon = npcItem(w, 3, 2);
+	NpcStats stats = w.npcStats(2);
+	stats.str += 3;
+	e.editNpc(2, stats);
+	QVERIFY(e.moveItem(3, devon, 32, 0, 0));
+	const int glob = w.freeGlob();
+	w.setGlobRecord(glob, QByteArray("\1\0\1\1\0\1\0\0", 8));
+	TypeInfo type = w.shapes().type(115);
+	type.weight ^= 1;
+	w.setShapeType(115, type);
+	QVector<Frame> frames = w.shapes().frames(115);
+	frames.removeLast();
+	QVERIFY2(w.setShapeFrames(115, frames, &error), qPrintable(error));
+	w.exeTables().weapons[0].baseDamage++;
+	w.exeTables().monsters[2].maxHp++;
+	w.setFlag(100, 1, 1);
+	const QByteArray usecode = longerString(w.usecode(), 1049, " and more");
+	QVERIFY(!usecode.isEmpty());
+	QVERIFY(w.setUsecodeFile(usecode, &error));
+	UcNotes notes = w.ucNotes();
+	notes.setRoutineName(1049, w.usecode().routineStarts(1049).last(), "chatter");
+	w.setUcNotes(notes);
+	GameNames names;
+	names.setMap(5, "Tenebrae");
+	w.setGameNames(names);
+	expected += 1 /* key */ + 1 /* Devon */ + 1 /* glob */ + 1 /* shape */ + 2 /* tables */ + 1 /* flag */ + 1 /* usecode */ + 2 /* names */;
+
+	QVERIFY2(Changes::find(w, &changes, &error), qPrintable(error));
+	QVERIFY2(changes.size() == expected, qPrintable(QStringLiteral("%1 expected:\n%2").arg(expected).arg(listed(changes))));
+	qInfo("%s", qPrintable(listed(changes)));
+
+	// The same mod before the changes are saved and after.
+	const QByteArray mod = Mod::make(w, {"Test", "Somebody", "What it is"}, &error);
+	QVERIFY2(!mod.isNull(), qPrintable(error));
+	QVERIFY2(w.save(&error), qPrintable(error));
+	World saved;
+	QVERIFY2(saved.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(Mod::make(saved, {"Test", "Somebody", "What it is"}, &error) == mod);
+	Mod::Info info;
+	QVERIFY(Mod::read(mod, &info, &error));
+	QCOMPARE(info.author, QStringLiteral("Somebody"));
+	qInfo("%d bytes", int(mod.size()));
+	if (qEnvironmentVariableIsSet("U8_MOD_OUT"))
+	{
+		QFile f(qEnvironmentVariable("U8_MOD_OUT"));
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write(mod) == mod.size());
+	}
+
+	// On a clean copy: the game's files byte for byte, but for the order of what is on the loaded map.
+	World with;
+	Mod::Applied made;
+	QVERIFY2(withMod(other, mod, &with, &made, &error), qPrintable(error));
+	QVERIFY(with.dirty() && made.there.isEmpty());
+	QVERIFY2(with.save(&error), qPrintable(error));
+	for (const char *file : {"STATIC/FIXED.DAT", "STATIC/GLOB.FLX", "STATIC/TYPEFLAG.DAT", "STATIC/U8SHAPES.FLX", "USECODE/EUSECODE.FLX", "U8.EXE",
+			"u8edit-names.json", "USECODE/EUSECODE.notes.json"})
+	{
+		QVERIFY2(fileBytes(World::filePath(other, file)) == fileBytes(World::filePath(data_, file)), file);
+		QVERIFY2(!fileBytes(World::filePath(data_, file)).isEmpty(), file);
+	}
+	SaveFile a, b;
+	QVERIFY(a.load(saved.saveSource(), &error) && b.load(with.saveSource(), &error));
+	for (const auto &f : a.files())
+		if (f.first == "NONFIXED.DAT")
+		{
+			Flex x, y;
+			QVERIFY(x.setData(f.second, f.first, &error) && y.setData(b.file(f.first), f.first, &error));
+			for (int m = 0; m < x.count(); m++)
+				QVERIFY2(m == 3 ? x.size(m) == y.size(m) : x.record(m) == y.record(m), qPrintable(QString::number(m)));
+		}
+		else if (f.first != "ITEMCACH.DAT")
+			QVERIFY2(b.file(f.first) == f.second, qPrintable(f.first));
+	World again;
+	QVERIFY2(again.load(other, QString(), &error), qPrintable(error));
+	const QVector<Change> left = Changes::between(saved, again);
+	QVERIFY2(left.isEmpty(), qPrintable(listed(left)));
+	QVERIFY(QFile::exists(World::filePath(other, "U8.EXE") + ".orig"));
+
+	// A second time there is nothing to do.
+	QVERIFY(Mod::apply(again, mod, &made, &error));
+	QVERIFY2(made.clashes.isEmpty() && made.done.isEmpty() && made.files.isEmpty(), qPrintable((made.clashes + made.done).join('\n')));
+
+	// Damaged, foreign, or meant for somewhere else.
+	QVERIFY(!Mod::apply(again, "{}", &made, &error));
+	QVERIFY(!Mod::apply(again, "PK", &made, &error));
+	QVERIFY(!Mod::apply(again, R"({"u8mod": 2, "files": []})", &made, &error) && error.contains("newer"));
+	QVERIFY(!Mod::apply(again, R"({"u8mod": 1, "files": [{"path": "../../etc/x", "whole": {"a": 1}}]})", &made, &error));
+	QVERIFY(error.contains("does not know"));
+	const QString third = temp_.filePath("third");
+	QVERIFY(cleanCopy(other, third));
+	for (const char *file : {"STATIC/FIXED.DAT", "SAVEGAME/U8SAVE.000"})
+		QVERIFY(QFile::remove(World::filePath(third, file)) && QFile::rename(World::filePath(third, file) + ".orig", World::filePath(third, file)));
+	QByteArray hurt = mod;
+	const int in = int(hurt.indexOf("\"edits\"", hurt.indexOf("FIXED.DAT") - 4000));
+	QVERIFY(in > 0);
+	hurt.replace(hurt.indexOf('"', hurt.indexOf('[', in)) + 1, 4, "AAAA");
+	World half;
+	QVERIFY2(half.load(third, QString(), &error), qPrintable(error));
+	QVERIFY2(Mod::apply(half, hurt, &made, &error), qPrintable(error));
+	QVERIFY(!made.clashes.isEmpty() && made.files.isEmpty());
+	QVERIFY2(made.clashes.join('\n').contains("damaged"), qPrintable(made.clashes.join('\n')));
+}
+
+// Two mods on one copy, in either order; and two that change the same thing.
+void Tests::modsTogether()
+{
+	QString error;
+	const QString one = temp_.filePath("one"), two = temp_.filePath("two");
+	QVERIFY(cleanCopy(data_, one) && cleanCopy(data_, two));
+	int moved = -1;
+	auto makeMod = [&](const std::function<void(World &, Editor &)> &change) {
+		World w;
+		if (!w.load(data_, QString(), &error))
+			return QByteArray();
+		Editor e;
+		e.setWorld(&w);
+		change(w, e);
+		return Mod::make(w, {}, &error);
+	};
+	auto addTo = [](World &w, Editor &e, int m, MapItem::Source source, int x) {
+		MapItem copy = w.map(m).items[plainItem(w, m, source)];
+		copy.x = uint16_t(x);
+		return e.addItem(m, copy, -1, "add") >= 0;
+	};
+	const QByteArray a = makeMod([&](World &w, Editor &e) {
+		moved = plainItem(w, 3, MapItem::Fixed);
+		QVERIFY(e.moveItem(3, moved, 64, 0, 0));
+		for (int m : {3, 5})
+			QVERIFY(addTo(w, e, m, MapItem::Fixed, 1024) && addTo(w, e, m, MapItem::NonFixed, 1024));
+		w.exeTables().weapons[0].baseDamage++;
+		w.setFlag(100, 1, 1);
+		GameNames n;
+		n.setMap(5, "Five");
+		w.setGameNames(n);
+	});
+	const QByteArray b = makeMod([&](World &w, Editor &e) {
+		QVERIFY(e.moveItem(3, plainItem(w, 3, MapItem::Fixed, moved + 1), 64, 0, 0));
+		for (int m : {3, 5})
+			QVERIFY(addTo(w, e, m, MapItem::Fixed, 2048) && addTo(w, e, m, MapItem::NonFixed, 2048));
+		QVERIFY(e.putInside(3, npcItem(w, 3, 2), DoorInfo::KeyShape, 0) >= 0);
+		w.exeTables().weapons[1].baseDamage++;
+		w.setFlag(140, 1, 1);
+		GameNames n;
+		n.setMap(5, "Cinco");
+		n.setMap(6, "Six");
+		w.setGameNames(n);
+	});
+	QVERIFY2(!a.isNull() && !b.isNull(), qPrintable(error));
+	auto putOn = [&](const QString &dir, const QByteArray &mod) {
+		World w;
+		Mod::Applied made;
+		return withMod(dir, mod, &w, &made, &error) && w.save(&error);
+	};
+	QVERIFY2(putOn(one, a), qPrintable(error));
+	QVERIFY2(putOn(one, b), qPrintable(error));
+	QVERIFY2(putOn(two, b), qPrintable(error));
+	QVERIFY2(putOn(two, a), qPrintable(error));
+	World x, y, sold;
+	QVERIFY(x.load(one, QString(), &error) && y.load(two, QString(), &error) && sold.load(data_, QString(), &error));
+	const QVector<Change> all = Changes::between(sold, x);
+	QVERIFY2(all.size() == 2 + 8 + 1 + 2 + 2 + 1, qPrintable(listed(all)));
+	QCOMPARE(x.gameNames()->maps.value(5), QStringLiteral("Five"));	// what this copy had stays
+	QCOMPARE(y.gameNames()->maps.value(5), QStringLiteral("Cinco"));
+	QCOMPARE(x.gameNames()->maps.value(6), QStringLiteral("Six"));
+	y.setGameNames(*x.gameNames());
+	const QVector<Change> left = Changes::between(x, y);
+	QVERIFY2(left.isEmpty(), qPrintable(listed(left)));
+
+	// The same item, elsewhere.
+	const QByteArray c = makeMod([&](World &w, Editor &e) {
+		QVERIFY(e.moveItem(3, moved, 0, 64, 0));
+		w.exeTables().weapons[0].baseDamage += 2;
+		w.setFlag(120, 1, 1);
+	});
+	Mod::Applied made;
+	QVERIFY(Mod::apply(x, c, &made, &error));
+	QCOMPARE(made.clashes.size(), 2);
+	QVERIFY(made.clashes[0].contains("map 3's fixed items"));
+	QVERIFY(made.files.isEmpty());
+	// Without the original to go by, a changed record is not touched.
+	QVERIFY(QFile::remove(World::filePath(one, "STATIC/FIXED.DAT") + ".orig"));
+	QVERIFY(Mod::apply(x, c, &made, &error));
+	QVERIFY(made.clashes[0].contains("no original here"));
+}
+
+// Usecode of two mods: apart, in one class, and where one moved a routine the other calls.
+void Tests::modUsecode()
+{
+	QString error;
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	// A class whose string made longer moves a routine that others call, and one of those.
+	int called = -1, caller = -1, apart = -1;
+	QByteArray first, second, third;
+	for (int k = 0; k < u.classCount() && (caller < 0 || apart < 0); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		const QByteArray file = longerString(u, k, " and more");
+		if (file.isEmpty())
+			continue;
+		Usecode after;
+		QVERIFY(after.setData(file, &error));
+		if (called < 0)
+		{
+			int n = 0;
+			for (int o = 0; o < u.classCount() && n < 40; o++)
+				if (o != k && u.hasClass(o) && u.record(o) != after.record(o))
+				{
+					n++;
+					const QByteArray changed = longerString(u, o, " as well");
+					if (!changed.isEmpty())
+					{
+						called = k;
+						caller = o;
+						first = file;
+						second = changed;
+						break;
+					}
+				}
+			continue;
+		}
+		Usecode one;
+		QVERIFY(one.setData(first, &error));
+		// Neither calls the other, nor changes another class both change.
+		bool free = k != caller;
+		for (int o = 0; o < u.classCount() && free; o++)
+			free = !u.hasClass(o) || one.record(o) == u.record(o) || after.record(o) == u.record(o);
+		if (free && one.record(k) == u.record(k) && after.record(called) == u.record(called))
+		{
+			apart = k;
+			third = file;
+		}
+	}
+	QVERIFY(called >= 0 && caller >= 0 && apart >= 0);
+	auto modOf = [&](const QByteArray &file) {
+		World m;
+		return m.load(data_, QString(), &error) && m.setUsecodeFile(file, &error) ? Mod::make(m, {}, &error) : QByteArray();
+	};
+	const QByteArray a = modOf(first), b = modOf(second), c = modOf(third);
+	QVERIFY2(!a.isNull() && !b.isNull() && !c.isNull(), qPrintable(error));
+	QVERIFY(w.setUsecodeFile(first, &error) && w.save(&error));
+	World on;
+	QVERIFY(on.load(data_, QString(), &error));
+	Mod::Applied made;
+	QVERIFY(Mod::apply(on, b, &made, &error));
+	QVERIFY2(!made.clashes.isEmpty(), "a caller of a moved routine was let in");
+	qInfo("%d and its caller %d: %s", called, caller, qPrintable(made.clashes.join('\n')));
+	QVERIFY(Mod::apply(on, c, &made, &error));
+	QVERIFY2(made.clashes.isEmpty(), qPrintable(made.clashes.join('\n')));
+	Usecode both, x, y;
+	QVERIFY(both.setData(made.files.value(World::filePath(data_, "USECODE/EUSECODE.FLX")), &error));
+	QVERIFY(x.setData(first, &error) && y.setData(third, &error));
+	QCOMPARE(both.record(called), x.record(called));
+	QCOMPARE(both.record(apart), y.record(apart));
+}
+
+// The window: the list leads to its places, the mod is written, and put on a copy as work to save.
+void Tests::modWindow()
+{
+	QString error;
+	const QString other = temp_.filePath("clean"), file = temp_.filePath("test.u8mod");
+	QVERIFY(cleanCopy(data_, other));
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	window.showChanges();
+	ChangesView *view = window.changesView();
+	QCOMPARE(view->list()->topLevelItemCount(), 0);
+	Editor *e = window.editor();
+	const int item = plainItem(*window.world(), 5, MapItem::Fixed), gone = plainItem(*window.world(), 5, MapItem::Fixed, item + 1);
+	QVERIFY(e->moveItem(5, item, 64, 0, 0) && e->deleteItem(5, gone));
+	e->editFlag(100, 1, 1);
+	window.showChanges();
+	QCOMPARE(view->changes().size(), 3);
+	QCOMPARE(view->list()->topLevelItemCount(), 2);
+	window.openMap(3);
+	QTreeWidgetItem *map = view->list()->topLevelItem(0);
+	QCOMPARE(map->childCount(), 2);
+	for (int i = 0; i < 2; i++)
+	{
+		window.openMap(3);
+		emit view->list()->itemActivated(map->child(i), 0);
+		QCOMPARE(window.mapView()->mapNumber(), 5);
+	}
+	if (const QString shot = qEnvironmentVariable("U8_CHANGES_SHOT"); !shot.isEmpty())
+		view->window()->grab().save(shot);
+	QVERIFY(window.exportMod(file, {"Test", QString(), QString()}));
+	QVERIFY(window.save());
+
+	// Put on the copy, over a change of its own not saved yet.
+	QVERIFY2(window.loadWorld(other, QString(), &error), qPrintable(error));
+	e->editFlag(140, 1, 1);
+	QVERIFY(window.applyMod(file, false));
+	QVERIFY(window.world()->dirty());
+	QCOMPARE(window.world()->flag(100, 1), 1);
+	QCOMPARE(window.world()->flag(140, 1), 1);
+	QVERIFY(!QFile::exists(World::filePath(other, "STATIC/FIXED.DAT") + ".orig"));
+	QVERIFY(window.save());
+	World ours, theirs;
+	QVERIFY(ours.load(data_, QString(), &error) && theirs.load(other, QString(), &error));
+	const QVector<Change> left = Changes::between(ours, theirs);
+	QVERIFY2(left.size() == 1 && left[0].flag == 140, qPrintable(listed(left)));
+
+	// With a saved game of the player's open: what new games start from is still where it goes.
+	const QString mine = QDir(other).filePath("SAVEGAME/U8SAVE.001");
+	QVERIFY(QFile::copy(World::filePath(other, "SAVEGAME/U8SAVE.000"), mine));
+	QVERIFY(cleanCopy(other, temp_.filePath("third")));
+	const QString third = temp_.filePath("third");
+	const QString start = World::filePath(third, "SAVEGAME/U8SAVE.000");
+	QVERIFY(QFile::remove(start) && QFile::rename(start + ".orig", start));
+	const QByteArray before = fileBytes(QDir(third).filePath("SAVEGAME/U8SAVE.001"));
+	QVERIFY2(window.loadWorld(third, QDir(third).filePath("SAVEGAME/U8SAVE.001"), &error), qPrintable(error));
+	QVERIFY(window.applyMod(file, false));
+	QVERIFY(window.world()->pendingFiles().join(' ').contains("U8SAVE.000"));
+	QVERIFY(window.save());
+	QCOMPARE(fileBytes(QDir(third).filePath("SAVEGAME/U8SAVE.001")), before);
+	World fresh;
+	QVERIFY(fresh.load(third, QString(), &error));
+	QCOMPARE(fresh.flag(100, 1), 1);
+
+	// One in the way is told, and nothing changes.
+	QVERIFY2(window.loadWorld(other, QString(), &error), qPrintable(error));
+	QVERIFY(e->moveItem(5, plainItem(*window.world(), 5, MapItem::Fixed), 0, 32, 0));
+	QString asked;
+	QTimer::singleShot(0, &window, [&asked] {
+		if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+		{
+			asked = box->text() + box->informativeText();
+			box->button(QMessageBox::Ok)->click();
+		}
+	});
+	QVERIFY(!window.applyMod(file, false));
+	QVERIFY2(asked.contains("map 5's fixed items"), qPrintable(asked));
+}
+
 void Tests::liveLink()
 {
 	MainWindow window;

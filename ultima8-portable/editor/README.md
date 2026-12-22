@@ -109,6 +109,14 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 prints what would go wrong in the game (below, Check the Mod) and quits: 0 when there are no errors, 1 when
 there are, 2 when the game cannot be read.
 
+    u8edit [--data <game folder>] --changes
+    u8edit [--data <game folder>] --export-mod <file.u8mod> [--mod-name <name>] [--mod-author <name>] [--mod-about <text>]
+    u8edit [--data <game folder>] --apply-mod <file.u8mod>
+
+list what differs from the original game, write it as a mod, and put a mod on a game folder and save (below,
+Mods). They quit with 0 when done, 1 when there is nothing to write or something is in the mod's way (it is
+printed, and nothing is changed), and 2 when a file cannot be read or written.
+
 ## What it edits, and where it goes
 
 | What | File | Notes |
@@ -301,6 +309,10 @@ when they differ from the original ones.
   map, items the game drops when it loads the map, eggs that lead nowhere or run nothing, globs and pictures that are not there, monster eggs that make
   nothing, locked doors without a key, scenes nothing starts. What the original game has too (from the `.orig`
   files) is left out unless asked for. Double-click a line to go there.
+- **Game > What Changed** lists what differs from the original game (the `.orig` files), map by map: items new,
+  changed and gone, characters, globs, usecode routines, shapes, statistics, flags, names. Double-click a line to go there.
+- **Mods**: **Game > Export the Mod** writes those changes to one file (`.u8mod`), and **Game > Apply a Mod** puts
+  one on another copy of the game, as work to look at and save. See [Mods](#mods).
 - **Changes made by another program**: when one of the open files changes on the disk (another editor, the
   game, a copied file), a bar over the tabs says so and can load the game again. Saving then asks first, writes
   nothing if the answer is no, and otherwise keeps the other program's version as `name.outside`.
@@ -310,6 +322,27 @@ when they differ from the original ones.
 - **File > Test in the Port** (F5) saves, then starts the port (`u8port` beside `u8edit` or one
   level up, or the one chosen with File > Choose the Port Program) on a home folder of its own
   holding only the edited saved game, so it begins a new game from what was saved.
+
+## Mods
+
+A `.u8mod` file has the difference between a game folder and the original game: of each file only the records
+that changed, and of those only the bytes that differ. What the original has nothing of (the names, and the
+usecode's names, comments and scenes) is in it whole. Saved or not, what is in the editor is what is exported.
+Of the saved games it has only the one new games start from (`SAVEGAME/U8SAVE.000`).
+
+Applying one checks that each record is as the mod expects it, by its SHA-1:
+
+- as in the original: the change is made;
+- as the mod leaves it: nothing to do, so applying a mod twice does no harm;
+- changed by something else: the two changes are put together when the `.orig` file is there to compare with and
+  they are apart: other items of a map, other bytes of `TYPEFLAG.DAT`, `U8.EXE`, `NPCDATA.DAT` and `FLAG.DAT`. A
+  glob, a shape's pictures and a usecode class are one mod's or the other's.
+
+Anything in the way is listed and then nothing at all is changed. Also in the way: usecode that calls a class
+whose routines the other mod moved, a map with more items than the game can load, and two mods that both change
+characters' places or what they carry. Nothing is renumbered: two mods that each made a new glob, map, shape
+or usecode class often took the same free number, and then they clash. Names this copy already has are kept. A mod can only change the files listed in
+`src/data/modfile.cpp`. It is JSON, described in `src/data/modfile.h`.
 
 ## How the data is read
 

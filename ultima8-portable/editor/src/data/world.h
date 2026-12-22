@@ -159,6 +159,9 @@ public:
 	// The files changed since the game was installed as they were before (.orig), by path; and the
 	// editor's own as not there (null bytes). For GameFiles.
 	static QHash<QString, QByteArray> originals(const QString &dataDir, const QString &savePath);
+	// A file of the game by its name there ("STATIC/FIXED.DAT"), in whatever case the disk has it; its last
+	// part may not be there.
+	static QString filePath(const QString &dataDir, const QString &name);
 
 	const Shapes &shapes() const { return shapes_; }
 	// About how many items (not counting glob items) a map can hold and still load.
@@ -306,10 +309,12 @@ public:
 		QVector<QPair<QString, QByteArray>> save;
 		QHash<int, QHash<int, int>> given;	// by map, the slots items were given
 	};
+	// What is not saved, as load takes it.
+	bool unsavedWork(Recovered *out, QString *error) const;
 	// Works it out, changing nothing. strict: false for what the game could not load.
 	bool prepare(Prepared *out, bool strict, QString *error) const;
-	// For tests: a map's items for one file as save would write them.
-	QByteArray serializeForTest(int map, MapItem::Source source) const { return serialize(maps_[map], source); }
+	// A map's items for one file as save would write them.
+	QByteArray mapRecord(int map, MapItem::Source source) const { return serialize(maps_[map], source); }
 
 private:
 	void loadRecords(MapData &map, const Flex &file, int record, MapItem::Source source);

@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "data/modfile.h"
 #include "data/recovery.h"
 #include "data/world.h"
 #include "ui/maprender.h"
@@ -23,6 +24,7 @@ class QSpinBox;
 class QTabWidget;
 class QTimer;
 class QTreeWidget;
+class ChangesView;
 class CheckView;
 class Editor;
 class FlagsView;
@@ -50,7 +52,8 @@ public:
 	~MainWindow() override;
 
 	// Loads the game's data; on failure says why and returns false.
-	bool loadWorld(const QString &dataDir, const QString &savePath, QString *error);
+	// work: files to take in place of the disk's, not saved yet (a mod put on the game).
+	bool loadWorld(const QString &dataDir, const QString &savePath, QString *error, const World::Recovered *work = nullptr);
 	bool openMap(int map);
 	// Begins an empty map and shows it; false when the number is taken or no map's.
 	// Runs the port and leaves it running; false, with what it said, when it stops at once with an error.
@@ -84,6 +87,13 @@ public:
 	// Game > Check the Mod: checks, and shows the list.
 	void checkMod();
 	CheckView *checkView() const { return check_; }
+	// Game > What Changed: compares with the original, and shows the list.
+	void showChanges();
+	ChangesView *changesView() const { return changes_; }
+	// Writes the mod to a file; false after saying why.
+	bool exportMod(const QString &path, const Mod::Info &info);
+	// Puts a mod on the open game, to be saved; false after saying why. ask false does it without (for tests).
+	bool applyMod(const QString &path, bool ask = true);
 	SearchPanel *searchPanel() const { return search_; }
 	ItemList *itemList() const { return itemList_; }
 	// The selected glob egg (or the egg of the selected glob item) as items of their own, after
@@ -184,6 +194,13 @@ private:
 	ItemPanel *panel_;
 	SearchPanel *search_;
 	QWidget *searchWindow_;
+	void askExportMod();
+	void askApplyMod();
+	// What is being typed in the usecode's Source page and in a scene becomes part of the world; false
+	// (after saying why, which begins with what) when it has a mistake.
+	bool finishTyping(const QString &what);
+	ChangesView *changes_ = nullptr;
+	QWidget *changesWindow_ = nullptr;
 	CheckView *check_ = nullptr;
 	QWidget *checkWindow_ = nullptr;
 	ItemList *itemList_;

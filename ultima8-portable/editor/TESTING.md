@@ -37,10 +37,18 @@ folder:
 | `changedOutside` | a file another program changed is told, not written over without asking, and kept as `.outside` |
 | `recovery` | work not saved comes back after a crash, typed text too; put off, damaged, two editors on one game |
 | `checkTheMod` | nothing is listed for the game as it came; one of each mistake is, and leads to its place |
+| `modDifferences` | what differs between two files, made again from it; two changes of a map's items in one, or refused |
+| `modFile` | a change of every kind listed, made into a mod, put on a clean copy: the same game; a second time nothing; damaged and foreign mods refused |
+| `modsTogether` | two mods on one copy in either order give the same game; the same thing changed twice is refused |
+| `modUsecode` | usecode of two mods together, and refused where one moved a routine the other calls |
+| `modWindow` | the list leads to its places; a mod exported, applied over unsaved work and with a player's saved game open, refused |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
 
 `U8_INVENTORY_OUT=<file>` makes `inventory` write its saved game, and `U8_INVENTORY_SHOT=<file.png>` a picture of the
 window.
+
+`U8_MOD_OUT=<file>` makes `modFile` write its mod, and `U8_CHANGES_SHOT=<file.png>` makes `modWindow` save a picture of the
+list.
 
 `U8_SCENE_SHOT=<file.png>` makes `scenes` save a picture of its tab.
 

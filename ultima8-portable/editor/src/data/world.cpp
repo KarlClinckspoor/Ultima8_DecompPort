@@ -124,6 +124,18 @@ static QString findEntry(const QString &dir, const QString &name)
 	return GameFiles::exists(d.filePath(name)) ? d.filePath(name) : QString();
 }
 
+QString World::filePath(const QString &dataDir, const QString &name)
+{
+	const QStringList parts = name.split(QLatin1Char('/'));
+	QString at = dataDir;
+	for (int i = 0; i < parts.size(); i++)
+	{
+		const QString found = findEntry(at, parts[i]);
+		at = found.isEmpty() ? QDir(at).filePath(parts[i]) : found;
+	}
+	return at;
+}
+
 static QByteArray readAll(const QString &path)
 {
 	QByteArray out;
@@ -1410,6 +1422,17 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 	for (auto f = recovered_.cbegin(); f != recovered_.cend(); ++f)
 		if (std::none_of(out->files.cbegin(), out->files.cend(), [&](const Prepared::File &o) { return o.path == f.key(); }))
 			put(f.key(), f.value(), f.key() != notesPath_ && f.key() != namesPath());
+	return true;
+}
+
+bool World::unsavedWork(Recovered *out, QString *error) const
+{
+	Prepared p;
+	if (!prepare(&p, false, error))
+		return false;
+	for (const Prepared::File &f : p.files)
+		out->files.insert(f.path, f.bytes);
+	out->madeFrom = onDisk_;
 	return true;
 }
 

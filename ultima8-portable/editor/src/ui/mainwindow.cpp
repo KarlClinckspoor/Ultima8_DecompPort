@@ -20,6 +20,8 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QTimer>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -40,6 +42,8 @@
 
 #include <functional>
 
+#include "data/gamefiles.h"
+#include "ui/changesview.h"
 #include "ui/checkview.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
@@ -452,6 +456,7 @@ MainWindow::~MainWindow()
 	itemList_->setWorld(nullptr);
 	search_->setWorld(nullptr);
 	check_->setWorld(nullptr);
+	changes_->setWorld(nullptr);
 	globPicker_->setWorld(nullptr);
 	globEditor_->setWorld(nullptr);
 	scenes_->leave();
@@ -626,6 +631,176 @@ void MainWindow::checkMod()
 	check_->run();
 }
 
+void MainWindow::showChanges()
+{
+	if (!world_ || !finishTyping(tr("Not compared")))
+		return;
+	changesWindow_->show();
+	changesWindow_->raise();
+	changesWindow_->activateWindow();
+	changes_->run();
+}
+
+bool MainWindow::exportMod(const QString &path, const Mod::Info &info)
+{
+	if (!world_ || !finishTyping(tr("No mod was made")))
+		return false;
+	QString error;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const QByteArray mod = Mod::make(*world_, info, &error);
+	QApplication::restoreOverrideCursor();
+	QSaveFile f(path);
+	if (!mod.isNull() && (!f.open(QIODevice::WriteOnly) || f.write(mod) != mod.size() || !f.commit()))
+		error = tr("Could not write %1: %2").arg(path, f.errorString());
+	if (!error.isEmpty())
+	{
+		QMessageBox::warning(this, tr("Export the Mod"), error);
+		return false;
+	}
+	statusBar()->showMessage(tr("Wrote the mod to %1 (%2).").arg(path, QLocale().formattedDataSize(mod.size())), 8000);
+	return true;
+}
+
+void MainWindow::askExportMod()
+{
+	if (!world_ || !finishTyping(tr("No mod was made")))
+		return;
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Export the Mod"));
+	QSettings s;
+	auto *name = new QLineEdit(s.value("mod/name").toString());
+	auto *author = new QLineEdit(s.value("mod/author").toString());
+	auto *about = new QPlainTextEdit(s.value("mod/about").toString());
+	about->setTabChangesFocus(true);
+	auto *said = new QLabel(tr("The file holds what differs from the original game (the .orig files), and whole only what the original "
+		"has nothing of, as the names. Put it on another copy with Game > Apply a Mod."));
+	said->setWordWrap(true);
+	auto *form = new QFormLayout;
+	form->addRow(tr("&Name:"), name);
+	form->addRow(tr("Au&thor:"), author);
+	form->addRow(tr("A&bout it:"), about);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	auto *v = new QVBoxLayout(&dialog);
+	v->addWidget(said);
+	v->addLayout(form);
+	const QString start = World::filePath(world_->dataDir(), QStringLiteral("SAVEGAME/U8SAVE.000"));
+	if (QFileInfo(start) != QFileInfo(world_->saveSource()))
+	{
+		auto *other = new QLabel(tr("<b>Another saved game is open.</b> A mod has what new games start from (SAVEGAME/U8SAVE.000): "
+			"the movable items, characters and flags changed in this saved game are not in it."));
+		other->setWordWrap(true);
+		v->addWidget(other);
+	}
+	v->addWidget(buttons);
+	dialog.resize(520, 360);
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+	s.setValue("mod/name", name->text());
+	s.setValue("mod/author", author->text());
+	s.setValue("mod/about", about->toPlainText());
+	QString file = name->text().trimmed();
+	file.replace(QRegularExpression(QStringLiteral("[^\\w .-]+"), QRegularExpression::UseUnicodePropertiesOption), QStringLiteral("_"));
+	const QString path = QFileDialog::getSaveFileName(this, tr("Export the Mod"), QDir(s.value("mod/folder", QDir::homePath()).toString())
+		.filePath((file.isEmpty() ? QStringLiteral("mod") : file) + QStringLiteral(".u8mod")), tr("Mods (*.u8mod);;All files (*)"));
+	if (path.isEmpty())
+		return;
+	s.setValue("mod/folder", QFileInfo(path).path());
+	exportMod(path, {name->text().trimmed(), author->text().trimmed(), about->toPlainText().trimmed()});
+}
+
+void MainWindow::askApplyMod()
+{
+	if (!world_)
+		return;
+	const QString path = QFileDialog::getOpenFileName(this, tr("Apply a Mod"), QSettings().value("mod/folder", QDir::homePath()).toString(),
+		tr("Mods (*.u8mod);;All files (*)"));
+	if (path.isEmpty())
+		return;
+	QSettings().setValue("mod/folder", QFileInfo(path).path());
+	applyMod(path);
+}
+
+bool MainWindow::applyMod(const QString &path, bool ask)
+{
+	if (!world_ || !finishTyping(tr("The mod was not applied")))
+		return false;
+	const QString title = tr("Apply a Mod");
+	QFile f(path);
+	QString error;
+	Mod::Info info;
+	Mod::Applied made;
+	World::Recovered work;
+	if (!f.open(QIODevice::ReadOnly))
+		error = tr("Could not read %1: %2").arg(path, f.errorString());
+	else
+	{
+		const QByteArray mod = f.readAll();
+		QApplication::setOverrideCursor(Qt::WaitCursor);
+		if (Mod::read(mod, &info, &error) && Mod::apply(*world_, mod, &made, &error))
+			world_->unsavedWork(&work, &error);
+		QApplication::restoreOverrideCursor();
+	}
+	if (!error.isEmpty())
+	{
+		QMessageBox::warning(this, title, error);
+		return false;
+	}
+	const QString name = info.name.isEmpty() ? QFileInfo(path).fileName() : info.name;
+	if (!made.clashes.isEmpty())
+	{
+		QMessageBox box(QMessageBox::Warning, title, tr("%1 cannot be put on this copy of the game: %n thing(s) in the way. Nothing "
+			"was changed.", nullptr, int(made.clashes.size())).arg(name), QMessageBox::Ok, this);
+		box.setInformativeText(made.clashes.mid(0, 8).join(QLatin1Char('\n')));
+		if (made.clashes.size() > 8)
+			box.setDetailedText(made.clashes.join(QLatin1Char('\n')));
+		box.exec();
+		return false;
+	}
+	if (made.files.isEmpty())
+	{
+		if (ask)
+			QMessageBox::information(this, title, tr("%1 is on this copy of the game already.").arg(name));
+		return true;
+	}
+	if (ask)
+	{
+		QStringList files;
+		for (auto i = made.files.cbegin(); i != made.files.cend(); ++i)
+			files << QDir(world_->dataDir()).relativeFilePath(i.key());
+		files.sort();
+		QMessageBox box(QMessageBox::Question, title, info.author.isEmpty() ? tr("Apply %1?").arg(name) : tr("Apply %1, by %2?")
+			.arg(name, info.author), QMessageBox::Cancel, this);
+		box.setTextFormat(Qt::PlainText);
+		box.setInformativeText((info.about.isEmpty() ? QString() : info.about + QStringLiteral("\n\n")) + tr("It changes %n thing(s) in "
+			"%1. They are written when you save; to take them back, open the game "
+			"again without saving. Undo does not go back past this.", nullptr, int(made.done.size())).arg(files.join(QStringLiteral(", "))));
+		box.setDetailedText(made.done.join(QLatin1Char('\n')));
+		QPushButton *yes = box.addButton(tr("&Apply"), QMessageBox::AcceptRole);
+		box.setDefaultButton(yes);
+		box.exec();
+		if (box.clickedButton() != yes)
+			return false;
+	}
+	for (auto i = made.files.cbegin(); i != made.files.cend(); ++i)
+	{
+		work.files.insert(i.key(), i.value());
+		// A file the world does not read (what new games start from, with another saved game open).
+		if (!work.madeFrom.contains(i.key()))
+			work.madeFrom.insert(i.key(), GameFiles::hashOf(i.key()));
+	}
+	const QString dir = world_->dataDir(), save = world_->saveSource();
+	if (!loadWorld(dir, save, &error, &work))
+	{
+		QMessageBox::warning(this, title, error);
+		return false;
+	}
+	keepWork();
+	statusBar()->showMessage(tr("Applied %1. Save to write it to the game's files.").arg(name), 10000);
+	return true;
+}
+
 void MainWindow::showSearch(const QString &query)
 {
 	searchWindow_->show();
@@ -785,6 +960,43 @@ void MainWindow::buildDocks()
 			openMap(p.map);
 	});
 
+	// And what it changes.
+	changes_ = new ChangesView;
+	changesWindow_ = new QWidget(this, Qt::Window);
+	changesWindow_->setWindowTitle(tr("What Changed"));
+	auto *changesLayout = new QVBoxLayout(changesWindow_);
+	changesLayout->setContentsMargins(0, 0, 0, 0);
+	changesLayout->addWidget(changes_);
+	changesWindow_->resize(860, 560);
+	connect(changes_, &ChangesView::exportWanted, this, [this] { askExportMod(); });
+	connect(changes_, &ChangesView::chosen, this, [this](const Change &c) {
+		if (c.map >= 0 && c.item >= 0 && c.item < int(world_->map(c.map).items.size()) && !world_->map(c.map).items[c.item].deleted)
+			goToItem(c.map, c.item, true);
+		else if (c.map >= 0)
+		{
+			openMap(c.map);
+			if (c.placed)
+				view_->centerOn(MapRender::toScreen(c.x, c.y, c.z));
+			tabs_->setCurrentIndex(0);
+		}
+		else if (c.glob >= 0)
+			editGlob(c.glob);
+		else if (c.classId >= 0)
+		{
+			tabs_->setCurrentWidget(usecodeView_);
+			usecodeView_->showClass(c.classId);
+		}
+		else if (c.shape >= 0)
+			shapes_->showShape(c.shape, 0);
+		else if (c.flag >= 0)
+		{
+			tabs_->setCurrentWidget(flags_);
+			flags_->showFlag(c.flag);
+		}
+		else if (c.table)
+			tabs_->setCurrentWidget(gameData_);
+	});
+
 	// The globs as pictures, too.
 	globPicker_ = new GlobPicker;
 	globWindow_ = new QWidget(this, Qt::Window);
@@ -855,6 +1067,9 @@ void MainWindow::buildMenus()
 
 	QMenu *game = menuBar()->addMenu(tr("&Game"));
 	entry(game, tr("&Check the Mod..."), this, [this] { checkMod(); }, QKeySequence(Qt::CTRL | Qt::Key_K));
+	entry(game, tr("&What Changed..."), this, [this] { showChanges(); });
+	entry(game, tr("&Export the Mod..."), this, [this] { askExportMod(); });
+	entry(game, tr("&Apply a Mod..."), this, [this] { askApplyMod(); });
 	game->addSeparator();
 	entry(game, tr("&Start, or Start Again, with What Was Saved (F5)"), this, [this] { testInPort(); });
 	entry(game, tr("&Play from Here"), this, [this] {
@@ -1211,11 +1426,11 @@ void MainWindow::applyOptions()
 		s.setValue(QStringLiteral("xray/opacity%1").arg(i), xrayOpacity_[i]->value());
 }
 
-bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QString *error)
+bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QString *error, const World::Recovered *work)
 {
 	QApplication::setOverrideCursor(Qt::WaitCursor);
 	auto w = std::make_unique<World>();
-	bool ok = w->load(dataDir, savePath, error);
+	bool ok = w->load(dataDir, savePath, error, work ? *work : World::Recovered());
 	QApplication::restoreOverrideCursor();
 	if (!ok)
 		return false;
@@ -1225,7 +1440,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	bool inUse = false;
 	QString trouble;
 	Recovery::Kept kept;
-	recovery_.open(dataDir, w->saveSource(), &inUse);
+	recovery_.open(dataDir, w->saveSource(), &inUse, work);
 	bool recovered = false;
 	if (recovery_.has())
 	{
@@ -1266,6 +1481,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	shapes_->setWorld(world_.get());
 	search_->setWorld(world_.get());
 	check_->setWorld(world_.get());
+	changes_->setWorld(world_.get());
 	globPicker_->setWorld(world_.get());
 	globEditor_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
@@ -1760,22 +1976,28 @@ void MainWindow::showDetails(int map, int item)
 	details_->raise();
 }
 
-bool MainWindow::save()
+bool MainWindow::finishTyping(const QString &what)
 {
-	// Text typed in the usecode's Source page is part of what is saved.
 	if (world_ && usecodeView_->sourceChanged() && !usecodeView_->source()->apply())
 	{
 		tabs_->setCurrentWidget(usecodeView_);
 		usecodeView_->setSourceMode(true);
-		statusBar()->showMessage(tr("Not saved: the usecode text has something to put right."), 10000);
+		statusBar()->showMessage(tr("%1: the usecode text has something to put right.").arg(what), 10000);
 		return false;
 	}
 	if (world_ && !scenes_->finish())
 	{
 		tabs_->setCurrentWidget(scenes_);
-		statusBar()->showMessage(tr("Not saved: a scene has something to put right."), 10000);
+		statusBar()->showMessage(tr("%1: a scene has something to put right.").arg(what), 10000);
 		return false;
 	}
+	return true;
+}
+
+bool MainWindow::save()
+{
+	if (!finishTyping(tr("Not saved")))
+		return false;
 	if (!world_ || !world_->dirty())
 	{
 		statusBar()->showMessage(tr("Nothing to save."), 4000);
