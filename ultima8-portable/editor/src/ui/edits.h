@@ -61,6 +61,9 @@ public:
 	// Gives a glob egg a copy of its glob; returns the copy's number, or -1.
 	int copyGlobFor(int map, int egg);
 	void notifyGlob(int glob) { emit globChanged(glob); }
+	// Begins an empty map; false when the number is taken or no map's.
+	bool startMap(int map, const QString &name);
+	void notifyMaps() { emit mapsChanged(); }
 	bool deleteItem(int map, int item);
 	int duplicateItem(int map, int item, int dx, int dy);
 	// A new item of a shape in a container or on a character, as the game would put it: worn when
@@ -106,6 +109,7 @@ signals:
 	void flagChanged(int bit);
 	void shapeChanged(int shape);
 	void globChanged(int glob);
+	void mapsChanged();	// a map was begun, or that was undone
 	void usecodeChanged(int classId);
 	void refused(const QString &why);
 

@@ -667,7 +667,11 @@ void ItemPanel::buildEditor()
 		tr("Its meaning depends on the shape: a key's lock, a quantity, an egg's settings..."));
 	add(item, tr("npcNum"), [](const MapItem &i) { return int(i.npcNum); }, [](MapItem &i, int v) { i.npcNum = uint8_t(v); }, 0, 254,
 		tr("The NPC it belongs to; for eggs, the hatch ranges"));
-	add(item, tr("mapNum"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
+	if (it.source == MapItem::Npc && it.parent < 0)
+		add(item, tr("Map"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
+			tr("The map they are on. Type another to move them there, with all they carry, to the same x, y and z"));
+	else
+		add(item, tr("mapNum"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
 		tr("For eggs, the egg id (a teleport egg's destination map)"));
 	auto flag = [&](const QString &label, uint16_t bit, const QString &tip) {
 		Field f{label, [bit](const MapItem &i) { return (i.flags & bit) ? 1 : 0; },

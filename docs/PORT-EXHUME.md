@@ -175,7 +175,8 @@ and `replay.c`, the SDL3 platform layer and the OPL emulator. It needs SDL3 and 
 (`sh exhume/tools/setup-libs.sh build/libs`; where SDL's X11 check wants the XTEST headers, build SDL with
 `-DSDL_X11_XTEST=OFF`) and Nuked OPL3 (`sh exhume/tools/setup-sound.sh build/nuked-opl3`), all under `build/`,
 which git ignores. `build/u8port --data GAME` plays from the user's copy (`--help` for the rest); it finds the
-game by its `U8.EXE`, which must be the shipped 2.13 (`port/portmain.c` checks its size and CRC-32). It runs
+game by its `U8.EXE`, which must be the shipped 2.13 (`port/portmain.c` checks its size and CRC-32) but for the armour, weapon and
+monster tables. u8edit changes those in `U8.EXE`, and the port plays with what they hold (`port/exetables.cpp`). It runs
 the intro.
 
 | File | What it is |

@@ -56,7 +56,9 @@ opens another, and File &gt; Open the Game in Progress opens <code>GAMEDAT</code
 DOS version continues.</p>
 <p>Pick a map in the Maps list. File &gt; Save (Ctrl+S) writes what changed, Edit &gt; Undo and
 Redo take changes back, and File &gt; Test in the Port (F5) saves and starts the port on a new
-game made from what was saved.</p>
+game made from what was saved. The port is <code>u8port</code>, the one built from <code>source/</code>; the editor
+asks where it is once, unless it is beside the editor or in the folder above. What the port says goes to <code>port.log</code> in the
+test game's folder, and is shown when it does not start.</p>
 
 <a name="window"></a>
 <h2>2. The window</h2>
@@ -268,7 +270,8 @@ type flags and the usecode class. Usecode often keeps an item's state in its fra
 <tr><td>quality</td><td>What it means depends on the family (<a href="#families">Families</a>): a
 quantity, a key number, a glob number, an egg's settings.</td></tr>
 <tr><td>npcNum, mapNum</td><td>Eggs keep their hatch range and id here (<a href="#eggs">Eggs</a>). An NPC's
-mapNum is the map it is on. On other maps an item with npcNum 255 is refused as bad.
+mapNum is the map it is on: type another in <b>Map</b> to move them there with all they carry, to the same x, y and
+z. The Avatar stays on the map the game was saved on. On other maps an item with npcNum 255 is refused as bad.
 <span style="color:#b0702c" title="Inferred: the engine does not read them for ordinary items, but usecode can read and write them (Item::getNpcArray, getMapArray), so a script may give them a meaning.">For ordinary items the
 engine ignores both, and they are normally 0.</span></td></tr>
 <tr><td>next</td><td>A link the game keeps in memory, written as it is and ignored when loading.</td></tr>
@@ -448,7 +451,7 @@ Their usecode class is 1024 + their number, except temporary ones (fast only), w
 <a name="tables"></a>
 <h2>18. Weapons, armour and monsters</h2>
 <p>These are not in any data file but in tables inside U8.EXE; the editor changes only their bytes, so DOS
-U8.EXE plays with the new numbers, and the port reads the same tables from U8.EXE.</p>
+U8.EXE plays with the new numbers, and the port reads the same tables from U8.EXE (it accepts a U8.EXE changed there, and in no other place).</p>
 <ul>
 <li><b>Weapons</b>: a hit by the Avatar does strength / 5 + base damage + a random 0 to the modifier. The
 dexterity bonuses are added to attack and defence, and the armour class bonus counts when the weapon is

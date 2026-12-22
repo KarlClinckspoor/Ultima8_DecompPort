@@ -78,9 +78,17 @@ void int0_install(void)
     signal(SIGFPE, on_fpe);
 }
 
-/* Whether path is the shipped U8.EXE, version 2.13 (sys/gamedir.c): its size and CRC-32. */
+/* Whether path is U8.EXE, version 2.13 (sys/gamedir.c): its size and the CRC-32 of all of it but the
+   three tables an editor may change (portgame.h), which count as zeros. */
 #define U8_EXE_SIZE 935440L
-#define U8_EXE_CRC 0xF8FADB87u
+#define U8_EXE_CRC 0x070771C1u
+static char game_exe[2048];             /* the last one that was */
+
+static void blank_table(unsigned char *buf, long at, long n, long from, long size)
+{
+    long i, a = from > at ? from : at, b = from + size < at + n ? from + size : at + n;
+    for (i = a; i < b; i++) buf[i - at] = 0;
+}
 
 int port_check_exe(const char *path)
 {
@@ -99,18 +107,36 @@ int port_check_exe(const char *path)
             table[i] = c;
         }
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        blank_table(buf, size, (long)n, U8_ARMOUR_AT, U8_ARMOUR_SIZE);
+        blank_table(buf, size, (long)n, U8_WEAPONS_AT, U8_WEAPONS_SIZE);
+        blank_table(buf, size, (long)n, U8_MONSTERS_AT, U8_MONSTERS_SIZE);
         size += (long)n;
         for (i = 0; i < (int)n; i++) crc = table[(crc ^ buf[i]) & 0xFF] ^ (crc >> 8);
     }
     fclose(f);
     if (size != U8_EXE_SIZE) return -2;
-    return (crc ^ 0xFFFFFFFFu) == U8_EXE_CRC ? 0 : -3;
+    if ((crc ^ 0xFFFFFFFFu) != U8_EXE_CRC) return -3;
+    snprintf(game_exe, sizeof game_exe, "%s", path);
+    return 0;
 }
 
-/* The port reads nothing from U8.EXE (gamedir.c's port_load_exe is UW2's need). */
+static int read_at(FILE *f, long at, unsigned char *to, size_t n)
+{
+    return fseek(f, at, SEEK_SET) == 0 && fread(to, 1, n, f) == n;
+}
+
+/* The weapon, armour and monster tables (exetables.cpp); the rest of the program is the port's own. */
 int port_load_exe(const char *path)
 {
-    (void)path;
+    unsigned char armour[U8_ARMOUR_SIZE], weapons[U8_WEAPONS_SIZE], monsters[U8_MONSTERS_SIZE];
+    FILE *f = fopen(path, "rb");
+    int r = -1;
+    if (f && read_at(f, U8_ARMOUR_AT, armour, sizeof armour) && read_at(f, U8_WEAPONS_AT, weapons, sizeof weapons)
+        && read_at(f, U8_MONSTERS_AT, monsters, sizeof monsters))
+        r = u8_exe_tables(armour, weapons, monsters);
+    if (f) fclose(f);
+    if (r > 0) fprintf(stderr, "u8port: U8.EXE has changed weapon, armour or monster tables; playing with them\n");
+    if (r < 0) fprintf(stderr, "u8port: the tables of %s cannot be read; playing with the original ones\n", path);
     return 0;
 }
 
@@ -294,6 +320,7 @@ int main(int argc, char *argv[])
         fprintf(stderr, "u8port: %s does not hold %s\n", data, PORT_GAME_DESC);
         return 1;
     }
+    if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
     if (plat_files_init(data, home)) {
         fprintf(stderr, "u8port: %s is not a directory (give the game's folder with --data)\n", data);
         return 1;

@@ -160,6 +160,10 @@ public:
 	QHash<int, int> globUses() const;
 	// The first glob that holds nothing and no egg names, but not this one; -1 when there is none.
 	int freeGlob(int but = -1) const;
+	// Takes a character and what they carry to another map, and returns their index there. The two
+	// tables hold where each item is in the other map, and are filled as needed.
+	int moveNpc(int from, int item, int to, QHash<int, int> *there, QHash<int, int> *back);
+	void dropMap(int m) { started_.remove(m); }
 	// Puts bytes in glob's record (empty bytes empty it), and makes the items of every glob egg of
 	// that glob again.
 	void setGlobRecord(int glob, const QByteArray &bytes);

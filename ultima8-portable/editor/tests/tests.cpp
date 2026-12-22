@@ -12,12 +12,16 @@
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QMessageBox>
+#include <QTimer>
 #include <QtTest>
 
+#include "data/itemcache.h"
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
 #include "data/scene.h"
+#include "ui/names.h"
 #include "ui/edits.h"
 #include "ui/gamedata.h"
 #include "ui/itempanel.h"
@@ -164,6 +168,10 @@ private slots:
 	void makeGlobs();
 	void globViews();
 	void globEditor();
+	void savedMap();
+	void npcToAnotherMap();
+	void unfinishedScene();
+	void startingThePort();
 
 private:
 	QTemporaryDir temp_;
@@ -183,7 +191,8 @@ void Tests::init()
 		QVERIFY(QFile::remove(d.filePath(file)));
 		QVERIFY(QFile::rename(orig, d.filePath(file)));
 	}
-	for (const char *file : {"USECODE/EUSECODE.notes.json", "USECODE/EUSECODE.notes.json.unread"})
+	for (const char *file : {"USECODE/EUSECODE.notes.json", "USECODE/EUSECODE.notes.json.unread",
+			"USECODE/EUSECODE.notes.json.unread2"})
 		QFile::remove(d.filePath(file));
 }
 
@@ -1238,6 +1247,13 @@ void Tests::usecodeMistakes()
 	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
 	const int key = DoorInfo::KeyShape;
 	const QString text = Ucdecomp::classText(w.usecode().record(key), key, &w.usecode(), &error);
+	// A new routine's own comment that looks like an offset is a comment.
+	{
+		Uclink::Result r;
+		QVector<Uclink::Problem> problems;
+		const QString with = text + "routine darken {    // fade to black\n}\n";
+		QVERIFY2(Uclink::apply(w.usecode(), key, with, &r, &problems), problems.isEmpty() ? "" : qPrintable(problems[0].text));
+	}
 	const int lines = int(text.count(QChar('\n')));
 	struct Case
 	{
@@ -1567,6 +1583,24 @@ void Tests::usecodeNotesFile()
 		QVERIFY(more.load(data_, QString(), &error));
 		QCOMPARE(more.ucNotes().varName(key, 0x80, "arg_6"), QStringLiteral("theKey"));
 	}
+	// So is a second one, and the first is still there.
+	{
+		QFile f(path);
+		QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+		f.write("{ broken again");
+	}
+	{
+		World again;
+		QVERIFY(again.load(data_, QString(), &error));
+		UcNotes n;
+		n.setVarName(key, 0x80, "arg_6", "theKey");
+		again.setUcNotes(n);
+		QVERIFY2(again.save(&error), qPrintable(error));
+		QFile first(path + ".unread"), second(path + ".unread2");
+		QVERIFY(first.open(QIODevice::ReadOnly) && second.open(QIODevice::ReadOnly));
+		QCOMPARE(first.readAll(), QByteArray("{ mine, broken"));
+		QCOMPARE(second.readAll(), QByteArray("{ broken again"));
+	}
 }
 
 // F2 on the Source page: a variable, a routine from a call to it in another class, a flag.
@@ -1729,7 +1763,8 @@ void Tests::newMap()
 	const int map = free.first();
 	QVERIFY(!window.openMap(map));
 	QVERIFY(!window.newMap(0) && !window.newMap(3) && !window.newMap(256));
-	QVERIFY(window.newMap(map));
+	Names::setMapName(map, QString());	// the names are the user's, not the game's: one from an earlier run
+	QVERIFY(window.newMap(map, "The New Place"));
 	QCOMPARE(window.mapView()->mapNumber(), map);
 	QVERIFY(w->mapNumbers().contains(map));
 	QVERIFY(!w->freeMaps().contains(map));
@@ -1762,6 +1797,18 @@ void Tests::newMap()
 	QVERIFY(std::abs(int(items[0].x) - 16384) < 2048 && std::abs(int(items[0].y) - 16384) < 2048);
 	QCOMPARE(int(items[0].z), 0);
 	QVERIFY(w->dirty());
+	// Undone to the start, the map and its name are gone; done again, they are back.
+	const int steps = window.editor()->undo()->index();
+	QCOMPARE(Names::mapName(map), QStringLiteral("The New Place"));
+	window.editor()->undo()->setIndex(0);
+	QVERIFY(!w->mapNumbers().contains(map) && w->freeMaps().contains(map));
+	QVERIFY(Names::mapName(map).isEmpty());
+	QVERIFY(window.mapView()->mapNumber() != map);
+	window.editor()->undo()->setIndex(steps);
+	QVERIFY(w->mapNumbers().contains(map));
+	QCOMPARE(Names::mapName(map), QStringLiteral("The New Place"));
+	QCOMPARE(int(items.size()), 64);
+	QVERIFY(window.openMap(map));
 	// Undone, the map is empty again and still open.
 	window.editor()->undo()->undo();
 	QVERIFY(w->map(map).empty());
@@ -3112,6 +3159,251 @@ void Tests::globViews()
 	o.globBorders = o.playerView = false;
 	view->setOptions(o);
 	QCOMPARE(view->grabView(), plain);
+}
+
+// The map the game was saved on is in the saved game's item cache: a changed glob reaches it, and a
+// change to a character leaves the rest of it alone.
+void Tests::savedMap()
+{
+	QString error;
+	SaveFile file;
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(file.load(w.saveSource(), &error));
+	ItemCacheFile before;
+	QVERIFY(before.parse(file.file("ITEMCACH.DAT")));
+	const int map = before.mapIn();
+	QVERIFY(map > 0);
+
+	// A character's strength of a sort: the frame. Nothing but that slot is another.
+	int who = -1;
+	for (int n = 2; n < 255 && who < 0; n++)
+		who = npcItem(w, map, n);
+	QVERIFY(who >= 0);
+	const int slot = w.map(map).items[who].record;
+	MapItem f = w.map(map).items[who];
+	f.x = uint16_t(f.x ^ 1);
+	w.setItem(map, who, f);
+	QVERIFY2(w.save(&error), qPrintable(error));
+	QVERIFY(file.load(w.saveSource(), &error));
+	ItemCacheFile after;
+	QVERIFY(after.parse(file.file("ITEMCACH.DAT")));
+	int others = 0;
+	for (int r = 1; r < ItemCacheFile::Slots; r++)
+		others += r != slot && !after.slot(r).sameRecord(before.slot(r));
+	QCOMPARE(others, 0);
+	QCOMPARE(after.slot(slot).x, f.x);
+	for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+		for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+			QVERIFY(after.chain(rx, ry) == before.chain(rx, ry));
+
+	// In another region, it is in that region's list and in no other.
+	f.x = uint16_t(f.x < 0x4000 ? f.x + 0x400 : f.x - 0x400);
+	w.setItem(map, who, f);
+	QVERIFY2(w.save(&error), qPrintable(error));
+	QVERIFY(file.load(w.saveSource(), &error));
+	QVERIFY(after.parse(file.file("ITEMCACH.DAT")));
+	int lists = 0;
+	for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+		for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+			for (int r : after.chain(rx, ry))
+				if (r == slot)
+				{
+					lists++;
+					QCOMPARE(rx, f.x >> 9);
+					QCOMPARE(ry, f.y >> 9);
+				}
+	QCOMPARE(lists, 1);
+
+	// The regions near the Avatar come with their globs put down. One is changed: after the save the
+	// cache has none of them, so the game puts them down again from GLOB.FLX.
+	{
+		auto putDown = [](const ItemCacheFile &c) {
+			int n = 0;
+			for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+				for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+					for (int r : c.chain(rx, ry))
+						n += r >= ItemCacheFile::Npcs && (c.slot(r).flags & FlagDisposable);
+			return n;
+		};
+		init();		// the saved game as it came: the changes above loaded the map again
+		QVERIFY(putDown(before) > 0);
+		SaveFile now;
+		ItemCacheFile fresh;
+		QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+		int glob = 0;
+		for (const MapItem &it : w.map(map).items)
+			if (it.onMap() && it.source != MapItem::Glob && w.shapes().type(it.shape).family == FamilyGlobEgg
+				&& w.globRecord(it.quality).size() > 8)
+				glob = it.quality;
+		QVERIFY(glob > 0);
+		QByteArray record = w.globRecord(glob);
+		record[2] = char(record[2] ^ 8);
+		w.setGlobRecord(glob, record);
+		QVERIFY2(w.save(&error), qPrintable(error));
+		QVERIFY(now.load(w.saveSource(), &error));
+		QVERIFY(fresh.parse(now.file("ITEMCACH.DAT")));
+		QCOMPARE(putDown(fresh), 0);
+	}
+}
+
+// A character goes to another map with what they carry, comes back when undone, and is in the saved
+// game's list of the map it was saved on only while there.
+void Tests::npcToAnotherMap()
+{
+	QString error;
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	Editor *editor = window.editor();
+	QStringList refused;
+	connect(editor, &Editor::refused, this, [&](const QString &why) { refused << why; });
+	SaveFile file;
+	QVERIFY(file.load(w.saveSource(), &error));
+	ItemCacheFile cache;
+	QVERIFY(cache.parse(file.file("ITEMCACH.DAT")));
+	const int home = cache.mapIn();
+	const int away = home == 4 ? 5 : 4;
+	QVERIFY(w.mapNumbers().contains(away));
+	int npc = -1, held = 0;
+	for (int n = 2; n < 255; n++)
+	{
+		const int at = npcItem(w, home, n);
+		if (at < 0)
+			continue;
+		const int has = int(w.map(home).items[at].contents.size());
+		if (npc < 0 || has > held)
+		{
+			npc = n;
+			held = has;
+		}
+	}
+	QVERIFY(npc > 0);
+	const int at = npcItem(w, home, npc);
+	const MapItem was = w.map(home).items[at];
+	auto listed = [&](int slot) {
+		SaveFile s;
+		ItemCacheFile c;
+		if (!s.load(w.saveSource(), &error) || !c.parse(s.file("ITEMCACH.DAT")))
+			return -1;
+		int n = 0;
+		for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+			for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+				for (int r : c.chain(rx, ry))
+					n += r == slot;
+		return n;
+	};
+	MapItem f = was;
+	f.mapNum = 250;
+	QVERIFY(!w.mapNumbers().contains(250));
+	QVERIFY(!editor->editItem(home, at, f, "Move"));
+	const int avatar = npcItem(w, home, 1);
+	if (avatar >= 0)
+	{
+		MapItem a = w.map(home).items[avatar];
+		a.mapNum = uint8_t(away);
+		QVERIFY(!editor->editItem(home, avatar, a, "Move"));
+		QCOMPARE(int(refused.size()), 2);
+	}
+	f.mapNum = uint8_t(away);
+	QVERIFY(editor->editItem(home, at, f, "Move"));
+	QCOMPARE(npcItem(w, home, npc), -1);
+	const int there = npcItem(w, away, npc);
+	QVERIFY(there >= 0);
+	QCOMPARE(int(w.map(away).items[there].contents.size()), held);
+	QCOMPARE(int(w.map(away).items[there].mapNum), away);
+	for (int c : w.map(away).items[there].contents)
+		QCOMPARE(w.map(away).items[c].parent, there);
+	// A change made there, then all of it undone and done again.
+	QVERIFY(editor->moveItem(away, there, 32, 0, 0));
+	editor->undo()->undo();
+	editor->undo()->undo();
+	QCOMPARE(npcItem(w, away, npc), -1);
+	QCOMPARE(npcItem(w, home, npc), at);
+	QVERIFY(w.map(home).items[at].sameRecord(was));
+	QVERIFY(w.map(home).items[at].contents == was.contents);
+	editor->undo()->redo();
+	QCOMPARE(npcItem(w, away, npc), there);
+	QVERIFY(window.save());
+	QCOMPARE(listed(npc), 0);
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QCOMPARE(npcItem(again, home, npc), -1);
+		const int k = npcItem(again, away, npc);
+		QVERIFY(k >= 0);
+		QCOMPARE(int(again.map(away).items[k].contents.size()), held);
+	}
+	editor->undo()->undo();
+	QVERIFY(window.save());
+	QCOMPARE(listed(npc), 1);
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		const int k = npcItem(again, home, npc);
+		QVERIFY(k >= 0);
+		QCOMPARE(int(again.map(home).items[k].contents.size()), held);
+		QCOMPARE(npcItem(again, away, npc), -1);
+	}
+}
+
+// A scene with a mistake holds the window open until the reader says to go on without it.
+void Tests::unfinishedScene()
+{
+	QString error;
+	MainWindow window;
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	ScenesView *view = window.scenesView();
+	QVERIFY(view->newScene() > 0);
+	view->addStep(SceneStep::Code);
+	SceneStep s = view->scene().steps[0];
+	s.text = QStringLiteral("nonsense(1);");
+	view->setStep(0, s);
+	QVERIFY(!view->finish());
+	// The scene itself is saved, so that only the text is in question.
+	window.editor()->undo()->setClean();
+	QStringList asked;
+	auto answer = [&](QMessageBox::StandardButton button) {
+		QTimer::singleShot(0, &window, [&asked, button] {
+			auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box)
+				return;
+			asked << box->text();
+			box->button(button)->click();
+		});
+	};
+	answer(QMessageBox::Cancel);
+	QVERIFY(!window.close());
+	QCOMPARE(asked.size(), 1);
+	QVERIFY(asked[0].contains("put right"));
+	QCOMPARE(view->scene().steps[0].text, QStringLiteral("nonsense(1);"));
+	view->discard();
+	QVERIFY(view->finish());
+}
+
+// What a port that will not start says is told; one that runs is left running.
+void Tests::startingThePort()
+{
+#ifndef Q_OS_WIN
+	const QDir d(temp_.path());
+	auto script = [&](const QString &name, const QByteArray &text) {
+		QFile f(d.filePath(name));
+		if (!f.open(QIODevice::WriteOnly))
+			return QString();
+		f.write("#!/bin/sh\n" + text);
+		f.close();
+		f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+		return f.fileName();
+	};
+	QString error;
+	const QString log = d.filePath("port.log");
+	QVERIFY(!MainWindow::startPort(script("bad", "echo no such option >&2\nexit 2\n"), {}, log, &error));
+	QVERIFY2(error.contains("no such option"), qPrintable(error));
+	QVERIFY(!MainWindow::startPort(d.filePath("missing"), {}, log, &error));
+	QVERIFY(MainWindow::startPort(script("good", "sleep 3\n"), {}, log, &error));
+#endif
 }
 
 // Fixed items made into globs, one a region: the eggs put down the same items, the originals go,

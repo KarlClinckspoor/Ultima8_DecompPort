@@ -329,6 +329,11 @@ void ScenesView::reload()
 	showScene(scene_.classId, std::max(0, row));
 }
 
+void ScenesView::discard()
+{
+	reload();
+}
+
 void ScenesView::leave()
 {
 	filling_ = true;	// the lists tell of their rows as they go

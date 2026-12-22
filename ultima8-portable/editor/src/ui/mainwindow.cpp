@@ -244,6 +244,13 @@ MainWindow::MainWindow()
 			globEditor_->openGlob(glob);
 	});
 	connect(globEditor_, &GlobEditor::status, this, [this](const QString &text) { statusBar()->showMessage(text, 10000); });
+	connect(editor_, &Editor::mapsChanged, this, [this] {
+		fillMapList();
+		const QVector<int> maps = world_->mapNumbers();
+		if (!maps.contains(view_->mapNumber()) && !maps.isEmpty())
+			openMap(maps.contains(3) ? 3 : maps.first());
+		graphStale_ = true;
+	});
 	// What a glob puts down changed, on every map that has it.
 	connect(editor_, &Editor::globChanged, this, [this] {
 		view_->refresh();
@@ -579,6 +586,16 @@ bool MainWindow::askToSave(const QString &before)
 			tabs_->setCurrentWidget(usecodeView_);
 			return false;
 		}
+	}
+	// A text being typed in a scene is not in the usecode until it is left.
+	if (world_ && !scenes_->finish())
+	{
+		tabs_->setCurrentWidget(scenes_);
+		if (QMessageBox::question(this, tr("U8 Editor"), tr("A scene has something to put right, so its last changes are not "
+			"in the usecode. Go on before %1 without them?").arg(before), QMessageBox::Discard | QMessageBox::Cancel,
+			QMessageBox::Cancel) != QMessageBox::Discard)
+			return false;
+		scenes_->discard();
 	}
 	if (!world_ || !world_->dirty())
 		return true;
@@ -1357,11 +1374,8 @@ void MainWindow::importNames()
 
 bool MainWindow::newMap(int map, const QString &name)
 {
-	if (!world_ || world_->mapNumbers().contains(map) || !world_->startMap(map))
+	if (!world_ || !editor_->startMap(map, name))
 		return false;
-	if (!name.trimmed().isEmpty())
-		Names::setMapName(map, name.trimmed());
-	fillMapList();
 	tabs_->setCurrentWidget(view_);
 	openMap(map);
 	statusBar()->showMessage(tr("Map %1 is empty. Pick a shape in Shapes and press P to put it down; the map is written once "
@@ -1487,26 +1501,29 @@ void MainWindow::testInPort()
 {
 	if (!world_)
 		return;
-	if ((world_->dirty() || usecodeView_->sourceChanged()) && !askToSave(tr("testing")))
+	if (!askToSave(tr("testing")))
 		return;
 	if (world_->dirty())
 		return;
-	QString program = QSettings().value("portProgram").toString();
-	if (program.isEmpty() || !QFile::exists(program))
-	{
-		const QDir here(QCoreApplication::applicationDirPath());
+	// The port of source/ (u8port): beside the editor, or where build puts it. The older port, Ultima8,
+	// takes other options.
 #ifdef Q_OS_WIN
-		const QString name = QStringLiteral("Ultima8.exe");
+	const QString name = QStringLiteral("u8port.exe");
 #else
-		const QString name = QStringLiteral("Ultima8");
+	const QString name = QStringLiteral("u8port");
 #endif
+	QString program = QSettings().value("portProgram").toString();
+	if (!QFile::exists(program) || !QFileInfo(program).fileName().startsWith(QLatin1String("u8port"), Qt::CaseInsensitive))
+	{
+		program.clear();
+		const QDir here(QCoreApplication::applicationDirPath());
 		for (const QString &candidate : {here.filePath(name), here.filePath("../" + name)})
-			if (QFile::exists(candidate))
+			if (program.isEmpty() && QFile::exists(candidate))
 				program = QDir::cleanPath(candidate);
 	}
-	if (program.isEmpty() || !QFile::exists(program))
+	if (program.isEmpty())
 	{
-		program = QFileDialog::getOpenFileName(this, tr("Where is the port (Ultima8)?"));
+		program = QFileDialog::getOpenFileName(this, tr("Where is the port (%1)?").arg(name));
 		if (program.isEmpty())
 			return;
 	}
@@ -1528,11 +1545,39 @@ void MainWindow::testInPort()
 	}
 	else if (!save.isEmpty())
 		QFile::copy(save, start);
-	QStringList args{"--data", world_->dataDir(), "--home", home.path(), "--no-recording"};
-	if (!QProcess::startDetached(program, args))
-		QMessageBox::warning(this, tr("U8 Editor"), tr("Could not start %1").arg(program));
+	QString error;
+	if (!startPort(program, {"--data", world_->dataDir(), "--home", home.path()}, home.filePath("port.log"), &error))
+		QMessageBox::warning(this, tr("U8 Editor"), error);
 	else
 		statusBar()->showMessage(tr("Started the port on a new game from the saved files."), 8000);
+}
+
+bool MainWindow::startPort(const QString &program, const QStringList &args, const QString &log, QString *error)
+{
+	// Without a parent: closing the editor leaves the game running.
+	auto *port = new QProcess;
+	port->setStandardOutputFile(log);
+	port->setStandardErrorFile(log, QIODevice::Append);
+	port->setStandardInputFile(QProcess::nullDevice());
+	port->start(program, args);
+	// One that cannot play says so at once.
+	const bool ended = !port->waitForStarted(5000) || port->waitForFinished(1500);
+	if (!ended)
+	{
+		connect(port, &QProcess::finished, port, &QObject::deleteLater);
+		return true;
+	}
+	const bool fine = port->error() == QProcess::UnknownError && port->exitStatus() == QProcess::NormalExit && port->exitCode() == 0;
+	if (!fine && error)
+	{
+		QFile f(log);
+		QString said;
+		if (f.open(QIODevice::ReadOnly))
+			said = QString::fromLocal8Bit(f.readAll().right(600)).trimmed();
+		*error = tr("%1 did not start: %2").arg(program, said.isEmpty() ? port->errorString() : said);
+	}
+	port->deleteLater();
+	return fine;
 }
 
 void MainWindow::chooseDataDir()

@@ -36,6 +36,8 @@ public:
 	// A place was chosen on the map (pickPlace).
 	void placePicked(int map, int x, int y, int z);
 
+	// Gives up what was typed and could not be made, and shows the scene as it was.
+	void discard();
 	// The window is closing: nothing is looked at any more.
 	void leave();
 

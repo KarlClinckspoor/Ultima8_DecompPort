@@ -717,7 +717,9 @@ void World::markDirty(int m, int item)
 	case MapItem::Glob:
 		break;
 	}
-	if (d.fromCache)
+	// A character has a slot of their own in the cache, which is written there; only one who stands
+	// in another region has to be listed anew (setItem).
+	if (d.fromCache && top.source != MapItem::Npc)
 		nonFixedDirty_.insert(m);
 	transitionsStale_ = true;
 }
@@ -728,6 +730,8 @@ void World::setItem(int m, int item, const MapItem &fields)
 	MapItem &it = d.items[item];
 	const bool wasGlobEgg = shapes_.type(it.shape).family == FamilyGlobEgg;
 	markDirty(m, item);
+	if (d.fromCache && it.source == MapItem::Npc && it.parent < 0 && (it.x >> 9 != fields.x >> 9 || it.y >> 9 != fields.y >> 9))
+		nonFixedDirty_.insert(m);
 	it.copyRecord(fields);
 	// A top-level item whose shape stops or starts being fixed moves to the other file.
 	if (it.parent < 0 && (it.source == MapItem::Fixed || it.source == MapItem::NonFixed))
@@ -747,6 +751,47 @@ void World::setItem(int m, int item, const MapItem &fields)
 	if (wasGlobEgg || shapes_.type(it.shape).family == FamilyGlobEgg)
 		expandGlob(d, item);
 	d.recount();
+}
+
+int World::moveNpc(int from, int item, int to, QHash<int, int> *there, QHash<int, int> *back)
+{
+	MapData &a = maps_[from], &b = maps_[to];
+	std::vector<int> tree{item};
+	for (size_t k = 0; k < tree.size(); k++)
+		tree.insert(tree.end(), a.items[tree[k]].contents.begin(), a.items[tree[k]].contents.end());
+	for (int i : tree)
+		if (!there->contains(i))
+		{
+			there->insert(i, int(b.items.size()));
+			back->insert(int(b.items.size()), i);
+			b.items.push_back(MapItem());
+		}
+	const int record = a.items[item].record;
+	for (int i : tree)
+	{
+		MapItem &old = a.items[i];
+		MapItem it = old;
+		it.parent = i == item ? -1 : there->value(old.parent);
+		it.deletedWith = old.deletedWith < 0 ? -1 : there->value(old.deletedWith, -1);
+		for (int &c : it.contents)
+			c = there->value(c);
+		if (i == item)
+			it.mapNum = uint8_t(to);
+		b.items[there->value(i)] = it;
+		// What stays behind is no slot of the cache any more.
+		old.deleted = true;
+		old.deletedWith = -1;
+		old.record = 0;
+	}
+	cacheDirty_ = true;
+	npcsDirty_.insert(record);
+	for (const MapData *d : {&a, &b})
+		if (d->fromCache)
+			nonFixedDirty_.insert(d->number);
+	transitionsStale_ = true;
+	a.recount();
+	b.recount();
+	return there->value(item);
 }
 
 int World::addItem(int m, MapItem item, int parent)
@@ -989,8 +1034,12 @@ void World::setGlobRecord(int glob, const QByteArray &bytes)
 				changed = true;
 			}
 		}
-		if (changed)
-			m.recount();
+		if (!changed)
+			continue;
+		m.recount();
+		// The saved game holds what the globs near the Avatar put down: it is loaded again.
+		if (m.fromCache)
+			nonFixedDirty_.insert(m.number);
 	}
 }
 
@@ -1327,8 +1376,11 @@ bool World::save(QString *error)
 	}
 	if (notes)
 	{
-		if (notesUnread_ && !QFile::exists(notesPath_ + QStringLiteral(".unread"))
-			&& !QFile::rename(notesPath_, notesPath_ + QStringLiteral(".unread")))
+		// Each one that could not be read is kept, under a name of its own.
+		QString aside = notesPath_ + QStringLiteral(".unread");
+		for (int n = 2; QFile::exists(aside); n++)
+			aside = notesPath_ + QStringLiteral(".unread%1").arg(n);
+		if (notesUnread_ && QFile::exists(notesPath_) && !QFile::rename(notesPath_, aside))
 		{
 			if (error)
 				*error = QStringLiteral("Cannot put %1 aside").arg(notesPath_);

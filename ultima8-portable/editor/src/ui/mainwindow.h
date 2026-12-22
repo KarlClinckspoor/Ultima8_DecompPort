@@ -46,6 +46,8 @@ public:
 	bool loadWorld(const QString &dataDir, const QString &savePath, QString *error);
 	bool openMap(int map);
 	// Begins an empty map and shows it; false when the number is taken or no map's.
+	// Runs the port and leaves it running; false, with what it said, when it stops at once with an error.
+	static bool startPort(const QString &program, const QStringList &args, const QString &log, QString *error);
 	bool newMap(int map, const QString &name = QString());
 	void goToItem(int map, int item, bool details);
 	MapView *mapView() const { return view_; }

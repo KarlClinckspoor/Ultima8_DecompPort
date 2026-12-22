@@ -1,3 +1,5 @@
+#include "data/flex.h"
+#include "ui/names.h"
 #include "ui/edits.h"
 
 #include "data/sprites.h"
@@ -193,26 +195,117 @@ private:
 	NpcStats before_, after_;
 };
 
+// A change of EUSECODE.FLX (1.3 MB) without two copies of it: the table of records at its start, which
+// a longer class changes throughout, packed; and of the rest only what lies between the parts that are
+// the same at the start and at the end.
+class FileChange
+{
+public:
+	FileChange(const QByteArray &before, const QByteArray &after)
+	{
+		const int table = before.size() < 0x80 ? 0 : 0x80 + int(read32(before.constData() + 0x54)) * 8;
+		split_ = table < 0 || table > std::min(before.size(), after.size()) ? 0 : table;
+		const int most = int(std::min(before.size(), after.size()));
+		from_ = split_;
+		while (from_ < most && before[from_] == after[from_])
+			from_++;
+		int same = 0;
+		while (same < most - from_ && before[before.size() - 1 - same] == after[after.size() - 1 - same])
+			same++;
+		before_ = side(before, same);
+		after_ = side(after, same);
+	}
+	// The file on one side of the change, from the file on the other.
+	QByteArray redone(const QByteArray &file) const { return change(file, before_, after_); }
+	QByteArray undone(const QByteArray &file) const { return change(file, after_, before_); }
+
+private:
+	struct Side
+	{
+		QByteArray table, middle;
+	};
+	Side side(const QByteArray &file, int same) const
+	{
+		return {qCompress(file.left(split_)), QByteArray(file.constData() + from_, int(file.size()) - same - from_)};
+	}
+	QByteArray change(const QByteArray &file, const Side &was, const Side &is) const
+	{
+		return qUncompress(is.table) + file.mid(split_, from_ - split_) + is.middle + file.mid(from_ + was.middle.size());
+	}
+	int split_ = 0, from_ = 0;
+	Side before_, after_;
+};
+
 class EditUsecode : public QUndoCommand
 {
 public:
 	EditUsecode(Editor *e, int classId, const QByteArray &after, const UcNotes &notes, const QString &text)
-		: QUndoCommand(text), e_(e), class_(classId), before_(e->world()->usecode().file()), after_(after),
+		: QUndoCommand(text), e_(e), class_(classId), file_(e->world()->usecode().file(), after),
 		notesBefore_(e->world()->ucNotes()), notesAfter_(notes) {}
-	void redo() override { set(after_, notesAfter_); }
-	void undo() override { set(before_, notesBefore_); }
+	void redo() override { set(true, notesAfter_); }
+	void undo() override { set(false, notesBefore_); }
 
 private:
-	void set(const QByteArray &file, const UcNotes &notes)
+	void set(bool redo, const UcNotes &notes)
 	{
-		e_->world()->setUsecodeFile(file, nullptr);
+		const QByteArray &now = e_->world()->usecode().file();
+		e_->world()->setUsecodeFile(redo ? file_.redone(now) : file_.undone(now), nullptr);
 		e_->world()->setUcNotes(notes);
 		e_->notifyUsecode(class_);
 	}
 	Editor *e_;
 	int class_;
-	QByteArray before_, after_;	// the file: 1.3 MB a step that changes it
+	FileChange file_;
 	UcNotes notesBefore_, notesAfter_;
+};
+
+// A character, with what they carry, on another map. The items are kept in both maps' lists, so
+// that the steps before and after this one find them where they were.
+class MoveNpc : public QUndoCommand
+{
+public:
+	MoveNpc(Editor *e, int map, int item, int to, const QString &text)
+		: QUndoCommand(text), e_(e), from_(map), to_(to), item_(item) {}
+	void redo() override { move(from_, to_, false); }
+	void undo() override { move(to_, from_, true); }
+
+private:
+	void move(int from, int to, bool back)
+	{
+		const int root = back ? fromTo_.value(item_, -1) : item_;
+		const int at = e_->world()->moveNpc(from, root, to, back ? &toFrom_ : &fromTo_, back ? &fromTo_ : &toFrom_);
+		e_->notifyMap(to, at);
+	}
+	Editor *e_;
+	int from_, to_, item_;
+	QHash<int, int> fromTo_, toFrom_;	// an item's index in one map, by its index in the other
+};
+
+// An empty map begun; its name goes with it.
+class StartMap : public QUndoCommand
+{
+public:
+	StartMap(Editor *e, int map, const QString &name, const QString &text)
+		: QUndoCommand(text), e_(e), map_(map), name_(name), before_(Names::mapName(map)) {}
+	void redo() override
+	{
+		e_->world()->startMap(map_);
+		if (!name_.isEmpty())
+			Names::setMapName(map_, name_);
+		e_->notifyMaps();
+	}
+	void undo() override
+	{
+		e_->world()->dropMap(map_);
+		if (!name_.isEmpty())
+			Names::setMapName(map_, before_);
+		e_->notifyMaps();
+	}
+
+private:
+	Editor *e_;
+	int map_;
+	QString name_, before_;
 };
 
 class EditFlag : public QUndoCommand
@@ -291,7 +384,7 @@ QString Editor::whyNot(int map, int item, bool forDelete) const
 	if (!why.isEmpty())
 		return why;
 	if (forDelete && world_->map(map).items[item].source == MapItem::Npc && world_->map(map).items[item].parent < 0)
-		return tr("NPCs cannot be deleted or copied; move them off the map (z 251) or to another map instead.");
+		return tr("NPCs cannot be deleted or copied; move them to another map instead (Map in the Item window).");
 	return QString();
 }
 
@@ -435,6 +528,27 @@ bool Editor::editItem(int map, int item, const MapItem &wanted, const QString &w
 	const MapItem &now = world_->map(map).items[item];
 	if (now.sameRecord(fields))
 		return true;
+	if (now.source == MapItem::Npc && now.parent < 0 && fields.mapNum != now.mapNum)
+	{
+		const int to = fields.mapNum;
+		if (now.record == 1)
+		{
+			emit refused(tr("The Avatar is on the map the game was saved on, which the saved game keeps in other places too."));
+			emit mapChanged(map, item);
+			return false;
+		}
+		if (!world_->mapNumbers().contains(to) || to == 0)
+		{
+			emit refused(tr("There is no map %1 to move them to.").arg(to));
+			emit mapChanged(map, item);
+			return false;
+		}
+		fields.mapNum = now.mapNum;
+		if (!now.sameRecord(fields) && !editItem(map, item, fields, what))
+			return false;
+		undo_.push(new MoveNpc(this, map, item, to, tr("Move %1 to map %2").arg(world_->describe(world_->map(map).items[item])).arg(to)));
+		return true;
+	}
 	if (now.source == MapItem::Npc && world_->holds(now) && !world_->holds(fields))
 	{
 		for (int c : now.contents)
@@ -908,6 +1022,14 @@ void Editor::editNpc(int npc, const NpcStats &stats)
 	if (memcmp(&before, &stats, sizeof stats) == 0)
 		return;
 	undo_.push(new EditNpc(this, npc, before, stats, tr("Change NPC %1").arg(npc)));
+}
+
+bool Editor::startMap(int map, const QString &name)
+{
+	if (!world_ || map <= 0 || world_->mapNumbers().contains(map) || !world_->startMap(map))
+		return false;
+	undo_.push(new StartMap(this, map, name.trimmed(), tr("New map %1").arg(map)));
+	return true;
 }
 
 bool Editor::editUsecode(int classId, const QByteArray &after, const QString &what)

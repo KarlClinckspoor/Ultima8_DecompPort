@@ -374,6 +374,9 @@ bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVec
 	int next = 0xfff0;
 	for (Section &s : sections)
 	{
+		// A new routine's own comment can look like an offset ("// fade in").
+		if (s.start >= 0 && !byStart.contains(s.start) && !numbers.contains(s.name))
+			s.start = -1;
 		if (s.start >= 0)
 		{
 			const Ucdecomp::Routine *r = byStart.value(s.start);
