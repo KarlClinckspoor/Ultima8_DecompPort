@@ -54,6 +54,11 @@ WorldPoint StandingLeap::getPoint(WorldPoint point, char d, AnimNode node)
 	{
 		dx = x8add[d] * step;
 		dy = y8add[d] * step;
+#ifndef __TURBOC__
+		// The original leaves dz unset here, so the height would be whatever was on the stack. Nothing in the
+		// game gets here (only the Avatar jumps, and its jump covers ground), but a mod may.
+		dz = node.deltaZ;
+#endif
 	}
 	else
 	{
