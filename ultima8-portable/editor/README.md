@@ -117,6 +117,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 | Globs made from placed items | `STATIC/GLOB.FLX` | shared by every game; only free globs are written |
+| Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
 File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version continues) instead.
@@ -258,7 +259,10 @@ when they differ from the original ones.
   below it the items on the maps that run the class and the classes that call it. **Graph**
   shows a routine as IDA does: blocks of instructions joined by its branches (green when the
   test holds, red when it fails, blue for go to), loops round the left; a flag read has a red
-  arrow coming into its line, a write a green arrow going out. The Item
+  arrow coming into its line, a write a green arrow going out. **Source** shows the class as
+  C-like text to change: Check lists what is wrong by line, Apply compiles the routines that
+  changed, points every call in the file at where the code is now, and is one step to undo.
+  Routines can be added, and events a class did not have. The manual has the language. The Item
   window's Usecode button, and its Details rows for each event, open an item's class there.
 - **Flags** (View > Flags, Ctrl+L): every global flag the usecode reads or writes (445 of
   them), with its value in the open saved game, the classes that read and write it, and a name

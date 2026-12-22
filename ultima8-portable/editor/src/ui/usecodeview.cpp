@@ -8,6 +8,8 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTextBrowser>
@@ -21,6 +23,7 @@
 #include "data/world.h"
 #include "ui/names.h"
 #include "ui/usecodegraph.h"
+#include "ui/usecodesource.h"
 
 enum { ClassRole = Qt::UserRole, MapRole, ItemRole, OffsetRole };
 
@@ -77,11 +80,18 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	stack_ = new QStackedWidget;
 	stack_->addWidget(listing_);
 	stack_->addWidget(graph_);
+	source_ = new UsecodeSource;
+	stack_->addWidget(source_);
 	graphButton_ = new QToolButton;
 	graphButton_->setText(tr("Graph"));
 	graphButton_->setCheckable(true);
 	graphButton_->setToolTip(tr("Show the routine as a graph of blocks joined by its branches"));
 	connect(graphButton_, &QToolButton::toggled, this, &UsecodeView::setGraphMode);
+	sourceButton_ = new QToolButton;
+	sourceButton_->setText(tr("Source"));
+	sourceButton_->setCheckable(true);
+	sourceButton_->setToolTip(tr("Show the class as C-like text, to read and to change"));
+	connect(sourceButton_, &QToolButton::toggled, this, &UsecodeView::setSourceMode);
 	routines_ = new QComboBox;
 	routines_->setToolTip(tr("The class's routines: its events and those it calls"));
 	connect(routines_, &QComboBox::activated, this, [this](int index) {
@@ -120,6 +130,7 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	bar->addWidget(title_, 1);
 	bar->addWidget(routines_);
 	bar->addWidget(graphButton_);
+	bar->addWidget(sourceButton_);
 	tv->addLayout(bar);
 	tv->addWidget(stack_, 1);
 	right->addWidget(top);
@@ -141,6 +152,7 @@ void UsecodeView::setWorld(const World *world)
 {
 	world_ = world;
 	class_ = -1;
+	source_->showClass(-1);
 	usersStale_ = true;
 	findUsers();
 	fillClasses();
@@ -152,6 +164,73 @@ void UsecodeView::setWorld(const World *world)
 	routines_->clear();
 }
 
+void UsecodeView::setEditor(Editor *editor)
+{
+	source_->setEditor(editor);
+}
+
+bool UsecodeView::sourceChanged() const
+{
+	return source_->changed();
+}
+
+void UsecodeView::usecodeChanged()
+{
+	const int shown = class_;
+	const int routine = routines_->currentIndex();
+	source_->usecodeChanged();
+	{
+		const QSignalBlocker hold(classes_);
+		fillClasses();
+	}
+	class_ = -1;
+	if (shown < 0)
+		return;
+	showClass(shown);
+	if (routine >= 0 && routine < routines_->count() && !sourceButton_->isChecked())
+	{
+		const int head = routines_->itemData(routine).toInt();
+		if (head >= 0 && head < lines_.size())
+			goTo(-1, lines_[head].at);
+	}
+}
+
+bool UsecodeView::leaveSource()
+{
+	if (!source_->changed())
+		return true;
+	const auto answer = QMessageBox::question(this, tr("U8 Editor"),
+		tr("The text of class %1 was changed and not applied. Apply it first?").arg(source_->currentClass()),
+		QMessageBox::Apply | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Apply);
+	if (answer == QMessageBox::Discard)
+	{
+		source_->revert();
+		return true;
+	}
+	return answer == QMessageBox::Apply && source_->apply();
+}
+
+void UsecodeView::setSourceMode(bool source)
+{
+	if (sourceButton_->isChecked() != source)
+	{
+		sourceButton_->setChecked(source);	// comes back here
+		return;
+	}
+	graphButton_->setEnabled(!source);
+	if (!source)
+	{
+		setGraphMode(graphButton_->isChecked());
+		return;
+	}
+	if (source_->currentClass() != class_)
+		source_->showClass(class_);
+	stack_->setCurrentWidget(source_);
+	const int head = routines_->currentIndex() >= 0 ? routines_->currentData().toInt() : -1;
+	if (head >= 0 && head < lines_.size() && !source_->changed())
+		source_->goToRoutine(lines_[head].at);
+}
+
 void UsecodeView::setGraphMode(bool graph)
 {
 	if (graphButton_->isChecked() != graph)
@@ -159,6 +238,8 @@ void UsecodeView::setGraphMode(bool graph)
 		graphButton_->setChecked(graph);	// comes back here
 		return;
 	}
+	if (sourceButton_->isChecked())
+		return;
 	stack_->setCurrentWidget(graph ? static_cast<QWidget *>(graph_) : listing_);
 	if (graph && routines_->currentIndex() >= 0)
 	{
@@ -188,7 +269,12 @@ void UsecodeView::goTo(int event, int offset)
 		listing_->scrollToAnchor(QStringLiteral("e%1").arg(event));
 	else
 		listing_->moveCursor(QTextCursor::Start);
-	if (graphButton_->isChecked() && head >= 0)
+	if (sourceButton_->isChecked())
+	{
+		if (head >= 0 && (event >= 0 || offset >= 0))
+			source_->goToRoutine(lines_[head].at);
+	}
+	else if (graphButton_->isChecked() && head >= 0)
 		graph_->showRoutine(world_, class_, lines_, head, offset);
 }
 
@@ -261,6 +347,11 @@ void UsecodeView::showClass(int classId, int event, int offset)
 {
 	if (!world_)
 		return;
+	if (classId != source_->currentClass() && !leaveSource())
+	{
+		selectRow(source_->currentClass());
+		return;
+	}
 	const Usecode &u = world_->usecode();
 	if (usersStale_)
 	{
@@ -270,6 +361,8 @@ void UsecodeView::showClass(int classId, int event, int offset)
 	if (classId != class_)
 	{
 		class_ = classId;
+		if (source_->currentClass() != classId)
+			source_->showClass(sourceButton_->isChecked() ? classId : -1);
 		QVector<Ucode::Line> lines;
 		QString error;
 		QString html = QStringLiteral("<html><body style='white-space:pre'>");
@@ -357,15 +450,20 @@ void UsecodeView::showClass(int classId, int event, int offset)
 		}
 		refs_->setTabText(1, tr("Called from (%1)").arg(calls.size()));
 
-		for (int i = 0; i < classes_->topLevelItemCount(); i++)
-			if (classes_->topLevelItem(i)->data(0, ClassRole).toInt() == classId)
-			{
-				const QSignalBlocker hold(classes_);
-				classes_->setCurrentItem(classes_->topLevelItem(i));
-				classes_->scrollToItem(classes_->topLevelItem(i));
-			}
+		selectRow(classId);
 	}
 	goTo(event, offset);
+}
+
+void UsecodeView::selectRow(int classId)
+{
+	for (int i = 0; i < classes_->topLevelItemCount(); i++)
+		if (classes_->topLevelItem(i)->data(0, ClassRole).toInt() == classId)
+		{
+			const QSignalBlocker hold(classes_);
+			classes_->setCurrentItem(classes_->topLevelItem(i));
+			classes_->scrollToItem(classes_->topLevelItem(i));
+		}
 }
 
 void UsecodeView::openLink(const QUrl &url)

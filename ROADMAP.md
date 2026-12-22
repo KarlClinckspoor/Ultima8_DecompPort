@@ -268,8 +268,14 @@ compiler is not available); it only has to be correct, and tested semantically b
   none), the finder's size after a search loop by kind (2, 3: 52; 4: 40; 5: 42; 6: 61), intrinsic overloads by argument
   sizes, `&(x)` values pushed before the arguments. One table comes from the shipped code, as a header would: the kind
   of result each intrinsic and routine gives (`Uccomp::signatures`, push_temp_byte / push_temp / push_temp_long).
-  Not yet: compiling new code is untested beyond this (no `ucvm` run of changed routines), errors give no line
-  numbers, and the 17 unlifted routines stay as assembly.
+  **Editing (2026-12-22): `uclink.{h,cpp}` and the Source page (`ui/usecodesource.{h,cpp}`).** A class's text is
+  compiled routine by routine (unchanged ones keep their bytes), calls and spawns into it are pointed at the new
+  places over the whole file, routines and events can be added, and the result is one step to undo and is saved.
+  Errors have lines; the compiler refuses what would break the stack (sizes, argument counts, undeclared names).
+  Checked by running new code in `ucvm`, against the translation builder byte for byte, and by playing all 25
+  replay sessions in the port with a statement added to every routine: the results are the same as without.
+  Left: the 17 unlifted routines, a class for a shape that has none, W3d (names), and of W3e the F2 rename, the
+  diff and the offset-to-line map.
   Original description:
 - **W3c. Compiler (L).** Parser and checker for the language, code generator to bytecode, the
   relocations a changed function size forces (offsets inside the class, event table, class

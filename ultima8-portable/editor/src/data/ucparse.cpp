@@ -235,7 +235,12 @@ private:
 		QByteArray bytes;
 		while (i_ < t_.size() && t_[i_] != '"')
 		{
-			if (t_[i_] == '\\' && i_ + 3 < t_.size() && t_[i_ + 1] == 'x')
+			if (t_[i_] == '\\' && i_ + 1 < t_.size() && (t_[i_ + 1] == '"' || t_[i_ + 1] == '\\'))
+			{
+				bytes.append(char(t_[i_ + 1].unicode()));
+				i_ += 2;
+			}
+			else if (t_[i_] == '\\' && i_ + 3 < t_.size() && t_[i_ + 1] == 'x')
 			{
 				bool ok;
 				bytes.append(char(t_.mid(i_ + 2, 2).toInt(&ok, 16)));
@@ -243,6 +248,10 @@ private:
 					bad(QObject::tr("bad escape in a string"));
 				i_ += 4;
 			}
+			else if (t_[i_] == '\\')
+				bad(QObject::tr("a \\ in a string is written \\\\; a character by its number is \\x and two hex digits"));
+			else if (t_[i_].unicode() < 32 || t_[i_].unicode() > 126)
+				bad(QObject::tr("'%1' in a string must be written by its number in the game's font, \\x and two hex digits").arg(t_[i_]));
 			else
 				bytes.append(char(t_[i_++].unicode()));
 		}
@@ -303,10 +312,19 @@ E parseExpr(const QString &text)
 // The offset a local_N / arg_N name stands for.
 int64_t offsetOf(const QString &name)
 {
+	bool ok = false;
 	if (name.startsWith(QLatin1String("local_")))
-		return -name.mid(6).toLongLong();
+	{
+		const int64_t n = name.mid(6).toLongLong(&ok);
+		if (ok)
+			return -n;
+	}
 	if (name.startsWith(QLatin1String("arg_")))
-		return name.mid(4).toLongLong();
+	{
+		const int64_t n = name.mid(4).toLongLong(&ok);
+		if (ok)
+			return n;
+	}
 	bad(QObject::tr("%1 is not a local or an argument").arg(name));
 }
 
@@ -348,28 +366,54 @@ public:
 	Block block()
 	{
 		Block out;
-		while (i_ < lines_.size())
+		depth_++;
+		while (!done())
 		{
-			const QString line = lines_[i_].trimmed();
-			if (line == QLatin1String("}") || line == QLatin1String("} else {"))
+			const QString line = lines_[i_];
+			if (line == QLatin1String("}") || line == QLatin1String("} else {") || elseIf(line))
 				break;
-			out.push_back(statement());
+			at_ = i_ + 1;
+			const int from = at_;
+			S s = statement();
+			s->line = from;
+			if (s->kind == Stmt::Decl && depth_ > 1)
+			{
+				at_ = from;
+				bad(QObject::tr("declarations go at the top of the routine"));
+			}
+			out.push_back(s);
 		}
+		depth_--;
 		return out;
 	}
-	bool done() const { return i_ >= lines_.size(); }
-	QString closing() { return lines_[i_].trimmed(); }
-	void advance() { i_++; }
+	// Past blank lines; true at the end of the text.
+	bool done()
+	{
+		while (i_ < lines_.size() && lines_[i_].isEmpty())
+			i_++;
+		return i_ >= lines_.size();
+	}
+	QString closing() { return lines_[i_]; }
+	// The line being read, from 1, for errors.
+	int line() const { return at_; }
+	void mark() { at_ = i_ + 1; }
 
 private:
-	const QStringList &lines_;
+	const QStringList &lines_;	// trimmed, without comments
 	int i_ = 0;
+	int at_ = 1;
+	int depth_ = 0;
 
-	[[noreturn]] void failHere(const QString &why) { bad(QObject::tr("%1 in '%2'").arg(why, lines_[i_].trimmed())); }
+	static bool elseIf(const QString &line)
+	{
+		return line.startsWith(QLatin1String("} else if (")) && line.endsWith(QLatin1String(") {"));
+	}
+
+	[[noreturn]] void failHere(const QString &why) { bad(QObject::tr("%1 in '%2'").arg(why, lines_[i_])); }
 
 	S statement()
 	{
-		const QString line = lines_[i_].trimmed();
+		const QString line = lines_[i_];
 		if (line.startsWith(QLatin1String("if (")) && line.endsWith(QLatin1String(") {")))
 			return ifStatement(line);
 		if (line.startsWith(QLatin1String("while (")) && line.endsWith(QLatin1String(") {")))
@@ -377,7 +421,7 @@ private:
 		if (line.startsWith(QLatin1String("foreach (")) && line.endsWith(QLatin1String(") {")))
 			return foreachStatement(line);
 		if (!line.endsWith(QChar(';')))
-			failHere(QObject::tr("a statement is expected"));
+			failHere(QObject::tr("a statement (ending in ;) or a block (`if (...) {`, `while (...) {`, `foreach (... in ...) {`) is expected"));
 		i_++;
 		return simple(line.left(line.size() - 1));
 	}
@@ -394,10 +438,15 @@ private:
 			return s;
 		}
 		if (text.startsWith(QLatin1String("if (!")) && text.endsWith(QLatin1String(") break")))
-			return plain(text);
+		{
+			// The test of the loop it is in, or (after another one) a way out of it.
+			S s = plain(text);
+			s->cond = parseExpr(text.mid(5, text.size() - 5 - 7));
+			return s;
+		}
 		static const char *const plains[] = {"set_process_info(", "exclusive()", "suspend()", "return", "break", "continue"};
 		for (const char *p : plains)
-			if (text.startsWith(QLatin1String(p)))
+			if (text == QLatin1String(p) || (text.startsWith(QLatin1String(p)) && text.startsWith(QLatin1String("set_process_info("))))
 			{
 				if (text.startsWith(QLatin1String("set_process_info(")))
 				{
@@ -466,7 +515,7 @@ private:
 	void close(const QString &what)
 	{
 		if (done() || closing() != QLatin1String("}"))
-			bad(QObject::tr("%1 is not closed").arg(what));
+			bad(QObject::tr("the %1 that starts here is not closed").arg(what));
 		i_++;
 	}
 
@@ -474,14 +523,27 @@ private:
 	{
 		S s = Ucast::stmt(Stmt::If);
 		s->cond = parseExpr(line.mid(4, line.size() - 4 - 3));
+		const int from = at_;
 		i_++;
 		s->a = block();
+		if (!done() && elseIf(closing()))
+		{
+			// The else part is one if, which takes the closing brace with it.
+			s->hasElse = true;
+			at_ = i_ + 1;
+			const int at = at_;
+			S inner = ifStatement(closing().mid(7));
+			inner->line = at;
+			s->b.push_back(inner);
+			return s;
+		}
 		if (!done() && closing() == QLatin1String("} else {"))
 		{
 			i_++;
 			s->hasElse = true;
 			s->b = block();
 		}
+		at_ = from;
 		close(QStringLiteral("if"));
 		return s;
 	}
@@ -490,8 +552,10 @@ private:
 	{
 		S s = Ucast::stmt(Stmt::While);
 		const QString cond = line.mid(7, line.size() - 7 - 3);
+		const int from = at_;
 		i_++;
 		Block body = block();
+		at_ = from;
 		close(QStringLiteral("while"));
 		if (cond == QLatin1String("true"))
 		{
@@ -500,7 +564,7 @@ private:
 			for (size_t k = 0; k < body.size(); k++)
 				if (body[k]->kind == Stmt::Plain && body[k]->text.startsWith(QLatin1String("if (!")))
 				{
-					s->cond = parseExpr(body[k]->text.mid(5, body[k]->text.size() - 5 - 7));
+					s->cond = body[k]->cond;
 					s->pre.assign(body.begin(), body.begin() + k);
 					s->a.assign(body.begin() + k + 1, body.end());
 					return s;
@@ -534,8 +598,10 @@ private:
 			s->each = true;
 			s->lhs = v;
 		}
+		const int from = at_;
 		i_++;
 		s->a = block();
+		at_ = from;
 		close(QStringLiteral("foreach"));
 		return s;
 	}
@@ -543,22 +609,41 @@ private:
 
 }
 
-bool parseBlock(const QString &text, Block *out, QString *error)
+QString withoutComment(const QString &line)
 {
-	QStringList lines = text.split(QChar('\n'), Qt::SkipEmptyParts);
+	bool inString = false;
+	for (int i = 0; i < line.size(); i++)
+	{
+		if (inString && line[i] == '\\')
+			i++;
+		else if (line[i] == '"')
+			inString = !inString;
+		else if (!inString && line[i] == '/' && i + 1 < line.size() && line[i + 1] == '/')
+			return line.left(i);
+	}
+	return line;
+}
+
+bool parseBlock(const QString &text, Block *out, QString *error, int *line)
+{
+	QStringList lines = text.split(QChar('\n'));
+	for (QString &l : lines)
+		l = withoutComment(l).trimmed();
+	BlockParser p(lines);
 	try
 	{
 		// "if (!test) break;" is one line that is not a block: it parses as a plain statement.
-		BlockParser p(lines);
 		*out = p.block();
 		if (!p.done())
-			bad(QObject::tr("an unexpected '%1'").arg(p.closing()));
+			p.mark(), bad(QObject::tr("an unexpected '%1'").arg(p.closing()));
 		return true;
 	}
 	catch (const Bad &b)
 	{
 		if (error)
 			*error = b.why;
+		if (line)
+			*line = p.line();
 		return false;
 	}
 }

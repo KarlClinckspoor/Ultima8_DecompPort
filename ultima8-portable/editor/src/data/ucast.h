@@ -85,6 +85,7 @@ struct Stmt
 	std::vector<int64_t> opArgs;
 	E lhsE;			// Assign through a pointer: the pointer
 	bool hidden = false;	// printed as nothing (a jump to the next instruction)
+	int line = 0;		// parsed text: its line, from 1
 };
 
 S stmt(Stmt::Kind kind);

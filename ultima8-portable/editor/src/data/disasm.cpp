@@ -293,12 +293,12 @@ QVector<Block> flowGraph(const QVector<Line> &lines, int head)
 QVector<QPair<int, int>> callers(const Usecode &usecode, int classId)
 {
 	static QMutex lock;
-	static const char *built = nullptr;	// the file it was built for
+	static QByteArray built;	// the file it was built for, kept so its address stays its own
 	static QHash<int, QVector<QPair<int, int>>> index;
 	QMutexLocker hold(&lock);
-	if (built != usecode.file().constData())
+	if (built.constData() != usecode.file().constData())
 	{
-		built = usecode.file().constData();
+		built = usecode.file();
 		index.clear();
 		for (int k = 0; k < usecode.classCount(); k++)
 		{

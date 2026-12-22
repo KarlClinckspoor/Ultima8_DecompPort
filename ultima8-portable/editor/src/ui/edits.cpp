@@ -171,6 +171,25 @@ private:
 	NpcStats before_, after_;
 };
 
+class EditUsecode : public QUndoCommand
+{
+public:
+	EditUsecode(Editor *e, int classId, const QByteArray &before, const QByteArray &after, const QString &text)
+		: QUndoCommand(text), e_(e), class_(classId), before_(before), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QByteArray &file)
+	{
+		e_->world()->setUsecodeFile(file, nullptr);
+		e_->notifyUsecode(class_);
+	}
+	Editor *e_;
+	int class_;
+	QByteArray before_, after_;	// the file: 1.3 MB a step
+};
+
 class EditFlag : public QUndoCommand
 {
 public:
@@ -735,6 +754,21 @@ void Editor::editNpc(int npc, const NpcStats &stats)
 	if (memcmp(&before, &stats, sizeof stats) == 0)
 		return;
 	undo_.push(new EditNpc(this, npc, before, stats, tr("Change NPC %1").arg(npc)));
+}
+
+bool Editor::editUsecode(int classId, const QByteArray &after, const QString &what)
+{
+	if (!world_ || after == world_->usecode().file())
+		return false;
+	Usecode check;
+	QString error;
+	if (!check.setData(after, &error))
+	{
+		emit refused(error);
+		return false;
+	}
+	undo_.push(new EditUsecode(this, classId, world_->usecode().file(), after, what));
+	return true;
 }
 
 void Editor::editFlag(int bit, int width, int value)

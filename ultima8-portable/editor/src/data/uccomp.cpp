@@ -74,10 +74,19 @@ Ty parseType(const QString &s)
 
 int64_t offsetOf(const QString &name)
 {
+	bool ok = false;
 	if (name.startsWith(QLatin1String("local_")))
-		return -name.mid(6).toLongLong();
+	{
+		const int64_t n = name.mid(6).toLongLong(&ok);
+		if (ok)
+			return -n;
+	}
 	if (name.startsWith(QLatin1String("arg_")))
-		return name.mid(4).toLongLong();
+	{
+		const int64_t n = name.mid(4).toLongLong(&ok);
+		if (ok)
+			return n;
+	}
 	bad(QObject::tr("%1 is not a local or an argument").arg(name));
 }
 
@@ -100,7 +109,17 @@ public:
 	{
 		for (const S &s : body)
 			if (s->kind == Stmt::Decl)
+			{
+				line_ = s->line;
 				declare(s);
+			}
+		if (sigs_)
+			for (const S &s : body)
+				if (s->kind == Stmt::Decl && s->lhs != QLatin1String("frame"))
+				{
+					line_ = s->line;
+					checkPlaces(s);
+				}
 		if (frame_ >= 0)
 		{
 			byte(0x5a);
@@ -158,7 +177,71 @@ private:
 	int lret_ = -1;
 public:
 	const Signatures *sigs_ = nullptr;
+	int line_ = 0;			// of the statement being compiled
 private:
+
+	// Declared locals fit in the frame, and all fit the signed byte the instructions hold.
+	void checkPlaces(const S &s)
+	{
+		for (const QString &n : s->text.split(QStringLiteral(", ")))
+		{
+			const int64_t off = offsetOf(n);
+			const int size = varType(n).k == 'b' ? 1 : varType(n).size();
+			if (off < -128 || off > 127)
+				bad(QObject::tr("%1 is too far: a routine reaches 128 bytes of locals and of arguments").arg(n));
+			if (off < 0 && -off > std::max(frame_, 0))
+				bad(QObject::tr("%1 is outside the frame: write `frame %2;` or more").arg(n).arg(-off));
+			if (off < 0 && off + size > 0)
+				bad(QObject::tr("%1 takes %2 bytes, so it must be local_%2 or higher").arg(n).arg(size));
+			if (off > 0 && off < 6)
+				bad(QObject::tr("%1 is not an argument: the first is arg_6").arg(n));
+		}
+	}
+
+	// A name the text uses must be declared; its type decides the code.
+	void known(const QString &name) const
+	{
+		// (arg_0 is no argument, but a shipped routine reads it.)
+		if (sigs_ && !vars_.contains(name) && name != QLatin1String("arg_0"))
+		{
+			offsetOf(name);
+			bad(QObject::tr("%1 is not declared: add a line such as `int %1;` at the top of the routine").arg(name));
+		}
+	}
+
+	// A place whose address is used needs no declaration, but a local must be in the frame.
+	void inFrame(int off, const QString &name) const
+	{
+		if (sigs_ && off < 0 && -off > std::max(frame_, 0))
+			bad(QObject::tr("%1 is outside the frame: write `frame %2;` or more").arg(name).arg(-off));
+	}
+
+	// A value must take the bytes its place does.
+	void fits(const E &e, const Ty &got, int size, const QString &place) const
+	{
+		if (!sigs_ || got.size() == size)
+			return;
+		if (got.size() == 4 && size == 2)
+			bad(QObject::tr("%1 takes a word and %2 is a long: write (int)").arg(place, fmt(e)));
+		if (got.size() == 2 && size == 4)
+			bad(QObject::tr("%1 takes a long and %2 is a word: write (long)").arg(place, fmt(e)));
+		bad(QObject::tr("%1 takes %2 bytes and %3 has %4").arg(place).arg(size).arg(fmt(e)).arg(got.size()));
+	}
+
+	// The routine a call or a spawn names is there, and gets the arguments its code reaches.
+	void checkCall(const QString &target, int bytes) const
+	{
+		if (!sigs_)
+			return;
+		const auto it = sigs_->routines.constFind(target);
+		if (it == sigs_->routines.constEnd())
+			bad(QObject::tr("there is no routine %1").arg(target));
+		const int most = std::max(it->needs, it->passed);
+		if (bytes < it->needs)
+			bad(QObject::tr("%1 needs %2 bytes of arguments and gets %3 (a word is 2, a long or a pointer 4)").arg(target).arg(it->needs).arg(bytes));
+		if (bytes > most)
+			bad(QObject::tr("%1 takes %2 bytes of arguments and gets %3 (a word is 2, a long or a pointer 4)").arg(target).arg(most).arg(bytes));
+	}
 
 	void declare(const S &s)
 	{
@@ -297,6 +380,8 @@ private:
 				dword(e->v);
 				return ty('l');
 			}
+			if (sigs_ && (e->v < -32768 || e->v > 65535))
+				bad(QObject::tr("%1 does not fit a word").arg(e->v));
 			if (e->s != QLatin1String("word") && e->v >= -128 && e->v <= 127)
 			{
 				byte(0x0a);
@@ -320,6 +405,7 @@ private:
 				byte(want.isLong() ? 0x5f : 0x5e);
 				return want.isLong() ? ty('l') : ty('i');
 			}
+			known(e->s);
 			Ty t = varType(e->s);
 			const int off = int(offsetOf(e->s));
 			// The first word of a block of bytes, or a list's handle where no copy is made.
@@ -367,6 +453,14 @@ private:
 				byte(0x61);
 				return ty('i');
 			}
+			if (e->k[0]->kind == Expr::Var && varType(e->k[0]->s).k == 's')
+			{
+				// A string variable's own string: loading it would make a copy nothing frees.
+				known(e->k[0]->s);
+				byte(0x69);
+				byte(int(offsetOf(e->k[0]->s)));
+				return ty('p');
+			}
 			value(e->k[0]);
 			byte(0x6b);
 			return ty('p');
@@ -380,6 +474,7 @@ private:
 			const E &v = e->k[0];
 			if (v->kind != Expr::Var)
 				bad(QObject::tr("& of what is not a variable"));
+			inFrame(int(offsetOf(v->s)), v->s);
 			byte(varType(v->s).k == 's' ? 0x69 : 0x4b);
 			byte(int(offsetOf(v->s)));
 			return ty('p');
@@ -465,8 +560,8 @@ private:
 			bad(QObject::tr("unknown operator '%1'").arg(op));
 		const bool isLong = (ta.isLong() || tb.isLong() || (want.isLong() && !isTest(op))) && op != QLatin1String("&")
 			&& op != QLatin1String("|");
-		value(e->k[0], isLong ? ty('l') : ty('i'));
-		value(e->k[1], isLong ? ty('l') : ty('i'));
+		for (const E &k : e->k)
+			fits(k, value(k, isLong ? ty('l') : ty('i')), isLong ? 4 : 2, QStringLiteral("'%1'").arg(op));
 		byte(ops[op] + (isLong ? 1 : 0));
 		return isLong && !isTest(op) ? ty('l') : ty('i');
 	}
@@ -568,6 +663,8 @@ private:
 				continue;
 			}
 			const Ty t = value(a, k < size_t(want.size()) ? want[k] : typeOf(a));
+			if (k < size_t(want.size()))
+				fits(a, t, want[k].size(), QObject::tr("argument %1").arg(k + 1));
 			depth += t.size();
 			ownAt.insert(int(k), depth);
 		}
@@ -620,7 +717,12 @@ private:
 				want << typeOf(a);
 			all << want;
 			int hoisted = 0;
+			if (sigs_ && e->k.empty())
+				bad(QObject::tr("a spawn's first argument is the object it runs for (0 for none)"));
 			pushed = arguments(e->k, all, &hoisted) - 4;
+			checkCall(target, pushed - hoisted + 4);
+			if (sigs_ && sigs_->routines.value(target).borrows)
+				bad(QObject::tr("%1 runs after this routine has freed the string or list it is given: declare it `own` there").arg(target));
 			below_ = nullptr;
 			freeAfter = [=] { freeArguments(args, want); };
 			byte(0x57);
@@ -635,7 +737,9 @@ private:
 			QVector<Ty> want;
 			for (const E &a : e->k)
 				want << typeOf(a);
-			pushed = arguments(e->k, want);
+			int hoisted = 0;
+			pushed = arguments(e->k, want, &hoisted);
+			checkCall(e->s, pushed - hoisted);
 			byte(0x11);
 			word(e->s.section(QStringLiteral("::"), 0, 0).toInt());
 			word(e->s.section(QStringLiteral("::"), 1, 1).toInt(nullptr, 16));
@@ -647,6 +751,10 @@ private:
 			const int n = chooseIntrinsic(e);
 			if (n < 0)
 				bad(QObject::tr("unknown routine %1").arg(e->s));
+			if (sigs_ && intrinsicArgs(n).size() != int(e->k.size()))
+				bad(QObject::tr("%1 takes %2 arguments%3 and gets %4: %5").arg(e->s).arg(intrinsicArgs(n).size())
+					.arg(Ucode::intrinsic(n)->member ? QObject::tr(", its object first,") : QString()).arg(e->k.size())
+					.arg(QString::fromLatin1(Ucode::intrinsic(n)->name)));
 			pushed = arguments(e->k, intrinsicArgs(n));
 			byte(0x0f);
 			byte(Ucode::intrinsicArgBytes(n));
@@ -736,12 +844,16 @@ private:
 			byte(t.size());
 			return;
 		}
+		known(lhs);
 		Ty t = varType(lhs);
 		const int off = int(offsetOf(lhs));
 		// A word or long put in the first part of a block of bytes.
 		if (t.k == 'B' && typeOf(s->expr).size() != t.n && typeOf(s->expr).k != 'B')
 			t = typeOf(s->expr).isLong() ? ty('l') : ty('i');
-		value(s->expr, t.k == 'b' ? ty('i') : t);
+		const Ty got = value(s->expr, t.k == 'b' ? ty('i') : t);
+		fits(s->expr, got, t.k == 'b' ? 2 : t.size(), lhs);
+		if (sigs_ && s->expr->kind == Expr::Str && t.k != 's')
+			bad(QObject::tr("%1 is not declared a string").arg(lhs));
 		if (t.k == 's' || t.k == 'S' || t.k == 'L')
 		{
 			byte(t.k == 's' ? 0x62 : t.k == 'S' ? 0x63 : 0x64);
@@ -761,6 +873,7 @@ private:
 		// A value the statement before left on the stack (push x;), for a reference to it.
 		left_ = justLeft_;
 		justLeft_ = nullptr;
+		line_ = s->line;
 		switch (s->kind)
 		{
 		case Stmt::Decl:
@@ -797,6 +910,14 @@ private:
 				if (loops_.isEmpty())
 					bad(QObject::tr("continue outside a loop"));
 				jump(0x52, loops_.last().start);
+			}
+			else if (s->text.startsWith(QLatin1String("if (!")) && s->cond)
+			{
+				// A second way out of a loop.
+				if (loops_.isEmpty())
+					bad(QObject::tr("break outside a loop"));
+				test(s->cond);
+				jump(0x51, loops_.last().exit);
 			}
 			else
 				bad(QObject::tr("cannot compile '%1'").arg(s->text));
@@ -838,7 +959,7 @@ private:
 			break;
 		case Stmt::If:
 		{
-			value(s->cond);
+			test(s->cond);
 			const int lelse = newLabel(), lend = newLabel();
 			jump(0x51, lelse);
 			block(s->a);
@@ -859,12 +980,21 @@ private:
 		}
 	}
 
+	// A test for a branch, which takes a word.
+	void test(const E &e)
+	{
+		const Ty t = value(e);
+		if (sigs_ && t.size() != 2)
+			bad(QObject::tr("a test is a word: compare %1 with something").arg(fmt(e)));
+	}
+
 	void loop(const S &s)
 	{
 		LoopLabels l{newLabel(), newLabel(), newLabel()};
 		const bool search = !s->each && s->cond && s->cond->kind == Expr::Call && s->cond->s.startsWith(QLatin1String("search_"));
 		if (s->each)
 		{
+			known(s->lhs);
 			const Ty lt = value(s->cond);
 			byte(0x0b);
 			word(0xffff);
@@ -888,6 +1018,9 @@ private:
 			static const QHash<QString, int> kinds{{"search_area", 2}, {"search_area_deep", 3}, {"search_container", 4},
 				{"search_container_deep", 5}, {"search_on_top_of", 6}};
 			const E &c = s->cond;
+			if (sigs_ && (c->k.size() < 2 || (!kinds.contains(c->s) && c->s.mid(7).toInt() == 0)))
+				bad(QObject::tr("%1 is not a search").arg(fmt(c)));
+			inFrame(int(c->v), Ucast::varNameOf(c->v));
 			int tokens = 0;
 			for (size_t k = 2; k < c->k.size(); k++)
 				tokens += value(c->k[k]).size();
@@ -920,7 +1053,8 @@ private:
 			loops_.append(l);
 			block(s->pre);
 			loops_.removeLast();
-			value(s->cond);
+			line_ = s->cond && s->line ? s->line : line_;
+			test(s->cond);
 			jump(0x51, l.exit);
 		}
 		loops_.append(l);
@@ -934,6 +1068,74 @@ private:
 
 }
 
+QString routineKey(int classId, int offset)
+{
+	return QStringLiteral("%1::%2").arg(classId).arg(offset, 4, 16, QLatin1Char('0'));
+}
+
+int argumentBytes(const Block &body)
+{
+	int most = 0;
+	try
+	{
+		for (const S &s : body)
+		{
+			if (s->kind != Stmt::Decl || s->lhs == QLatin1String("frame"))
+				continue;
+			const Ty t = parseType(s->lhs.startsWith(QLatin1String("own")) ? s->lhs.section(QChar(' '), 1) : s->lhs);
+			for (const QString &n : s->text.split(QStringLiteral(", ")))
+				if (const int64_t off = offsetOf(n); off >= 6)
+					most = std::max(most, int(off) + t.size() - 6);
+		}
+	}
+	catch (const Bad &)
+	{
+		// compile says what is wrong with the declaration.
+	}
+	return most;
+}
+
+int localBytes(const Block &body)
+{
+	int most = 0;
+	for (const S &s : body)
+		if (s->kind == Stmt::Decl && s->lhs != QLatin1String("frame"))
+			for (const QString &n : s->text.split(QStringLiteral(", ")))
+				if (n.startsWith(QLatin1String("local_")))
+					most = std::max(most, n.mid(6).toInt());
+	return most;
+}
+
+bool borrows(const Block &body)
+{
+	for (const S &s : body)
+		if (s->kind == Stmt::Decl && (s->lhs.startsWith(QLatin1String("string")) || s->lhs.startsWith(QLatin1String("list")))
+			&& s->text.contains(QLatin1String("arg_")))
+			return true;
+	return false;
+}
+
+// The argument bytes an instruction reaches, as Signatures::Args::needs.
+static int reaches(const Ucasm::Insn &i)
+{
+	int size = 0;
+	switch (i.op)
+	{
+	case 0x00: case 0x01: case 0x3e: case 0x3f: case 0x41: case 0x43: case 0x42: case 0x62: case 0x63: case 0x64:
+		size = 2;
+		break;
+	case 0x02: case 0x40:
+		size = 4;
+		break;
+	case 0x03: case 0x45:
+		size = int(i.args[1]);
+		break;
+	default:
+		return 0;
+	}
+	return i.args[0] >= 6 ? int(i.args[0]) + size - 6 : 0;
+}
+
 Signatures signatures(const Usecode &u)
 {
 	Signatures s;
@@ -945,8 +1147,34 @@ Signatures signatures(const Usecode &u)
 		QVector<Ucasm::Insn> v;
 		if (!Ucasm::decodeInsns(u.record(k).mid(12), &v, nullptr))
 			continue;
+		QString routine;
 		for (int i = 0; i < v.size(); i++)
 		{
+			if (routine.isEmpty())
+			{
+				routine = routineKey(k, v[i].at);
+				s.routines[routine];
+			}
+			Signatures::Args &own = s.routines[routine];
+			own.needs = std::max(own.needs, reaches(v[i]));
+			if (v[i].op == 0x79)
+				routine.clear();
+			if (v[i].op == 0x57)
+			{
+				int &p = s.routines[routineKey(int(v[i].args[2]), int(v[i].args[3]))].passed;
+				p = std::max(p, int(v[i].args[0]) + 4);
+			}
+			if (v[i].op == 0x11)
+			{
+				int j = i + 1;
+				while (j < v.size() && v[j].name.startsWith(QLatin1String("free_")))
+					j++;
+				if (j < v.size() && v[j].op == 0x6e)
+				{
+					int &p = s.routines[routineKey(int(v[i].args[0]), int(v[i].args[1]))].passed;
+					p = std::max(p, int(-v[j].args[0]));
+				}
+			}
 			QString key;
 			if (v[i].op == 0x0f)
 				key = QStringLiteral("i:%1").arg(v[i].args[1]);
@@ -961,6 +1189,10 @@ Signatures signatures(const Usecode &u)
 				seen[key][v[j].op]++;
 		}
 	}
+	// A few shipped routines read a byte past what they are given: what is passed is right.
+	for (Signatures::Args &a : s.routines)
+		if (a.passed > 0)
+			a.needs = std::min(a.needs, a.passed);
 	for (auto it = seen.cbegin(); it != seen.cend(); ++it)
 	{
 		int best = 0, bestN = -1;
@@ -975,18 +1207,20 @@ Signatures signatures(const Usecode &u)
 	return s;
 }
 
-QByteArray compile(const Block &body, const Signatures *sigs, QString *error)
+QByteArray compile(const Block &body, const Signatures *sigs, QString *error, int *line)
 {
+	Comp c;
+	c.sigs_ = sigs;
 	try
 	{
-		Comp c;
-		c.sigs_ = sigs;
 		return c.run(body);
 	}
 	catch (const Bad &b)
 	{
 		if (error)
 			*error = b.why;
+		if (line)
+			*line = c.line_;
 		return QByteArray();
 	}
 }

@@ -46,6 +46,7 @@
 #include "ui/spriteeditor.h"
 #include "ui/shapebrowser.h"
 #include "ui/translatedialog.h"
+#include "ui/usecodesource.h"
 #include "ui/usecodeview.h"
 
 enum { MapColumn, NameColumn, ItemsColumn, ExitsColumn, PeopleColumn };
@@ -236,6 +237,16 @@ MainWindow::MainWindow()
 		view_->update();
 		updateTitle();
 	});
+	// Scripts: names, transitions and who uses a flag are read from them.
+	usecodeView_->setEditor(editor_);
+	connect(editor_, &Editor::usecodeChanged, this, [this] {
+		usecodeView_->usecodeChanged();
+		graphStale_ = true;
+		flags_->reload();
+		panel_->refresh();
+		view_->update();
+		updateTitle();
+	});
 	connect(editor_, &Editor::refused, this, [this](const QString &why) {
 		statusBar()->showMessage(why, 10000);
 	});
@@ -379,6 +390,20 @@ void MainWindow::showSearch(const QString &query)
 
 bool MainWindow::askToSave(const QString &before)
 {
+	if (world_ && usecodeView_->sourceChanged())
+	{
+		const auto typed = QMessageBox::question(this, tr("U8 Editor"),
+			tr("The usecode text of class %1 was changed and not applied. Apply it before %2?")
+				.arg(usecodeView_->source()->currentClass()).arg(before),
+			QMessageBox::Apply | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Apply);
+		if (typed == QMessageBox::Discard)
+			usecodeView_->source()->revert();
+		else if (typed != QMessageBox::Apply || !usecodeView_->source()->apply())
+		{
+			tabs_->setCurrentWidget(usecodeView_);
+			return false;
+		}
+	}
 	if (!world_ || !world_->dirty())
 		return true;
 	const auto answer = QMessageBox::question(this, tr("U8 Editor"),
@@ -1154,6 +1179,14 @@ void MainWindow::showDetails(int map, int item)
 
 bool MainWindow::save()
 {
+	// Text typed in the usecode's Source page is part of what is saved.
+	if (world_ && usecodeView_->sourceChanged() && !usecodeView_->source()->apply())
+	{
+		tabs_->setCurrentWidget(usecodeView_);
+		usecodeView_->setSourceMode(true);
+		statusBar()->showMessage(tr("Not saved: the usecode text has something to put right."), 10000);
+		return false;
+	}
 	if (!world_ || !world_->dirty())
 	{
 		statusBar()->showMessage(tr("Nothing to save."), 4000);
@@ -1182,7 +1215,7 @@ void MainWindow::testInPort()
 {
 	if (!world_)
 		return;
-	if (world_->dirty() && !askToSave(tr("testing")))
+	if ((world_->dirty() || usecodeView_->sourceChanged()) && !askToSave(tr("testing")))
 		return;
 	if (world_->dirty())
 		return;

@@ -1,7 +1,5 @@
 #include "data/usecode.h"
 
-#include <QFile>
-
 #include <algorithm>
 #include <functional>
 
@@ -10,17 +8,23 @@
 
 bool Usecode::load(const QString &path, QString *error)
 {
+	Flex check;	// says what is wrong with a file that cannot be read
+	if (!check.load(path, error))
+		return false;
+	return setData(check.bytes(), error);
+}
+
+bool Usecode::setData(const QByteArray &file, QString *error)
+{
 	names_.clear();
 	events_.clear();
 	teleports_.clear();
 	flagUses_.clear();
 	entries_.clear();
 	strings_.clear();
-	if (!flex_.load(path, error))
+	if (!flex_.setData(file, QStringLiteral("EUSECODE.FLX"), error))
 		return false;
-	QFile f(path);
-	if (f.open(QIODevice::ReadOnly))
-		file_ = f.readAll();
+	file_ = file;
 	const char *n = flex_.data(1);
 	int size = flex_.size(1);
 	// The overload table: 13 bytes a class, the events it handles (32 bits) and its name.

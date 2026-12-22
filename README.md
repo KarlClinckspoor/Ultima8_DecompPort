@@ -75,8 +75,10 @@ window on the right.*
 - **Names are computed, not stored.** They come from running the item's usecode in a copy of the
   interpreter, so a few items fall back to their shape's name or their usecode class.
 - **The usecode scan reads bytes, not decoded code**, and keeps only calls whose arguments are all
-  constants: transitions made by computed calls are not drawn. The usecode view is read-only; the
-  editor does not change usecode.
+  constants: transitions made by computed calls are not drawn.
+- **Usecode** is edited as C-like text, but 17 routines are only shown as assembly and cannot be
+  changed, and a class cannot be made for a shape that has none. After changing usecode, start a
+  new game: a saved game remembers running scripts by their place in the code.
 - **Weapon, armour and monster tables** are found by what editing leaves alone, so they work on the
   retail U8.EXE and may not on a differently patched one.
 - **No sound or music editing.** Music is chosen by MUSIC items on the map, which can be placed.

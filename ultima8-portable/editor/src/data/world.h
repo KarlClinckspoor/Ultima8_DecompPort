@@ -170,6 +170,8 @@ public:
 	// Puts new frames in a shape (U8SHAPES.FLX); false, with error, when they cannot be written.
 	bool setShapeFrames(int shape, const QVector<Frame> &frames, QString *error);
 	const Usecode &usecode() const { return usecode_; }
+	// Puts another EUSECODE.FLX (Uclink's) in place of the one loaded.
+	bool setUsecodeFile(const QByteArray &file, QString *error);
 	const MapData &map(int n) const;
 	QVector<int> mapNumbers() const;	// maps with any items
 	const QVector<Transition> &transitions() const;
@@ -243,6 +245,8 @@ private:
 	bool typesDirty_ = false;
 	bool shapesDirty_ = false;
 	bool globsDirty_ = false;
+	QString usecodePath_;
+	QByteArray usecodeSaved_;	// as the file on the disk has it
 	Usecode usecode_;
 	Flex globs_;
 	QByteArray fixedFile_;

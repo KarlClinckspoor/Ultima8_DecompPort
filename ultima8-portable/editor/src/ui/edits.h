@@ -69,6 +69,9 @@ public:
 	void editFlag(int bit, int width, int value);
 	// A shape's TYPEFLAG.DAT record: its size and flags, for every item of it.
 	void editShapeType(int shape, const TypeInfo &after, const QString &what);
+	// EUSECODE.FLX with a class changed (Uclink::apply's file).
+	bool editUsecode(int classId, const QByteArray &after, const QString &what);
+	void notifyUsecode(int classId) { emit usecodeChanged(classId); }
 	void notifyShape(int shape) { emit shapeChanged(shape); }
 	// A shape's frames (U8SHAPES.FLX); false (after saying why) when they cannot be written.
 	bool editShapeFrames(int shape, const QVector<Frame> &after, const QString &what);
@@ -90,6 +93,7 @@ signals:
 	void tablesChanged();
 	void flagChanged(int bit);
 	void shapeChanged(int shape);
+	void usecodeChanged(int classId);
 	void refused(const QString &why);
 
 private:

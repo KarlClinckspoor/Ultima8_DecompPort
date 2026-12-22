@@ -46,6 +46,8 @@ class Usecode
 {
 public:
 	bool load(const QString &path, QString *error);
+	// The same from the file's bytes.
+	bool setData(const QByteArray &file, QString *error);
 	QString className(int classId) const;
 	bool hasClass(int classId) const;
 	const QVector<UsecodeTeleport> &teleports() const { return teleports_; }

@@ -20,6 +20,16 @@ folder:
 | `groupEdits` | moving, flipping, copying and deleting several items, each one step to undo |
 | `doorsAndKeys` | KEYRING's rule over the whole game; `key:` and `is:door` searches |
 | `picking` | the right-click list's order; X-ray passing over faded items |
+| `usecodeGenerate` | every routine that decompiles, compiled from its text, gives the shipped bytes |
+| `usecodeUnchanged` | every class's text put back unchanged gives the file it came from |
+| `usecodeStrings` | a string made longer gives the same file as the translation builder, which moves code its own way |
+| `usecodePadded` | a statement that does nothing in every routine: all code moves and still says and does the same |
+| `usecodeEdited` | new code, a new routine and a new event, run by the editor's machine, undone, saved |
+| `usecodeMistakes` | what is wrong is refused, on its line |
+| `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
+
+`U8_PADDED_OUT=<file>` makes `usecodePadded` write its usecode. Put in a copy of the game folder, the
+replay sessions (`tests/replay`) played by the port on it must give the same results as on the original.
 
 Gaps: no test runs without the game data; the drawing is never compared with what it should look
 like; the right-click menu, the rubber band, the keys, the Item window's fields and Nudge, the

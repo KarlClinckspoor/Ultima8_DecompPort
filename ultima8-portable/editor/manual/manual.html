@@ -500,6 +500,59 @@ from the left, labelled with the flag (and its name, when it has one in the Flag
 writes one has a <span style="color:#46d264">green arrow going out</span> to the right.</p>
 <p>Wheel to zoom, drag to move, <code>0</code> to fit, <code>1</code> for actual size. Double-click a line
 to follow it: a call or spawn opens that class, a flag the Flags tab, a branch its target box.</p>
+<h3>Changing it: the source</h3>
+<p><b>Source</b> (beside Graph) shows the class as text in a C-like language, to read and to change.
+<b>Check</b> compiles the text and lists what is wrong, by line (click one to go there).
+<b>Apply</b> (Ctrl+Return) compiles it and puts it in the game's usecode as one step to undo; File &gt;
+Save writes <code>USECODE/EUSECODE.FLX</code> (the original is kept beside it as
+<code>EUSECODE.FLX.orig</code>). Only the routines you changed are compiled: the rest keep their
+bytes. When code moves, the calls to it from every class are put right.</p>
+<pre>
+routine look {    // 0080
+    long arg_6;
+    int local_2;
+    local_2 = Item::getQuality(arg_6);
+    if (local_2 == 0) {
+        await Item::bark(arg_6, (ptr)"key blank ");
+    } else if (flag[41]) {
+        82::greet(arg_6);
+    }
+}
+
+routine greet {
+    long arg_6;
+    Item::bark(arg_6, (ptr)"a new routine");
+}
+</pre>
+<ul>
+<li>One statement a line, ending in <code>;</code>. A block opens with <code>{</code> at the end of
+its line and closes with <code>}</code> on its own. <code>//</code> starts a comment; comments are
+not kept, since the text is made from the game's code each time.</li>
+<li>The <code>// 0080</code> after a routine's name says which routine it is: leave it. A routine
+<b>without</b> one is new. Named after an event (<code>look</code>, <code>use</code>, <code>hatch</code>...)
+it makes the class answer that event; with any other name it is called by the class's number and its
+name, <code>82::greet(...)</code>. A routine can be emptied, not taken away.</li>
+<li>Names say where a thing is: <code>local_4</code> starts 4 bytes down in the routine's own space,
+<code>arg_6</code> is the first argument. Declare them at the top: <code>int</code> and
+<code>string</code> take 2 bytes, <code>long</code> 4, so two ints are <code>local_2</code> and
+<code>local_4</code>, and a long after them <code>local_8</code>. <code>frame N;</code> is the bytes of
+locals in all: raise it when you add one, or leave the line out and it is worked out.</li>
+<li>An event's <code>long arg_6;</code> is the item it runs for: give it to <code>Item::</code> and
+<code>Npc::</code> calls as their first argument.</li>
+<li><code>spawn class::routine(item, ...)</code> starts a routine and goes on at once;
+<code>await</code> before it, or before a call that starts something (<code>Item::bark</code>), waits for
+it to end. A spawned routine that is given a string declares it <code>own string arg_10;</code>.</li>
+<li><code>flag[41]</code> is a global flag, <code>flag[40:3]</code> one of 3 bits.</li>
+<li>In a string, <code>\"</code> and <code>\\</code> stand for themselves and <code>\x82</code> for a
+character of the game's font by its number.</li>
+<li>A few routines (17 in the English game) are shown as <code>asm routine</code>: the language
+cannot say what they do yet, and they cannot be changed here.</li>
+</ul>
+<p>The game gives a script 200 bytes for all it holds at once, its locals and what it is working on,
+and a class can have 64K. A saved game remembers scripts that were running by their place in the
+code, so after changing usecode it is safest to start a new game; an older save may go wrong
+if a changed class was running in it.</p>
+<h3>The machine</h3>
 <p>The usecode is a stack machine: values are pushed, operations take them off and push their
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push
 result" or "push temp". <span style="color:#b0702c" title="Inferred: the names of a few opcodes (give heap, set process info, exclusive) are read from what the interpreter does with them, which is not always plain.">The editor's names for a few rarely used

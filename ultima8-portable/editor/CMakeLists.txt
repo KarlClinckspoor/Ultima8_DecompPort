@@ -45,6 +45,8 @@ add_library(u8edit_core STATIC
 	src/data/uccomp.cpp
 	src/data/uccomp.h
 	src/data/ucgen.cpp
+	src/data/uclink.cpp
+	src/data/uclink.h
 	src/data/ucgen.h
 	src/data/ucparse.cpp
 	src/data/ucparse.h
@@ -95,6 +97,8 @@ add_library(u8edit_core STATIC
 	src/ui/translatedialog.h
 	src/ui/usecodegraph.cpp
 	src/ui/usecodegraph.h
+	src/ui/usecodesource.cpp
+	src/ui/usecodesource.h
 	src/ui/usecodeview.cpp
 	src/ui/usecodeview.h
 )

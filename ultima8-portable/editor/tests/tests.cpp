@@ -28,16 +28,22 @@
 #include "ui/shapetype.h"
 #include "data/sprites.h"
 #include "ui/manualview.h"
+#include "ui/usecodesource.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
 #include "data/ucasm.h"
 #include "data/ucdecomp.h"
 #include "data/uccomp.h"
+#include "data/uclink.h"
 #include "data/ucgen.h"
 #include "data/ucparse.h"
 
 #include <QGraphicsScene>
+#include <QPlainTextEdit>
+#include <QListWidget>
 #include <QPainter>
+#include <QSignalSpy>
+#include <QRegularExpression>
 #include "data/disasm.h"
 #include "data/ucode.h"
 
@@ -126,6 +132,12 @@ private slots:
 	void usecodeAssembly();
 	void usecodeDecompile();
 	void usecodeGenerate();
+	void usecodeUnchanged();
+	void usecodeStrings();
+	void usecodePadded();
+	void usecodeEdited();
+	void usecodeMistakes();
+	void usecodeSourcePage();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -891,6 +903,441 @@ void Tests::usecodeGenerate()
 	qInfo("by rules from the text: %d of %d routines compile to the shipped bytes; first differences:\n    %s", byRules, total,
 		qPrintable(rlines.join(QStringLiteral("\n    "))));
 	QCOMPARE(byRules, total);
+}
+
+// Every class's text put back as it was printed, and with only its spacing and comments changed,
+// gives the file it came from.
+void Tests::usecodeUnchanged()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		QString text = Ucdecomp::classText(u.record(k), k, &u, &error);
+		if (k % 2)
+			text.replace(QStringLiteral(";\n"), QStringLiteral(";  // a note\n\n"));
+		const bool ok = Uclink::apply(u, k, text, &r, &problems);
+		QVERIFY2(ok, qPrintable(QStringLiteral("class %1 line %2: %3").arg(k).arg(problems.value(0).line).arg(problems.value(0).text)));
+		QVERIFY(r.changed.isEmpty() && r.added.isEmpty());
+		QVERIFY(r.file == u.file());
+	}
+}
+
+// Strings made longer in the text give the same file, byte for byte, as Language::rebuildUsecode,
+// which moves code its own way: in classes that others call, and in one of over 50K.
+void Tests::usecodeStrings()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	const auto all = Language::usecodeStrings(u.file(), &error);
+	int tried = 0;
+	bool moved = false;
+	for (int k : {int(DoorInfo::KeyShape), 1026, 1049, 1404, 1409, 1427, 1429})
+	{
+		if (!u.hasClass(k))
+			continue;
+		const QString text = Ucdecomp::classText(u.record(k), k, &u, &error);
+		// The first string a lifted routine has that is there once: assembly cannot be changed.
+		const auto strings = all.value(k);
+		for (int n = 0; n < strings.size(); n++)
+		{
+			const QString quoted = Ucast::fmt(Ucast::str(strings[n]));
+			if (strings[n].size() < 4 || strings.count(strings[n]) != 1 || text.count(quoted) != 1)
+				continue;
+			const QString before = text.left(text.indexOf(quoted));
+			if (before.lastIndexOf(QStringLiteral("\nasm routine ")) > before.lastIndexOf(QStringLiteral("\nroutine ")))
+				continue;
+			QString edited = text;
+			QByteArray longer = strings[n] + " and \"more\" \\ of it";
+			edited.replace(quoted, QStringLiteral("\"%1 and \\\"more\\\" \\\\ of it\"").arg(quoted.mid(1, quoted.size() - 2)));
+			Uclink::Result r;
+			QVector<Uclink::Problem> problems;
+			QVERIFY2(Uclink::apply(u, k, edited, &r, &problems), qPrintable(QStringLiteral("class %1 line %2: %3").arg(k)
+				.arg(problems.value(0).line).arg(problems.value(0).text)));
+			QCOMPARE(r.changed.size(), 1);
+			QCOMPARE(r.sizeAfter - r.sizeBefore, int(longer.size() - strings[n].size()));
+			moved |= r.references > 0;
+			auto given = strings;
+			given[n] = longer;
+			const QByteArray other = Language::rebuildUsecode(u.file(), {{k, given}}, &error);
+			QVERIFY2(!other.isEmpty(), qPrintable(error));
+			QVERIFY2(r.file == other, qPrintable(QStringLiteral("class %1: the two files differ").arg(k)));
+			tried++;
+			break;
+		}
+	}
+	QVERIFY(tried >= 4);
+	QVERIFY(moved);
+}
+
+// A statement that does nothing put in every routine: all the code moves, in every class, and
+// everything still means the same. U8_PADDED_OUT=<file> writes the usecode, to play the game with.
+void Tests::usecodePadded()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	const Uccomp::Signatures sigs = Uccomp::signatures(u);
+	const QString pad = QStringLiteral("    if (pid == 0) {\n        return;\n    }\n");
+	static const QRegularExpression decls(QStringLiteral("^(    (frame|own|byte|int|long|string|strings|list|bytes)\\b[^=(]*;\n)*"));
+	QHash<int, QVector<Uclink::Piece>> pieces;
+	int count = 0;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		QVector<Ucdecomp::Routine> routines;
+		QVERIFY(Ucdecomp::decompile(u.record(k), k, &routines, &error));
+		for (const Ucdecomp::Routine &r : routines)
+		{
+			if (!r.lifted)
+				continue;
+			QString text = r.text + QChar('\n');
+			text.insert(decls.match(text).capturedLength(), pad);
+			Ucast::Block tree;
+			int line = 0;
+			QVERIFY2(Ucparse::parseBlock(text, &tree, &error, &line), qPrintable(error));
+			Uclink::Piece p;
+			p.start = r.start;
+			p.code = Uccomp::compile(tree, &sigs, &error, &line);
+			QVERIFY2(!p.code.isEmpty(), qPrintable(QStringLiteral("%1::%2 line %3: %4").arg(k).arg(r.start, 4, 16, QChar('0')).arg(line).arg(error)));
+			QVERIFY(p.code.size() > r.end - r.start);
+			pieces[k].append(p);
+			count++;
+		}
+	}
+	int references = 0;
+	const QByteArray file = Uclink::relink(u, pieces, &references, &error);
+	QVERIFY2(!file.isEmpty(), qPrintable(error));
+	qInfo("%d routines padded, %d calls and spawns moved, %d bytes more", count, references, int(file.size() - u.file().size()));
+	if (qEnvironmentVariableIsSet("U8_PADDED_OUT"))
+	{
+		QFile f(qEnvironmentVariable("U8_PADDED_OUT"));
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write(file);
+	}
+	Usecode padded;
+	QVERIFY2(padded.setData(file, &error), qPrintable(error));
+	// Each routine is where the n-th one was, and says the same but for the padding and for
+	// where calls go, which are the same routines by their order.
+	auto order = [](const Usecode &of) {
+		QHash<QString, QString> names;
+		for (int k = 0; k < of.classCount(); k++)
+		{
+			QVector<Ucdecomp::Routine> rs;
+			if (of.hasClass(k) && Ucdecomp::decompile(of.record(k), k, &rs, nullptr))
+				for (int n = 0; n < rs.size(); n++)
+					names.insert(Uccomp::routineKey(k, rs[n].start), QStringLiteral("%1::#%2").arg(k).arg(n));
+		}
+		return names;
+	};
+	const auto oldNames = order(u), newNames = order(padded);
+	QCOMPARE(newNames.size(), oldNames.size());
+	static const QRegularExpression call(QStringLiteral("\\b\\d+::[0-9a-f]{4}\\b"));
+	auto plain = [](const QString &text, const QHash<QString, QString> &names) {
+		QString out;
+		int done = 0;
+		auto it = call.globalMatch(text);
+		while (it.hasNext())
+		{
+			const auto m = it.next();
+			out += text.mid(done, m.capturedStart() - done) + names.value(m.captured(), m.captured());
+			done = int(m.capturedEnd());
+		}
+		return out + text.mid(done);
+	};
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		QVector<Ucdecomp::Routine> a, b;
+		QVERIFY(Ucdecomp::decompile(u.record(k), k, &a, &error));
+		QVERIFY(Ucdecomp::decompile(padded.record(k), k, &b, &error));
+		QCOMPARE(b.size(), a.size());
+		for (int e = 0; e < Ucode::EventCount; e++)
+			QCOMPARE(padded.eventOffset(k, e) != 0, u.eventOffset(k, e) != 0);
+		for (int n = 0; n < a.size(); n++)
+		{
+			if (!a[n].lifted)
+				continue;
+			QVERIFY2(b[n].lifted, qPrintable(b[n].why));
+			QString was = a[n].text + QChar('\n');
+			was.insert(decls.match(was).capturedLength(), pad);
+			const QString is = plain(b[n].text + QChar('\n'), newNames);
+			QCOMPARE(is, plain(was, oldNames));
+		}
+	}
+	// The look routines run and give every name they gave.
+	QVector<QPair<int, int>> items;
+	QStringList before;
+	for (int m : {1, 3, 5, 39})
+		for (int i = 0; i < int(w.map(m).items.size()); i++)
+			if (w.map(m).items[i].source != MapItem::Glob)
+			{
+				items.append({m, i});
+				before << w.itemName(m, w.map(m).items[i]);
+			}
+	QVERIFY(w.setUsecodeFile(file, &error));
+	for (int i = 0; i < items.size(); i++)
+		QCOMPARE(w.itemName(items[i].first, w.map(items[i].first).items[items[i].second]), before[i]);
+	QVERIFY(before.size() - before.count(QString()) > 100);
+}
+
+// New code: a look routine that tells keys apart with a new local and tests, calling a new
+// routine; a class given an event it did not have. Run by the editor's machine, undone, saved.
+void Tests::usecodeEdited()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const QByteArray original = w.usecode().file();
+	const int key = DoorInfo::KeyShape;
+	QString text = Ucdecomp::classText(w.usecode().record(key), key, &w.usecode(), &error);
+	// look's body made anew; the rest of the class as it is.
+	const int head = text.indexOf(QStringLiteral("routine look {"));
+	QVERIFY(head >= 0);
+	const int from = text.indexOf(QChar('\n'), head) + 1, to = text.indexOf(QStringLiteral("\n}\n"), from) + 1;
+	text.replace(from, to - from, QStringLiteral(
+		"    frame 6;\n"
+		"    long arg_6;\n"
+		"    int local_2, local_4;\n"
+		"    string local_6;\n"
+		"    local_2 = Item::getQuality(arg_6);  // the key's number\n"
+		"    local_4 = 0;\n"
+		"    while (local_4 < 100) {\n"
+		"        local_4 = local_4 + 7;\n"
+		"        if (local_4 > local_2) {\n"
+		"            break;\n"
+		"        }\n"
+		"    }\n"
+		"    if (local_2 == 0) {\n"
+		"        local_6 = \"blank\";\n"
+		"    } else if (local_2 < 20) {\n"
+		"        local_6 = \"low\";\n"
+		"    } else {\n"
+		"        local_6 = \"high\";\n"
+		"    }\n"
+		"    82::say(arg_6, local_6 + \" key\", local_4);\n"));
+	text += QStringLiteral(
+		"\nroutine say {\n"
+		"    long arg_6;\n"
+		"    string arg_10;\n"
+		"    int arg_12;\n"
+		"    if (arg_12 >= 7 && arg_12 <= 105) {\n"
+		"        Item::bark(arg_6, (ptr)arg_10);\n"
+		"    }\n"
+		"}\n");
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	QVERIFY2(Uclink::apply(w.usecode(), key, text, &r, &problems), qPrintable(QStringLiteral("line %1: %2").arg(problems.value(0).line)
+		.arg(problems.value(0).text)));
+	QCOMPARE(r.changed, QStringList{"look"});
+	QCOMPARE(r.added, QStringList{"say"});
+	Editor editor;
+	editor.setWorld(&w);
+	QSignalSpy told(&editor, &Editor::usecodeChanged);
+	QVERIFY(editor.editUsecode(key, r.file, "Edit KEY"));
+	QCOMPARE(told.size(), 1);
+	MapItem it;
+	it.shape = uint16_t(key);
+	auto nameOf = [&](int quality) { it.quality = uint16_t(quality); return w.itemName(3, it); };
+	QString why;
+	it.quality = 0;
+	QVERIFY2(!ItemNames(w, true).look(3, it, &why).isEmpty(), qPrintable(why));
+	QCOMPARE(nameOf(0), QStringLiteral("blank key"));
+	QCOMPARE(nameOf(19), QStringLiteral("low key"));
+	QCOMPARE(nameOf(20), QStringLiteral("high key"));
+	QCOMPARE(nameOf(99), QStringLiteral("high key"));
+
+	// A class without a look event gets one.
+	int plain = -1;
+	for (int k = 1; k < 1024 && plain < 0; k++)
+		if (w.usecode().hasClass(k) && !w.usecode().eventOffset(k, Ucode::EventLook) && w.shapes().type(k).family != FamilyGlobEgg)
+			plain = k;
+	QVERIFY(plain > 0);
+	text = Ucdecomp::classText(w.usecode().record(plain), plain, &w.usecode(), &error)
+		+ QStringLiteral("\nroutine look {\n    long arg_6;\n    Item::bark(arg_6, (ptr)\"a new thing\");\n}\n");
+	QVERIFY2(Uclink::apply(w.usecode(), plain, text, &r, &problems), qPrintable(problems.value(0).text));
+	QVERIFY(editor.editUsecode(plain, r.file, "Edit another"));
+	QVERIFY(w.usecode().eventOffset(plain, Ucode::EventLook) > 0);
+	it.shape = uint16_t(plain);
+	QCOMPARE(nameOf(0), QStringLiteral("a new thing"));
+
+	QVERIFY(w.dirty());
+	QVERIFY(w.pendingFiles().contains("USECODE/EUSECODE.FLX"));
+	const QByteArray edited = w.usecode().file();
+	editor.undo()->undo();
+	editor.undo()->undo();
+	QVERIFY(w.usecode().file() == original);
+	QVERIFY(!w.dirty());
+	editor.undo()->redo();
+	editor.undo()->redo();
+	QVERIFY2(w.save(&error), qPrintable(error));
+	QVERIFY(!w.dirty());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(again.usecode().file() == edited);
+	it.quality = 0;
+	it.shape = uint16_t(key);
+	QCOMPARE(again.itemName(3, it), QStringLiteral("blank key"));
+	QFile kept(find(find(data_, "USECODE"), "EUSECODE.FLX.orig"));
+	QVERIFY(kept.open(QIODevice::ReadOnly));
+	QVERIFY(kept.readAll() == original);
+}
+
+// What is wrong is refused, on its line, and nothing is made.
+void Tests::usecodeMistakes()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const int key = DoorInfo::KeyShape;
+	const QString text = Ucdecomp::classText(w.usecode().record(key), key, &w.usecode(), &error);
+	const int lines = int(text.count(QChar('\n')));
+	struct Case
+	{
+		const char *body;
+		int line;		// of the body; 0: the heading
+		const char *says;
+	};
+	const Case cases[] = {
+		{"frame 2;\nint local_4;\nlocal_4 = 1;\n", 2, "outside the frame"},
+		{"long arg_6;\nspawn 82::keep(arg_6, \"text\");\n}\nroutine keep {\nlong arg_6;\nstring arg_10;\n", 2, "own"},
+		{"frame 2;\nlong arg_6;\nlocal_2 = 1;\n", 3, "not declared"},
+		{"frame 2;\nint local_2;\nlocal_2 = 1\n", 3, "statement"},
+		{"frame 2;\nint local_2;\n\nlocal_2 = (1 + ;\n", 4, "expected"},
+		{"frame 2;\nint local_2;\nif (local_2 == 1) {\nlocal_2 = 2;\n", 0, "not closed"},
+		{"frame 2;\nint local_2;\nlocal_2 = 70000;\n", 3, "fit a word"},
+		{"frame 2;\nlong arg_6;\nint local_2;\nlocal_2 = arg_6;\n", 4, "long"},
+		{"long arg_6;\nif (arg_6) {\nreturn;\n}\n", 2, "test"},
+		{"long arg_6;\nItem::bark(arg_6);\n", 2, "arguments"},
+		{"long arg_6;\nItem::nothing(arg_6);\n", 2, "unknown routine"},
+		{"long arg_6;\nspawn 1404::0001(arg_6);\n", 2, "no routine"},
+		{"long arg_6;\nspawn 1404::15e7(arg_6, 1);\n", 2, "bytes of arguments"},
+		{"break;\n", 1, "outside a loop"},
+		{"long arg_6;\nItem::bark(arg_6, (ptr)\"caf\xc3\xa9\");\n", 2, "by its number"},
+		{"if (1 == 1) {\nint local_2;\n}\n", 2, "top of the routine"},
+	};
+	for (const Case &c : cases)
+	{
+		Uclink::Result r;
+		QVector<Uclink::Problem> problems;
+		const QString body = QString::fromUtf8(c.body);
+		QVERIFY2(!Uclink::apply(w.usecode(), key, text + QStringLiteral("routine test {\n%1}\n").arg(body), &r, &problems), c.body);
+		QCOMPARE(problems.size(), 1);
+		QVERIFY2(problems[0].text.contains(QString::fromLatin1(c.says)), qPrintable(body + problems[0].text));
+		QVERIFY2(problems[0].line == lines + 1 + c.line, qPrintable(QStringLiteral("%1line %2, not %3: %4").arg(body)
+			.arg(problems[0].line - lines - 1).arg(c.line).arg(problems[0].text)));
+		QVERIFY(r.file.isEmpty());
+	}
+	// The manual's example is right: put in KEY's text, its look changed and greet added.
+	{
+		const QString html = ManualView::html();
+		const int pre = html.indexOf(QStringLiteral("<pre>\nroutine look"));
+		QVERIFY(pre > 0);
+		const QString example = html.mid(pre + 6, html.indexOf(QStringLiteral("</pre>"), pre) - pre - 6);
+		const int from = text.indexOf(QStringLiteral("routine look {"));
+		const int to = text.indexOf(QStringLiteral("\n}\n"), from) + 3;
+		Uclink::Result r;
+		QVector<Uclink::Problem> problems;
+		const bool ok = Uclink::apply(w.usecode(), key, text.left(from) + example + text.mid(to), &r, &problems);
+		QVERIFY2(ok, qPrintable(problems.value(0).text));
+		QCOMPARE(r.changed, QStringList{"look"});
+		QCOMPARE(r.added, QStringList{"greet"});
+	}
+	// A routine taken away, one there twice, one with more arguments than its callers give.
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	const int second = text.indexOf(QStringLiteral("\nroutine "), text.indexOf(QStringLiteral("\nroutine ")) + 1);
+	QVERIFY(!Uclink::apply(w.usecode(), key, text.left(second), &r, &problems));
+	QVERIFY(problems[0].text.contains("missing"));
+	QVERIFY(!Uclink::apply(w.usecode(), key, text + text.mid(second), &r, &problems));
+	QVERIFY(problems[0].text.contains("twice"));
+	QVERIFY(!Uclink::apply(w.usecode(), key, text + "routine combine {\n    int arg_20;\n    arg_20 = 1;\n}\n", &r, &problems));
+	QVERIFY(problems[0].text.contains("two arguments"));
+	QVERIFY(!Uclink::apply(w.usecode(), key + 1, text, &r, &problems));
+}
+
+// The Source page: typed text is checked, applied as one step to undo, and shown again; a save
+// takes it along, and with a mistake in it nothing is saved.
+void Tests::usecodeSourcePage()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	UsecodeView *view = window.usecodeView();
+	window.tabs()->setCurrentWidget(view);
+	const int key = DoorInfo::KeyShape;
+	view->showClass(key);
+	view->setSourceMode(true);
+	UsecodeSource *source = view->source();
+	QCOMPARE(source->currentClass(), key);
+	QVERIFY(!source->changed());
+	const QString text = source->text()->toPlainText();
+	QVERIFY(text.contains("key blank "));
+	auto type = [&](const QString &from, const QString &to) {
+		QTextCursor c = source->text()->document()->find(from);
+		QVERIFY(!c.isNull());
+		c.insertText(to);
+	};
+	const QByteArray original = window.world()->usecode().file();
+
+	type("key blank ", "key made of nothing ");
+	QVERIFY(source->changed());
+	QVERIFY(source->check());
+	QVERIFY(window.world()->usecode().file() == original);
+	QVERIFY(source->apply());
+	QVERIFY(!source->changed());
+	QVERIFY(source->text()->toPlainText().contains("key made of nothing "));
+	QCOMPARE(view->currentClass(), key);
+	QVERIFY(view->listing()->toPlainText().contains("key made of nothing "));
+	MapItem it;
+	it.shape = uint16_t(key);
+	QCOMPARE(window.world()->itemName(3, it), QStringLiteral("key made of nothing"));
+	window.editor()->undo()->undo();
+	QVERIFY(window.world()->usecode().file() == original);
+	QCOMPARE(source->text()->toPlainText(), text);
+	QCOMPARE(window.world()->itemName(3, it), QStringLiteral("key blank"));
+
+	// A mistake: listed with its line, the cursor on it, and Save writes nothing.
+	type("exclusive();", "exclusiv();");
+	QVERIFY(!window.save());
+	QCOMPARE(source->problems()->count(), 1);
+	const int at = source->text()->textCursor().blockNumber();
+	QVERIFY(source->text()->document()->findBlockByNumber(at).text().contains("exclusiv()"));
+	QVERIFY(source->changed());
+	QVERIFY(!window.world()->dirty());
+	if (qEnvironmentVariableIsSet("U8_SOURCE_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_SOURCE_SHOT"));
+
+	// Put right, Save applies and writes it.
+	type("exclusiv();", "exclusive();");
+	type("key blank ", "blank ");
+	QVERIFY(window.save());
+	QVERIFY(!source->changed());
+	QVERIFY(source->problems()->isHidden());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QCOMPARE(again.itemName(3, it), QStringLiteral("blank"));
+	// Another class, the listing and the graph still show.
+	view->showClass(1404);
+	QCOMPARE(source->currentClass(), 1404);
+	QVERIFY(source->text()->toPlainText().startsWith("class 1404"));
+	view->setSourceMode(false);
+	view->setGraphMode(true);
+	view->showClass(key);
+	QCOMPARE(view->currentClass(), key);
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

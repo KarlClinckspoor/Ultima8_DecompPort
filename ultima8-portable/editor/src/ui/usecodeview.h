@@ -12,6 +12,8 @@ class QComboBox;
 class QStackedWidget;
 class QToolButton;
 class UsecodeGraph;
+class UsecodeSource;
+class Editor;
 class QLabel;
 class QLineEdit;
 class QTabWidget;
@@ -26,6 +28,13 @@ class UsecodeView : public QWidget
 public:
 	explicit UsecodeView(QWidget *parent = nullptr);
 	void setWorld(const World *world);
+	// Who makes the changes to the code (the Source page).
+	void setEditor(Editor *editor);
+	// The usecode was changed: the class shown, the list and the callers are made again.
+	void usecodeChanged();
+	// Text typed in the Source page is not applied yet.
+	bool sourceChanged() const;
+	UsecodeSource *source() const { return source_; }
 	// Items were changed: the lists of who runs a class are made again when next shown.
 	void itemsChanged() { usersStale_ = true; }
 	// Shows a class, at an event's routine (or at an offset in its code); -1 for the top.
@@ -35,6 +44,8 @@ public:
 	UsecodeGraph *graph() const { return graph_; }
 	// Shows the code as a graph of the current routine (true) or as a listing.
 	void setGraphMode(bool graph);
+	// Shows the class as text to edit.
+	void setSourceMode(bool source);
 
 	// What a class is for: "the class of shape 82 (KEY)", "NPC 2's class", "usecode egg type 4".
 	static QString classRole(const World &world, int classId);
@@ -50,6 +61,9 @@ private:
 	void findUsers();
 	// Goes to an event's routine or an offset in the class shown, in the listing and the graph.
 	void goTo(int event, int offset);
+	// Asks what to do with typing not applied, before another class is shown; false to stay.
+	bool leaveSource();
+	void selectRow(int classId);
 
 	const World *world_ = nullptr;
 	int class_ = -1;
@@ -60,9 +74,11 @@ private:
 	QLabel *title_;
 	QTextBrowser *listing_;
 	UsecodeGraph *graph_;
+	UsecodeSource *source_;
 	QStackedWidget *stack_;
 	QComboBox *routines_;
 	QToolButton *graphButton_;
+	QToolButton *sourceButton_;
 	QVector<Ucode::Line> lines_;	// the class shown
 	QTabWidget *refs_;
 	QTreeWidget *items_;

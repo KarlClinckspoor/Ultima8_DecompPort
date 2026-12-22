@@ -195,8 +195,10 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 	}
 	if (!shapes_.load(staticDir_, error))
 		return false;
-	if (!usecode_.load(findEntry(usecodeDir, "EUSECODE.FLX"), error))
+	usecodePath_ = findEntry(usecodeDir, "EUSECODE.FLX");
+	if (!usecode_.load(usecodePath_, error))
 		return false;
+	usecodeSaved_ = usecode_.file();
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
 	Flex fixed;
@@ -709,7 +711,7 @@ void World::setNpcStats(int npc, const NpcStats &s)
 bool World::dirty() const
 {
 	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
-		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_;
+		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_;
 }
 
 int World::flag(int bit, int width) const
@@ -854,6 +856,8 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("STATIC/U8SHAPES.FLX");
 	if (globsDirty_)
 		out << QStringLiteral("STATIC/GLOB.FLX");
+	if (usecode_.file() != usecodeSaved_)
+		out << QStringLiteral("USECODE/EUSECODE.FLX");
 	return out;
 }
 
@@ -1069,5 +1073,26 @@ bool World::save(QString *error)
 			return false;
 		globsDirty_ = false;
 	}
+	if (usecode_.file() != usecodeSaved_)
+	{
+		if (!writeFile(usecodePath_, usecode_.file(), error))
+			return false;
+		usecodeSaved_ = usecode_.file();
+	}
+	return true;
+}
+
+bool World::setUsecodeFile(const QByteArray &file, QString *error)
+{
+	const QByteArray before = usecode_.file();
+	if (!usecode_.setData(file, error))
+	{
+		usecode_.setData(before, nullptr);
+		return false;
+	}
+	// What was read from the code: names and transitions.
+	names_.reset();
+	fullNames_.reset();
+	transitionsStale_ = true;
 	return true;
 }
