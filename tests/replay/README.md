@@ -8,6 +8,8 @@ the same state dumps every time:
 | `devon` | new game, three questions to Devon and goodbye, a run right and one back, a look at a tree, the backpack |
 | `saves` | a quick save, a save into the diary, both loaded again, with walks between |
 | `speech` | quick saves at different moments, after one of which the Guardian speaks, and a quick load |
+| `jumps` | two jumps at a target, there and back, both buttons pressed together |
+| `leap-of-faith` | from a made save ("The leap of faith"): the Avatar walks between the pillars at Windy Point, stops, and leaps the gap |
 | `teleport` | the cheats: hackmover, the Avatar dragged over the bushes, a teleport to map 4, a run |
 | `sound` | the options: music and sound off and on; a quick save, both off, seven quick loads (which put them back on) |
 | `torwin` | from a made save ("Torwin's quest"): Hear Truth from its focus, Cyrrus gives Torwin away, Torwin at Windy Point up to his jump |
@@ -63,13 +65,17 @@ python3 tools/rp.py verify NAME RUN      # a run's STATE.OUT, SAVEGAME and GAMED
 python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
-A golden is written only when the two DOS runs are identical, every dump and every saved game. All 22
-were (2026-12-14), each in 3 to 12 minutes a run.
+A golden is written only when the two DOS runs are identical, every dump and every saved game. All
+24 were, each in 3 to 18 minutes a run: `devon`, `saves`, `sound` and `speech` on 2026-12-14, the rest, recorded
+again with `cheats` in the game's menu, and `jumps` and `leap-of-faith`, which are new, on 2026-12-21.
 
 A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
 part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
 changing a header that alters only type numbers keeps it. `exe_sha256`, the whole file, is what Exhume's
-`replay.py` notes a change of.
+`replay.py` notes a change of. `rp.py golden` gives the build a fixed build time (`BUILD_TIME`): the
+cheats' title line prints it, and one digit of it shows in the screen of the next dump.
+
+Run one `rp.py golden` at a time: two would write the same folders in `build/replay/golden-work`.
 
 The sessions that start from a made save are in `sessions.toml`: the session whose first run leaves the
 save, and the script that edits it.
@@ -116,6 +122,22 @@ It sets the flags, puts the nine air foci in the backpack and clears the cheater
 `KERNEL.DAT` and `GUMPS.DAT`: without them the game starts with no scripts running, and any build loads the
 save, the shipped `U8.EXE` included. The story before Argentrock is still a new game's (Mordea is alive).
 
+### The leap of faith
+
+The Theurgists' last test, at Windy Point (map 37), works only once Stellos has allowed it, so `leap-of-faith`
+starts from a save with his flag set:
+
+```sh
+tools/replay/u8rp.sh replay tests/replay/torwin-base.rec BASE
+python3 tools/replay/leap_save.py BASE SAVE
+SAVES=SAVE tools/replay/u8rp.sh replay tests/replay/leap-of-faith.rec OUT
+```
+
+An egg between the two pillars (`LEAPFAIT`) then lets the Avatar walk on air. From standing, facing the gap, both
+buttons with the pointer away from him give the long leap: 976 units, where the gap is about 740. A run does not
+help. Both buttons while he runs give the ordinary running leap, which fell short even from the edge, and a run
+into the edge stops about 100 units before it.
+
 ### The Titans
 
 With sound on, a speaker who has a file `SOUND/E<type>.FLX` (Lithos 433, Stratos 385, Hydros 80, Pyros 109)
@@ -158,7 +180,10 @@ Do not test with DOSBox-X's `AUTOTYPE`: it presses keys from another thread, and
 Walking needs a path found by eye, step by step. The game's own cheats need none, and
 `keyfeed.py` has words for them:
 
-- `cheats`: switches cheating on (Ctrl, Alt and Shift with both buttons, 16 times in the corner).
+- `cheats`: switches cheating on (Ctrl, Alt and Shift with both buttons, 16 times in the corner), with the
+  game's menu open. Without the menu the Avatar jumps at the clicks, with no target, and the original then
+  reads a target it never set: where he lands depends on what the heap held, so not even DOS repeats it, and
+  the port jumps straight ahead. Not while somebody talks, when Esc skips a line instead of opening the menu.
 - `teleport:X,Y,Z,MAP`: the cheat menu's "To Location", to any place on any map. The places of items and
   NPCs are in a dump's `ITEM` section.
 - `H`: hackmover. Anything can then be dragged with `m:`, out of reach, through walls, the Avatar

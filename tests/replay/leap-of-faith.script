@@ -1,0 +1,12 @@
+# The leap of faith, the Theurgists' last test, at Windy Point (map 37). Starts from leap_save.py's saved
+# game (SAVES=; README.md), where Stellos has allowed it: the egg between the pillars then lets the Avatar
+# walk on air, and a jump from standing, with the pointer away from him, crosses the gap. Running, both
+# buttons give the ordinary running leap instead.
+m:20,20/1500 m:20,20/500 cheats/3500
+teleport:13500,18911,112,37/300             # on the path to the pillars
+m:300,190/1500
+walk:nw,10/300                              # turns
+walk:nw,60/600
+walk:nw,60/600
+m:70,30/700 m:70,30,3/20 m:70,30/20         # the leap
+m:300,190/2500 stop/300

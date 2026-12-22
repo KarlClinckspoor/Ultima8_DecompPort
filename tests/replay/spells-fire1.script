@@ -12,8 +12,8 @@ click:102,57/200 m:136,94/60 click:136,94/100 m:300,190/300   # extinguish
 click:193,47/200 m:136,97/60 click:136,97/100 m:300,190/300   # ignite
 click:157,57/200 m:230,130/60 click:230,130/100 m:300,190/400   # flash
 click:102,37/200 m:300,190/700   # endure
-m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:180,53/200
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:225,43/200 click:225,50/60   # the menu is 8 higher in some poses
 click:184,37/200 m:300,190/900   # shield
-m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:180,53/200
+m:160,100/100 click:160,95/200 click:130,21/200 click:155,61/200 click:225,43/200 click:225,50/60   # the menu is 8 higher in some poses
 click:112,47/200 m:300,190/800   # armour
 stop/100

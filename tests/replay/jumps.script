@@ -1,0 +1,12 @@
+# Jumps with a target: both buttons pressed together on a place in reach (WORLD.C's commandMouseBoth). The
+# first press each way turns the Avatar. A jump with no target (left held, then right) is not here: the
+# original reads a target it never set, so not even DOS repeats it (ANIMCLAS.C's StandingLeap).
+esc/200 esc/2000 esc/3000 esc/3000
+A/3000 v/300 a/300 t/300 a/300 r/300 enter/300
+click:230,61/1000
+m:20,20/3500
+m:230,160/700 m:230,160,3/20 m:230,160/20      # turn
+m:230,160/700 m:230,160,3/20 m:230,160/20      # jump
+m:90,45/900 m:90,45,3/20 m:90,45/20            # turn back
+m:90,45/700 m:90,45,3/20 m:90,45/20            # jump
+m:90,45/900 stop/300

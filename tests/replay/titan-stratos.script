@@ -6,13 +6,18 @@ m:20,20/50
 cheats/3500
 teleport:10640,17230,112,37/300             # her egg lifts the Avatar up to her
 m:300,190/2200 click:110,93/100 click:110,95/150                        # "Who are you?"
-# the menu bobs with the Avatar, so each answer is clicked four times; a click while she talks does nothing
-click:110,83/2000 click:110,83/60 click:110,83/60 click:110,83/60       # "Who are your children?"
-click:110,83/2000 click:110,83/60 click:110,83/60 click:110,83/60       # "Titan of Air?"
-click:120,97/2000 click:120,97/60 click:120,97/60 click:120,97/60       # "Reward me?": a focus
-click:120,97/2000 click:120,97/60 click:120,97/60 click:120,97/60       # "How are they healed?"
-click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "Tell me of the Breath of Wind."
-click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "May I have the Breath of Wind?"
-click:130,83/2000 click:130,83/60 click:130,83/60 click:130,83/60       # "I must have the Breath of Wind."
-click:88,97/2000 click:88,97/60 click:88,97/60 click:88,97/60           # "bye"
+# the menu bobs with the Avatar, so each round clicks four heights of its column, where only that column's
+# questions are (never "bye"), and there are spare rounds after the questions in the last two; a click while she talks
+# does nothing
+click:110,97/2000 click:110,90/60 click:110,83/60 click:110,76/60       # "Who are your children?"
+click:110,97/2000 click:110,90/60 click:110,83/60 click:110,76/60       # "Titan of Air?"
+click:120,97/2000 click:120,90/60 click:120,83/60 click:120,76/60       # "Reward me?": a focus
+click:120,97/2000 click:120,90/60 click:120,83/60 click:120,76/60       # "How are they healed?"
+click:120,97/2000 click:120,90/60 click:120,83/60 click:120,76/60
+click:120,97/2000 click:120,90/60 click:120,83/60 click:120,76/60
+click:130,97/2000 click:130,90/60 click:130,83/60 click:130,76/60       # "Tell me of the Breath of Wind."
+click:130,97/2000 click:130,90/60 click:130,83/60 click:130,76/60       # "May I have the Breath of Wind?"
+click:130,97/2000 click:130,90/60 click:130,83/60 click:130,76/60       # "I must have the Breath of Wind."
+click:130,97/2000 click:130,90/60 click:130,83/60 click:130,76/60
+click:88,97/2000 click:88,94/60 click:88,91/60 click:88,88/60           # "bye"
 m:300,190/2000 stop/300

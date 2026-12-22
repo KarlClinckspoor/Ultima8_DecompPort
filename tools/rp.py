@@ -62,6 +62,19 @@ def code_sha():
     return hashlib.sha256(d).hexdigest()
 
 
+BUILD_TIME = b'00:02:21'      # the goldens' screens show the 2 of 21
+
+
+def pin_build_time():
+    """Gives the replay build a fixed TimeOfBuild. The cheats' title line prints it, and what that line
+    leaves in the text memory shows in the screen of the next dump: a build a second later would not match."""
+    exe = R.exe_path()
+    old = open(exe, 'rb').read()
+    new, n = re.subn(rb'(Jan 01 1993\0)\d\d:\d\d:\d\d\0', rb'\g<1>' + BUILD_TIME + rb'\0', old)
+    if n != 1: sys.exit(f'rp: {n} build times in {exe}, not one')
+    if new != old: open(exe, 'wb').write(new)
+
+
 def tree(d):
     return {os.path.relpath(os.path.join(p, f), d).replace(os.sep, '/').upper(): G.sha256(os.path.join(p, f))
             for p, _, fs in sorted(os.walk(d)) for f in sorted(fs)} if d else {}
@@ -183,6 +196,7 @@ def make_golden(name, base, check, keep):
 
 def cmd_golden(names, jobs, check, keep):
     R.build(quiet=True)
+    pin_build_time()
     bases = sorted({MADE[n]['from'] for n in names if n in MADE})
     ready = {}
     with ThreadPoolExecutor(jobs) as ex, ThreadPoolExecutor(len(bases) or 1) as bx:

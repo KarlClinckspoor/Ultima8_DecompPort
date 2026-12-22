@@ -8,3 +8,7 @@ make = "tools/replay/torwin_save.py"
 [titan-hydros]
 from = "torwin-base"
 make = "tools/replay/hydros_save.py"
+
+[leap-of-faith]
+from = "torwin-base"
+make = "tools/replay/leap_save.py"

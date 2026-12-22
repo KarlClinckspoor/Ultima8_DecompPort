@@ -102,7 +102,8 @@ def point(gait, way):
 def expand(text):
     """Ultima 8's cheats, as words of a script, written out in the entries below:
     cheats/GAP                 switches cheating on: Ctrl, Alt and Shift held, both buttons 16 times in
-                               the top left corner (ANIM.C's handleTracker). The Avatar hops a little
+                               the top left corner (ANIM.C's handleTracker), with the game's menu open, so
+                               that the Avatar stays where he is. Not while somebody talks: Esc skips a line
     teleport:X,Y,Z,MAP/GAP     the cheat menu's Teleport, To Location (WORLD.C's CheatWindow). Its
                                loop polls far faster than the game's, hence the long gaps
     walk:WAY,POLLS/GAP         the right button held POLLS polls with the pointer that WAY (n, ne, e,
@@ -112,8 +113,8 @@ def expand(text):
     for tok in text.split():
         word, _, gap = tok.partition('/')
         if word == 'cheats':
-            out += ['m:0,0,0,14/' + (gap or '30'), 'm:0,0,1,14/10'] + ['m:0,0,3,14/4', 'm:0,0,1,14/4'] * 16
-            out += ['m:0,0,0,14/10', 'm:160,100/20']
+            clicks = ['m:0,0,1,14/10'] + ['m:0,0,3,14/4', 'm:0,0,1,14/4'] * 16 + ['m:0,0,0,14/10', 'm:160,100/20']
+            out += ['esc/' + (gap or '300'), 'm:0,0,0,14/600'] + clicks + ['esc/600', 'm:160,100/600']
         elif word.startswith('teleport:'):
             place = [int(v) for v in word[9:].split(',')]
             if len(place) != 4:
