@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialog>
@@ -18,6 +19,7 @@
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
@@ -190,6 +192,7 @@ MainWindow::MainWindow()
 		else if (!added.isEmpty())
 			view_->setSelection(added, added.last());
 	});
+	connect(view_, &MapView::pasteRequested, this, &MainWindow::pasted);
 	view_->setPlaceBlock(shapes_->block());
 	connect(view_, &MapView::placingStopped, this, [this] { picked_ = nullptr; });
 	connect(scenes_, &ScenesView::pickPlace, this, [this](int map, int shape, int frame) {
@@ -1107,6 +1110,17 @@ void MainWindow::buildMenus()
 	edit->addAction(undo);
 	edit->addAction(redo);
 	edit->addSeparator();
+	clipActions_ = {entry(edit, tr("Cu&t"), this, [this] { copyItems(true); }, QKeySequence::Cut),
+		entry(edit, tr("&Copy"), this, [this] { copyItems(false); }, QKeySequence::Copy),
+		entry(edit, tr("&Paste"), this, [this] { pasteItems(false); }, QKeySequence::Paste),
+		entry(edit, tr("Paste &Where It Was Copied"), this, [this] { pasteItems(true); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V))};
+	auto front = [this] {
+		for (QAction *a : clipActions_)
+			a->setEnabled(tabs_->currentWidget() == view_);
+	};
+	connect(tabs_, &QTabWidget::currentChanged, this, front);
+	front();
+	edit->addSeparator();
 	entry(edit, tr("Place the Shape"), this, [this] {
 		if (shapes_->shape() >= 0)
 			placeShape(shapes_->shape(), shapes_->frame());
@@ -1734,6 +1748,78 @@ void MainWindow::mapChanged(int map, int item)
 	else
 		graphStale_ = true;
 	updateTitle();
+}
+
+static const char clipType[] = "application/x-u8edit-items";
+
+void MainWindow::copyItems(bool cut)
+{
+	const int map = view_->mapNumber();
+	const QVector<int> items = view_->selection();
+	if (!world_ || map < 0 || items.isEmpty())
+	{
+		statusBar()->showMessage(tr("Select the items to copy first."), 5000);
+		return;
+	}
+	QString left;
+	const Clip clip = Clip::of(*world_, map, items, &left);
+	if (!left.isEmpty())
+		left = tr(" Not copied: %1.").arg(left);
+	if (clip.empty())
+	{
+		statusBar()->showMessage(left.trimmed(), 10000);
+		return;
+	}
+	auto *data = new QMimeData;
+	data->setData(QString::fromLatin1(clipType), clip.toJson());
+	QApplication::clipboard()->setMimeData(data);
+	const int count = int(clip.roots().size());
+	if (cut)
+	{
+		// Only what was copied: characters and the items of globs stay.
+		QVector<int> gone;
+		for (int i : items)
+			if (const MapItem &it = world_->map(map).items[i]; it.source != MapItem::Glob && !(it.source == MapItem::Npc && it.parent < 0))
+				gone << i;
+		if (!editor_->deleteItems(map, gone))
+			return;
+		view_->select(-1);
+		panel_->showItem(world_.get(), map, -1);
+	}
+	statusBar()->showMessage((cut ? tr("Cut %n item(s).", nullptr, count) : tr("Copied %n item(s).", nullptr, count))
+		+ tr(" Ctrl+V puts them down, on this map or another.") + left, 10000);
+}
+
+void MainWindow::pasteItems(bool same)
+{
+	if (!world_ || view_->mapNumber() < 0)
+		return;
+	const QMimeData *data = QApplication::clipboard()->mimeData();
+	if (!data || !pasting_.fromJson(data->data(QString::fromLatin1(clipType))))
+	{
+		statusBar()->showMessage(tr("There are no copied items to paste."), 5000);
+		return;
+	}
+	if (same)
+		pasted(0, 0, 0);
+	else
+		view_->startPasting(pasting_);
+}
+
+void MainWindow::pasted(int dx, int dy, int dz)
+{
+	const int map = view_->mapNumber();
+	view_->stopPlacing();
+	const QVector<int> added = editor_->paste(map, pasting_, dx, dy, dz);
+	if (added.isEmpty())
+		return;
+	int blank = 0;
+	for (int i : added)
+		blank += world_->shapes().frameCount(world_->map(map).items[i].shape) == 0;
+	view_->setSelection(added, added.last());
+	panel_->showItem(world_.get(), map, added.last());
+	statusBar()->showMessage(tr("Pasted %n item(s).", nullptr, int(added.size())) + (blank ? tr(" %n of them have a shape this game has "
+		"no picture of.", nullptr, blank) : QString()), 8000);
 }
 
 void MainWindow::editAction(int action)

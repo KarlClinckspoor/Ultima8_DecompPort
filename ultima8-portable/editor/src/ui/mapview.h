@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QWidget>
 
+#include "data/clip.h"
 #include "ui/maprender.h"
 
 // What a running game shows on the map: where the Avatar and the screen are, and the items that are not
@@ -48,6 +49,11 @@ public:
 	// and lowers it (Ctrl+wheel zooms). A generic shape (floors, ground) is placed as a block of
 	// columns x rows copies, side by side.
 	void startPlacing(int shape, int frame, int quality = 0);
+	// The same for copied items: they follow the mouse as they lie to each other, and a click asks for
+	// them there. Glob eggs move by whole 512-unit regions, or their globs' items would shift.
+	void startPasting(const Clip &clip);
+	// How far they would move from where they were copied; false when the pointer is off the map.
+	bool pasteMove(int &dx, int &dy, int &dz) const;
 	// Where the player's view is drawn from: what is being placed, else the selected item, else
 	// what is under the pointer. False when there is no such place.
 	bool standingAt(int &x, int &y, int &z) const;
@@ -102,6 +108,7 @@ signals:
 	// Move the selection by this much.
 	void moveRequested(int dx, int dy, int dz);
 	void placeRequested(const QVector<MapItem> &items);
+	void pasteRequested(int dx, int dy, int dz);
 	void placingStopped();
 	void actionRequested(int action);
 	// Play the game with the Avatar here.
@@ -170,6 +177,9 @@ private:
 	bool placing_ = false;
 	bool placeValid_ = false;
 	MapItem place_;
+	Clip clip_;		// being pasted; empty: a shape is being placed
+	MapItem clipAnchor_;	// the item of it that goes under the pointer
+	int step_ = 1;		// it moves by this in x and y
 	int placeLift_ = 0;		// how far above what is under the pointer
 	int placeBase_ = 0;		// the height of what is under the pointer
 	QSize block_ = QSize(3, 3);

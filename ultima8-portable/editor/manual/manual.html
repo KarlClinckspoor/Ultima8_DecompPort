@@ -112,6 +112,9 @@ Fade.</p>
 <tr><td>Page Up, Page Down</td><td>raise, lower it by 8 (with Shift or Alt: by 1)</td></tr>
 <tr><td>Delete</td><td>delete the selection, with what it holds</td></tr>
 <tr><td>Ctrl+D</td><td>copy the selection beside itself</td></tr>
+<tr><td>Ctrl+C, Ctrl+X</td><td>copy, cut the selection with what it holds</td></tr>
+<tr><td>Ctrl+V</td><td>paste: it follows the pointer; click to put it down, right-click or Esc to stop</td></tr>
+<tr><td>Ctrl+Shift+V</td><td>paste at the coordinates it was copied from</td></tr>
 <tr><td>F</td><td>flip</td></tr>
 <tr><td><code>[</code> and <code>]</code></td><td>the previous and next frame</td></tr>
 <tr><td>P</td><td>place the shape picked in Shapes (click to put it down; right-click or Esc to stop)</td></tr>
@@ -144,6 +147,16 @@ primary one, outlined in yellow, is the one the Item window shows; the others ar
 amber. Moving, Delete, Ctrl+D, F and <code>[</code> <code>]</code> then apply to all of them,
 each as one step to undo. Items the editor cannot change (glob items, for example) are left as
 they are, and the status bar says why.</p>
+
+<p><b>Copying to another map.</b> Select, Ctrl+C, open the other map and Ctrl+V: the items hang on the pointer as
+they lie to each other, the lowest and nearest of them under it, and a click puts them down as one step to undo. The
+wheel raises and lowers them. Ctrl+Shift+V puts them at the coordinates they were copied from, for a level built the
+same way elsewhere. Containers take what is in them along. Items also go from one editor to another that has
+another copy of the game open; shapes do not go with them, only their numbers.</p>
+<p>With a glob egg among them the items move by whole 512-unit steps, because a glob's items lie by the region the
+egg is in, not by the egg: any other step would pull them apart. To place such a group more exactly, break the glob eggs
+apart first. Characters are not copied (move one to another map with Map in the Item window), nor is a single item
+of a glob. Arrival eggs keep their numbers: two with one number on a map are told by Check the Mod.</p>
 
 <a name="moving"></a>
 <h2>5. Moving items exactly</h2>

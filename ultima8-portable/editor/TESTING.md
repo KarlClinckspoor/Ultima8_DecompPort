@@ -42,6 +42,7 @@ folder:
 | `modsTogether` | two mods on one copy in either order give the same game; the same thing changed twice is refused |
 | `modUsecode` | usecode of two mods together, and refused where one moved a routine the other calls |
 | `modWindow` | the list leads to its places; a mod exported, applied over unsaved work and with a player's saved game open, refused |
+| `copyPaste` | items with what they hold to another map, by keys and mouse, cut, undone, saved and loaded; globs keep their places, and come along to another game; characters stay; bad clipboards refused |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
 
 `U8_INVENTORY_OUT=<file>` makes `inventory` write its saved game, and `U8_INVENTORY_SHOT=<file.png>` a picture of the

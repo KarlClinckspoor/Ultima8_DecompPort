@@ -7,6 +7,7 @@
 
 #include <functional>
 
+#include "data/clip.h"
 #include "data/world.h"
 
 struct TableSnapshot
@@ -81,7 +82,10 @@ public:
 	bool moveItems(int map, const QVector<int> &items, int dx, int dy, int dz);
 	bool editItems(int map, const QVector<int> &items, const std::function<void(MapItem &)> &change, const QString &what);
 	bool deleteItems(int map, const QVector<int> &items);
-	// The copies' indices, in the order of items.
+	// Puts copied items on the map, moved by this much, as one step to undo; returns those that are on the
+	// map itself (none, after saying why, when it cannot). A glob the game does not have comes along.
+	QVector<int> paste(int map, const Clip &clip, int dx, int dy, int dz);
+	// Copies, with what they hold; their indices, in the order of items.
 	QVector<int> duplicateItems(int map, const QVector<int> &items, int dx, int dy);
 	void editNpc(int npc, const NpcStats &stats);
 	// A global flag's value (World::setFlag), width bits from bit.

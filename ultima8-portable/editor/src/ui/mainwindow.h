@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "data/clip.h"
 #include "data/modfile.h"
 #include "data/recovery.h"
 #include "data/world.h"
@@ -87,6 +88,10 @@ public:
 	// Game > Check the Mod: checks, and shows the list.
 	void checkMod();
 	CheckView *checkView() const { return check_; }
+	// The selected items to the clipboard; cut takes them off the map too.
+	void copyItems(bool cut);
+	// What is on the clipboard under the pointer, to be put down with a click; or at once, where it was copied.
+	void pasteItems(bool same);
 	// Game > What Changed: compares with the original, and shows the list.
 	void showChanges();
 	ChangesView *changesView() const { return changes_; }
@@ -194,6 +199,9 @@ private:
 	ItemPanel *panel_;
 	SearchPanel *search_;
 	QWidget *searchWindow_;
+	void pasted(int dx, int dy, int dz);
+	Clip pasting_;
+	QVector<QAction *> clipActions_;	// only with the map in front: elsewhere the keys are the text's
 	void askExportMod();
 	void askApplyMod();
 	// What is being typed in the usecode's Source page and in a scene becomes part of the world; false

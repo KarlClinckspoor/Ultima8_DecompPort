@@ -201,6 +201,11 @@ when they differ from the original ones.
     steps of 1 to 64.
   - Delete deletes it (and what it holds), Ctrl+D copies it, F flips it, `[` and `]` change its
     frame.
+  - Ctrl+C and Ctrl+X copy and cut the selection with all it holds. Ctrl+V hangs it on the pointer, on this map,
+    another, or in another editor with another copy of the game: click to put it down (the wheel raises and lowers
+    it). Ctrl+Shift+V puts it at once at the coordinates it was copied from. With a glob egg among the items they
+    move in steps of 512, the globs' own; a glob the other game does not have comes along under a free number.
+    Characters and the single items of a glob are not copied.
   - Snap (toolbar) sets the step for moves and placing, in world units.
   - The layer buttons show and hide fixed, glob, movable and NPC items, eggs (with where each
     hatches and what it does), and invisible items. "Roof below" hides what is above a height,

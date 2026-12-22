@@ -312,6 +312,7 @@ void MapView::startPlacing(int shape, int frame, int quality)
 {
 	placing_ = true;
 	placeValid_ = false;
+	clip_ = Clip();
 	place_ = MapItem();
 	place_.shape = uint16_t(shape);
 	place_.frame = uint8_t(frame);
@@ -321,6 +322,37 @@ void MapView::startPlacing(int shape, int frame, int quality)
 	updatePlacement(mapFromGlobal(QCursor::pos()));
 	setFocus();
 	update();
+}
+
+void MapView::startPasting(const Clip &clip)
+{
+	if (clip.empty() || !render_.world())
+		return;
+	stopPlacing();
+	const QVector<int> roots = clip.roots();
+	// The lowest, and of those the nearest to the viewer.
+	clipAnchor_ = clip.items[roots.first()];
+	for (int r : roots)
+	{
+		const MapItem &i = clip.items[r];
+		if (i.z < clipAnchor_.z || (i.z == clipAnchor_.z && i.x + i.y > clipAnchor_.x + clipAnchor_.y))
+			clipAnchor_ = i;
+	}
+	startPlacing(clipAnchor_.shape, clipAnchor_.frame, clipAnchor_.quality);
+	clip_ = clip;
+	step_ = clip.hasGlobEgg(render_.world()->shapes()) ? 512 : 1;
+	updatePlacement(mapFromGlobal(QCursor::pos()));
+	update();
+}
+
+bool MapView::pasteMove(int &dx, int &dy, int &dz) const
+{
+	if (!placing_ || !placeValid_ || clip_.empty())
+		return false;
+	dx = place_.x - clipAnchor_.x;
+	dy = place_.y - clipAnchor_.y;
+	dz = place_.z - clipAnchor_.z;
+	return true;
 }
 
 void MapView::setPlaceBlock(QSize columnsRows)
@@ -337,6 +369,18 @@ QVector<MapItem> MapView::placement() const
 	QVector<MapItem> out;
 	if (!placing_ || !placeValid_ || !render_.world())
 		return out;
+	if (int dx, dy, dz; pasteMove(dx, dy, dz))
+	{
+		for (int r : clip_.roots())
+		{
+			MapItem it = clip_.items[r];
+			it.x = uint16_t(std::clamp(it.x + dx, 0, 0x7fff));
+			it.y = uint16_t(std::clamp(it.y + dy, 0, 0x7fff));
+			it.z = uint8_t(std::clamp(it.z + dz, 0, 0xfa));
+			out << it;
+		}
+		return out;
+	}
 	const TypeInfo &t = render_.world()->shapes().type(place_.shape);
 	const QSize block = t.family == FamilyGeneric ? block_ : QSize(1, 1);
 	const int dx = t.xSize ? t.worldX() : std::max(32, snap_);
@@ -437,6 +481,38 @@ void MapView::updatePlacement(QPointF widget)
 	place_.y = uint16_t(std::clamp(align(w.y()), 0, 0x7fff));
 	place_.z = uint8_t(z);
 	placeValid_ = true;
+	if (!clip_.empty())
+	{
+		// The move that keeps all of it on the map, in whole steps.
+		int low[3] = {-0x7fff, -0x7fff, -0xfa}, high[3] = {0x7fff, 0x7fff, 0xfa};
+		const QVector<int> roots = clip_.roots();
+		for (int r : roots)
+		{
+			const int at[3] = {clip_.items[r].x, clip_.items[r].y, clip_.items[r].z}, most[3] = {0x7fff, 0x7fff, 0xfa};
+			for (int k = 0; k < 3; k++)
+			{
+				low[k] = std::max(low[k], -at[k]);
+				high[k] = std::min(high[k], most[k] - at[k]);
+			}
+		}
+		auto fit = [](int move, int least, int most, int step) {
+			move = int(std::lround(double(move) / step)) * step;
+			while (move < least)
+				move += step;
+			while (move > most)
+				move -= step;
+			return move;
+		};
+		const int dx = fit(place_.x - clipAnchor_.x, low[0], high[0], step_), dy = fit(place_.y - clipAnchor_.y, low[1], high[1], step_);
+		const int dz = fit(place_.z - clipAnchor_.z, low[2], high[2], 1);
+		place_.x = uint16_t(clipAnchor_.x + dx);
+		place_.y = uint16_t(clipAnchor_.y + dy);
+		place_.z = uint8_t(clipAnchor_.z + dz);
+		emit status(tr("Paste %n item(s)", nullptr, int(roots.size())) + tr(", moved by %1, %2, %3").arg(dx).arg(dy).arg(dz)
+			+ (step_ > 1 ? tr(", in steps of 512 to keep the globs as they are") : QString())
+			+ tr(" (click to paste; wheel: higher or lower, Shift: by 1; Ctrl+wheel: zoom; right-click or Esc: stop)"));
+		return;
+	}
 	const QVector<MapItem> items = placement();
 	QString what = tr("Place shape %1:%2 at %3, %4, %5").arg(place_.shape).arg(place_.frame).arg(place_.x).arg(place_.y).arg(place_.z);
 	if (items.size() > 1)
@@ -512,7 +588,16 @@ void MapView::draw(QPainter &p, QSize size)
 	if (placing_ && placeValid_)
 	{
 		const QVector<MapItem> items = placement();
-		for (const MapItem &it : items)
+		if (!clip_.empty())
+		{
+			// In the order they would be drawn in, with the globs' items among them.
+			QVector<MapItem> all = items;
+			for (const MapItem &it : items)
+				if (render_.world()->shapes().type(it.shape).family == FamilyGlobEgg && clip_.game == render_.world()->dataDir())
+					all += render_.world()->globItems(it.quality, it);
+			render_.paintGroupGhost(p, all, 0.75);
+		}
+		else for (const MapItem &it : items)
 		{
 			// A glob egg shows what it would put down.
 			if (render_.world()->shapes().type(it.shape).family == FamilyGlobEgg)
@@ -562,7 +647,12 @@ void MapView::mousePressEvent(QMouseEvent *e)
 		else if (e->button() == Qt::LeftButton)
 		{
 			updatePlacement(e->position());
-			if (placeValid_)
+			if (int dx, dy, dz; pasteMove(dx, dy, dz))
+			{
+				stopPlacing();
+				emit pasteRequested(dx, dy, dz);
+			}
+			else if (placeValid_)
 				emit placeRequested(placement());
 		}
 		return;

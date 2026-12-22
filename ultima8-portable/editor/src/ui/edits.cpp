@@ -155,6 +155,57 @@ private:
 	QByteArray before_, after_;
 };
 
+// An item with all it holds: one step, and what it holds goes and comes back with it.
+class AddTree : public QUndoCommand
+{
+public:
+	// items[0] goes in parent (-1: on the map); the others' parents are indices in items.
+	AddTree(Editor *e, int map, const QVector<MapItem> &items, int parent, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), map_(map), items_(items), parent_(parent) {}
+	void redo() override
+	{
+		if (index_ < 0)
+		{
+			QVector<int> at;
+			for (const MapItem &i : items_)
+				at << e_->world()->addItem(map_, i, at.isEmpty() ? parent_ : at[i.parent]);
+			index_ = at.first();
+			items_.clear();
+		}
+		else
+			e_->world()->setDeleted(map_, index_, false);
+		e_->notifyMap(map_, index_);
+	}
+	void undo() override
+	{
+		e_->world()->setDeleted(map_, index_, true);
+		e_->notifyMap(map_, -1);
+	}
+	int index() const { return index_; }
+
+private:
+	Editor *e_;
+	int map_;
+	QVector<MapItem> items_;
+	int parent_;
+	int index_ = -1;
+};
+
+// The item at root and what it holds, as AddTree takes them.
+static QVector<MapItem> treeOf(const Clip &clip, int root)
+{
+	QVector<MapItem> out{clip.items[root]};
+	QHash<int, int> at{{root, 0}};
+	for (int i = root + 1; i < clip.items.size(); i++)
+		if (at.contains(clip.items[i].parent))
+		{
+			at.insert(i, int(out.size()));
+			out << clip.items[i];
+			out.last().parent = at.value(clip.items[i].parent);
+		}
+	return out;
+}
+
 class Group : public QUndoCommand
 {
 public:
@@ -538,7 +589,7 @@ QVector<int> Editor::duplicateItems(int map, const QVector<int> &items, int dx, 
 		return out;
 	}
 	auto *group = new Group(this, tr("Copy %n items", nullptr, int(items.size())));
-	QVector<AddItem *> adds;
+	QVector<AddTree *> adds;
 	QString refusal;
 	for (int item : items)
 	{
@@ -556,9 +607,10 @@ QVector<int> Editor::duplicateItems(int map, const QVector<int> &items, int dx, 
 			refusal = tr("There is no saved game to put movable items in.");
 			continue;
 		}
-		copy.x = uint16_t(std::clamp(int(copy.x) + dx, 0, 0x7fff));
-		copy.y = uint16_t(std::clamp(int(copy.y) + dy, 0, 0x7fff));
-		adds << new AddItem(this, map, copy, -1, tr("Copy %1").arg(world_->describe(copy)), group);
+		QVector<MapItem> tree = treeOf(Clip::of(*world_, map, {item}, nullptr), 0);
+		tree[0].x = uint16_t(std::clamp(int(copy.x) + dx, 0, 0x7fff));
+		tree[0].y = uint16_t(std::clamp(int(copy.y) + dy, 0, 0x7fff));
+		adds << new AddTree(this, map, tree, -1, tr("Copy %1").arg(world_->describe(copy)), group);
 	}
 	if (!refusal.isEmpty())
 		emit refused(refusal);
@@ -568,7 +620,7 @@ QVector<int> Editor::duplicateItems(int map, const QVector<int> &items, int dx, 
 		return out;
 	}
 	undo_.push(group);
-	for (AddItem *a : adds)
+	for (auto *a : adds)
 		out << a->index();
 	return out;
 }
@@ -691,7 +743,7 @@ QVector<int> Editor::addItems(int map, const QVector<MapItem> &items, const QStr
 	for (const MapItem &it : items)
 		adds << new AddItem(this, map, it, -1, what, group);
 	undo_.push(group);
-	for (AddItem *a : adds)
+	for (auto *a : adds)
 		out << a->index();
 	return out;
 }
@@ -774,7 +826,7 @@ QVector<int> Editor::breakApartGlob(int map, int egg)
 	for (const MapItem &c : copies)
 		adds << new AddItem(this, map, c, -1, tr("Add %1").arg(world_->describe(c)), group);
 	undo_.push(group);
-	for (AddItem *a : adds)
+	for (auto *a : adds)
 		out << a->index();
 	return out;
 }
@@ -1023,17 +1075,94 @@ int Editor::duplicateItem(int map, int item, int dx, int dy)
 		emit refused(tr("NPCs cannot be copied."));
 		return -1;
 	}
-	if (copy.contained())
+	if (world_->saveSource().isEmpty() && copy.parent < 0 && !world_->shapes().type(copy.shape).fixed)
 	{
-		// Not worn too, and where the game finds it a place.
-		copy.flags &= ~FlagEquipped;
-		copy.z = 0;
-		copy.y = 0;
-		return addItem(map, copy, copy.parent, tr("Copy %1").arg(world_->describe(copy)));
+		emit refused(tr("There is no saved game to put movable items in."));
+		return -1;
 	}
-	copy.x = uint16_t(std::clamp(int(copy.x) + dx, 0, 0x7fff));
-	copy.y = uint16_t(std::clamp(int(copy.y) + dy, 0, 0x7fff));
-	return addItem(map, copy, -1, tr("Copy %1").arg(world_->describe(copy)));
+	// One in a container goes in it too: not worn, and where the game finds it a place.
+	QVector<MapItem> tree = treeOf(Clip::of(*world_, map, {item}, nullptr), 0);
+	if (!copy.contained())
+	{
+		tree[0].x = uint16_t(std::clamp(int(copy.x) + dx, 0, 0x7fff));
+		tree[0].y = uint16_t(std::clamp(int(copy.y) + dy, 0, 0x7fff));
+	}
+	auto *c = new AddTree(this, map, tree, copy.contained() ? copy.parent : -1, tr("Copy %1").arg(world_->describe(copy)));
+	undo_.push(c);
+	return c->index();
+}
+
+QVector<int> Editor::paste(int map, const Clip &clip, int dx, int dy, int dz)
+{
+	QVector<int> out;
+	if (!world_ || clip.empty() || map <= 0)
+		return out;
+	const int count = world_->savedItemCount(map) + int(clip.items.size());
+	if (count > World::mapItemLimit())
+	{
+		emit refused(tr("Map %1 would have %2 items; the game cannot load more than about %3.").arg(map).arg(count).arg(World::mapItemLimit()));
+		return out;
+	}
+	// From another game: its globs may be other ones here.
+	QHash<int, int> numbers;
+	QVector<QPair<int, QByteArray>> fresh;
+	if (clip.game != world_->dataDir())
+	{
+		const QSet<int> used = world_->globsInUse();
+		int next = 1;
+		for (auto g = clip.globs.cbegin(); g != clip.globs.cend(); ++g)
+		{
+			int n = world_->globRecord(g.key()) == g.value() ? g.key() : g.value().isEmpty() ? -1 : world_->findGlob(g.value());
+			if (n < 0 && !g.value().isEmpty())
+			{
+				while (next < world_->globCount() && (used.contains(next) || clip.globs.contains(next) || world_->globRecord(next).size() >= 8))
+					next++;
+				if (next >= world_->globCount())
+				{
+					emit refused(tr("There is no free glob for those that come with the items."));
+					return out;
+				}
+				n = next++;
+				fresh.append({n, g.value()});
+			}
+			numbers.insert(g.key(), n < 0 ? g.key() : n);
+		}
+	}
+	const QVector<int> roots = clip.roots();
+	auto *group = new Group(this, roots.size() == 1 ? tr("Paste %1").arg(world_->describe(clip.items[roots[0]]))
+		: tr("Paste %n items", nullptr, int(roots.size())));
+	for (const auto &g : fresh)
+		new SetGlobRecord(this, g.first, g.second, group);
+	QVector<AddTree *> adds;
+	bool movable = false;
+	for (int r : roots)
+	{
+		QVector<MapItem> tree = treeOf(clip, r);
+		MapItem &it = tree[0];
+		const TypeInfo &t = world_->shapes().type(it.shape);
+		if (world_->saveSource().isEmpty() && !t.fixed)
+		{
+			movable = true;
+			continue;
+		}
+		it.x = uint16_t(std::clamp(int(it.x) + dx, 0, 0x7fff));
+		it.y = uint16_t(std::clamp(int(it.y) + dy, 0, 0x7fff));
+		it.z = uint8_t(std::clamp(int(it.z) + dz, 0, 0xfa));
+		if (t.family == FamilyGlobEgg)
+			it.quality = uint16_t(numbers.value(it.quality, it.quality));
+		adds << new AddTree(this, map, tree, -1, QString(), group);
+	}
+	if (movable)
+		emit refused(tr("There is no saved game to put movable items in."));
+	if (adds.isEmpty())
+	{
+		delete group;
+		return out;
+	}
+	undo_.push(group);
+	for (AddTree *a : adds)
+		out << a->index();
+	return out;
 }
 
 int Editor::putInside(int map, int holder, int shape, int frame)

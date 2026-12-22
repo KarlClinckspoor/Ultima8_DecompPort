@@ -192,6 +192,7 @@ private slots:
 	void changedOutside();
 	void recovery();
 	void checkTheMod();
+	void copyPaste();
 	void modDifferences();
 	void modFile();
 	void modsTogether();
@@ -4180,6 +4181,213 @@ int plainItem(const World &w, int map, MapItem::Source source, int from = 0)
 	return -1;
 }
 
+}
+
+// Items copied, cut and pasted: between maps, with what they hold, and to another copy of the game.
+void Tests::copyPaste()
+{
+	QString error;
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	Editor *e = window.editor();
+	MapView *view = window.mapView();
+	auto action = [&](const QKeySequence &key) -> QAction * {
+		for (QAction *a : window.findChildren<QAction *>())
+			if (a->shortcut() == key)
+				return a;
+		return nullptr;
+	};
+	QAction *copy = action(QKeySequence::Copy), *cut = action(QKeySequence::Cut), *paste = action(QKeySequence::Paste);
+	QAction *same = action(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+	QVERIFY(copy && cut && paste && same);
+	// Everything an item says of itself and of what it holds, but not where it is.
+	std::function<QString(const World &, int, int)> tree = [&](const World &in, int map, int i) {
+		const MapItem &it = in.map(map).items[i];
+		QString s = QStringLiteral("%1:%2 q%3 n%4 m%5 f%6").arg(it.shape).arg(it.frame).arg(it.contents.empty() ? it.quality : 0).arg(it.npcNum)
+			.arg(it.mapNum).arg(it.flags & ~FlagGumpOpen & ~FlagHasGump & ~FlagInDisplayList & ~FlagFastArea);
+		for (int c : it.contents)
+			if (!in.map(map).items[c].deleted)
+				s += " (" + tree(in, map, c) + ")";
+		return s;
+	};
+
+	// A container with something in it, a fixed item and a movable one.
+	window.openMap(5);
+	int chest = -1;
+	for (size_t i = 0; i < w.map(5).items.size() && chest < 0; i++)
+		if (const MapItem &it = w.map(5).items[i]; it.source == MapItem::NonFixed && it.onMap() && w.holds(it) && !it.contents.empty())
+			chest = int(i);
+	QVERIFY(chest >= 0);
+	QVERIFY(e->putInside(5, chest, DoorInfo::KeyShape, 3) >= 0);
+	const QVector<int> three{chest, plainItem(w, 5, MapItem::Fixed), plainItem(w, 5, MapItem::NonFixed)};
+	QStringList were;
+	for (int i : three)
+		were << tree(w, 5, i);
+	QVERIFY(were[0].contains("82:3"));
+	QCOMPARE(e->undo()->count(), 1);
+	view->setSelection(three, chest);
+	copy->trigger();
+
+	// By its coordinates, on a new map.
+	const int map = w.freeMaps().first();
+	QVERIFY(window.newMap(map));
+	const int steps = e->undo()->count();
+	same->trigger();
+	QCOMPARE(e->undo()->count(), steps + 1);
+	QVector<int> got = view->selection();
+	QCOMPARE(got.size(), 3);
+	for (int k = 0; k < 3; k++)
+	{
+		const MapItem &a = w.map(5).items[three[k]], &b = w.map(map).items[got[k]];
+		QCOMPARE(tree(w, map, got[k]), were[k]);
+		QVERIFY(a.x == b.x && a.y == b.y && a.z == b.z && a.source == b.source);
+	}
+	e->undo()->undo();
+	QCOMPARE(w.savedItemCount(map), 0);
+	e->undo()->redo();
+	QCOMPARE(tree(w, map, got[0]), were[0]);
+	const int held = w.savedItemCount(map);
+
+	// Under the pointer: they keep their places to each other, and one click is one paste.
+	view->centerOn(MapRender::toScreen(8191, 8191, 0));
+	view->setZoom(1);
+	paste->trigger();
+	QVERIFY(view->placing());
+	mouseMove(view, view->rect().center(), Qt::NoButton);
+	int dx = 0, dy = 0, dz = 0;
+	QVERIFY(view->pasteMove(dx, dy, dz));
+	if (const QString shot = qEnvironmentVariable("U8_PASTE_SHOT"); !shot.isEmpty())
+		view->grab().save(shot);
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->rect().center());
+	QVERIFY(!view->placing());
+	QCOMPARE(w.savedItemCount(map), 2 * held);
+	got = view->selection();
+	QCOMPARE(got.size(), 3);
+	for (int k = 0; k < 3; k++)
+	{
+		const MapItem &a = w.map(5).items[three[k]], &b = w.map(map).items[got[k]];
+		QVERIFY(b.x - a.x == dx && b.y - a.y == dy && b.z - a.z == dz);
+	}
+	paste->trigger();
+	QVERIFY(view->placing());
+	QTest::keyClick(view, Qt::Key_Escape);
+	QVERIFY(!view->placing());
+	QCOMPARE(w.savedItemCount(map), 2 * held);
+
+	// Copied beside itself, a container keeps what is in it too.
+	const QVector<int> twin = e->duplicateItems(5, {chest}, 32, 0);
+	QCOMPARE(twin.size(), 1);
+	QCOMPARE(tree(w, 5, twin[0]), were[0]);
+	e->undo()->undo();
+
+	// Glob eggs: whole regions, so that each glob's items stay where they are to the egg.
+	window.openMap(5);
+	QVector<int> eggs;
+	for (size_t i = 0; i < w.map(5).items.size() && eggs.size() < 2; i++)
+		if (w.map(5).items[i].onMap() && w.shapes().type(w.map(5).items[i].shape).family == FamilyGlobEgg && !w.globItems(w.map(5).items[i].quality,
+			w.map(5).items[i]).isEmpty())
+			eggs << int(i);
+	QCOMPARE(eggs.size(), 2);
+	int part = -1;
+	for (size_t i = 0; i < w.map(5).items.size() && part < 0; i++)
+		if (w.map(5).items[i].source == MapItem::Glob && w.map(5).items[i].parent == eggs[0])
+			part = int(i);
+	QVERIFY(part >= 0);
+	view->setSelection({eggs[0], part, eggs[1]}, eggs[0]);	// the item goes with its egg
+	copy->trigger();
+	window.openMap(map);
+	view->centerOn(MapRender::toScreen(8000, 9000, 0));
+	view->setZoom(1);
+	paste->trigger();
+	mouseMove(view, view->rect().center() + QPoint(13, 7), Qt::NoButton);
+	QVERIFY(view->pasteMove(dx, dy, dz));
+	QVERIFY(dx % 512 == 0 && dy % 512 == 0);
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->rect().center() + QPoint(13, 7));
+	got = view->selection();
+	QCOMPARE(got.size(), 2);
+	for (int k = 0; k < 2; k++)
+	{
+		const MapItem &a = w.map(5).items[eggs[k]], &b = w.map(map).items[got[k]];
+		const QVector<MapItem> from = w.globItems(a.quality, a), to = w.globItems(b.quality, b);
+		QCOMPARE(from.size(), to.size());
+		for (int n = 0; n < from.size(); n++)
+			QVERIFY(to[n].x - from[n].x == b.x - a.x && to[n].y - from[n].y == b.y - a.y && to[n].shape == from[n].shape);
+	}
+
+	// Neither a character nor a lone item of a glob; one of a character's things is, to lie on the ground.
+	QString left;
+	QVERIFY(Clip::of(w, 5, {part}, &left).empty() && left.contains("glob"));
+	const int devon = npcItem(w, 3, 2);
+	QVERIFY(Clip::of(w, 3, {devon}, &left).empty() && left.contains("character"));
+	const int thing = e->putInside(3, devon, DoorInfo::KeyShape, 1);
+	QVERIFY(thing >= 0);
+	const Clip one = Clip::of(w, 3, {devon, thing}, &left);
+	QVERIFY(one.items.size() == 1 && one.items[0].onMap() && !World::worn(one.items[0]));
+	e->undo()->undo();
+
+	// Cut and put on another map.
+	window.openMap(5);
+	view->setSelection({chest}, chest);
+	cut->trigger();
+	QVERIFY(w.map(5).items[chest].deleted);
+	window.openMap(map);
+	same->trigger();
+	QCOMPARE(tree(w, map, view->selected()), were[0]);
+
+	// Saved and loaded.
+	const int count = w.savedItemCount(map);
+	QVERIFY(window.save());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QCOMPARE(again.savedItemCount(map), count);
+	int chests = 0;
+	for (size_t i = 0; i < again.map(map).items.size(); i++)
+		chests += again.map(map).items[i].onMap() && tree(again, map, int(i)) == were[0];
+	QCOMPARE(chests, 3);
+
+	// To another copy of the game, where the egg's glob is another one, and then one nobody has.
+	const QString other = temp_.filePath("clean");
+	QVERIFY(cleanCopy(data_, other));
+	World far;
+	QVERIFY2(far.load(other, QString(), &error), qPrintable(error));
+	Editor there;
+	there.setWorld(&far);
+	Clip clip = Clip::of(w, 5, {eggs[0]}, nullptr), read;
+	QVERIFY(read.fromJson(clip.toJson()));
+	QCOMPARE(read.toJson(), clip.toJson());
+	const int glob = clip.items[0].quality;
+	got = there.paste(5, read, 512, 0, 0);
+	QCOMPARE(int(far.map(5).items[got[0]].quality), glob);
+	far.setGlobRecord(glob, QByteArray("\1\0\1\1\0\1\0\0", 8));
+	got = there.paste(5, read, 1024, 0, 0);
+	const int fresh = far.map(5).items[got[0]].quality;
+	QVERIFY(fresh != glob);
+	QCOMPARE(far.globRecord(fresh), w.globRecord(glob));
+	there.undo()->undo();
+	if (w.findGlob(w.globRecord(glob)) == glob)
+		QVERIFY(far.globRecord(fresh).size() < 8);
+
+	// Not items, or none the game could have.
+	for (const char *bad : {"", "{}", "hello", R"({"u8items":1,"items":[]})", R"({"u8items":1,"items":[[0,1,1,1,1,1,1,1,1,1]]})",
+		R"({"u8items":1,"items":[[-1,1,1,1,4000,1,1,1,1,1]]})", R"({"u8items":1,"items":[[-1,1,1,1,0,1,1,1,1,1]]})",
+		R"({"u8items":1,"items":[[-1,-1,1,1,5,1,1,1,1,1]]})"})
+		QVERIFY2(!read.fromJson(bad), bad);
+	// More than the game can load on a map.
+	Clip many;
+	many.game = far.dataDir();
+	many.items.fill(clip.items[0], World::mapItemLimit() + 1);
+	QSignalSpy refused(&there, &Editor::refused);
+	QVERIFY(there.paste(map, many, 0, 0, 0).isEmpty());
+	QCOMPARE(refused.size(), 1);
+
+	// The keys are the map's only while it is in front.
+	window.tabs()->setCurrentWidget(window.usecodeView());
+	QVERIFY(!copy->isEnabled() && !paste->isEnabled());
+	window.tabs()->setCurrentWidget(view);
+	QVERIFY(copy->isEnabled());
 }
 
 // A change of every kind made into a mod, and put on a clean copy: the same game.

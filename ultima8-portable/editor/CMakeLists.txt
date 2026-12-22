@@ -24,6 +24,8 @@ add_library(u8edit_core STATIC
 	src/data/changes.h
 	src/data/check.cpp
 	src/data/check.h
+	src/data/clip.cpp
+	src/data/clip.h
 	src/data/disasm.cpp
 	src/data/disasm.h
 	src/data/flex.cpp
