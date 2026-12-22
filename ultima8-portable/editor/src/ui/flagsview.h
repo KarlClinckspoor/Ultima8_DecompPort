@@ -28,6 +28,10 @@ public:
 	// one the editor knows.
 	static QString flagName(int bit, int width);
 	static QString defaultName(int bit, int width);
+	static void setFlagName(int bit, int width, const QString &name);
+
+signals:
+	void nameChanged(int bit);
 
 private:
 	struct Row

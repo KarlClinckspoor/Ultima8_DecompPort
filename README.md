@@ -82,8 +82,8 @@ window on the right.*
 - **Weapon, armour and monster tables** are found by what editing leaves alone, so they work on the
   retail U8.EXE and may not on a differently patched one.
 - **No sound or music editing.** Music is chosen by MUSIC items on the map, which can be placed.
-- **New maps**: the game takes maps 1 to 255 and a teleport egg reaches any of them, but the
-  editor does not yet open an empty map to start one.
+- **New maps**: the game takes maps 1 to 255 and a teleport egg reaches any of them. It
+  does not clear the screen where a map has nothing, so floor has to fill all that can be seen.
 - **Sprites** are written uncompressed, at most 255 pixels wide; new shapes should take the free
   numbers 855 to 1023.
 - **Starting maps:** a new game takes the map `U8SAVE.000` was saved on from the save's item cache
@@ -93,7 +93,6 @@ window on the right.*
 ### Planned
 
 - Editing what NPCs carry.
-- Starting a new, empty map.
 - A faster, more complete usecode scan.
 
 See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for building,

@@ -117,6 +117,7 @@ remembers (`data=` in the port's `u8port.cfg`), and then asks.
 | Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 | Globs made from placed items | `STATIC/GLOB.FLX` | shared by every game; only free globs are written |
+| Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it; flags' names are in the editor's settings |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
@@ -262,7 +263,9 @@ when they differ from the original ones.
   arrow coming into its line, a write a green arrow going out. **Source** shows the class as
   C-like text to change: Check lists what is wrong by line, Apply compiles the routines that
   changed, points every call in the file at where the code is now, and is one step to undo.
-  Routines can be added, and events a class did not have. The manual has the language. The Item
+  Routines can be added, and events a class did not have. **F2** names the variable, routine or
+  flag under the cursor everywhere it is used; names and comments are kept beside the usecode, in
+  `EUSECODE.notes.json`. The manual has the language. The Item
   window's Usecode button, and its Details rows for each event, open an item's class there.
 - **Flags** (View > Flags, Ctrl+L): every global flag the usecode reads or writes (445 of
   them), with its value in the open saved game, the classes that read and write it, and a name

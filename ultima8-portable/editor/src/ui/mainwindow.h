@@ -40,6 +40,8 @@ public:
 	// Loads the game's data; on failure says why and returns false.
 	bool loadWorld(const QString &dataDir, const QString &savePath, QString *error);
 	bool openMap(int map);
+	// Begins an empty map and shows it; false when the number is taken or no map's.
+	bool newMap(int map, const QString &name = QString());
 	void goToItem(int map, int item, bool details);
 	MapView *mapView() const { return view_; }
 	TransitionGraph *graph() const { return graph_; }
@@ -79,6 +81,7 @@ private:
 	void buildMenus();
 	void buildDocks();
 	void fillMapList();
+	void askNewMap();
 	void updateMapRow(int map);
 	void applyOptions();
 	void chooseDataDir();

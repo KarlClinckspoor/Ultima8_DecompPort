@@ -77,6 +77,14 @@ QString FlagsView::flagName(int bit, int width)
 	return name.isEmpty() ? defaultName(bit, width) : name;
 }
 
+void FlagsView::setFlagName(int bit, int width, const QString &name)
+{
+	if (name.isEmpty() || name == defaultName(bit, width))
+		QSettings().remove(key(bit, width, "name"));
+	else
+		QSettings().setValue(key(bit, width, "name"), name);
+}
+
 FlagsView::FlagsView(Editor *editor, QWidget *parent)
 	: QWidget(parent), editor_(editor)
 {
@@ -233,6 +241,7 @@ void FlagsView::cellChanged(int row, int column)
 			settings.remove(key(r.bit, r.width, "name"));
 		else
 			settings.setValue(key(r.bit, r.width, "name"), c->text());
+		emit nameChanged(r.bit);
 	}
 	else if (column == ColNotes)
 		settings.setValue(key(r.bit, r.width, "notes"), table_->item(row, column)->text());

@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -15,8 +16,10 @@
 
 #include "data/ucdecomp.h"
 #include "data/uclink.h"
+#include "data/ucparse.h"
 #include "data/world.h"
 #include "ui/edits.h"
+#include "ui/flagsview.h"
 
 namespace
 {
@@ -96,8 +99,11 @@ UsecodeSource::UsecodeSource(QWidget *parent) : QWidget(parent)
 		"File > Save writes it to USECODE/EUSECODE.FLX"));
 	revert_ = new QPushButton(tr("Revert"));
 	revert_->setToolTip(tr("Drop what was typed since the last Apply"));
+	name_ = new QPushButton(tr("Name..."));
+	name_->setToolTip(tr("Name the variable, routine or flag the cursor is on, everywhere it is used (F2)"));
 	auto *bar = new QHBoxLayout;
 	bar->addWidget(state_, 1);
+	bar->addWidget(name_);
 	bar->addWidget(check_);
 	bar->addWidget(apply_);
 	bar->addWidget(revert_);
@@ -112,6 +118,10 @@ UsecodeSource::UsecodeSource(QWidget *parent) : QWidget(parent)
 	auto *key = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return), this);
 	key->setContext(Qt::WidgetWithChildrenShortcut);
 	connect(key, &QShortcut::activated, this, &UsecodeSource::apply);
+	connect(name_, &QPushButton::clicked, this, &UsecodeSource::askName);
+	auto *f2 = new QShortcut(QKeySequence(Qt::Key_F2), this);
+	f2->setContext(Qt::WidgetWithChildrenShortcut);
+	connect(f2, &QShortcut::activated, this, &UsecodeSource::askName);
 	connect(text_->document(), &QTextDocument::modificationChanged, this, &UsecodeSource::update);
 	connect(problems_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { goToLine(it->data(Qt::UserRole).toInt()); });
 	update();
@@ -133,8 +143,10 @@ void UsecodeSource::showClass(int classId)
 	{
 		const Usecode &u = editor_->world()->usecode();
 		base_ = u.file();
-		text = Ucdecomp::classText(u.record(class_), class_, &u, &error);
+		baseNotes_ = editor_->world()->ucNotes();
+		text = baseNotes_.show(u, class_, &FlagsView::flagName, &error);
 	}
+	name_->setEnabled(!text.isEmpty());
 	text_->setPlainText(text.isEmpty() ? error : text);
 	text_->setReadOnly(text.isEmpty());
 	text_->document()->setModified(false);
@@ -182,13 +194,18 @@ bool UsecodeSource::compile(bool apply)
 	problems_->clear();
 	QVector<Uclink::Problem> problems;
 	Uclink::Result r;
-	if (u.file() != base_)
-		problems.append({0, tr("The usecode was changed (or an edit undone) after this text was made, so its offsets are "
-			"no longer right. Undo or redo that change, or copy your text, Revert, and put it back.")});
+	UcNotes::Reading reading;
+	const UcNotes &notes = editor_->world()->ucNotes();
+	if (u.file() != base_ || notes != baseNotes_)
+		problems.append({0, tr("The usecode or its names were changed (or an edit undone) after this text was made, so its "
+			"offsets and names are no longer right. Undo or redo that change, or copy your text, Revert, and put it back.")});
 	else
 	{
 		QApplication::setOverrideCursor(Qt::WaitCursor);
-		Uclink::apply(u, class_, text_->toPlainText(), &r, &problems);
+		if (notes.read(u, class_, text_->toPlainText(), &reading, &problems))
+			Uclink::apply(u, class_, reading.plain, &r, &problems);
+		for (Uclink::Problem &p : problems)
+			p.text = notes.named(p.text, class_, p.line, reading);
 		QApplication::restoreOverrideCursor();
 	}
 	for (const Uclink::Problem &p : problems)
@@ -203,7 +220,9 @@ bool UsecodeSource::compile(bool apply)
 		goToLine(problems[0].line);
 		return false;
 	}
-	const QStringList names = r.changed + r.added;
+	QStringList names;
+	for (const QString &n : r.changed + r.added)
+		names << notes.named(n, class_, 0, reading);
 	const QString what = names.isEmpty() ? tr("No code changed.")
 		: tr("%1 compiled: %2 bytes, %3 before.").arg(names.join(QStringLiteral(", "))).arg(r.sizeAfter).arg(r.sizeBefore);
 	state_->setText(apply ? what : tr("Nothing wrong. ") + what);
@@ -211,12 +230,207 @@ bool UsecodeSource::compile(bool apply)
 		return true;
 	text_->document()->setModified(false);	// so the text is made again when the change is told
 	const QString name = u.className(class_);
-	if (names.isEmpty())
-		usecodeChanged();	// only comments or spacing, which the usecode does not keep
-	else
-		editor_->editUsecode(class_, r.file, tr("Edit the usecode of %1").arg(name.isEmpty() ? tr("class %1").arg(class_) : name));
+	Usecode after;
+	after.setData(r.file, nullptr);
+	const UcNotes settled = notes.settle(u, after, class_, reading);
+	if (!editor_->editUsecode(class_, r.file, settled, (names.isEmpty() ? tr("Comment the usecode of %1") : tr("Edit the usecode of %1"))
+		.arg(name.isEmpty() ? tr("class %1").arg(class_) : name)))
+		usecodeChanged();	// only spacing, which is not kept
 	state_->setText(what);
 	return true;
+}
+
+UsecodeSource::Named UsecodeSource::atCursor() const
+{
+	Named out;
+	if (class_ < 0 || !editor_ || !editor_->world())
+		return out;
+	const UcNotes &notes = editor_->world()->ucNotes();
+	const QTextCursor cursor = text_->textCursor();
+	const QTextBlock block = cursor.block();
+	const QString line = block.text();
+	const int at = cursor.positionInBlock();
+	static const QRegularExpression heading(QStringLiteral("^(?:asm\\s+)?routine\\s+(\\w+)\\s*\\{\\s*//\\s*([0-9a-f]{4})\\b"));
+	QRegularExpressionMatch head;
+	for (QTextBlock b = block; b.isValid() && !head.hasMatch(); b = b.previous())
+		head = heading.match(b.text());
+	auto routine = [&](int cls, int start, const QString &shown) {
+		out.kind = Named::Routine;
+		out.classId = cls;
+		out.start = start;
+		out.shown = shown;
+		out.name = notes.routineName(cls, start);
+	};
+	if (heading.match(line).hasMatch())
+	{
+		routine(class_, head.captured(2).toInt(nullptr, 16), head.captured(1));
+		return out;
+	}
+	// Strings are told from code by the quotes before the cursor; a flag's name is quoted too.
+	static const QRegularExpression flag(QStringLiteral("\\bflag\\[(\\d+)(?::(\\d+))?(?: \"([^\"]*)\")?\\]"));
+	for (auto it = flag.globalMatch(line); it.hasNext();)
+	{
+		const QRegularExpressionMatch m = it.next();
+		if (at < m.capturedStart() || at > m.capturedEnd())
+			continue;
+		out.kind = Named::Flag;
+		out.classId = class_;
+		out.bit = m.captured(1).toInt();
+		out.width = m.captured(2).isEmpty() ? 1 : m.captured(2).toInt();
+		out.shown = m.captured(0);
+		out.name = FlagsView::flagName(out.bit, out.width);
+		return out;
+	}
+	if (at > Ucparse::withoutComment(line).size())
+		return out;
+	bool inString = false;
+	for (int i = 0; i < at && i < line.size(); i++)
+	{
+		if (inString && line[i] == '\\')
+			i++;
+		else if (line[i] == '"')
+			inString = !inString;
+	}
+	if (inString)
+		return out;
+	static const QRegularExpression word(QStringLiteral("(?:(\\d+)::)?\\b([A-Za-z_]\\w*|[0-9a-f]{4})\\b"));
+	for (auto it = word.globalMatch(line); it.hasNext();)
+	{
+		const QRegularExpressionMatch m = it.next();
+		if (at < m.capturedStart() || at > m.capturedEnd())
+			continue;
+		if (!m.captured(1).isEmpty())
+		{
+			const int cls = m.captured(1).toInt();
+			QVector<Ucdecomp::Routine> routines;
+			Ucdecomp::decompile(editor_->world()->usecode().record(cls), cls, &routines, nullptr);
+			for (const Ucdecomp::Routine &r : routines)
+				if (QStringLiteral("%1").arg(r.start, 4, 16, QLatin1Char('0')) == m.captured(2) || notes.routineName(cls, r.start) == m.captured(2))
+					routine(cls, r.start, m.captured(2));
+			return out;
+		}
+		if (!head.hasMatch())
+			return out;
+		const int start = head.captured(2).toInt(nullptr, 16);
+		const QString w = m.captured(2);
+		static const QRegularExpression placed(QStringLiteral("^(local|arg)_[0-9a-f]+$"));
+		QString var = placed.match(w).hasMatch() ? w : notes.variableNamed(class_, start, w);
+		if (var.isEmpty())
+			return out;
+		out.kind = Named::Variable;
+		out.classId = class_;
+		out.start = start;
+		out.variable = var;
+		out.shown = w;
+		out.name = notes.varName(class_, start, var);
+		return out;
+	}
+	return out;
+}
+
+bool UsecodeSource::rename(const QString &name, QString *error)
+{
+	auto no = [&](const QString &why) {
+		if (error)
+			*error = why;
+		return false;
+	};
+	const int line = text_->textCursor().blockNumber();
+	if (changed())
+	{
+		// The names are of what the usecode has, so what was typed goes in first.
+		const QTextCursor c = text_->textCursor();
+		QTextCursor w = c;
+		w.select(QTextCursor::WordUnderCursor);
+		const QString on = w.selectedText();
+		if (!apply())
+			return no(tr("What was typed has to be applied first, and it has something to put right."));
+		goToWord(line, on);
+	}
+	const Named n = atCursor();
+	if (n.kind == Named::None)
+		return no(tr("Put the cursor on a variable (local_4, arg_6), a routine or a flag to name it."));
+	const Usecode &u = editor_->world()->usecode();
+	UcNotes notes = editor_->world()->ucNotes();
+	const int at = text_->textCursor().blockNumber();
+	QString shown = name;
+	if (n.kind == Named::Flag)
+	{
+		FlagsView::setFlagName(n.bit, n.width, name.simplified());
+		emit flagNamed(n.bit);
+		goToWord(at, QStringLiteral("flag"));
+		return true;
+	}
+	if (n.kind == Named::Routine)
+	{
+		// Asked with no name too: an event has none to take away.
+		const QString why = name.isEmpty() ? QString() : notes.whyNotRoutine(u, n.classId, n.start, name);
+		if (!why.isEmpty())
+			return no(why);
+		notes.setRoutineName(n.classId, n.start, name);
+	}
+	else
+	{
+		const QString why = name.isEmpty() ? QString() : notes.whyNotVar(u, n.classId, n.start, n.variable, name);
+		if (!why.isEmpty())
+			return no(why);
+		notes.setVarName(n.classId, n.start, n.variable, name);
+		if (name.isEmpty())
+			shown = n.variable;
+	}
+	const QString what = n.kind == Named::Routine ? tr("the routine %1").arg(n.shown) : n.shown;
+	editor_->editUsecode(class_, u.file(), notes, name.isEmpty() ? tr("Take away the name of %1").arg(what) : tr("Name %1 %2").arg(what, name));
+	goToWord(at, shown);
+	return true;
+}
+
+void UsecodeSource::askName()
+{
+	const Named n = atCursor();
+	if (n.kind == Named::None && !changed())
+	{
+		state_->setText(tr("Put the cursor on a variable (local_4, arg_6), a routine or a flag to name it."));
+		return;
+	}
+	const QString what = n.kind == Named::Flag ? tr("Name of flag %1 (kept with the Flags tab's names):").arg(n.bit)
+		: n.kind == Named::Routine ? tr("Name of the routine %1:").arg(n.shown)
+		: n.kind == Named::Variable ? tr("Name of %1:").arg(n.variable)
+		: tr("Name:");
+	QString name = n.name, why;
+	for (;;)
+	{
+		bool ok = false;
+		name = QInputDialog::getText(this, tr("Name"), why.isEmpty() ? what : what + QStringLiteral("\n") + why, QLineEdit::Normal, name, &ok);
+		if (!ok)
+			return;
+		name = name.trimmed();
+		if (rename(name, &why))
+			return;
+		if (!problems_->isHidden())
+			return;	// the text has something to put right: it is listed
+		why += QLatin1Char('.');
+	}
+}
+
+void UsecodeSource::goToWord(int line, const QString &word)
+{
+	const QTextDocument *d = text_->document();
+	const QRegularExpression whole(QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(word)));
+	for (int away = 0; !word.isEmpty() && away < d->blockCount(); away++)
+		for (const int n : {line - away, line + away})
+		{
+			const QTextBlock b = d->findBlockByNumber(n);
+			if (n < 0 || !b.isValid())
+				continue;
+			const QRegularExpressionMatch m = whole.match(b.text());
+			if (!m.hasMatch())
+				continue;
+			QTextCursor c(b);
+			c.setPosition(b.position() + int(m.capturedStart()));
+			text_->setTextCursor(c);
+			return;
+		}
+	goToLine(line + 1);
 }
 
 void UsecodeSource::goToLine(int line)

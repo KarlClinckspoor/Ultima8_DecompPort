@@ -87,7 +87,7 @@ int64_t offsetOf(const QString &name)
 		if (ok)
 			return n;
 	}
-	bad(QObject::tr("%1 is not a local or an argument").arg(name));
+	bad(QObject::tr("%1 is not a local or an argument: declare it by its place (`int local_2;`), then name it with F2").arg(name));
 }
 
 // Intrinsics by name ("Item::getX"), every overload.

@@ -26,7 +26,14 @@ folder:
 | `usecodePadded` | a statement that does nothing in every routine: all code moves and still says and does the same |
 | `usecodeEdited` | new code, a new routine and a new event, run by the editor's machine, undone, saved |
 | `usecodeMistakes` | what is wrong is refused, on its line |
+| `usecodeNotes` | a comment on every line of every class is read, put back and kept in its place; none reaches the compiler |
+| `usecodeNotesFile` | names and comments follow moved, changed and translated code, undo, and another EUSECODE.FLX |
+| `usecodeNaming` | F2 on a variable, a routine and a flag |
+| `newMap` | an empty map begun, filled with the mouse, undone, saved and loaded |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
+
+`U8_NEWMAP_OUT=<file>` makes `newMap` write its FIXED.DAT: map 1 has a floor from 15360 to 16384. In a copy of the
+game folder, the session `teleport` with its four recorded numbers changed to 15871, 15871, 0, 1 puts the Avatar on it.
 
 `U8_PADDED_OUT=<file>` makes `usecodePadded` write its usecode. Put in a copy of the game folder, the
 replay sessions (`tests/replay`) played by the port on it must give the same results as on the original.

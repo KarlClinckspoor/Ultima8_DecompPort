@@ -64,6 +64,8 @@ private:
 	// Asks what to do with typing not applied, before another class is shown; false to stay.
 	bool leaveSource();
 	void selectRow(int classId);
+	// "routine 01e7", with its name when it has one.
+	QString routineTitle(int classId, int start) const;
 
 	const World *world_ = nullptr;
 	int class_ = -1;

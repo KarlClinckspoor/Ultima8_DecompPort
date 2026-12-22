@@ -80,6 +80,9 @@ void MapRender::build(const World &world, int map)
 	bounds_ = QRect();
 	for (const Entry &e : entries_)
 		bounds_ = bounds_.united(e.rect);
+	// Nothing to go by: the ground around the middle of the world.
+	if (bounds_.isEmpty())
+		bounds_ = QRect(-512, 4096 - 256, 1024, 512);
 	sort();
 	index();
 }

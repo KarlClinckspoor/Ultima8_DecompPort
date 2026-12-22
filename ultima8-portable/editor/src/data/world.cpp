@@ -174,9 +174,29 @@ QVector<int> World::mapNumbers() const
 {
 	QVector<int> out;
 	for (const MapData &m : maps_)
-		if (!m.empty())
+		if (!m.empty() || started_.contains(m.number))
 			out << m.number;
 	return out;
+}
+
+QVector<int> World::freeMaps() const
+{
+	QSet<int> led;
+	for (const Transition &t : transitions())
+		led.insert(t.toMap);
+	QVector<int> out;
+	for (const MapData &m : maps_)
+		if (m.number > 0 && m.empty() && !started_.contains(m.number) && !led.contains(m.number))
+			out << m.number;
+	return out;
+}
+
+bool World::startMap(int m)
+{
+	if (m <= 0 || m >= int(maps_.size()))
+		return false;
+	started_.insert(m);
+	return true;
 }
 
 bool World::load(const QString &dataDir, const QString &savePath, QString *error)
@@ -199,6 +219,21 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 	if (!usecode_.load(usecodePath_, error))
 		return false;
 	usecodeSaved_ = usecode_.file();
+	notesPath_ = QDir(QFileInfo(usecodePath_).path()).filePath(QStringLiteral("EUSECODE.notes.json"));
+	if (QFile::exists(notesPath_))
+	{
+		QString why;
+		if (!ucNotes_.fromJson(readAll(notesPath_), usecode_, &why))
+		{
+			notesUnread_ = true;
+			notes_ += QStringLiteral("The names and comments in %1 could not be read: %2. Saving new ones will put it aside as .unread.\n")
+				.arg(notesPath_, why);
+		}
+		else if (ucNotes_.lost())
+			notes_ += QStringLiteral("The names and comments of %1 routines are not shown: EUSECODE.FLX is not the one they were "
+				"written for. They are kept in %2.\n").arg(ucNotes_.lost()).arg(QFileInfo(notesPath_).fileName());
+	}
+	ucNotesSaved_ = ucNotes_;
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
 	Flex fixed;
@@ -274,7 +309,11 @@ bool World::load(const QString &dataDir, const QString &savePath, QString *error
 	}
 	loadNpcs(nonFixed);
 	for (MapData &m : maps_)
+	{
 		m.recount();
+		if (!m.empty())
+			started_.insert(m.number);	// it stays when everything on it is deleted
+	}
 	if (cachedMap > 0)
 		notes_ += QStringLiteral("The game was saved on map %1, so its movable items come from the saved "
 			"game's item cache, as the game would load them.\n").arg(cachedMap);
@@ -711,7 +750,8 @@ void World::setNpcStats(int npc, const NpcStats &s)
 bool World::dirty() const
 {
 	return !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
-		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_;
+		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_
+		|| ucNotes_ != ucNotesSaved_;
 }
 
 int World::flag(int bit, int width) const
@@ -858,6 +898,8 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("STATIC/GLOB.FLX");
 	if (usecode_.file() != usecodeSaved_)
 		out << QStringLiteral("USECODE/EUSECODE.FLX");
+	if (ucNotes_ != ucNotesSaved_)
+		out << QStringLiteral("USECODE/EUSECODE.notes.json");
 	return out;
 }
 
@@ -1073,11 +1115,34 @@ bool World::save(QString *error)
 			return false;
 		globsDirty_ = false;
 	}
-	if (usecode_.file() != usecodeSaved_)
+	const bool code = usecode_.file() != usecodeSaved_;
+	// The notes say what each routine does, so they are written with the code as well.
+	const bool notes = ucNotes_ != ucNotesSaved_ || (code && !ucNotes_.empty());
+	if (code)
 	{
 		if (!writeFile(usecodePath_, usecode_.file(), error))
 			return false;
 		usecodeSaved_ = usecode_.file();
+	}
+	if (notes)
+	{
+		if (notesUnread_ && !QFile::exists(notesPath_ + QStringLiteral(".unread"))
+			&& !QFile::rename(notesPath_, notesPath_ + QStringLiteral(".unread")))
+		{
+			if (error)
+				*error = QStringLiteral("Cannot put %1 aside").arg(notesPath_);
+			return false;
+		}
+		notesUnread_ = false;
+		QSaveFile f(notesPath_);
+		const QByteArray bytes = ucNotes_.toJson(usecode_);
+		if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+		{
+			if (error)
+				*error = QStringLiteral("Cannot write %1: %2").arg(notesPath_, f.errorString());
+			return false;
+		}
+		ucNotesSaved_ = ucNotes_;
 	}
 	return true;
 }
@@ -1085,6 +1150,8 @@ bool World::save(QString *error)
 bool World::setUsecodeFile(const QByteArray &file, QString *error)
 {
 	const QByteArray before = usecode_.file();
+	if (file == before)
+		return true;
 	if (!usecode_.setData(file, error))
 	{
 		usecode_.setData(before, nullptr);

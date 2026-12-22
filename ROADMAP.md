@@ -274,8 +274,11 @@ compiler is not available); it only has to be correct, and tested semantically b
   Errors have lines; the compiler refuses what would break the stack (sizes, argument counts, undeclared names).
   Checked by running new code in `ucvm`, against the translation builder byte for byte, and by playing all 25
   replay sessions in the port with a statement added to every routine: the results are the same as without.
-  Left: the 17 unlifted routines, a class for a shape that has none, W3d (names), and of W3e the F2 rename, the
-  diff and the offset-to-line map.
+  **Names and comments (2026-12-22): `ucnotes.{h,cpp}`.** F2 names a variable, a routine or a flag; comments and blank
+  lines are kept. They are a layer over the decompiled text, saved in `EUSECODE.notes.json`, each routine's known by a
+  hash of its instructions (without strings, calls and branch distances), so they survive moves and translation.
+  Left: the 17 unlifted routines, a class for a shape that has none, W3d's shipped names, and of W3e the diff and the
+  offset-to-line map.
   Original description:
 - **W3c. Compiler (L).** Parser and checker for the language, code generator to bytecode, the
   relocations a changed function size forces (offsets inside the class, event table, class

@@ -16,6 +16,8 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QDialogButtonBox>
+#include <QMenu>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -239,6 +241,12 @@ MainWindow::MainWindow()
 	});
 	// Scripts: names, transitions and who uses a flag are read from them.
 	usecodeView_->setEditor(editor_);
+	// A flag's name shows in the scripts, and can be given there.
+	connect(flags_, &FlagsView::nameChanged, usecodeView_, [this] { usecodeView_->source()->usecodeChanged(); });
+	connect(usecodeView_->source(), &UsecodeSource::flagNamed, this, [this] {
+		usecodeView_->source()->usecodeChanged();
+		flags_->reload();
+	});
 	connect(editor_, &Editor::usecodeChanged, this, [this] {
 		usecodeView_->usecodeChanged();
 		graphStale_ = true;
@@ -440,7 +448,13 @@ void MainWindow::buildDocks()
 	maps_->setSortingEnabled(false);
 	maps_->header()->setSectionResizeMode(NameColumn, QHeaderView::Stretch);
 	maps_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-	maps_->setToolTip(tr("Double-click a name, or press F2, to name the map"));
+	maps_->setToolTip(tr("Double-click a name, or press F2, to name the map. Right-click for a new map"));
+	maps_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(maps_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &at) {
+		QMenu menu;
+		menu.addAction(tr("New Map..."), this, [this] { askNewMap(); });
+		menu.exec(maps_->viewport()->mapToGlobal(at));
+	});
 	connect(maps_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *it) {
 		if (it && !fillingList_)
 			openMap(it->data(MapColumn, Qt::UserRole).toInt());
@@ -582,6 +596,7 @@ void MainWindow::buildMenus()
 		else if (shapes_->shape() >= 0)
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
+	entry(edit, tr("&New Map..."), this, [this] { askNewMap(); });
 	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
 	entry(edit, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
 	entry(edit, tr("Shape &Sprite..."), this, [this] {
@@ -1131,9 +1146,51 @@ void MainWindow::importNames()
 	namesChanged();
 }
 
+bool MainWindow::newMap(int map, const QString &name)
+{
+	if (!world_ || world_->mapNumbers().contains(map) || !world_->startMap(map))
+		return false;
+	if (!name.trimmed().isEmpty())
+		Names::setMapName(map, name.trimmed());
+	fillMapList();
+	tabs_->setCurrentWidget(view_);
+	openMap(map);
+	statusBar()->showMessage(tr("Map %1 is empty. Pick a shape in Shapes and press P to put it down; the map is written once "
+		"something is on it.").arg(map), 15000);
+	return true;
+}
+
+void MainWindow::askNewMap()
+{
+	if (!world_)
+		return;
+	const QVector<int> free = world_->freeMaps();
+	QDialog d(this);
+	d.setWindowTitle(tr("New Map"));
+	auto *number = new QComboBox;
+	for (int m : free)
+		number->addItem(QString::number(m), m);
+	auto *name = new QLineEdit;
+	auto *note = new QLabel(tr("The numbers are the ones with nothing on them that nothing in the game leads to. The Avatar gets "
+		"there by a teleport egg: put a receiving one (frame 1) on the new map, and a sending one (frame 0) "
+		"with its number and the new map's elsewhere."));
+	note->setWordWrap(true);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	buttons->button(QDialogButtonBox::Ok)->setEnabled(!free.isEmpty());
+	connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+	auto *form = new QFormLayout(&d);
+	form->addRow(tr("Number"), number);
+	form->addRow(tr("Name"), name);
+	form->addRow(note);
+	form->addRow(buttons);
+	if (d.exec() == QDialog::Accepted)
+		newMap(number->currentData().toInt(), name->text());
+}
+
 bool MainWindow::openMap(int map)
 {
-	if (!world_ || world_->map(map).empty())
+	if (!world_ || !world_->mapNumbers().contains(map))
 		return false;
 	if (view_->mapNumber() != map || !view_->render().world())
 	{

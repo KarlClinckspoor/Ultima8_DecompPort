@@ -71,6 +71,8 @@ public:
 	void editShapeType(int shape, const TypeInfo &after, const QString &what);
 	// EUSECODE.FLX with a class changed (Uclink::apply's file).
 	bool editUsecode(int classId, const QByteArray &after, const QString &what);
+	// The same with the names and comments that go with it; the code may be the same.
+	bool editUsecode(int classId, const QByteArray &after, const UcNotes &notes, const QString &what);
 	void notifyUsecode(int classId) { emit usecodeChanged(classId); }
 	void notifyShape(int shape) { emit shapeChanged(shape); }
 	// A shape's frames (U8SHAPES.FLX); false (after saying why) when they cannot be written.

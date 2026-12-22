@@ -526,16 +526,16 @@ routine greet {
 </pre>
 <ul>
 <li>One statement a line, ending in <code>;</code>. A block opens with <code>{</code> at the end of
-its line and closes with <code>}</code> on its own. <code>//</code> starts a comment; comments are
-not kept, since the text is made from the game's code each time.</li>
+its line and closes with <code>}</code> on its own. <code>//</code> starts a comment.</li>
 <li>The <code>// 0080</code> after a routine's name says which routine it is: leave it. A routine
 <b>without</b> one is new. Named after an event (<code>look</code>, <code>use</code>, <code>hatch</code>...)
 it makes the class answer that event; with any other name it is called by the class's number and its
-name, <code>82::greet(...)</code>. A routine can be emptied, not taken away.</li>
+name, <code>82::greet(...)</code>, from any class once it is applied. A routine can be emptied, not taken away.</li>
 <li>Names say where a thing is: <code>local_4</code> starts 4 bytes down in the routine's own space,
 <code>arg_6</code> is the first argument. Declare them at the top: <code>int</code> and
 <code>string</code> take 2 bytes, <code>long</code> 4, so two ints are <code>local_2</code> and
-<code>local_4</code>, and a long after them <code>local_8</code>. <code>frame N;</code> is the bytes of
+<code>local_4</code>, and a long after them <code>local_8</code>. A new variable is declared so, and
+named once it is applied (F2, below). <code>frame N;</code> is the bytes of
 locals in all: raise it when you add one, or leave the line out and it is worked out.</li>
 <li>An event's <code>long arg_6;</code> is the item it runs for: give it to <code>Item::</code> and
 <code>Npc::</code> calls as their first argument.</li>
@@ -552,6 +552,25 @@ cannot say what they do yet, and they cannot be changed here.</li>
 and a class can have 64K. A saved game remembers scripts that were running by their place in the
 code, so after changing usecode it is safest to start a new game; an older save may go wrong
 if a changed class was running in it.</p>
+<h3>Names and comments</h3>
+<p>Put the cursor on a variable, a routine or a flag and press <b>F2</b> (or <b>Name...</b>) to name it:</p>
+<ul>
+<li>a variable (<code>local_4</code>, <code>arg_6</code>) goes by its name everywhere in its routine;</li>
+<li>a routine, from its heading or from any call to it, goes by its name in every class
+(<code>79::findKey(...)</code>), and in the listing, the graph and the list of routines. Events keep
+their names;</li>
+<li>a flag's name is the one in the Flags tab, and may be any words: <code>flag[41 "met Devon"]</code>.
+What is in the quotes is only shown; the number is what counts.</li>
+</ul>
+<p>An empty name takes the name away. Text typed and not applied yet is applied first.</p>
+<p>Comments and blank lines stay where you put them once applied: over a line, after one, and before
+or after a routine. The text is made again from the code, so a line may come back written another way
+(an <code>else if</code> as an <code>else</code> with an <code>if</code> in it); its comment goes with it.</p>
+<p>The game's file has no place for any of this, so names and comments are saved beside it, in
+<code>USECODE/EUSECODE.notes.json</code>, which the game ignores (flags' names stay in the editor's
+settings). Keep the two together when you copy or share your usecode. Each routine's notes know it by
+its instructions: put another EUSECODE.FLX there and they show on the routines it has too. The rest are
+kept in the file, not shown, for when it has them again.</p>
 <h3>The machine</h3>
 <p>The usecode is a stack machine: values are pushed, operations take them off and push their
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push
@@ -663,7 +682,10 @@ A teleport egg (frame 0) leads to a map by its mapNum byte and to the receiving 
 whose teleport id matches; with no such egg, the Avatar is sent back. Nothing in the program is
 kept per map except two map numbers (54 and 43) it treats specially, and usecode that checks for
 particular maps never matches a new one. Music is an item: a MUSIC item (shape 562) plays its quality
-as the track when the map loads. <span style="color:#b0702c" title="Inferred: the map list shows only maps with items, and opening an empty map is refused.">The editor does not yet open an empty map to start one.</span></li>
+as the track when the map loads. Edit &gt; New Map (or a right-click on the map list) begins one: pick a free number, then put
+shapes down as on any map. It is written once something is on it. The game does not clear the screen
+where a map has nothing, so what was there before stays or smears: floor, or something black, has to
+fill all the Avatar can get to see.</li>
 <li><b>Items on a map.</b> The game loads all of a map's fixed and movable items at once into 8,960
 slots, beside every character and what they carry, and glob items near the Avatar take slots too.
 Past that it stops (a halt, not an error message). The editor refuses to save more than about 7,000

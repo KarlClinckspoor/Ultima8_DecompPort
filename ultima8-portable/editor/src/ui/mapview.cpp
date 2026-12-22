@@ -375,6 +375,14 @@ void MapView::draw(QPainter &p, QSize size)
 	p.translate(size.width() / 2.0, size.height() / 2.0);
 	p.scale(zoom_, zoom_);
 	p.translate(-center_);
+	if (render_.entries().empty() && !placing_)
+	{
+		p.save();
+		p.resetTransform();
+		p.setPen(Qt::gray);
+		p.drawText(QRect(QPoint(0, 0), size), Qt::AlignCenter, tr("Nothing is on this map. Pick a shape in Shapes and press P to put it down."));
+		p.restore();
+	}
 	const QRectF area(center_ - QPointF(size.width(), size.height()) / (2 * zoom_),
 		QSizeF(size.width(), size.height()) / zoom_);
 	const bool movingItems = drag_ == MoveItem && moved_;

@@ -15,6 +15,7 @@
 #include "data/itemnames.h"
 #include "data/itemcache.h"
 #include "data/shapes.h"
+#include "data/ucnotes.h"
 #include "data/usecode.h"
 
 // Item status bits (item/item.h, item/itemcach.cpp).
@@ -172,8 +173,17 @@ public:
 	const Usecode &usecode() const { return usecode_; }
 	// Puts another EUSECODE.FLX (Uclink's) in place of the one loaded.
 	bool setUsecodeFile(const QByteArray &file, QString *error);
+	// The names and comments given to the usecode, kept in EUSECODE.notes.json beside it.
+	const UcNotes &ucNotes() const { return ucNotes_; }
+	void setUcNotes(const UcNotes &notes) { ucNotes_ = notes; }
 	const MapData &map(int n) const;
-	QVector<int> mapNumbers() const;	// maps with any items
+	// Maps with any items, and those startMap began.
+	QVector<int> mapNumbers() const;
+	// Maps nothing is on, and that nothing leads to: free for a new one.
+	QVector<int> freeMaps() const;
+	// Puts an empty map among the maps, to be filled. An empty map is not written anywhere: the
+	// files have a record for every number.
+	bool startMap(int map);
 	const QVector<Transition> &transitions() const;
 	QString dataDir() const { return dataDir_; }
 	QString saveSource() const { return saveSource_; }
@@ -247,6 +257,10 @@ private:
 	bool globsDirty_ = false;
 	QString usecodePath_;
 	QByteArray usecodeSaved_;	// as the file on the disk has it
+	QString notesPath_;
+	bool notesUnread_ = false;	// the file is there and could not be read: kept when saving
+	UcNotes ucNotes_, ucNotesSaved_;
+	QSet<int> started_;		// maps that stay in the list with nothing on them
 	Usecode usecode_;
 	Flex globs_;
 	QByteArray fixedFile_;

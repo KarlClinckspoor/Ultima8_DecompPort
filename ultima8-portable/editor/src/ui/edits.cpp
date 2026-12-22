@@ -174,20 +174,23 @@ private:
 class EditUsecode : public QUndoCommand
 {
 public:
-	EditUsecode(Editor *e, int classId, const QByteArray &before, const QByteArray &after, const QString &text)
-		: QUndoCommand(text), e_(e), class_(classId), before_(before), after_(after) {}
-	void redo() override { set(after_); }
-	void undo() override { set(before_); }
+	EditUsecode(Editor *e, int classId, const QByteArray &after, const UcNotes &notes, const QString &text)
+		: QUndoCommand(text), e_(e), class_(classId), before_(e->world()->usecode().file()), after_(after),
+		notesBefore_(e->world()->ucNotes()), notesAfter_(notes) {}
+	void redo() override { set(after_, notesAfter_); }
+	void undo() override { set(before_, notesBefore_); }
 
 private:
-	void set(const QByteArray &file)
+	void set(const QByteArray &file, const UcNotes &notes)
 	{
 		e_->world()->setUsecodeFile(file, nullptr);
+		e_->world()->setUcNotes(notes);
 		e_->notifyUsecode(class_);
 	}
 	Editor *e_;
 	int class_;
-	QByteArray before_, after_;	// the file: 1.3 MB a step
+	QByteArray before_, after_;	// the file: 1.3 MB a step that changes it
+	UcNotes notesBefore_, notesAfter_;
 };
 
 class EditFlag : public QUndoCommand
@@ -758,16 +761,24 @@ void Editor::editNpc(int npc, const NpcStats &stats)
 
 bool Editor::editUsecode(int classId, const QByteArray &after, const QString &what)
 {
-	if (!world_ || after == world_->usecode().file())
+	return world_ && editUsecode(classId, after, world_->ucNotes(), what);
+}
+
+bool Editor::editUsecode(int classId, const QByteArray &after, const UcNotes &notes, const QString &what)
+{
+	if (!world_)
+		return false;
+	const bool code = after != world_->usecode().file();
+	if (!code && notes == world_->ucNotes())
 		return false;
 	Usecode check;
 	QString error;
-	if (!check.setData(after, &error))
+	if (code && !check.setData(after, &error))
 	{
 		emit refused(error);
 		return false;
 	}
-	undo_.push(new EditUsecode(this, classId, world_->usecode().file(), after, what));
+	undo_.push(new EditUsecode(this, classId, after, notes, what));
 	return true;
 }
 

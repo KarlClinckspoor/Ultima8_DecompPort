@@ -152,7 +152,6 @@ UsecodeGraph::UsecodeGraph(QWidget *parent) : QGraphicsView(parent)
 
 void UsecodeGraph::showRoutine(const World *world, int classId, const QVector<Ucode::Line> &lines, int head, int offset)
 {
-	Q_UNUSED(world);
 	scene_->clear();
 	boxes_.clear();
 	reads_ = writes_ = 0;
@@ -296,7 +295,9 @@ void UsecodeGraph::showRoutine(const World *world, int classId, const QVector<Uc
 	const Ucode::Line &h = lines_[head];
 	const QString headText = h.event >= 0
 		? tr("event %1: %2").arg(h.event).arg(Ucode::eventName(h.event).isEmpty() ? tr("(never sent)") : Ucode::eventName(h.event))
-		: tr("routine %1").arg(h.at, 4, 16, QLatin1Char('0'));
+		: tr("routine %1").arg(h.at, 4, 16, QLatin1Char('0'))
+			+ (!world || world->ucNotes().routineName(classId, h.at).isEmpty() ? QString()
+				: QStringLiteral(": ") + world->ucNotes().routineName(classId, h.at));
 	for (int b = 0; b < n; b++)
 	{
 		auto *item = new BlockItem(lines_, blocks_[b], b == 0 ? headText : QString(), size[b], mono, lineHeight_, pad_, mark);

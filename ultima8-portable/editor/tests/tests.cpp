@@ -28,6 +28,7 @@
 #include "ui/shapetype.h"
 #include "data/sprites.h"
 #include "ui/manualview.h"
+#include "ui/flagsview.h"
 #include "ui/usecodesource.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
@@ -35,6 +36,7 @@
 #include "data/ucdecomp.h"
 #include "data/uccomp.h"
 #include "data/uclink.h"
+#include "data/ucnotes.h"
 #include "data/ucgen.h"
 #include "data/ucparse.h"
 
@@ -118,6 +120,7 @@ class Tests : public QObject
 
 private slots:
 	void initTestCase();
+	void init();
 	void roundTrip();
 	void translation();
 	void editInWindow();
@@ -138,6 +141,10 @@ private slots:
 	void usecodeEdited();
 	void usecodeMistakes();
 	void usecodeSourcePage();
+	void usecodeNotes();
+	void usecodeNotesFile();
+	void usecodeNaming();
+	void newMap();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -150,6 +157,23 @@ private:
 	QTemporaryDir temp_;
 	QString data_;
 };
+
+// The tests share one copy of the game, and some save into it: each starts from the usecode and
+// the fixed items as they were.
+void Tests::init()
+{
+	const QDir d(data_);
+	for (const char *file : {"USECODE/EUSECODE.FLX", "STATIC/FIXED.DAT"})
+	{
+		const QString orig = d.filePath(QString::fromLatin1(file) + ".orig");
+		if (!QFile::exists(orig))
+			continue;
+		QVERIFY(QFile::remove(d.filePath(file)));
+		QVERIFY(QFile::rename(orig, d.filePath(file)));
+	}
+	for (const char *file : {"USECODE/EUSECODE.notes.json", "USECODE/EUSECODE.notes.json.unread"})
+		QFile::remove(d.filePath(file));
+}
 
 void Tests::initTestCase()
 {
@@ -1338,6 +1362,444 @@ void Tests::usecodeSourcePage()
 	view->setGraphMode(true);
 	view->showClass(key);
 	QCOMPARE(view->currentClass(), key);
+}
+
+// With no notes the text is the decompiler's; with a comment on every line of every routine, it
+// comes back the same after being read, and what goes to the compiler has none of it.
+void Tests::usecodeNotes()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	int classes = 0, lines = 0;
+	for (int k = 0; k < u.classCount(); k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		const QString text = Ucdecomp::classText(u.record(k), k, &u, &error);
+		const UcNotes none;
+		// (Without the empty line some routines end with.)
+		static const QRegularExpression hollow("\n\n\\}");
+		const QStringList want = QString(text).replace(hollow, "\n}").split('\n'), is = none.show(u, k, nullptr, &error).split('\n');
+		for (int i = 0; i < is.size(); i++)
+			QCOMPARE(is[i], want.value(i));
+		QCOMPARE(is.size(), want.size());
+		UcNotes::Reading r;
+		QVector<Uclink::Problem> problems;
+		QVERIFY(none.read(u, k, is.join('\n'), &r, &problems));
+		QVERIFY2(none.settle(u, u, k, r).empty(), qPrintable(QString::number(k)));
+
+		// The same with flags named, and comments everywhere.
+		const auto flags = [](int bit, int) { return QStringLiteral("flag \"%1] // x").arg(bit); };
+		QStringList said;
+		int n = 0;
+		for (const QString &l : none.show(u, k, flags, &error).split('\n'))
+		{
+			if (!l.isEmpty() && l.trimmed() != "}")
+				said << QStringLiteral("// over %1").arg(n) << QString();
+			said << (l.isEmpty() ? l : l + QStringLiteral("  // at \"%1\"").arg(n));
+			n++;
+		}
+		lines += n;
+		const QString typed = said.join('\n');
+		QVERIFY2(none.read(u, k, typed, &r, &problems), qPrintable(problems.value(0).text));
+		QCOMPARE(r.plain.count('\n'), typed.count('\n'));
+		for (const QString &l : r.plain.split('\n'))
+			QVERIFY2(!l.contains("// at \"") && !l.contains("// over"), qPrintable(QString::number(k) + ": " + l));
+		const UcNotes notes = none.settle(u, u, k, r);
+		QVERIFY(!notes.empty());
+		const QString shown = notes.show(u, k, flags, &error);
+		QCOMPARE(shown.count("// over"), typed.count("// over"));
+		QCOMPARE(shown.count("at \""), typed.count("at \""));
+		// Shown and read again it is the same, and so are the notes from their file.
+		QVERIFY(notes.read(u, k, shown, &r, &problems));
+		QVERIFY2(notes.settle(u, u, k, r) == notes, qPrintable(QString::number(k)));
+		Uclink::Result result;
+		if (k % 8 == 0 || k == DoorInfo::KeyShape)
+		{
+			QVERIFY2(Uclink::apply(u, k, r.plain, &result, &problems), qPrintable(problems.value(0).text));
+			QVERIFY(result.changed.isEmpty() && result.file == u.file());
+			UcNotes again;
+			QVERIFY2(again.fromJson(notes.toJson(u), u, &error), qPrintable(error));
+			QVERIFY2(again == notes, qPrintable(QString::number(k)));
+		}
+		classes++;
+	}
+	qInfo("%d classes, %d lines commented", classes, lines);
+	QVERIFY(classes > 500);
+}
+
+// Names and comments stay with their routine when its code moves, when the lines about them
+// change, when strings are translated, and when another file is put in the usecode's place.
+void Tests::usecodeNotesFile()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	Editor editor;
+	editor.setWorld(&w);
+	const int key = DoorInfo::KeyShape;
+	const QByteArray original = w.usecode().file();
+	UcNotes::Reading reading;
+	QVector<Uclink::Problem> problems;
+	Uclink::Result r;
+	auto apply = [&](const QString &text) {
+		const UcNotes notes = w.ucNotes();
+		if (!notes.read(w.usecode(), key, text, &reading, &problems) || !Uclink::apply(w.usecode(), key, reading.plain, &r, &problems))
+			return false;
+		Usecode after;
+		return after.setData(r.file, &error)
+			&& editor.editUsecode(key, r.file, notes.settle(w.usecode(), after, key, reading), "Edit");
+	};
+	auto shown = [&] { return w.ucNotes().show(w.usecode(), key, nullptr, &error); };
+
+	// A new routine keeps its name, and comments sit where they were put though the code about them
+	// comes back written another way (else if, frame).
+	QString text = shown();
+	const int look = int(text.indexOf("routine look {"));
+	const int end = int(text.indexOf("\n}\n", look)) + 3;
+	text = QStringLiteral("// the keys of the game\n") + text.left(look) + QStringLiteral("// says what it opens\n"
+		"routine look { // 0080 the first event\n"
+		"    long arg_6;   // the key\n"
+		"    int local_2;\n"
+		"\n"
+		"    // which key\n"
+		"    local_2 = Item::getQuality(arg_6);\n"
+		"    if (local_2 == 0) { // blank\n"
+		"        82::greet(arg_6); // our own\n"
+		"    } else if (local_2 == 8) {\n"
+		"        // the mine\n"
+		"        Item::bark(arg_6, (ptr)\"mine // key\"); // no comment in the string\n"
+		"    }\n"
+		"    // done\n"
+		"}\n") + text.mid(end) + QStringLiteral("\n// new\nroutine greet {\n    long arg_6;\n    Item::bark(arg_6, (ptr)\"greet\"); // hello\n} // greet ends\n// the end\n");
+	QVERIFY2(apply(text), qPrintable(problems.value(0).text + error));
+	text = shown();
+	QVERIFY(text.startsWith("// the keys of the game\nclass 82 KEY\n"));
+	QVERIFY(text.contains("// says what it opens\nroutine look {    // 0080 the first event\n"));
+	QVERIFY(text.contains("long arg_6;    // the key\n"));
+	QVERIFY(text.contains("\n\n    // which key\n    local_2 = Item::getQuality(arg_6);\n"));
+	QVERIFY(text.contains("if (local_2 == 0) {    // blank\n        82::greet(arg_6);    // our own\n"));
+	QVERIFY(text.contains("if (local_2 == 8) {\n        // the mine\n        Item::bark(arg_6, (ptr)\"mine // key\");    // no comment in the string\n"));
+	QVERIFY(text.contains("    // done\n}\n"));
+	QVERIFY(text.contains("// new\nroutine greet {    // "));
+	QVERIFY(text.contains("(ptr)\"greet\");    // hello\n}    // greet ends\n// the end\n"));
+	QVERIFY(w.ucNotes().read(w.usecode(), key, text, &reading, &problems));
+	QVERIFY(!apply(text));	// nothing to change: no step
+	QCOMPARE(editor.undo()->count(), 1);
+
+	// A longer look moves the routine; its name and comments go with it, and the call too.
+	const int before = reading.sections.last().start;
+	QVERIFY(apply(QString(text).replace("    // done\n", "    // done\n    Item::bark(arg_6, (ptr)\"and more\");\n")));
+	QVERIFY(w.ucNotes().read(w.usecode(), key, shown(), &reading, &problems));
+	const int now = reading.sections.last().start;
+	QVERIFY(now > before);
+	QCOMPARE(w.ucNotes().routineName(key, now), QStringLiteral("greet"));
+	QVERIFY(shown().contains("82::greet(arg_6);    // our own"));
+	QVERIFY(shown().contains("// done\n    Item::bark(arg_6, (ptr)\"and more\");"));
+
+	// Undone, saved, loaded.
+	editor.undo()->undo();
+	QCOMPARE(shown(), text);
+	QVERIFY(w.pendingFiles().contains("USECODE/EUSECODE.notes.json"));
+	QVERIFY2(w.save(&error), qPrintable(error));
+	QVERIFY(!w.dirty());
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QVERIFY(again.ucNotes() == w.ucNotes());
+		QVERIFY(!again.dirty());
+	}
+	const QByteArray json = w.ucNotes().toJson(w.usecode());
+
+	// The strings translated: the same routines. The original file: only what it has too; the rest
+	// is kept, and comes back.
+	{
+		QVERIFY(Uclink::apply(w.usecode(), key, QString(Ucdecomp::classText(w.usecode().record(key), key, nullptr, &error))
+			.replace("\"greet\"", "\"a much longer greeting\"").replace("\"mine // key\"", "\"clef\""), &r, &problems));
+		Usecode translated, was;
+		QVERIFY(translated.setData(r.file, &error) && was.setData(original, &error));
+		UcNotes n;
+		QVERIFY(n.fromJson(json, translated, &error));
+		QCOMPARE(n.lost(), 0);
+		const QString t = n.show(translated, key, nullptr, &error);
+		QVERIFY(t.contains("82::greet(arg_6);    // our own"));
+		QVERIFY(t.contains("longer greeting\");    // hello"));
+		QVERIFY(n.fromJson(json, was, &error));
+		QCOMPARE(n.lost(), 2);
+		QVERIFY(n.show(was, key, nullptr, &error).startsWith("// the keys of the game\n"));
+		UcNotes back;
+		QVERIFY(back.fromJson(n.toJson(was), w.usecode(), &error));
+		QVERIFY(back == w.ucNotes());
+	}
+	// A file that cannot be read is put aside, not written over.
+	const QString path = QDir(data_).filePath("USECODE/EUSECODE.notes.json");
+	{
+		QFile f(path);
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write("{ mine, broken");
+	}
+	{
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+		QVERIFY(again.notes().contains("could not be read"));
+		UcNotes n;
+		n.setVarName(key, 0x80, "arg_6", "theKey");
+		again.setUcNotes(n);
+		QVERIFY2(again.save(&error), qPrintable(error));
+		QFile f(path + ".unread");
+		QVERIFY(f.open(QIODevice::ReadOnly));
+		QCOMPARE(f.readAll(), QByteArray("{ mine, broken"));
+		World more;
+		QVERIFY(more.load(data_, QString(), &error));
+		QCOMPARE(more.ucNotes().varName(key, 0x80, "arg_6"), QStringLiteral("theKey"));
+	}
+}
+
+// F2 on the Source page: a variable, a routine from a call to it in another class, a flag.
+void Tests::usecodeNaming()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	UsecodeView *view = window.usecodeView();
+	UsecodeSource *source = view->source();
+	window.tabs()->setCurrentWidget(view);
+	view->setSourceMode(true);
+	auto on = [&](const QString &what, int into = 0) {
+		QTextCursor c = source->text()->document()->find(what);
+		if (c.isNull())
+			return false;
+		c.setPosition(c.selectionStart() + into);
+		source->text()->setTextCursor(c);
+		return true;
+	};
+	auto text = [&] { return source->text()->toPlainText(); };
+	const int key = DoorInfo::KeyShape;
+	view->showClass(key);
+	const QString plain = text();
+	const QByteArray code = window.world()->usecode().file();
+
+	// A variable: every use in its routine, none in the others.
+	const QString use = plain.mid(plain.indexOf("routine use {"));
+	const int uses = int(plain.left(plain.indexOf("routine use {")).count("arg_6"));
+	QVERIFY(uses > 3);
+	QVERIFY(on("arg_6"));
+	QCOMPARE(source->atCursor().variable, QStringLiteral("arg_6"));
+	for (const char *bad : {"if", "2nd", "local_8", "a b", "Item::x", "func_0080"})
+		QVERIFY2(!source->rename(bad, &error) && !error.isEmpty(), bad);
+	QVERIFY2(source->rename("theKey", &error), qPrintable(error));
+	QCOMPARE(int(text().count("theKey")), uses);
+	QCOMPARE(text().mid(text().indexOf("routine use {")), use);
+	QVERIFY(window.world()->usecode().file() == code);
+	QCOMPARE(source->atCursor().variable, QStringLiteral("arg_6"));	// the cursor is still on it
+	QCOMPARE(source->atCursor().name, QStringLiteral("theKey"));
+	// Code typed with the name compiles, and a mistake is told with it.
+	QVERIFY(on("key blank "));
+	source->text()->textCursor().insertText("no ");
+	QVERIFY(source->apply());
+	QVERIFY(on("if (Item::getQuality(theKey)"));
+	source->text()->textCursor().insertText("theKey = \"x\";\n");
+	QVERIFY(!source->apply());
+	QVERIFY2(source->problems()->item(0)->text().contains("theKey"), qPrintable(source->problems()->item(0)->text()));
+	source->revert();
+	window.editor()->undo()->undo();
+	window.editor()->undo()->undo();
+	QCOMPARE(text(), plain);
+	window.editor()->undo()->redo();
+	QCOMPARE(int(text().count("theKey")), uses);
+
+	// A routine named from a call in one class shows its name everywhere.
+	const Usecode &u = window.world()->usecode();
+	int from = -1, cls = -1, start = -1;
+	for (int k = 0; k < u.classCount() && from < 0; k++)
+	{
+		if (!u.hasClass(k))
+			continue;
+		static const QRegularExpression call("\\b(\\d+)::([0-9a-f]{4})\\(");
+		const QString t = Ucdecomp::classText(u.record(k), k, &u, &error);
+		for (auto it = call.globalMatch(t); it.hasNext() && from < 0;)
+		{
+			const auto m = it.next();
+			const int c = m.captured(1).toInt(), s = m.captured(2).toInt(nullptr, 16);
+			if (c != k && window.world()->ucNotes().whyNotRoutine(u, c, s, "openTheDoor").isEmpty())
+			{
+				from = k;
+				cls = c;
+				start = s;
+			}
+		}
+	}
+	QVERIFY(from >= 0);
+	view->showClass(from);
+	const QString place = QStringLiteral("%1::%2").arg(cls).arg(start, 4, 16, QChar('0'));
+	QVERIFY(on(place, place.size()));
+	const int calls = int(text().count(place));
+	QVERIFY(!source->rename("look", &error));
+	QVERIFY2(source->rename("openTheDoor", &error), qPrintable(error));
+	QCOMPARE(int(text().count(QStringLiteral("%1::openTheDoor").arg(cls))), calls);
+	QVERIFY(!text().contains(place));
+	QVERIFY(view->listing()->toPlainText().contains("openTheDoor"));
+	// Its name stands for it when this class is compiled.
+	{
+		QTextCursor c = source->text()->document()->find("::openTheDoor(");
+		c.movePosition(QTextCursor::StartOfLine);
+		c.insertText("Item::getX(0);\n");
+		QVERIFY2(source->apply(), qPrintable(source->problems()->item(0) ? source->problems()->item(0)->text() : QString()));
+		QVERIFY(text().contains("Item::getX(0);"));
+		QCOMPARE(int(text().count(QStringLiteral("%1::openTheDoor").arg(cls))), calls);
+	}
+	view->showClass(cls);
+	QVERIFY(text().contains(QStringLiteral("routine openTheDoor {    // %1").arg(start, 4, 16, QChar('0'))));
+	QVERIFY(view->listing()->toPlainText().contains(": openTheDoor"));
+	if (qEnvironmentVariableIsSet("U8_SOURCE_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_SOURCE_SHOT"));
+	// Its heading retyped is told to use F2; on its heading, F2 with no name takes the name away.
+	QVERIFY(on("routine openTheDoor"));
+	{
+		QTextCursor c = source->text()->document()->find("openTheDoor");
+		c.insertText("shutIt");
+	}
+	QVERIFY(!source->check());
+	QVERIFY(source->problems()->item(0)->text().contains("F2"));
+	source->revert();
+	QVERIFY(on("openTheDoor"));
+	QVERIFY(source->rename(QString(), &error));
+	QVERIFY(!text().contains("openTheDoor"));
+	// An event keeps its name.
+	view->showClass(key);
+	QVERIFY(on("routine look"));
+	QVERIFY(!source->rename("inspect", &error));
+
+	// A flag: the Flags tab's name.
+	const FlagUse f = u.flagUses().first();
+	view->showClass(f.classId);
+	const QString bits = QStringLiteral("flag[%1").arg(f.bit);
+	const QString had = FlagsView::flagName(f.bit, f.width);
+	QVERIFY(on(bits, 6));
+	QCOMPARE(source->atCursor().bit, f.bit);
+	QVERIFY(source->rename("the test's flag", &error));
+	QVERIFY(text().contains(bits));
+	QVERIFY(text().contains("\"the test's flag\"]"));
+	QCOMPARE(FlagsView::flagName(f.bit, f.width), QStringLiteral("the test's flag"));
+	QVERIFY(on("the test's flag", 5));
+	QVERIFY(source->rename(had, &error));
+	QCOMPARE(FlagsView::flagName(f.bit, f.width), had);
+
+	// Comments alone are a step to undo, and saved.
+	view->showClass(key);
+	QVERIFY(on("class 82"));
+	source->text()->textCursor().insertText("// all about keys\n");
+	QVERIFY(source->apply());
+	QVERIFY(text().startsWith("// all about keys\nclass 82"));
+	QVERIFY(window.save());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QCOMPARE(again.ucNotes().varName(key, 0x80, "arg_6"), QStringLiteral("theKey"));
+	QVERIFY(again.usecode().file() == window.world()->usecode().file());
+}
+
+// A map nothing is on: begun, shown, filled, emptied by undo, saved with its items and there again.
+void Tests::newMap()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World *w = window.world();
+	const QVector<int> free = w->freeMaps();
+	QVERIFY(free.size() > 150);
+	QVERIFY(!free.contains(0) && !free.contains(3));
+	const int map = free.first();
+	QVERIFY(!window.openMap(map));
+	QVERIFY(!window.newMap(0) && !window.newMap(3) && !window.newMap(256));
+	QVERIFY(window.newMap(map));
+	QCOMPARE(window.mapView()->mapNumber(), map);
+	QVERIFY(w->mapNumbers().contains(map));
+	QVERIFY(!w->freeMaps().contains(map));
+	QVERIFY(!w->dirty());
+	QVERIFY(!window.mapView()->render().bounds().isEmpty());
+	QCoreApplication::processEvents();
+	if (qEnvironmentVariableIsSet("U8_MAP_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_MAP_SHOT") + "-empty.png");
+
+	// A shape put down with the mouse in the middle of the view lands in the middle of the world.
+	int floor = -1;
+	std::map<int, int> count;
+	for (const MapItem &it : w->map(3).items)
+		if (it.source == MapItem::Glob && w->shapes().type(it.shape).family == FamilyGeneric && w->shapes().type(it.shape).zSize == 0
+			&& w->shapes().type(it.shape).xSize == 4 && w->shapes().type(it.shape).ySize == 4)
+			count[it.shape] += w->shapes().type(it.shape).land;
+	for (const auto &c : count)
+		if (floor < 0 || c.second > count[floor])
+			floor = c.first;
+	QVERIFY(floor > 0);
+	MapView *view = window.mapView();
+	view->setPlaceBlock(QSize(8, 8));
+	view->startPlacing(floor, 0);
+	const QPoint middle(view->width() / 2, view->height() / 2);
+	QTest::mouseMove(view, middle);
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, middle);
+	view->stopPlacing();
+	const auto &items = w->map(map).items;
+	QCOMPARE(int(items.size()), 64);
+	QVERIFY(std::abs(int(items[0].x) - 16384) < 2048 && std::abs(int(items[0].y) - 16384) < 2048);
+	QCOMPARE(int(items[0].z), 0);
+	QVERIFY(w->dirty());
+	// Undone, the map is empty again and still open.
+	window.editor()->undo()->undo();
+	QVERIFY(w->map(map).empty());
+	QVERIFY(window.openMap(3) && window.openMap(map));
+	window.openMap(3);
+	window.editor()->undo()->redo();
+	QCOMPARE(window.mapView()->mapNumber(), map);
+	// A receiving egg, and one on map 4 that leads to it, where the replay session `teleport` puts
+	// the Avatar.
+	int eggShape = -1;
+	MapItem sender;
+	for (const MapItem &it : w->map(4).items)
+		if (it.onMap() && w->shapes().type(it.shape).family == FamilyTeleportEgg && EggInfo::sends(it))
+		{
+			eggShape = it.shape;
+			sender = it;
+		}
+	QVERIFY(eggShape >= 0);
+	MapItem egg;
+	egg.shape = uint16_t(eggShape);
+	egg.frame = 1;
+	egg.x = uint16_t(items[27].x);
+	egg.y = uint16_t(items[27].y);
+	egg.quality = 1;
+	QVERIFY(window.editor()->addItem(map, egg, -1, "Egg") >= 0);
+	sender.mapNum = uint8_t(map);
+	sender.quality = 1;
+	sender.x = 11871;
+	sender.y = 17791;
+	sender.z = 48;
+	sender.npcNum = 0x44;
+	QVERIFY(window.editor()->addItem(4, sender, -1, "Egg") >= 0);
+	bool led = false;
+	for (const Transition &t : w->transitions())
+		led |= t.fromMap == 4 && t.toMap == map && t.toItem >= 0;
+	QVERIFY(led);
+	window.openMap(map);
+	QCoreApplication::processEvents();
+	if (qEnvironmentVariableIsSet("U8_MAP_SHOT"))
+		window.grab().save(qEnvironmentVariable("U8_MAP_SHOT") + "-floor.png");
+	QVERIFY(window.save());
+	if (qEnvironmentVariableIsSet("U8_NEWMAP_OUT"))
+		QVERIFY(QFile::copy(QDir(data_).filePath("STATIC/FIXED.DAT"), qEnvironmentVariable("U8_NEWMAP_OUT")));
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(again.mapNumbers().contains(map));
+	QCOMPARE(int(again.map(map).items.size()), 65);
+	for (int m : again.mapNumbers())
+		if (m != map && m != 4)
+			QCOMPARE(again.map(m).items.size(), w->map(m).items.size());
 }
 
 // Every class disassembles; KEY's look event names its keys with Item::bark, its use event spawns

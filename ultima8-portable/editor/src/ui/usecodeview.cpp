@@ -93,6 +93,7 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	sourceButton_->setToolTip(tr("Show the class as C-like text, to read and to change"));
 	connect(sourceButton_, &QToolButton::toggled, this, &UsecodeView::setSourceMode);
 	routines_ = new QComboBox;
+	routines_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 	routines_->setToolTip(tr("The class's routines: its events and those it calls"));
 	connect(routines_, &QComboBox::activated, this, [this](int index) {
 		const int head = routines_->itemData(index).toInt();
@@ -374,14 +375,14 @@ void UsecodeView::showClass(int classId, int event, int offset)
 			if (lines[k].kind == Ucode::Line::Head)
 				routines_->addItem(lines[k].event >= 0
 					? tr("%1 (event %2)").arg(Ucode::eventName(lines[k].event).isEmpty() ? tr("never sent") : Ucode::eventName(lines[k].event)).arg(lines[k].event)
-					: tr("routine %1").arg(lines[k].at, 4, 16, QLatin1Char('0')), k);
+					: routineTitle(classId, lines[k].at), k);
 		for (const Ucode::Line &l : lines)
 		{
 			if (l.kind == Ucode::Line::Head)
 			{
 				const QString what = l.event >= 0
 					? tr("event %1: %2").arg(l.event).arg(Ucode::eventName(l.event).isEmpty() ? tr("(never sent)") : Ucode::eventName(l.event))
-					: tr("routine %1").arg(l.at, 4, 16, QLatin1Char('0'));
+					: routineTitle(classId, l.at);
 				html += QStringLiteral("<a name='o%1'></a>%2<b style='color:#e8c860'>%3</b>\n")
 					.arg(l.at).arg(l.event >= 0 ? QStringLiteral("<a name='e%1'></a>").arg(l.event) : QString(), esc(what));
 				continue;
@@ -394,7 +395,9 @@ void UsecodeView::showClass(int classId, int event, int offset)
 				text += QStringLiteral("<a href='go:%1'>%2</a> ").arg(l.jump).arg(l.jump, 4, 16, QLatin1Char('0'));
 			if (l.callClass >= 0)
 				text += QStringLiteral("<a href='class:%1:%2'>%3:%4</a> ").arg(l.callClass).arg(l.callOffset)
-					.arg(l.callClass).arg(l.callOffset, 4, 16, QLatin1Char('0'));
+					.arg(l.callClass).arg(l.callOffset, 4, 16, QLatin1Char('0'))
+					+ (world_->ucNotes().routineName(l.callClass, l.callOffset).isEmpty() ? QString()
+						: esc(world_->ucNotes().routineName(l.callClass, l.callOffset)) + QLatin1Char(' '));
 			if (l.flagBit >= 0)
 				text += QStringLiteral("<a href='flag:%1'>%2</a> ").arg(l.flagBit).arg(tr("(flag)"));
 			if (!l.note.isEmpty())
@@ -453,6 +456,13 @@ void UsecodeView::showClass(int classId, int event, int offset)
 		selectRow(classId);
 	}
 	goTo(event, offset);
+}
+
+QString UsecodeView::routineTitle(int classId, int start) const
+{
+	const QString name = world_->ucNotes().routineName(classId, start);
+	const QString place = tr("routine %1").arg(start, 4, 16, QLatin1Char('0'));
+	return name.isEmpty() ? place : QStringLiteral("%1: %2").arg(place, name);
 }
 
 void UsecodeView::selectRow(int classId)

@@ -33,6 +33,18 @@ struct Result
 	int references = 0;		// calls and spawns pointed at a new place
 };
 
+// A routine in the text.
+struct Section
+{
+	QString name;
+	int line = 0;		// of its heading
+	int start = -1;		// the offset its comment gives; -1: a new routine
+	bool assembly = false;
+	QStringList body;	// its lines, as written; the } is on the line after them
+};
+// The text cut into routines.
+bool cut(const QString &text, int classId, QVector<Section> *out, QVector<Problem> *problems);
+
 // Compiles the class's text against the file loaded in u. The text is a class's as classText
 // prints it, with:
 //  - routines changed. The `// 01a2` after `routine name {` says which routine it is; keep it.

@@ -34,17 +34,9 @@ void put32(QByteArray &b, int at, uint32_t v)
 	put16(b, at + 2, int(v >> 16));
 }
 
-// A routine in the text.
-struct Section
-{
-	QString name;
-	int line = 0;		// of its heading
-	int start = -1;		// the offset its comment gives; -1: a new routine
-	bool assembly = false;
-	QStringList body;	// its lines, as written
-};
-
 const QString identifier = QStringLiteral("[A-Za-z_]\\w*");
+
+}
 
 // The text cut into routines. Braces are counted at the ends of lines, which is where the
 // language has them.
@@ -58,7 +50,7 @@ bool cut(const QString &text, int classId, QVector<Section> *out, QVector<Proble
 	int depth = 0;
 	for (int n = 0; n < lines.size(); n++)
 	{
-		const QString line = inside && out->last().assembly ? lines[n].trimmed() : Ucparse::withoutComment(lines[n]).trimmed();
+		const QString line = Ucparse::withoutComment(lines[n]).trimmed();
 		if (!inside)
 		{
 			if (line.isEmpty())
@@ -114,6 +106,9 @@ bool cut(const QString &text, int classId, QVector<Section> *out, QVector<Proble
 	}
 	return true;
 }
+
+namespace
+{
 
 // The code of a body, whatever its spacing and comments.
 QString essence(const QStringList &body, bool assembly)
