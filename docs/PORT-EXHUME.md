@@ -226,7 +226,8 @@ timer.
 
 GOG's `AILXMI.DLL` is the MT-32's, which is silent without the user's ROM images. So when a game is played with
 sound and no ROMs are found (`--mt32-roms`, `roms/` in the home, DOSBox's folders), the port reads
-`SOUND\A16SBFM.DLL` in its place. A recording or a replay always has the driver the game is set up for, since the
+`SOUND\A16SBFM.DLL` in its place, and clears `Music::mpu_401_device`, which the game sets from `AILXMI.DLL` itself:
+set, it loads no timbres and the FM chip plays no note. A recording or a replay always has the driver the game is set up for, since the
 answers it holds are that driver's.
 
 `tools/xmicheck.py` runs the user's DLL in Unicorn beside the port's driver, making the calls the game makes

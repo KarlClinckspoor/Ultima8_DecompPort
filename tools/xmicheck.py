@@ -140,6 +140,9 @@ def build(cxx, tmp):
     extra = ['-g', '-O1', '-fPIC', '-w']
     sound = pm.RUNTIME / 'sound'
     jobs = [[cxx, '-c', *extra, *pm.host_flags(pm.headers_tree(tmp), prelude), str(pm.PORT / 'xmidrv.cpp')]]
+    game = tmp / 'game.cpp'     # the game's one variable that xmidrv.cpp sets (AMUSIC.CPP)
+    game.write_text('struct Music { static short mpu_401_device; };\nshort Music::mpu_401_device;\n')
+    jobs += [[cxx, '-c', *extra, str(game)]]
     jobs += [[cc, '-c', *extra, '-I', str(sound), '-I', str(pm.RUNTIME), str(p)] for p in
              (sound / 'xmidi.c', sound / 'mt32.c', sound / 'yamaha.c', pm.PORT / 'originfm.c', pm.PORT / 'tests/xmistubs.c')]
     objects = []

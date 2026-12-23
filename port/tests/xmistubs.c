@@ -13,6 +13,7 @@ int xmi_nw;
 uint32_t xmi_w_tick[NW];
 int32_t xmi_w_chip[NW], xmi_w_val[NW];
 const char *xmi_dll;
+int port_fm_music;      /* portmain.c's: 0, the driver is the file the tool names */
 
 static void put(int32_t chip, int32_t val)
 {

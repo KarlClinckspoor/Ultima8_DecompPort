@@ -29,6 +29,7 @@ extern int port_fm_music;	// portmain.c: no MT-32 ROMs, so the Sound Blaster's d
 
 static struct Xmi {
 	int loaded;
+	int fallback;	// the driver is SOUND\A16SBFM.DLL, not the AILXMI.DLL the game looks at
 	Synth *s;
 	struct Xmidi *x;
 	drvr_desc desc;
@@ -56,6 +57,7 @@ static int load(void)
 	long n, ne, segtab, align, code = 0, codelen = 0, data = 0, datalen = 0, t, ddt = -1;
 	int i, nseg;
 
+	xmi.fallback = fp != 0;
 	if (!fp)
 		fp = fopen("AILXMI.DLL", "rb");
 	if (!fp)
@@ -136,6 +138,10 @@ void *XMI_describe_driver(void)
 		port_log("AILXMI.DLL: missing or not an XMIDI driver\n");
 		return 0;
 	}
+	// Music::init has just read AILXMI.DLL itself, and for the MT-32's loads no timbres: the FM chip
+	// would play no note.
+	if (xmi.fallback)
+		Music::mpu_401_device = 0;
 	return &xmi.desc;
 }
 
