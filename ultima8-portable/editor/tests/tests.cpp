@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QLineEdit>
 #include <QFile>
@@ -155,6 +156,7 @@ private slots:
 	void translation();
 	void editInWindow();
 	void itemNames();
+	void panelSizes();
 	void flags();
 	void groupEdits();
 	void doorsAndKeys();
@@ -251,6 +253,61 @@ void Tests::initTestCase()
 		QVERIFY(QFile::copy(exe, QDir(data_).filePath("U8.EXE")));
 		QFile::setPermissions(QDir(data_).filePath("U8.EXE"), QFile::permissions(QDir(data_).filePath("U8.EXE")) | QFileDevice::WriteOwner);
 	}
+}
+
+// The panels' edges can be dragged, whatever is on the pages of the tabs in the middle.
+void Tests::panelSizes()
+{
+	MainWindow window;
+	window.resize(1600, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QTest::qWait(100);
+	QCOMPARE(window.width(), 1600);
+	QWidget *middle = window.centralWidget();
+	auto *tabs = middle->findChild<QTabWidget *>();
+	QVERIFY(tabs);
+	for (int i = 0; i < tabs->count(); i++)
+		qInfo("%s: at least %d wide", qPrintable(tabs->tabText(i)), tabs->widget(i)->minimumSizeHint().width());
+	QVERIFY2(middle->minimumSizeHint().width() <= 480, qPrintable(QString::number(middle->minimumSizeHint().width())));
+	QDockWidget *maps = window.findChild<QDockWidget *>("maps"), *item = window.findChild<QDockWidget *>("item");
+	QDockWidget *shapes = window.findChild<QDockWidget *>("shapes"), *mini = window.findChild<QDockWidget *>("minimap");
+	QVERIFY(maps && item && shapes && mini);
+	// Drags the edge at p by d, as the mouse does.
+	auto drag = [&](QPoint p, QPoint d) {
+		QTest::mouseMove(&window, p);
+		QTest::mousePress(&window, Qt::LeftButton, {}, p);
+		for (int k = 1; k <= 4; k++)
+		{
+			const QPoint at = p + d * k / 4;
+			QMouseEvent move(QEvent::MouseMove, at, window.mapToGlobal(at), Qt::NoButton, Qt::LeftButton, {});
+			QApplication::sendEvent(&window, &move);
+			QTest::qWait(10);	// the window moves the edge from a timer
+		}
+		QTest::mouseRelease(&window, Qt::LeftButton, {}, p + d);
+		QTest::qWait(50);
+	};
+	const int gap = window.style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, &window);
+	const int y = window.height() / 2;
+	int was = maps->width();
+	drag(QPoint(maps->geometry().right() + 1 + gap / 2, maps->geometry().center().y()), QPoint(100, 0));
+	QCOMPARE(maps->width(), was + 100);
+	drag(QPoint(maps->geometry().right() + 1 + gap / 2, maps->geometry().center().y()), QPoint(-100, 0));
+	QCOMPARE(maps->width(), was);
+	// The edge of the right side: Item and Shapes share what it gains.
+	was = item->x();
+	const int itemWas = item->width(), shapesWas = shapes->width();
+	drag(QPoint(item->x() - 1 - gap / 2, y), QPoint(-60, 0));
+	QCOMPARE(item->x(), was - 60);
+	QCOMPARE(item->width() + shapes->width(), itemWas + shapesWas + 60);
+	QVERIFY(item->width() > itemWas && shapes->width() > shapesWas);
+	was = shapes->width();
+	drag(QPoint(shapes->x() - 1 - gap / 2, y), QPoint(-40, 0));
+	QCOMPARE(shapes->width(), was + 40);
+	was = mini->height();
+	drag(QPoint(mini->geometry().center().x(), mini->y() - 1 - gap / 2), QPoint(0, -80));
+	QCOMPARE(mini->height(), was + 80);
 }
 
 // Every map written back as it was read gives the bytes it was read from.

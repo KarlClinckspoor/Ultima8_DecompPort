@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include "data/world.h"
+#include "ui/flowlayout.h"
 #include "ui/itemquery.h"
 #include "ui/names.h"
 #include "ui/searchpanel.h"
@@ -177,10 +178,9 @@ ItemList::ItemList(QWidget *parent) : QWidget(parent)
 		refill();
 	});
 
-	auto *row = new QHBoxLayout;
+	auto *row = new FlowLayout;
 	row->addWidget(kinds_);
 	row->addWidget(contents_);
-	row->addStretch();
 	auto *v = new QVBoxLayout(this);
 	v->setContentsMargins(4, 4, 4, 4);
 	v->addWidget(filter_);

@@ -24,6 +24,7 @@
 #include <functional>
 
 #include "data/ucode.h"
+#include "ui/flowlayout.h"
 #include "ui/names.h"
 
 enum { MapRole = Qt::UserRole, ItemRole, ClassRole, EventRole };
@@ -96,7 +97,7 @@ ItemPanel::ItemPanel(QWidget *parent) : QWidget(parent)
 	auto *head = new QHBoxLayout;
 	head->addWidget(picture_);
 	head->addWidget(title_, 1);
-	auto *buttons = new QHBoxLayout;
+	auto *buttons = new FlowLayout;
 	buttons->addWidget(center_);
 	buttons->addWidget(follow_);
 	buttons->addWidget(findButton_);
@@ -107,7 +108,6 @@ ItemPanel::ItemPanel(QWidget *parent) : QWidget(parent)
 			emit showUsecode(world_->classOf(world_->map(map_).items[item_]), -1);
 	});
 	buttons->addWidget(usecode_);
-	buttons->addStretch();
 	buttons->addWidget(duplicate_);
 	buttons->addWidget(delete_);
 	auto *v = new QVBoxLayout(this);

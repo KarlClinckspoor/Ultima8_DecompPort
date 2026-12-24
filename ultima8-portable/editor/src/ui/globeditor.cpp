@@ -20,6 +20,7 @@
 #include <cmath>
 
 #include "ui/edits.h"
+#include "ui/flowlayout.h"
 #include "ui/maprender.h"
 
 static const int Region = 512;
@@ -552,10 +553,9 @@ GlobEditor::GlobEditor(Editor *editor, QWidget *parent) : QWidget(parent), edito
 		canvas_->setSelection(now);
 	});
 
-	auto *top = new QHBoxLayout;
+	auto *top = new FlowLayout;
 	for (QWidget *w : std::initializer_list<QWidget *>{number_, all, fresh, copy_, copyForEgg_, place_})
 		top->addWidget(w);
-	top->addStretch();
 	auto *buttons = new QHBoxLayout;
 	buttons->addWidget(duplicate_);
 	buttons->addWidget(remove_);

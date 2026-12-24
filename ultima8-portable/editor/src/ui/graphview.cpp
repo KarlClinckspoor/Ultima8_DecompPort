@@ -19,6 +19,7 @@
 #include <cmath>
 
 #include "data/world.h"
+#include "ui/flowlayout.h"
 #include "ui/names.h"
 
 static const qreal NodeRadius = 24;
@@ -305,16 +306,16 @@ TransitionGraph::TransitionGraph(QWidget *parent) : QWidget(parent)
 
 	auto *legend = new QLabel(tr("<span style='color:#ffa032'>━</span> teleport egg &nbsp; "
 		"<span style='color:#be78ff'>┅</span> usecode &nbsp; Double-click a map to open it, an arrow to follow it."));
-	auto *bar = new QHBoxLayout;
+	legend->setWordWrap(true);
+	auto *bar = new FlowLayout;
 	bar->addWidget(usecodeEggs_);
 	bar->addWidget(npcTeleports_);
 	bar->addWidget(arrangeButton);
 	bar->addWidget(fitButton);
-	bar->addSpacing(12);
-	bar->addWidget(legend, 1);
 	auto *v = new QVBoxLayout(this);
 	v->setContentsMargins(4, 4, 4, 4);
 	v->addLayout(bar);
+	v->addWidget(legend);
 	v->addWidget(view_, 1);
 }
 

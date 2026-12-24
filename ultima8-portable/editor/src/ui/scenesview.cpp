@@ -23,6 +23,7 @@
 #include "data/world.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
+#include "ui/flowlayout.h"
 #include "ui/names.h"
 
 enum { UsecodeEggShape = 73, AvatarShape = 1, FlagBits = 0x400 * 8 };
@@ -78,7 +79,7 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	page_ = new QWidget;
 	auto *v = new QVBoxLayout(page_);
 	v->setContentsMargins(0, 0, 0, 0);
-	auto *top = new QHBoxLayout;
+	auto *top = new FlowLayout;
 	name_ = new QLineEdit;
 	name_->setMaxLength(8);
 	name_->setMaximumWidth(120);
@@ -97,7 +98,6 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	top->addWidget(if_);
 	top->addWidget(ifFlag_);
 	top->addWidget(ifValue_);
-	top->addStretch(1);
 	v->addLayout(top);
 	connect(name_, &QLineEdit::editingFinished, this, [this] {
 		const QString n = name_->text().trimmed().toUpper();
@@ -123,7 +123,7 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 
 	steps_ = new QListWidget;
 	steps_->setAlternatingRowColors(true);
-	auto *bar = new QHBoxLayout;
+	auto *bar = new FlowLayout;
 	auto *addStepButton = new QToolButton;
 	addStepButton->setText(tr("Add Step"));
 	addStepButton->setPopupMode(QToolButton::InstantPopup);
@@ -148,7 +148,6 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	tool(tr("Down"), tr("The step later"), [this] { moveStep(1); });
 	tool(tr("Copy"), tr("The step again, after it"), [this] { copyStep(); });
 	tool(tr("Remove"), tr("Take the step out"), [this] { removeStep(); });
-	bar->addStretch(1);
 	auto *stepsSide = new QWidget;
 	auto *sv = new QVBoxLayout(stepsSide);
 	sv->setContentsMargins(0, 0, 0, 0);
@@ -174,7 +173,7 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	state_->setWordWrap(true);
 	state_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	v->addWidget(state_);
-	auto *bottom = new QHBoxLayout;
+	auto *bottom = new FlowLayout;
 	auto *egg = new QPushButton(tr("Put Its Egg on the Map..."));
 	egg->setToolTip(tr("The scene plays when the Avatar comes near its egg. Click on the map where it goes"));
 	goEgg_ = new QPushButton(tr("Go to Its Egg"));
@@ -183,7 +182,6 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	bottom->addWidget(egg);
 	bottom->addWidget(goEgg_);
 	bottom->addWidget(code);
-	bottom->addStretch(1);
 	v->addLayout(bottom);
 	connect(egg, &QPushButton::clicked, this, [this] {
 		if (!finish())
