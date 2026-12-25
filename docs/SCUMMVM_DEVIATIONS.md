@@ -601,20 +601,32 @@ vs `usecode/u8_intrinsics.h`). ScummVM has 61 null entries; shipped usecode call
 ## Where ScummVM fixes an original bug
 
 These follow what the original code evidently meant rather than what it does. If the port wants
-them, the U6 pattern applies: a fix flag, off by default, so the DOS build stays byte-identical.
+them, the U6 pattern applies to the engine's: a fix flag, off by default, so the DOS build stays
+byte-identical (`docs/FIXES.md`). The faults in the game's data are for a mod.
+
+In the engine:
 * **Undead damage doubling:** the original's `damage * 2;` (`ITEM/ITEM.C` l.1701-1702) has no
   assignment; ScummVM doubles. Holy and undead-slaying weapons work as their flags suggest only in
-  ScummVM.
+  ScummVM, and in the port with `--enhance undead-damage`.
 * **List index past the end and heap exhaustion:** ScummVM kills the offending process with a
   warning instead of halting the game (`execProcess` l.2005-2010), and its heap has no 20,000-byte
   limit.
+
+In the data:
 * **German sorcery candle string** (class 0x7C): ScummVM changes "Irgendetwas stimmt nicht!" to end
   in "." so a later string compare succeeds; the original fails (Pentagram bug 196;
   `uc_machine.cpp` l.310-316).
 * **Ancient Ones scene started twice:** when class 0x48B calls `setAvatarInStasis` (0xD0), ScummVM
   sets global flag 0 (`startedConvo`) early so two eggs cannot start the scene twice
   (`uc_machine.cpp` l.404-412).
-* **Missing Guardian actor:** `I_bark` creates the Guardian if he is not there (`item.cpp` l.3059).
+* **Map tiles:** ground that is missing or at a wrong height, so that the Avatar falls through: maps 5, 7, 21
+  and 62 (and water at a wrong height on map 49). Not all of ScummVM's tiles for map 62, nor its one for map 50,
+  answer a fault that shows in the original.
+* **Moss curtains** (shapes 459 to 464, the catacombs): all solid but 461, so `Item::canReach` finds them in the
+  way of the bodies in the niches behind. ScummVM clears the flag.
+
+No fault of the original: **the Guardian**. `I_bark` creates him if he is not there (`item.cpp` l.3059); the
+original's `Item::bark` handles his number, 666, itself.
 
 ## Checked and matching
 

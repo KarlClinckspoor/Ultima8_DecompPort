@@ -24,6 +24,9 @@
 
 int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
 #include "u8io.h"
+#include "sys/enhance.h"
+#include "fixes.h"
+extern const struct enhance_flag fix_table[];      /* fixtab.c */
 void borland_init(void);
 void bc_exit(int status);
 extern int16_t rp_request;              /* the runtime's replay/replay.c: 0 off, 1 record, 2 replay */
@@ -251,6 +254,9 @@ static const char help_text[] =
 "  --no-journey           do not log it (a run with a window logs to journeys/ in the home)\n"
     "  --input-script FILE    keys and mouse events at set times, for tests\n"
     "                         (exhume/runtime/port/sys/inscript.c)\n"
+    "  --enhance NAME[,NAME]  put right bugs of the original engine, off unless asked for; kept for the\n"
+    "                         next start. fixes: all of them; list: what there is (docs/FIXES.md)\n"
+    "  --no-enhance NAME[,NAME]  turn them off again (fixes: all)\n"
     "  --link PORT            tell an editor listening at 127.0.0.1:PORT where the game is\n"
     "                         (docs/LIVE-VIEW.md; u8edit starts the port with it)\n"
     "  -v                     trace (also U8PORT_TRACE=1)\n"
@@ -268,12 +274,43 @@ static void usage(int full)
     exit(2);
 }
 
+/* The fixes (fixes.h), set once before the game starts. A replay has its recording's; a run with a window keeps
+   what it is told in the settings file, for the next; a hidden one, which is a test's, has only what it is told. */
+static int fixes(const char *home, const char *replay, int request, int window, const char **on, int n_on,
+                 const char **off, int n_off)
+{
+    uint32_t mask = 0;
+    int i, carries;
+
+    if (request == 2) {
+        if (n_on || n_off) {
+            fprintf(stderr, "u8port: enhance: a replay plays with what its recording has\n");
+            return 1;
+        }
+        if (replay && enhance_from_recording(replay, &mask, &carries) < 0) return 1;
+    } else {
+        if (window) enhance_load(home, &mask);
+        for (i = 0; i < n_on; i++)
+            if (!strcmp(on[i], "fixes")) mask |= enhance_kind_mask(ENH_FIX);
+            else if (enhance_parse(on[i], &mask, 1, 1) < 0) return 1;
+        for (i = 0; i < n_off; i++)
+            if (!strcmp(off[i], "fixes")) mask &= ~enhance_kind_mask(ENH_FIX);
+            else if (enhance_parse(off[i], &mask, 0, 1) < 0) return 1;
+        if (window && (n_on || n_off)) enhance_save(home, mask);
+    }
+    enhance_on = mask;
+    enhance_log();
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     static char home_buf[1024], data_buf[1024];
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
     const char *journey = NULL, *inscript = NULL;
+    const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
+    int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
     int audio_device = 1, journey_wanted = 1, link_port = 0, i;
     uint8_t *screen;
@@ -311,11 +348,19 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--input-script") && i + 1 < argc) inscript = argv[++i];
         else if (!strcmp(a, "--link") && i + 1 < argc) link_port = atoi(argv[++i]);
         else if (!strcmp(a, "--no-journey")) journey_wanted = 0;
+        else if (!strcmp(a, "--enhance") && i + 1 < argc && fixes_on < 16) fix_on[fixes_on++] = argv[++i];
+        else if (!strcmp(a, "--no-enhance") && i + 1 < argc && fixes_off < 16) fix_off[fixes_off++] = argv[++i];
         else if (!strcmp(a, "-v")) port_trace = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
         else if (a[0] == '-' && a[1] == '-') usage(0);
         else game_argv[game_argc++] = argv[i];
     }
+    enhance_init(fix_table, FIX_COUNT, "Ultima 8");
+    for (i = 0; i < fixes_on; i++)
+        if (!strcmp(fix_on[i], "list")) {
+            enhance_list(stdout);
+            return 0;
+        }
     if (!home) {
         const char *h = getenv("HOME");
 #ifdef _WIN32
@@ -349,6 +394,7 @@ int main(int argc, char *argv[])
         if (realpath(data, full)) port_config_set(home, "data", full);
 #endif
     }
+    if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
     if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */

@@ -42,6 +42,7 @@
 #include "chargen.H"
 #ifndef __TURBOC__
 #include "journey.h"
+#include "fixes.h"
 #endif
 
 #define CONTAINER_GUMP	0x43
@@ -1709,7 +1710,14 @@ void Item::receiveHit(Referent other, char dir, short damage, unsigned short typ
 			if ((effect & DMG_SLAYER) && OneIn(10))
 				damage = 255;
 			if ((effect & DMG_UNDEAD) && (defense & DMG_UNDEAD))
+			{
 				damage * 2;	// meant to double the damage
+#ifndef __TURBOC__
+				// 255 is a slayer's kill, told by that number below
+				if (ENHANCED(FIX_UNDEAD_DAMAGE) && damage != 255)
+					damage *= 2;
+#endif
+			}
 		}
 		else
 			damage = 0;
