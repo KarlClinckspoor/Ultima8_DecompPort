@@ -776,7 +776,16 @@ void ContainerGump::save(BaseFile *file)
 }
 
 // Labels written between the fields of each saved gump.
+#ifdef __TURBOC__
 char *txtref = "REF=";
 char *txtrect = "RECT=";
 char *txtshape = "SHAPE=";
 char *txtframe = "FRAME=";
+#else
+// ContainerGump::load reads the labels over these, which a host's string literals do not allow.
+static char refLabel[] = "REF=", rectLabel[] = "RECT=", shapeLabel[] = "SHAPE=", frameLabel[] = "FRAME=";
+char *txtref = refLabel;
+char *txtrect = rectLabel;
+char *txtshape = shapeLabel;
+char *txtframe = frameLabel;
+#endif
