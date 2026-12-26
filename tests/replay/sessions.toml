@@ -16,3 +16,36 @@ make = "tools/replay/leap_save.py"
 [continue]
 from = "saves"
 make = "tools/replay/keep_save.py"
+
+# what tools/replay/live.py played in the port, from a new game's save with a kit in the backpack
+[pages]
+from = "torwin-base"
+make = "tools/replay/kit_save.py pages"
+
+[things]
+from = "torwin-base"
+make = "tools/replay/kit_save.py things"
+
+[death]
+from = "torwin-base"
+make = "tools/replay/kit_save.py frail"
+
+[explosions]
+from = "torwin-base"
+make = "tools/replay/kit_save.py things"
+
+[casts]
+from = "torwin-base"
+make = "tools/replay/kit_save.py casts"
+
+[ending]
+from = "torwin-base"
+make = "tools/replay/kit_save.py ending"
+
+[busy-saves]
+from = "torwin-base"
+make = "tools/replay/kit_save.py casts"
+
+[missiles]
+from = "torwin-base"
+make = "tools/replay/kit_save.py darts"

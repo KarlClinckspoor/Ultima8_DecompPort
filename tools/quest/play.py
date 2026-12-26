@@ -99,7 +99,7 @@ class Game:
         g.notes = []
         journey = g.home / f'journey-{int(time.time())}.jsonl'
         g.p = subprocess.Popen([str(port or R / 'build/u8port'), '--data', str(data), '--home', str(g.home), '--hidden',
-                                '--no-audio', '--link', str(g.link.port), '--journey', str(journey)],
+                                '--no-audio', '--link', str(g.link.port), *(['--record'] if record else ['--journey', str(journey)])],
                                stdout=open(g.home / 'log', 'w'), stderr=subprocess.STDOUT)
         atexit.register(g.p.kill)
         while not g.link.sock:
@@ -584,15 +584,15 @@ def howmany(g):
     time.sleep(0.7)
 
 def shut(g):
-    """closes an open scroll, book or sign"""
-    for _ in range(6):
+    """turns an open scroll's, book's or sign's pages, a click each, until it closes"""
+    for _ in range(30):
         try:
             g.state(1)
             return
         except Stuck:
             pass
-        g.click(160, 100, double=True)
-        time.sleep(0.8)
+        g.click(160, 100)
+        time.sleep(0.5)
     raise Stuck('the page does not close')
 
 def drop(g, ref, dx=40, dy=25):

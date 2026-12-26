@@ -17,10 +17,13 @@
 //         npcNumArray u8, mapNumArray u8, nextArray u16: 147456 bytes, or 0 before ItemData::init
 //   NPC   Npc::npcData as stored, 256 records of 49 bytes: 12544 bytes, or 0
 //   FLAG  GlobalFlag::bits, 400h bytes, or 0
+//   BRND  Borland's rand's seed, u32: random(n) in ITEM.C, ANIMCALL.C and others; RAND is
+//         RANDINT.ASM's, the generator of urandom(n)
 //
 // The common sections follow them (RPGAME.H): RAND, NULL, CNTS, and in a full dump PAL and SCRN.
 
 #include <dos.h>
+#include <stdlib.h>
 #include <phapi.h>
 #include "ITEMDATA.H"
 #include "NPC.H"
@@ -32,6 +35,10 @@
 
 #define DUMP_NPCS 256
 
+#ifndef __TURBOC__
+extern "C" uint32 port_rand_seed(void);	// Exhume's sys/borland.c
+#endif
+
 // The NPC section is Borland's layout, 49 bytes a record, byte packed; the port, whose compiler
 // lays NpcData out its own way, will write the same bytes field by field.
 #ifdef __TURBOC__
@@ -39,6 +46,19 @@ typedef char rpCheckNpcSize[sizeof(NpcData) == 49 ? 1 : -1];
 #endif
 
 static unsigned char timeBytes[8];
+static unsigned char seedBytes[4];
+
+// The seed is a static of the C library; srand's code stores its low word last, mov [Seed],ax.
+static unsigned long borlandSeed(void)
+{
+#ifdef __TURBOC__
+	unsigned char far *code = (unsigned char far *) srand;
+
+	return code[12] == 0xA3 ? *(unsigned long far *) MK_FP(_DS, code[13] | code[14] << 8) : 0;
+#else
+	return port_rand_seed();
+#endif
+}
 
 static int itemsPresent(void)
 {
@@ -62,12 +82,12 @@ extern "C" int u8RpLevel(void)
 
 extern "C" int u8RpSections(void)
 {
-	return 4;
+	return 5;
 }
 
 extern "C" char *u8RpTag(int s)
 {
-	static char *tags[4] = {"TIME", "ITEM", "NPC ", "FLAG"};
+	static char *tags[5] = {"TIME", "ITEM", "NPC ", "FLAG", "BRND"};
 
 	return tags[s];
 }
@@ -84,6 +104,8 @@ extern "C" unsigned long u8RpLength(int s)
 		return Npc::npcData ? DUMP_NPCS * (unsigned long) sizeof(NpcData) : 0;
 	case 3:
 		return GlobalFlag::bits ? 0x400 : 0;
+	case 4:
+		return 4;
 	}
 	return 0;
 }
@@ -129,6 +151,13 @@ extern "C" int u8RpPiece(int s, int k, unsigned char far **p, unsigned long *n)
 			return 0;
 		*p = (unsigned char far *) GlobalFlag::bits;
 		*n = 0x400;
+		return 1;
+	case 4:
+		if (k)
+			return 0;
+		put32(seedBytes, borlandSeed());
+		*p = seedBytes;
+		*n = 4;
 		return 1;
 	}
 	return 0;

@@ -30,6 +30,18 @@ the same state dumps every time:
 | `spells-fire1` | Extinguish, Ignite, Flash, Endure Heat, Fire Shield, Armour of Flames |
 | `spells-fire2` | Flame Bolt, Create Fire, Explosion, Summon Daemon, Banish Daemon, Conflagration |
 | `spells-death-speak` | Death Speak on the first necromancer: the whole speech |
+| `pages` | a book turned page by page, a scroll and a plaque, each closed with single clicks |
+| `things` | part of a stack taken with the slider, the status window, a bag filled, moved and emptied, a potion |
+| `door` | out of Tenebrae's gate to the next map, and back |
+| `death` | the Avatar killed by a ghoul, the tombstone, the quick save loaded; then drowned |
+| `explosions` | two kinds of flask; the second kills the Avatar |
+| `missiles` | three darts thrown |
+| `casts` | the normal way, with keys and foci: Open Ground from the bag, two air foci, two fire foci, three scrolls |
+| `ledge` | a climb; then a fall in which the Avatar catches a ledge and pulls himself up |
+| `busy-saves` | quick saves in a fight, a cast and a climb, each loaded again |
+| `ending` | the five stones on their plates, the black gate, the ending, the quotes and the credits |
+
+The last ten were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -67,8 +79,7 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-25 were, each in 3 to 18 minutes a run: `devon`, `saves`, `sound` and `speech` on 2026-12-14, the rest, recorded
-again with `cheats` in the game's menu, and `jumps` and `leap-of-faith`, which are new, on 2026-12-21, and `continue` on 2026-12-22.
+35 were on 2026-12-26, each in 2 to 15 minutes a run.
 
 A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
 part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
@@ -80,6 +91,22 @@ Run one `rp.py golden` at a time: two would write the same folders in `build/rep
 
 The sessions that start from a made save are in `sessions.toml`: the session whose first run leaves the
 save, and the script that edits it.
+
+## Played in the port
+
+`tools/replay/live.py NAME` plays a session in the port: a Python script that sees the game's state sends real keys and mouse
+moves, and the port records them. It suits what cannot be typed blind, such as finding a thing in the backpack. Everything
+else the link can do (`tools/quest/play.py`) is refused, as a replay would not have it; teleports are typed
+into the cheat menu. DOS then judges the recording (`rp.py golden NAME`).
+
+```sh
+python3 tools/replay/live.py --list
+python3 tools/replay/live.py casts --port build/u8port --keep     # try it: the recording stays in build/live
+python3 tools/replay/live.py casts --port build/u8port            # to tests/replay/casts.rec
+```
+
+`tools/replay/kit_save.py` makes the saves most of them start from: `torwin-base`'s, with a kit of things in the
+backpack. The scripts wait on the real clock, so a second take is a different recording: make its golden again.
 
 ## Making one
 

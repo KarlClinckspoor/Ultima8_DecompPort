@@ -487,9 +487,13 @@ unsigned char GravityTrackerCling::move(void)
 	unsigned char buttons;
 	Boolean caught = 0;
 
+#ifdef HOOKED
+	buttons = u8RpButtons;	// the last poll's, which a recording holds
+#else
 	_AX = 3;
 	geninterrupt(0x33);
 	buttons = _BL;
+#endif
 	if (buttons & 2)
 	{
 		Npc npc(ref);

@@ -10,7 +10,7 @@
 #include "STEPFLEX.H"
 #ifndef __TURBOC__
 #include "savecheck.h"
-int port_kept_changes;
+int32 port_kept_changes;
 #endif
 
 // Inline in the shared headers when this file was built.

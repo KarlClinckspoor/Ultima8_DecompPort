@@ -58,7 +58,11 @@ FastSkipMaker::FastSkipMaker(unsigned char *buffer, short w, short h, short hotX
 	width = w;
 	height = h;
 	rowOffset = (short *)(start = buffer);
+#ifdef __TURBOC__
 	out = buffer + h * 2 + 10;
+#else
+	out = buffer ? buffer + h * 2 + 10 : 0;	// 0: only measuring
+#endif
 	if (buffer)
 	{
 		*rowOffset++ = 0;

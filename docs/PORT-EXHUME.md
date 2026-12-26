@@ -209,7 +209,7 @@ the intro.
 - **The sound card's mixer ports** (224h, 225h): the game writes them once, 0Bh to register 83h, before it
   starts the card (`SNDMGR.C`), and never reads them. The Sound Blaster Pro's mixer has no such register, and
   nothing in it is a volume; the port ignores the write (`-v` logs it), as nothing it plays depends on it.
-- **Replays:** `devon` matches DOS's golden up to clock 1400h; work goes on.
+- **Replays:** every session matches DOS's golden ("The checks", below).
 
 **The music driver.** Ultima 8 imports its `XMI_` calls from `AILXMI.DLL`, which the installer copied from
 `SOUND\A16MT32.DLL` (the MT-32 through an MPU-401) or `SOUND\A16SBFM.DLL` (the Sound Blaster's FM chip).
@@ -502,3 +502,32 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 - **The black box** (Exhume's recording of every session, for bug reports) is linked but not started:
   recording turns the longer reach and the moving leap off, which would change play for everyone.
 - **`portlink.py --keep DIR`** compiles only what has changed since the last run.
+
+## The checks (2026-12-26)
+
+```sh
+python3 tools/test.py               # source checks, port tests, a build, every session replayed against DOS's goldens
+python3 tools/test.py --full        # the same, and the tests and sessions again with the sanitizers
+python3 tools/test.py --no-game     # what needs no game data; GitHub's `port` job runs this with --full
+python3 tools/test.py --port EXE NAME ...     # some sessions in a build you have
+```
+
+It prints a table and ends with 1 if anything failed. `--full` builds the port with the address and
+undefined-behaviour sanitizers (`portlink.py --sanitize address,undefined`), as Underworld Exhumed's full check
+does; the first report fails the session. The runs and their logs are in `build/test`.
+
+- **What a session proves.** At each checkpoint the items, people, flags, clock and both random seeds are DOS's.
+  The second seed, Borland's `rand`, is in the dump since 2026-12-26 (`RPDUMP.C`, `BRND`): before that,
+  a run could draw a different number of values from it and still pass.
+- **The recorded clock and buttons.** An exclusive process (`DISPATCH.C`) polls the mouse without
+  going round the main loop, so the replay build now pumps its clock there too; without it, a click in a book
+  or on a plaque was measured against a clock that stood still. `GRAVITY.C` read the mouse itself during a fall and
+  now takes the last poll's buttons, which a recording holds. Both changes are under `HOOKED`: the DOS game is as it was.
+- **New sessions** can be played in the port by a script that sees the game (`tools/replay/live.py`); DOS then
+  judges the recording like any other.
+- **What the new sessions found.** `things` and `ending` differed from DOS in one freed item. `MISSILE.C` asks whether a
+  throw is too steep, but Borland compared with the BP register in place of `speed >> 2` (`cmp es:[bx+0Ah], bp`), and BP,
+  an address in the 32K stack, is above any speed: DOS never refuses a throw for being steep. The port did. It has DOS's
+  answer now. The sanitizers found a file name copied onto itself (`CFILE.C`) and an offset from a null pointer
+  (`IWRITSKP.C`), both without effect.
+- **Not covered:** the pentacle rituals, and a cast that fails.
