@@ -221,6 +221,9 @@ when they differ from the original ones.
     area the game runs around it.
   - Edit > Globs (Ctrl+Shift+G) shows every glob as a picture, to place one or give it to the
     selected glob egg. The Glob Editor tab (Ctrl+E) edits one item by item, or makes a new one.
+    Paint on the Map there puts them down by dragging, one to a 512-unit square, in place of what the square
+    had or only where it is empty; Shift+drag fills a rectangle, several chosen globs are mixed by chance, and
+    Ctrl+click takes the glob and height from the map. A stroke is one step to undo.
   - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
     solid items orange, the rest faint blue, what can be stood on with a green top.
   - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets

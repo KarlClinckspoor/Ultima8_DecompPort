@@ -4,7 +4,11 @@
 // placed.
 #pragma once
 
+#include <QHash>
 #include <QImage>
+#include <QMap>
+#include <QPoint>
+#include <QSet>
 #include <QWidget>
 
 #include "data/clip.h"
@@ -52,6 +56,19 @@ public:
 	// The same for copied items: they follow the mouse as they lie to each other, and a click asks for
 	// them there. Glob eggs move by whole 512-unit regions, or their globs' items would shift.
 	void startPasting(const Clip &clip);
+	// Painting with globs: one glob egg to a 512-unit square, at a height of its own whatever is under
+	// the pointer. A drag paints the squares it passes, with Shift the rectangle from where it began; the
+	// squares are asked for when the button is let go. Of several globs each square gets one by chance. The
+	// wheel changes the height, and Ctrl+click takes the glob and the height from the map.
+	void startPainting(int eggShape, const QVector<int> &globs, int height, bool replace);
+	// The same while painting: other globs (none: as they were), another height or rule.
+	void setPaint(const QVector<int> &globs, int height, bool replace);
+	bool painting() const { return painting_; }
+	int paintHeight() const { return paintHeight_; }
+	// The height most glob eggs in view are at, or -1 when there is none.
+	int usualGlobHeight() const;
+	// The eggs the button would leave if let go now.
+	QVector<MapItem> stroke() const;
 	// How far they would move from where they were copied; false when the pointer is off the map.
 	bool pasteMove(int &dx, int &dy, int &dz) const;
 	// Where the player's view is drawn from: what is being placed, else the selected item, else
@@ -110,6 +127,9 @@ signals:
 	void placeRequested(const QVector<MapItem> &items);
 	void pasteRequested(int dx, int dy, int dz);
 	void placingStopped();
+	void paintRequested(const QVector<MapItem> &eggs);
+	void paintPicked(int glob, int height);
+	void paintHeightChanged(int height);
 	void actionRequested(int action);
 	// Play the game with the Avatar here.
 	void playRequested(int x, int y, int z);
@@ -137,7 +157,15 @@ private:
 	// The place on top of what is under the pointer.
 	void placeUnder(QPointF widget, int item, int &x, int &y, int &z) const;
 	QPointF toMap(QPointF widget) const;
+	// Painting: the square under the pointer, false off the map; and what it does to the stroke.
+	bool squareAt(QPointF widget, QPoint &square) const;
+	void updatePaint(QPointF widget, bool rectangle);
+	void addToStroke(QPoint square);
+	MapItem paintEgg(QPoint square, int glob) const;
+	void pickPaint(QPointF widget);
+	void drawPaint(QPainter &p) const;
 	void remakeOverview();
+	void findFilled();
 	// The move a drag of the mouse by delta (widget pixels) stands for, in world units.
 	void dragMove(QPointF delta, bool vertical, bool fine, int &dx, int &dy, int &dz) const;
 	void updatePlacement(QPointF widget);
@@ -183,4 +211,15 @@ private:
 	int placeLift_ = 0;		// how far above what is under the pointer
 	int placeBase_ = 0;		// the height of what is under the pointer
 	QSize block_ = QSize(3, 3);
+
+	bool painting_ = false;		// placing_ too
+	QVector<int> brush_;		// the globs
+	int nextGlob_ = 0;		// the one the next square gets
+	int paintHeight_ = 0;
+	bool paintReplace_ = true;
+	bool stroking_ = false;
+	QPoint strokeFrom_, strokeLast_;
+	QHash<int, int> strokeGlobs_;	// what each square got by chance, kept while the rectangle changes
+	QMap<int, QPoint> stroke_;	// by World::squareOf
+	QHash<int, int> filled_;	// the squares that have a glob egg, and its height
 };

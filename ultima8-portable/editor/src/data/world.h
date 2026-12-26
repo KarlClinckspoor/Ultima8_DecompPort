@@ -192,6 +192,9 @@ public:
 	static QByteArray encodeGlob(const QVector<MapItem> &items, const MapItem &egg);
 	// The first shape of the glob egg family, or -1.
 	int globEggShape() const;
+	// The glob eggs of a map by the 512-unit square they are in (squareOf), whose floor or scenery they are.
+	QHash<int, QVector<int>> globEggsBySquare(int map) const;
+	static int squareOf(int x, int y) { return (y >> 9) << 6 | x >> 9; }
 	// The items a map would save (all but glob items and the deleted).
 	int savedItemCount(int map) const;
 	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.

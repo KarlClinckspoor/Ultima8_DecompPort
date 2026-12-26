@@ -5,6 +5,8 @@
 // The files are read and written back unchanged, then the main window is driven as a user would:
 // select, drag, undo, place, delete, change a weapon, save; and what was saved is read again.
 
+#include <QWheelEvent>
+#include <QMouseEvent>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QCryptographicHash>
@@ -196,6 +198,7 @@ private slots:
 	void makeGlobs();
 	void globViews();
 	void globEditor();
+	void globPaint();
 	void savedMap();
 	void npcToAnotherMap();
 	void unfinishedScene();
@@ -3212,6 +3215,219 @@ static QVector<QVector<int>> globItemsOf(const World &w, int map, int egg)
 			out << QVector<int>{g.x, g.y, g.z, g.shape, g.frame};
 	std::sort(out.begin(), out.end());
 	return out;
+}
+
+// Painting with globs on an empty map and over the game's own: a stroke, a rectangle, one of several by
+// chance, another height, squares that have a glob replaced or left, a glob and height taken from the map,
+// each stroke one step to undo, saved and read back. U8_PAINT_SHOT=<file.png> saves pictures of it.
+void Tests::globPaint()
+{
+	MainWindow window;
+	window.resize(1500, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	MapView *view = window.mapView();
+	GlobPicker *picker = window.globPicker();
+	QUndoStack *undo = window.editor()->undo();
+	const int map = w.freeMaps().first();
+	QVERIFY(window.newMap(map, "Painted"));
+	QVector<int> globs;	// what the game uses most
+	picker->window()->show();
+	auto *order = picker->findChild<QComboBox *>();
+	QVERIFY(order);
+	order->setCurrentIndex(order->findData(GlobModel::MostUsed));
+	for (int i = 0; i < 4; i++)
+		globs << picker->model()->globAt(i);
+	const QString shot = qEnvironmentVariable("U8_PAINT_SHOT");
+	auto save = [&](const QString &what) {
+		if (!shot.isEmpty())
+			window.grab().save(QString(shot).replace(QStringLiteral(".png"), what + QStringLiteral(".png")));
+	};
+
+	int height = 0;
+	view->setZoom(0.5);
+	view->centerOn(MapRender::toScreen(20.5 * 512, 20.5 * 512, 0));
+	auto point = [&](double x, double y) {
+		const QPointF s = MapRender::toScreen((x + 0.5) * 512, (y + 0.5) * 512, height) - view->center();
+		return (s * view->zoom() + QPointF(view->width() / 2.0, view->height() / 2.0)).toPoint();
+	};
+	auto move = [&](QPoint at, Qt::KeyboardModifiers m, Qt::MouseButtons b) {
+		QMouseEvent e(QEvent::MouseMove, QPointF(at), QPointF(view->mapToGlobal(at)), Qt::NoButton, b, m);
+		QCoreApplication::sendEvent(view, &e);
+	};
+	auto drag = [&](QPoint from, QPoint to, Qt::KeyboardModifiers m) {
+		move(from, m, Qt::NoButton);
+		QTest::mousePress(view, Qt::LeftButton, m, from);
+		move(to, m, Qt::LeftButton);
+	};
+	// The squares that have a glob egg, with its glob and height; every egg's items are there.
+	auto painted = [&](int m) {
+		QMap<QPair<int, int>, QPair<int, int>> out;
+		const auto there = w.globEggsBySquare(m);
+		for (const auto &eggs : there)
+			for (int i : eggs)
+			{
+				const MapItem &it = w.map(m).items[i];
+				out[{it.x >> 9, it.y >> 9}] = {it.quality, it.z};
+			}
+		return out;
+	};
+	auto *button = [&]() -> QPushButton * {
+		for (auto *b : picker->findChildren<QPushButton *>())
+			if (b->isCheckable())
+				return b;
+		return nullptr;
+	}();
+	QVERIFY(button);
+
+	// A quick drag paints every square on its way, once each, as one step.
+	picker->choose({globs[0]});
+	QVERIFY(button->isEnabled());
+	button->click();
+	QVERIFY(view->painting() && button->isChecked());
+	const int steps = undo->index();
+	drag(point(18, 20), point(23, 20), Qt::NoModifier);
+	QCOMPARE(view->stroke().size(), 6);
+	QVERIFY(painted(map).isEmpty());
+	save(QStringLiteral(".stroke"));
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point(23, 20));
+	QCOMPARE(undo->index(), steps + 1);
+	auto now = painted(map);
+	QCOMPARE(now.size(), 6);
+	for (int x = 18; x <= 23; x++)
+		QCOMPARE(now.value({x, 20}), qMakePair(globs[0], 0));
+	for (const MapItem &it : w.map(map).items)
+		if (it.source != MapItem::Glob)
+		{
+			QCOMPARE(it.x & 511, 511);
+			QCOMPARE(it.y & 511, 511);
+		}
+	const int first = w.globEggsBySquare(map).value(World::squareOf(18 * 512, 20 * 512)).value(0, -1);
+	QCOMPARE(int(globItemsOf(w, map, first).size()), int(w.globItems(globs[0], w.map(map).items[first]).size()));
+	// The same again changes nothing.
+	drag(point(18, 20), point(23, 20), Qt::NoModifier);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point(23, 20));
+	QCOMPARE(undo->index(), steps + 1);
+
+	// A rectangle, one of three globs in each square; made smaller again, what is left keeps its globs.
+	picker->choose({globs[1], globs[2], globs[3]});
+	drag(point(18, 18), point(23, 22), Qt::ShiftModifier);
+	QCOMPARE(view->stroke().size(), 30);
+	const MapItem corner = view->stroke().first();
+	move(point(21, 21), Qt::ShiftModifier, Qt::LeftButton);
+	QCOMPARE(view->stroke().size(), 16);
+	QCOMPARE(view->stroke().first().quality, corner.quality);
+	move(point(23, 22), Qt::ShiftModifier, Qt::LeftButton);
+	const QVector<MapItem> wanted = view->stroke();
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::ShiftModifier, point(23, 22));
+	QCOMPARE(undo->index(), steps + 2);
+	now = painted(map);
+	QCOMPARE(now.size(), 30);	// the six there got new globs, no second egg
+	QSet<int> used;
+	for (const MapItem &egg : wanted)
+	{
+		QCOMPARE(now.value({egg.x >> 9, egg.y >> 9}).first, int(egg.quality));
+		QVERIFY(globs.indexOf(egg.quality) >= 1);
+		used << egg.quality;
+	}
+	QVERIFY(used.size() > 1);
+	int eggs = 0;
+	for (const MapItem &it : w.map(map).items)
+		eggs += it.source != MapItem::Glob && it.onMap();
+	QCOMPARE(eggs, 30);
+	save(QStringLiteral(".rectangle"));
+	undo->undo();
+	QCOMPARE(painted(map).size(), 6);
+	QCOMPARE(painted(map).value({18, 20}).first, globs[0]);
+	undo->redo();
+	QCOMPARE(painted(map), now);
+
+	// Only empty squares, higher up: the wheel sets the height.
+	picker->choose({globs[0]});
+	picker->setPaintReplaces(false);
+	QWheelEvent wheel(QPointF(point(20, 20)), QPointF(view->mapToGlobal(point(20, 20))), QPoint(), QPoint(0, 120), Qt::NoButton,
+		Qt::NoModifier, Qt::NoScrollPhase, false);
+	for (int i = 0; i < 3; i++)
+		QCoreApplication::sendEvent(view, &wheel);
+	height = 24;
+	QCOMPARE(view->paintHeight(), 24);
+	QCOMPARE(picker->paintHeight(), 24);
+	drag(point(22, 19), point(25, 19), Qt::NoModifier);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point(25, 19));
+	QCOMPARE(painted(map).size(), 32);
+	QCOMPARE(painted(map).value({25, 19}), qMakePair(globs[0], 24));
+	QCOMPARE(painted(map).value({23, 19}), now.value({23, 19}));
+
+	// Escape and the right button drop a stroke, and painting only when there is none.
+	drag(point(18, 25), point(20, 25), Qt::NoModifier);
+	QTest::keyClick(view, Qt::Key_Escape);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point(20, 25));
+	QCOMPARE(painted(map).size(), 32);
+	QVERIFY(view->painting());
+
+	// Ctrl+click takes the glob and height from the map.
+	picker->setPaintHeight(0);
+	height = 0;
+	picker->choose({globs[1], globs[2]});
+	QTest::mouseClick(view, Qt::LeftButton, Qt::ControlModifier, point(19, 21));
+	QCOMPARE(picker->globs(), QVector<int>{now.value({19, 21}).first});
+	QCOMPARE(picker->paintHeight(), 0);
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point(19, 25));
+	QCOMPARE(painted(map).value({19, 25}), now.value({19, 21}));
+
+	// Those chosen stay chosen when the list is made again after an edit.
+	picker->choose({globs[1], globs[2]});
+	picker->changed();
+	QTest::qWait(400);
+	QCOMPARE(picker->globs().size(), 2);
+	// Placing something else ends it.
+	view->startPlacing(1, 0);
+	QVERIFY(!view->painting() && !button->isChecked());
+	view->stopPlacing();
+
+	// Over a map of the game's: the egg there is changed, not another put beside it. The whole map at once.
+	QVERIFY(window.openMap(3));
+	const auto before = painted(3);
+	picker->setPaintReplaces(true);
+	picker->choose({globs[0]});
+	// Painting begins at the height most of its globs have.
+	QMap<int, int> heights;
+	for (const auto &b : before)
+		heights[b.second]++;
+	QVERIFY(picker->paintHeight() == 0);
+	button->click();
+	for (int n : heights)
+		QVERIFY(n <= heights.value(picker->paintHeight()));
+	picker->setPaintHeight(0);
+	view->setZoom(1.0 / 16);
+	view->centerOn(MapRender::toScreen(32 * 512, 32 * 512, 0));
+	QElapsedTimer timer;
+	timer.start();
+	drag(point(0, 0), point(63, 63), Qt::ShiftModifier);
+	QCOMPARE(view->stroke().size(), 4096);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::ShiftModifier, point(63, 63));
+	qInfo("the whole map painted in %d ms", int(timer.elapsed()));
+	QCOMPARE(painted(3).size(), 4096);
+	timer.start();
+	undo->undo();
+	qInfo("and undone in %d ms", int(timer.elapsed()));
+	QCOMPARE(painted(3), before);
+	QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, point(30, 30));
+	QVERIFY(!view->painting() && !button->isChecked());
+
+	// Saved, and read back by another.
+	const auto last = painted(map);
+	QVERIFY(window.save());
+	World again;
+	QVERIFY2(again.load(data_, QString(), &error), qPrintable(error));
+	int same = 0;
+	for (const MapItem &it : again.map(map).items)
+		if (it.source != MapItem::Glob)
+			same += last.value({it.x >> 9, it.y >> 9}) == qMakePair(int(it.quality), int(it.z));
+	QCOMPARE(same, last.size());
+	QCOMPARE(again.globEggsBySquare(3).size(), before.size());
 }
 
 // The Glob Editor tab: a new glob filled by mouse, its items moved, copied, changed and deleted,

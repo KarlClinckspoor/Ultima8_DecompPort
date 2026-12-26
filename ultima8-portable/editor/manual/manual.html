@@ -771,6 +771,21 @@ another glob number in the Item window.</li>
 (<code>shape:82</code>) or by a shape's name, then <b>Place on the Map</b>, or <b>Give to the Selected Egg</b>.
 The Item window's <b>Choose the Glob from Pictures</b> opens it too. While placing, the map shows where the items
 will go: always from the corner of the 512-unit region, wherever in it the egg is.</li>
+<li>To lay out a map quickly, choose a glob there and press <b>Paint on the Map</b>, then drag: every 512-unit
+square you pass gets one glob egg with it, and the whole stroke is one step to undo. The game's own maps are
+made so, one glob to a square (31,212 squares have one and 19 have two).
+<ul>
+<li><b>Shift+drag</b> fills a rectangle.</li>
+<li><b>Several globs</b> chosen with Ctrl or Shift and click are mixed: each square gets one of them by chance.</li>
+<li><b>Height</b>, or the wheel over the map (Shift: by 1), sets how high the eggs are. The first time on a map it
+is what most globs in view have; it does not follow what is under the pointer. The line at the bottom tells the
+height of the glob being replaced: one put lower or higher leaves a gap. The grid on the map shows the squares at that height.</li>
+<li>A square that has a glob gets the new one in its place, unless <b>Only empty squares</b> is ticked. Items that
+are not from a glob stay.</li>
+<li><b>Ctrl+click</b> on the map takes the glob and the height from there, to go on with the same.</li>
+<li>Esc or a right-click drops the stroke being made; once more ends painting. The arrow keys and Ctrl+wheel
+still move and zoom the view.</li>
+</ul></li>
 <li><b>Edit &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
 egg and puts its items on the map as items of their own, where they were, to change one by one.
 One undo puts the egg back. They then stay loaded the whole time the map is, counting against the

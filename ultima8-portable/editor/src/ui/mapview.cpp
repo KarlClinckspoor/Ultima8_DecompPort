@@ -10,6 +10,8 @@
 #include <QPainter>
 #include <QWheelEvent>
 
+#include <QRandomGenerator>
+
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +23,8 @@ static const qreal MinZoom = 1.0 / 32, MaxZoom = 8;
 // The right-click list takes what is drawn within this many widget pixels of the pointer.
 static const int PickRadius = 10;
 static const int MaxPickList = 40;
+// A stroke over more squares than this shows the rest of them as outlines only.
+static const int MaxPaintGhosts = 100;
 
 MapView::MapView(QWidget *parent) : QWidget(parent)
 {
@@ -37,6 +41,9 @@ void MapView::openMap(const World &world, int map)
 	selection_.clear();
 	related_.clear();
 	hovered_ = highlight_ = -1;
+	stroking_ = false;
+	stroke_.clear();
+	findFilled();
 	remakeOverview();
 	fitMap();
 	emit selectionChanged();
@@ -57,6 +64,7 @@ void MapView::refresh()
 		selected_ = selection_.isEmpty() ? -1 : selection_.last();
 	if (hovered_ >= 0 && gone(hovered_))
 		hovered_ = -1;
+	findFilled();
 	remakeOverview();
 	update();
 	if (selection_.size() != before)
@@ -310,6 +318,8 @@ void MapView::drawLive(QPainter &p) const
 
 void MapView::startPlacing(int shape, int frame, int quality)
 {
+	if (painting_)
+		stopPlacing();
 	placing_ = true;
 	placeValid_ = false;
 	clip_ = Clip();
@@ -369,6 +379,8 @@ QVector<MapItem> MapView::placement() const
 	QVector<MapItem> out;
 	if (!placing_ || !placeValid_ || !render_.world())
 		return out;
+	if (painting_)
+		return {place_};
 	if (int dx, dy, dz; pasteMove(dx, dy, dz))
 	{
 		for (int r : clip_.roots())
@@ -403,11 +415,214 @@ void MapView::stopPlacing()
 {
 	if (!placing_)
 		return;
-	placing_ = false;
+	placing_ = painting_ = stroking_ = false;
 	placeValid_ = false;
+	stroke_.clear();
 	unsetCursor();
 	update();
 	emit placingStopped();
+}
+
+void MapView::findFilled()
+{
+	filled_.clear();
+	if (!painting_ || !render_.world())
+		return;
+	const auto there = render_.world()->globEggsBySquare(render_.mapNumber());
+	for (auto i = there.cbegin(); i != there.cend(); ++i)
+		filled_[i.key()] = render_.world()->map(render_.mapNumber()).items[i.value().first()].z;
+}
+
+int MapView::usualGlobHeight() const
+{
+	if (!render_.world())
+		return -1;
+	const auto &items = render_.world()->map(render_.mapNumber()).items;
+	const auto there = render_.world()->globEggsBySquare(render_.mapNumber());
+	const QRectF seen = visibleArea();
+	QMap<int, int> count;
+	int best = -1;
+	for (const auto &eggs : there)
+		for (int i : eggs)
+			if (seen.contains(MapRender::toScreen(items[i].x, items[i].y, items[i].z)))
+				count[items[i].z]++;
+	for (auto c = count.cbegin(); c != count.cend(); ++c)
+		if (best < 0 || c.value() > count.value(best))
+			best = c.key();
+	return best;
+}
+
+void MapView::startPainting(int eggShape, const QVector<int> &globs, int height, bool replace)
+{
+	if (globs.isEmpty() || !render_.world())
+		return;
+	stopPlacing();
+	placing_ = painting_ = true;
+	clip_ = Clip();
+	place_ = MapItem();
+	place_.shape = uint16_t(eggShape);
+	placeLift_ = 0;
+	hovered_ = -1;
+	findFilled();
+	setCursor(Qt::CrossCursor);
+	setPaint(globs, height, replace);
+	setFocus();
+}
+
+void MapView::setPaint(const QVector<int> &globs, int height, bool replace)
+{
+	if (!painting_)
+		return;
+	if (!globs.isEmpty() && globs != brush_)
+	{
+		brush_ = globs;
+		nextGlob_ = brush_[QRandomGenerator::global()->bounded(int(brush_.size()))];
+	}
+	paintHeight_ = std::clamp(height, 0, 250);
+	paintReplace_ = replace;
+	if (!stroking_)
+		updatePaint(mapFromGlobal(QCursor::pos()), false);
+	update();
+}
+
+MapItem MapView::paintEgg(QPoint square, int glob) const
+{
+	// Where the game's own eggs are: the corner of the square nearest the viewer.
+	MapItem egg = place_;
+	egg.x = uint16_t(square.x() * 512 + 511);
+	egg.y = uint16_t(square.y() * 512 + 511);
+	egg.z = uint8_t(paintHeight_);
+	egg.quality = uint16_t(glob);
+	return egg;
+}
+
+bool MapView::squareAt(QPointF widget, QPoint &square) const
+{
+	const QPointF w = MapRender::toWorld(toMap(widget), paintHeight_);
+	square = QPoint(int(std::floor(w.x() / 512)), int(std::floor(w.y() / 512)));
+	return QRect(0, 0, 64, 64).contains(square);
+}
+
+void MapView::addToStroke(QPoint square)
+{
+	const int key = World::squareOf(square.x() * 512, square.y() * 512);
+	if (stroke_.contains(key) || (!paintReplace_ && filled_.contains(key)))
+		return;
+	if (!strokeGlobs_.contains(key))
+	{
+		strokeGlobs_[key] = nextGlob_;
+		nextGlob_ = brush_[QRandomGenerator::global()->bounded(int(brush_.size()))];
+	}
+	stroke_[key] = square;
+}
+
+QVector<MapItem> MapView::stroke() const
+{
+	QVector<MapItem> eggs;
+	for (auto i = stroke_.cbegin(); i != stroke_.cend(); ++i)
+		eggs << paintEgg(i.value(), strokeGlobs_.value(i.key()));
+	return eggs;
+}
+
+void MapView::updatePaint(QPointF widget, bool rectangle)
+{
+	QPoint at;
+	const bool on = render_.world() && squareAt(widget, at);
+	placeValid_ = on && rect().contains(widget.toPoint());
+	if (on && stroking_)
+	{
+		if (rectangle)
+		{
+			stroke_.clear();
+			const QRect r = QRect(strokeFrom_, QSize(1, 1)).united(QRect(at, QSize(1, 1)));
+			for (int y = r.top(); y <= r.bottom(); y++)
+				for (int x = r.left(); x <= r.right(); x++)
+					addToStroke(QPoint(x, y));
+		}
+		else
+		{
+			// A quick drag skips squares: those on the line between are painted too.
+			const QPoint d = at - strokeLast_;
+			const int steps = std::max({std::abs(d.x()), std::abs(d.y()), 1});
+			for (int i = 0; i <= steps; i++)
+				addToStroke(strokeLast_ + QPoint(int(std::lround(double(d.x()) * i / steps)), int(std::lround(double(d.y()) * i / steps))));
+		}
+		strokeLast_ = at;
+	}
+	if (!placeValid_)
+		return;
+	place_ = paintEgg(at, nextGlob_);
+	const int key = World::squareOf(place_.x, place_.y);
+	QString what = stroking_ ? tr("Paint %n square(s)", nullptr, int(stroke_.size()))
+		: tr("Paint glob %1 in square %2, %3").arg(brush_.size() > 1 ? tr("(one of %1)").arg(brush_.size()) : QString::number(brush_.first()))
+			.arg(at.x()).arg(at.y());
+	what += tr(", height %1").arg(paintHeight_);
+	if (!stroking_ && filled_.contains(key))
+		what += paintReplace_ ? tr(", in place of the glob there at height %1").arg(filled_.value(key)) : tr(": has a glob already, left as it is");
+	emit status(what + (stroking_ ? tr(" (let go to paint; Shift: a rectangle; right-click or Esc: not after all)")
+		: tr(" (drag to paint, Shift: a rectangle; wheel: height, Shift: by 1; Ctrl+click: take the glob and height here; right-click or Esc: stop)")));
+}
+
+// The glob and the height of the egg under the pointer, or of what it put down.
+void MapView::pickPaint(QPointF widget)
+{
+	const auto &items = render_.world()->map(render_.mapNumber()).items;
+	const int i = pickAt(widget);
+	int egg = i >= 0 && items[i].source == MapItem::Glob ? items[i].parent : i;
+	if (egg < 0 || render_.world()->shapes().type(items[egg].shape).family != FamilyGlobEgg)
+	{
+		QPoint at;
+		const QVector<int> here = squareAt(widget, at)
+			? render_.world()->globEggsBySquare(render_.mapNumber()).value(World::squareOf(at.x() * 512, at.y() * 512)) : QVector<int>();
+		egg = here.isEmpty() ? -1 : here.first();
+	}
+	if (egg < 0)
+		emit status(tr("There is no glob here to take."));
+	else
+	{
+		const int glob = items[egg].quality, height = items[egg].z;
+		setPaint({glob}, height, paintReplace_);
+		emit paintPicked(glob, height);
+	}
+}
+
+void MapView::drawPaint(QPainter &p) const
+{
+	// The squares at the height painted at: on an empty map there is nothing else to go by.
+	const qreal thin = 1 / zoom_;
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(QColor(120, 170, 255, 60), thin));
+	for (int i = 0; i <= 64; i++)
+	{
+		p.drawLine(MapRender::toScreen(i * 512, 0, paintHeight_), MapRender::toScreen(i * 512, 64 * 512, paintHeight_));
+		p.drawLine(MapRender::toScreen(0, i * 512, paintHeight_), MapRender::toScreen(64 * 512, i * 512, paintHeight_));
+	}
+	QVector<MapItem> eggs = stroking_ ? stroke() : QVector<MapItem>();
+	if (!stroking_ && placeValid_)
+		eggs << place_;
+	QVector<MapItem> ghosts;
+	QVector<QPair<QPolygonF, bool>> squares;	// drawn over the ghosts; true: left as it is
+	const QRectF seen = visibleArea().adjusted(-256, -256, 256, 256);
+	int shown = 0;
+	for (const MapItem &egg : eggs)
+	{
+		const int x = egg.x & ~511, y = egg.y & ~511;
+		const QPolygonF square({MapRender::toScreen(x, y, egg.z), MapRender::toScreen(x + 512, y, egg.z),
+			MapRender::toScreen(x + 512, y + 512, egg.z), MapRender::toScreen(x, y + 512, egg.z)});
+		if (!seen.intersects(square.boundingRect()))
+			continue;
+		const bool left = !paintReplace_ && filled_.contains(World::squareOf(egg.x, egg.y));
+		if (!left && zoom_ >= OverviewZoom && ++shown <= MaxPaintGhosts)
+			ghosts += render_.world()->globItems(egg.quality, egg);
+		squares.append({square, left});
+	}
+	render_.paintGroupGhost(p, ghosts, 0.8);
+	for (const auto &[square, left] : squares)
+	{
+		p.setPen(QPen(left ? QColor(255, 90, 90) : QColor(255, 220, 80), 2 * thin));
+		p.setBrush(left ? QColor(255, 90, 90, 40) : QColor(255, 220, 80, 40));
+		p.drawPolygon(square);
+	}
 }
 
 QPointF MapView::toMap(QPointF w) const
@@ -457,6 +672,11 @@ void MapView::dragMove(QPointF delta, bool vertical, bool fine, int &dx, int &dy
 // footpad nearest the viewer, as items' positions are.
 void MapView::updatePlacement(QPointF widget)
 {
+	if (painting_)
+	{
+		updatePaint(widget, false);
+		return;
+	}
 	placeValid_ = false;
 	if (!placing_ || !render_.world() || !rect().contains(widget.toPoint()))
 		return;
@@ -585,7 +805,9 @@ void MapView::draw(QPainter &p, QSize size)
 			render_.paintGhost(p, moved, 0.85, zoom_);
 		}
 	}
-	if (placing_ && placeValid_)
+	if (painting_)
+		drawPaint(p);
+	else if (placing_ && placeValid_)
 	{
 		const QVector<MapItem> items = placement();
 		if (!clip_.empty())
@@ -640,6 +862,31 @@ QImage MapView::grabView()
 void MapView::mousePressEvent(QMouseEvent *e)
 {
 	setFocus();
+	if (painting_)
+	{
+		if (e->button() == Qt::RightButton)
+		{
+			if (!stroking_)
+			{
+				stopPlacing();
+				return;
+			}
+			stroking_ = false;
+			stroke_.clear();
+		}
+		else if (e->button() == Qt::LeftButton && (e->modifiers() & Qt::ControlModifier))
+			pickPaint(e->position());
+		else if (e->button() == Qt::LeftButton && squareAt(e->position(), strokeFrom_))
+		{
+			stroking_ = true;
+			stroke_.clear();
+			strokeGlobs_.clear();
+			strokeLast_ = strokeFrom_;
+		}
+		updatePaint(e->position(), false);
+		update();
+		return;
+	}
 	if (placing_)
 	{
 		if (e->button() == Qt::RightButton)
@@ -686,6 +933,12 @@ void MapView::mouseMoveEvent(QMouseEvent *e)
 		xray_.center = toMap(here);
 		xrayInside_ = true;
 		update();
+	}
+	if (painting_)
+	{
+		updatePaint(here, e->modifiers() & Qt::ShiftModifier);
+		update();
+		return;
 	}
 	if (placing_)
 	{
@@ -849,6 +1102,17 @@ void MapView::showPickMenu(QPoint widget)
 
 void MapView::mouseReleaseEvent(QMouseEvent *e)
 {
+	if (stroking_ && e->button() == Qt::LeftButton)
+	{
+		updatePaint(e->position(), e->modifiers() & Qt::ShiftModifier);
+		const QVector<MapItem> eggs = stroke();
+		stroking_ = false;
+		stroke_.clear();
+		update();
+		if (!eggs.isEmpty())
+			emit paintRequested(eggs);
+		return;
+	}
 	if (drag_ == None)
 		return;
 	const Drag was = drag_;
@@ -916,6 +1180,18 @@ void MapView::wheelEvent(QWheelEvent *e)
 		const int notches = e->angleDelta().y() ? (e->angleDelta().y() > 0 ? 1 : -1)
 			: (e->angleDelta().x() > 0 ? 1 : e->angleDelta().x() < 0 ? -1 : 0);
 		const int step = (e->modifiers() & Qt::ShiftModifier) ? 1 : 8;
+		if (painting_)
+		{
+			// Not in the middle of a stroke, whose squares are at one height.
+			if (!stroking_ && notches)
+			{
+				paintHeight_ = std::clamp(paintHeight_ + notches * step, 0, 250);
+				emit paintHeightChanged(paintHeight_);
+				updatePaint(e->position(), false);
+				update();
+			}
+			return;
+		}
 		placeLift_ = std::clamp(placeLift_ + notches * step, -placeBase_, 250 - placeBase_);
 		updatePlacement(e->position());
 		update();
@@ -939,7 +1215,13 @@ void MapView::keyPressEvent(QKeyEvent *e)
 		e->key() == Qt::Key_Down;
 	if (e->key() == Qt::Key_Escape)
 	{
-		if (placing_)
+		if (stroking_)
+		{
+			stroking_ = false;
+			stroke_.clear();
+			update();
+		}
+		else if (placing_)
 			stopPlacing();
 		else
 		{

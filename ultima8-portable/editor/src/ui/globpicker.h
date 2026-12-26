@@ -7,11 +7,13 @@
 #include <QPixmap>
 #include <QWidget>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListView;
 class QPushButton;
+class QSpinBox;
 class QTimer;
 class World;
 
@@ -52,6 +54,15 @@ public:
 	// Shows this glob; cleared filters if they hide it.
 	void showGlob(int glob);
 	int glob() const { return glob_; }
+	// All that are chosen (Ctrl or Shift and click): painting puts down one of them by chance.
+	QVector<int> globs() const { return chosen_; }
+	void choose(const QVector<int> &globs);
+	int paintHeight() const;
+	void setPaintHeight(int height);
+	bool paintReplaces() const;
+	void setPaintReplaces(bool on);
+	// Painting began or ended on the map.
+	void setPainting(bool on);
 	// The glob egg that Use would change, or -1.
 	void setEgg(int map, int egg);
 	// Items or globs changed: count again soon, if the window is open.
@@ -62,6 +73,9 @@ public:
 
 signals:
 	void placeRequested(int glob);
+	void paintRequested(bool on);
+	// Other globs were chosen, or another height or rule.
+	void paintChanged();
 	void useRequested(int glob);
 	void editRequested(int glob);
 	void newRequested();
@@ -81,9 +95,14 @@ private:
 	QLabel *count_;
 	QLabel *info_;
 	QPushButton *place_;
+	QPushButton *paint_;
+	QSpinBox *height_;
+	QCheckBox *keep_;
 	QPushButton *use_;
 	QPushButton *edit_;
 	QTimer *later_;
 	int glob_ = -1;
+	QVector<int> chosen_;
+	bool filling_ = false;
 	int eggMap_ = -1, egg_ = -1;
 };

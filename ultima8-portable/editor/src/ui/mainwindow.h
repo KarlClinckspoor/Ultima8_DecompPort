@@ -221,6 +221,7 @@ private:
 	QWidget *checkWindow_ = nullptr;
 	ItemList *itemList_;
 	QDockWidget *itemsDock_;
+	int paintMap_ = -1;	// the map last painted on
 	GlobPicker *globPicker_ = nullptr;
 	QWidget *globWindow_ = nullptr;
 	GlobEditor *globEditor_ = nullptr;

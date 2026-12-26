@@ -1183,6 +1183,16 @@ int World::globEggShape() const
 	return -1;
 }
 
+QHash<int, QVector<int>> World::globEggsBySquare(int m) const
+{
+	QHash<int, QVector<int>> out;
+	const auto &items = map(m).items;
+	for (size_t i = 0; i < items.size(); i++)
+		if (items[i].source != MapItem::Glob && items[i].onMap() && shapes_.type(items[i].shape).family == FamilyGlobEgg)
+			out[squareOf(items[i].x, items[i].y)] << int(i);
+	return out;
+}
+
 int World::mapItemLimit()
 {
 	return MapItemLimit;

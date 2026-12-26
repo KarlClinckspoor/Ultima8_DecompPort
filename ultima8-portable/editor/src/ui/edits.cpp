@@ -1071,6 +1071,51 @@ QVector<int> Editor::makeGlobs(int map, const GlobPlan &plan)
 	return eggs;
 }
 
+int Editor::paintGlobs(int map, const QVector<MapItem> &eggs, bool replace)
+{
+	if (!world_ || eggs.isEmpty())
+		return 0;
+	const QHash<int, QVector<int>> there = world_->globEggsBySquare(map);
+	const auto &items = world_->map(map).items;
+	QVector<int> squares;
+	QVector<const MapItem *> paint;
+	for (const MapItem &egg : eggs)
+	{
+		const int square = World::squareOf(egg.x, egg.y);
+		const QVector<int> old = there.value(square);
+		if (squares.contains(square) || (!old.isEmpty() && !replace))
+			continue;
+		if (old.size() == 1 && items[old.first()].quality == egg.quality && items[old.first()].z == egg.z)
+			continue;
+		if (std::any_of(old.begin(), old.end(), [&](int i) { return !world_->readOnlyReason(map, i).isEmpty(); }))
+			continue;
+		squares << square;
+		paint << &egg;
+	}
+	if (paint.isEmpty())
+		return 0;
+	auto *group = new Group(this, tr("Paint %n square(s) with globs", nullptr, int(paint.size())));
+	for (int n = 0; n < paint.size(); n++)
+	{
+		const MapItem &egg = *paint[n];
+		const QVector<int> old = there.value(squares[n]);
+		if (old.isEmpty())
+		{
+			new AddItem(this, map, egg, -1, QString(), group);
+			continue;
+		}
+		// The egg that is there is kept, with its place in the file and in its square.
+		MapItem after = items[old.first()];
+		after.quality = egg.quality;
+		after.z = egg.z;
+		new EditItem(this, map, old.first(), items[old.first()], after, QString(), group);
+		for (int i = 1; i < old.size(); i++)
+			new DeleteItem(this, map, old[i], QString(), group);
+	}
+	undo_.push(group);
+	return int(paint.size());
+}
+
 void Editor::editShapeType(int shape, const TypeInfo &after, const QString &what)
 {
 	if (!world_)

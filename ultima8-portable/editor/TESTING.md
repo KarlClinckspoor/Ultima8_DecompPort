@@ -32,6 +32,7 @@ folder:
 | `newMap` | an empty map begun, filled with the mouse, undone, saved and loaded |
 | `globEditor` | a new glob filled, moved, copied and changed by mouse and keys, placed on the map; a shared glob changed at every egg or copied for one; eggs and containers refused; undone, saved and read back; the window closed with changes not saved |
 | `globViews` | the globs as pictures: listed, filtered, placed, given to an egg, undone; the border around every glob egg holds its items; the player's view against the game's camera and region rules |
+| `globPaint` | painting with globs: a drag, a rectangle, a mix by chance, heights, squares replaced or left, a glob taken from the map, a whole map at once, undone, saved and loaded |
 | `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
 | `playedScenes` | every scene of the game's own opened as steps and put back unchanged; a step of each kind changed, a new one of each kind added |
 | `playedScenesPage` | the same in the Scenes tab: names and comments kept, steps added, moved, copied, removed, undone |
@@ -67,6 +68,8 @@ list.
 `U8_SCENE_SHOT=<file.png>` makes `scenes` save a picture of its tab.
 
 `U8_GLOB_SHOT=<file.png>` makes `globViews` save pictures of the borders, the picker and a glob being placed.
+
+`U8_PAINT_SHOT=<file.png>` makes `globPaint` save pictures of a stroke and of a rectangle painted.
 
 `U8_GLOBEDIT_SHOT=<file.png>` makes `globEditor` save a picture of its tab.
 

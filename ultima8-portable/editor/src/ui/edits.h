@@ -57,6 +57,10 @@ public:
 	GlobPlan planGlobs(int map, const QVector<int> &items) const;
 	// Carries out a plan as one step to undo; returns the new glob eggs.
 	QVector<int> makeGlobs(int map, const GlobPlan &plan);
+	// One glob egg in each egg's 512-unit square, as one step to undo. Where a glob egg is already, it gets
+	// the new one's glob and height and any other goes; or, without replace, the square stays as it is.
+	// Returns how many squares changed.
+	int paintGlobs(int map, const QVector<MapItem> &eggs, bool replace);
 	// Changes what a glob puts down, at every egg that has it. The items are as for an egg at
 	// 0, 0, 0 (World::globItems). Eggs and containers are refused: a glob keeps no quality or contents.
 	bool editGlob(int glob, const QVector<MapItem> &items, const QString &what);

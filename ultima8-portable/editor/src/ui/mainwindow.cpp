@@ -202,7 +202,10 @@ MainWindow::MainWindow()
 	});
 	connect(view_, &MapView::pasteRequested, this, &MainWindow::pasted);
 	view_->setPlaceBlock(shapes_->block());
-	connect(view_, &MapView::placingStopped, this, [this] { picked_ = nullptr; });
+	connect(view_, &MapView::placingStopped, this, [this] {
+		picked_ = nullptr;
+		globPicker_->setPainting(false);
+	});
 	connect(scenes_, &ScenesView::pickPlace, this, [this](int map, int shape, int frame) {
 		if (map >= 0 && map != view_->mapNumber())
 			openMap(map);
@@ -322,6 +325,34 @@ MainWindow::MainWindow()
 		activateWindow();
 		tabs_->setCurrentWidget(view_);
 		view_->startPlacing(egg, 0, glob);
+	});
+	connect(globPicker_, &GlobPicker::paintRequested, this, [this](bool on) {
+		const int egg = world_ ? world_->globEggShape() : -1;
+		if (on && view_->mapNumber() >= 0 && egg >= 0)
+		{
+			activateWindow();
+			tabs_->setCurrentWidget(view_);
+			// On another map, begin at the height its globs have here: too low or high, they leave gaps.
+			if (const int usual = view_->usualGlobHeight(); usual >= 0 && paintMap_ != view_->mapNumber())
+				globPicker_->setPaintHeight(usual);
+			paintMap_ = view_->mapNumber();
+			view_->startPainting(egg, globPicker_->globs(), globPicker_->paintHeight(), globPicker_->paintReplaces());
+		}
+		else if (view_->painting())
+			view_->stopPlacing();
+		globPicker_->setPainting(view_->painting());
+	});
+	connect(globPicker_, &GlobPicker::paintChanged, this, [this] {
+		view_->setPaint(globPicker_->globs(), globPicker_->paintHeight(), globPicker_->paintReplaces());
+	});
+	connect(view_, &MapView::paintHeightChanged, globPicker_, &GlobPicker::setPaintHeight);
+	connect(view_, &MapView::paintPicked, this, [this](int glob, int height) {
+		globPicker_->showGlob(glob);
+		globPicker_->setPaintHeight(height);
+	});
+	connect(view_, &MapView::paintRequested, this, [this](const QVector<MapItem> &eggs) {
+		if (editor_->paintGlobs(view_->mapNumber(), eggs, globPicker_->paintReplaces()) == 0)
+			statusBar()->showMessage(tr("These squares have that already."), 5000);
 	});
 	connect(globPicker_, &GlobPicker::useRequested, this, [this](int glob) {
 		const int egg = selectedGlobEgg();
@@ -1535,6 +1566,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	check_->setWorld(world_.get());
 	changes_->setWorld(world_.get());
 	globPicker_->setWorld(world_.get());
+	paintMap_ = -1;
 	globEditor_->setWorld(world_.get());
 	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());

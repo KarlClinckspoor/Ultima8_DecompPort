@@ -1,5 +1,6 @@
 #include "ui/globpicker.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -7,6 +8,7 @@
 #include <QListView>
 #include <QPainter>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -112,13 +114,24 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	list_->setResizeMode(QListView::Adjust);
 	list_->setMovement(QListView::Static);
 	list_->setUniformItemSizes(true);
-	list_->setSelectionMode(QAbstractItemView::SingleSelection);
+	list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	count_ = new QLabel;
 	info_ = new QLabel;
 	info_->setWordWrap(true);
 	place_ = new QPushButton(tr("Place on the Map"));
 	place_->setToolTip(tr("Then click on the map to put a glob egg with this glob there; right-click or Esc to stop. "
 		"Double-click a glob does the same."));
+	paint_ = new QPushButton(tr("Paint on the Map"));
+	paint_->setCheckable(true);
+	paint_->setToolTip(tr("Then drag over the map: each 512-unit square passed gets one glob egg, with Shift each in the "
+		"rectangle. Ctrl+click on the map takes the glob and height from there; right-click or Esc to stop.\n"
+		"Choose several globs here (Ctrl or Shift and click) and each square gets one of them by chance."));
+	height_ = new QSpinBox;
+	height_->setRange(0, 250);
+	height_->setSingleStep(8);
+	height_->setToolTip(tr("How high the painted glob eggs are; the wheel over the map changes it too"));
+	keep_ = new QCheckBox(tr("Only empty squares"));
+	keep_->setToolTip(tr("Leave squares that have a glob as they are. Otherwise painting gives them the new one."));
 	use_ = new QPushButton(tr("Give to the Selected Egg"));
 	use_->setToolTip(tr("The glob egg selected on the map puts this glob down instead of its own"));
 	edit_ = new QPushButton(tr("Edit..."));
@@ -142,6 +155,19 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 			glob_ = model_->globAt(i.row());
 		updateInfo();
 	});
+	connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
+		if (filling_)
+			return;
+		chosen_.clear();
+		for (const QModelIndex &i : list_->selectionModel()->selectedIndexes())
+			chosen_ << model_->globAt(i.row());
+		std::sort(chosen_.begin(), chosen_.end());
+		updateInfo();
+		emit paintChanged();
+	});
+	connect(paint_, &QPushButton::clicked, this, &GlobPicker::paintRequested);
+	connect(height_, &QSpinBox::valueChanged, this, &GlobPicker::paintChanged);
+	connect(keep_, &QCheckBox::toggled, this, &GlobPicker::paintChanged);
 	connect(list_, &QListView::doubleClicked, this, [this](const QModelIndex &i) {
 		if (model_->globAt(i.row()) >= 0)
 			emit placeRequested(model_->globAt(i.row()));
@@ -165,10 +191,17 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	bottom->addWidget(edit_);
 	bottom->addWidget(use_);
 	bottom->addWidget(place_);
+	auto *painting = new QHBoxLayout;
+	painting->addWidget(paint_);
+	painting->addWidget(new QLabel(tr("Height")));
+	painting->addWidget(height_);
+	painting->addWidget(keep_);
+	painting->addStretch(1);
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(top);
 	v->addWidget(list_, 1);
 	v->addLayout(bottom);
+	v->addLayout(painting);
 	updateInfo();
 }
 
@@ -177,6 +210,7 @@ void GlobPicker::setWorld(const World *world)
 	later_->stop();
 	world_ = world;
 	glob_ = egg_ = eggMap_ = -1;
+	chosen_.clear();
 	model_->setWorld(world);
 	if (world_ && isVisible())
 		refill();
@@ -187,6 +221,8 @@ void GlobPicker::refill()
 {
 	later_->stop();
 	const int keep = glob_;
+	const QVector<int> before = chosen_;
+	filling_ = true;
 	model_->fill(filter_->text(), GlobModel::Order(order_->currentData().toInt()));
 	count_->setText(tr("%n glob(s)", nullptr, model_->rowCount()));
 	const int row = model_->rowOf(keep);
@@ -196,18 +232,42 @@ void GlobPicker::refill()
 		list_->setCurrentIndex(model_->index(row));
 		list_->scrollTo(model_->index(row), QAbstractItemView::PositionAtCenter);
 	}
+	// Those chosen stay so, but for any that are not listed now.
+	chosen_.clear();
+	for (int g : before)
+		if (const int r = model_->rowOf(g); r >= 0)
+		{
+			list_->selectionModel()->select(model_->index(r), QItemSelectionModel::Select);
+			chosen_ << g;
+		}
+	filling_ = false;
 	updateInfo();
+	if (chosen_ != before)
+		emit paintChanged();
 }
+
+void GlobPicker::choose(const QVector<int> &globs)
+{
+	glob_ = globs.isEmpty() ? -1 : globs.first();
+	chosen_ = globs;
+	std::sort(chosen_.begin(), chosen_.end());
+	refill();
+	emit paintChanged();
+}
+
+int GlobPicker::paintHeight() const { return height_->value(); }
+void GlobPicker::setPaintHeight(int height) { height_->setValue(height); }
+bool GlobPicker::paintReplaces() const { return !keep_->isChecked(); }
+void GlobPicker::setPaintReplaces(bool on) { keep_->setChecked(!on); }
+void GlobPicker::setPainting(bool on) { paint_->setChecked(on); }
 
 void GlobPicker::showGlob(int glob)
 {
-	glob_ = glob;
-	refill();
+	choose({glob});
 	if (glob_ < 0 && glob > 0 && !filter_->text().isEmpty())
 	{
 		filter_->clear();
-		glob_ = glob;
-		refill();
+		choose({glob});
 	}
 }
 
@@ -247,10 +307,13 @@ void GlobPicker::updateInfo()
 	if (world_ && glob_ > 0)
 		text = tr("Glob %1: %n item(s), put down by %2 eggs.", nullptr, int(world_->globItems(glob_, MapItem()).size()))
 			.arg(glob_).arg(model_->uses(glob_));
+	if (chosen_.size() > 1)
+		text = tr("%n globs are chosen: painting puts down one of them by chance in each square.", nullptr, int(chosen_.size()));
 	if (egg_ >= 0)
 		text += (text.isEmpty() ? QString() : QStringLiteral(" ")) + tr("A glob egg is selected on map %1.").arg(eggMap_);
 	info_->setText(text);
 	place_->setEnabled(world_ && glob_ > 0);
+	paint_->setEnabled(world_ && !chosen_.isEmpty());
 	edit_->setEnabled(world_ && glob_ > 0);
 	use_->setEnabled(world_ && glob_ > 0 && egg_ >= 0);
 }
