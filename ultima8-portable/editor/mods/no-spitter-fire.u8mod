@@ -1,0 +1,1 @@
+{"about":"Fire spitters no longer throw fire. Works with the usecode of any language.","author":"","files":[{"classes":{"795":{"patches":[{"code":"I00ZrBco3TQtETfzqKVRKa/wJP4R9q2OLRE387ObxPdeb4CjxPh6YlEZk9OVywv9","edits":[{"at":6,"put":[],"take":4}],"r":1}],"routines":5}},"count":1433,"path":"USECODE/EUSECODE.FLX"}],"name":"No spitter fire","u8mod":2}

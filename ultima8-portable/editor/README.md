@@ -332,6 +332,8 @@ when they differ from the original ones.
 
 ## Mods
 
+Six ready to apply are in [`mods/`](mods/README.md).
+
 A `.u8mod` file has the difference between a game folder and the original game: of each file only the records
 that changed, and of those only the bytes that differ. What the original has nothing of (the names, and the
 usecode's names, comments and scenes) is in it whole. Saved or not, what is in the editor is what is exported.
