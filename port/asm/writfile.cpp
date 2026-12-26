@@ -2,6 +2,9 @@
 #include <dos.h>
 #include <io.h>
 #include "dosfile.h"
+#include "savecheck.h"
+
+int port_write_failed;
 
 // fileerr when DOS wrote less than asked: the disk is full.
 #define SHORT_WRITE 0x7F
@@ -9,7 +12,7 @@
 // char WriteFile(int handle, long pos, long count, void far *buffer)
 // Writes count bytes from buffer, at pos, or where the file is when pos's high word is FFFFh. It
 // returns 1 whatever happens, as the assembly did: an error is only in fileerr (none for a null
-// buffer, which writes nothing). Chunks as ReadFile's. A count of 0 is DOS's write of 0 bytes, which
+// buffer, which writes nothing), and here in port_write_failed, for a save to look at. Chunks as ReadFile's. A count of 0 is DOS's write of 0 bytes, which
 // cuts the file where it is.
 char WriteFile(int16 handle, int32 pos, int32 count, void *buffer)
 {
@@ -18,7 +21,7 @@ char WriteFile(int16 handle, int32 pos, int32 count, void *buffer)
 		return 1;
 	if ((uint16_t)((uint32_t)pos >> 16) != 0xFFFF && bc_lseek(handle, pos, SEEK_SET) == -1L)
 	{
-		fileerr = DosError(errno);
+		port_write_failed = fileerr = DosError(errno);
 		return 1;
 	}
 	uint16_t seg = FP_SEG(buffer);
@@ -38,12 +41,12 @@ char WriteFile(int16 handle, int32 pos, int32 count, void *buffer)
 		}
 		if (put < 0)
 		{
-			fileerr = DosError(errno);
+			port_write_failed = fileerr = DosError(errno);
 			return 1;
 		}
 		if ((uint16_t)put < n)
 		{
-			fileerr = SHORT_WRITE;
+			port_write_failed = fileerr = SHORT_WRITE;
 			return 1;
 		}
 		if (n == left)

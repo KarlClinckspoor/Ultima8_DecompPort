@@ -29,9 +29,14 @@ int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
 #include "reach.h"
 #include "moveleap.h"
 #include "fixes.h"
+#include "savecheck.h"
 extern const struct enhance_flag fix_table[];      /* fixtab.c */
 void borland_init(void);
 void bc_exit(int status);
+void int0_install(void);
+void pharlap_run_exit_list(void);
+void port_blackbox_close(int crashed);
+void audio_set_volume(int percent);
 extern int16_t rp_request;              /* the runtime's replay/replay.c: 0 off, 1 record, 2 replay */
 
 int port_fm_music;                      /* 1: the music is the Sound Blaster's (xmidrv.cpp) */
@@ -47,14 +52,37 @@ void port_log(const char *fmt, ...)
     va_end(ap);
 }
 
+static int windowed;                    /* there is a player at a window */
+static _Thread_local int game_thread;
+static _Atomic int game_over;           /* the game's thread has ended the game, and does no more */
+static char last_words[512];
+
+/* Kept for main to show once the window is gone: a message box is the main thread's to open. */
+void port_last_words(const char *text)
+{
+    if (!last_words[0]) snprintf(last_words, sizeof last_words, "%s", text);
+}
+
+void port_exit_chain(void)
+{
+    pharlap_run_exit_list();
+    game_over = 1;
+}
+
 void port_fatal(const char *fmt, ...)
 {
+    char text[512];
     va_list ap;
     va_start(ap, fmt);
-    fputs("u8port: ", stderr);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+    vsnprintf(text, sizeof text, fmt, ap);
     va_end(ap);
+    fprintf(stderr, "u8port: %s\n", text);
+    if (game_thread) {
+        port_last_words(text);
+        game_over = 1;
+        plat_game_exit(1);
+    }
+    if (windowed) plat_message(1, "Ultima 8 cannot start", text);
     exit(1);
 }
 
@@ -185,7 +213,27 @@ static char **game_argv;
 static int game(void *arg)
 {
     (void)arg;
+    game_thread = 1;
+#ifdef _WIN32
+    int0_install();                     /* a signal's handler is a thread's own there */
+#endif
     return u8_main(game_argc, game_argv);
+}
+
+/* The end of the program with the game perhaps still running (the window closed, --exit-after). The
+   game's thread stops at its next read of the clock, which is never in the middle of a save; then what
+   is still in memory goes to its files. A replay does not stop so, and writes nothing to keep. */
+static void end_game(void)
+{
+    int ms;
+
+    if (!game_over && rp_request != 2) {
+        port_pause(1);
+        for (ms = 0; !game_over && !port_game_parked() && ms < 3000; ms += 5) plat_sleep_ns(5000000);
+        if (!game_over && !port_game_parked()) fprintf(stderr, "u8port: the game did not stop in 3 s\n");
+    }
+    port_blackbox_close(0);
+    port_flush_writes();
 }
 
 /* --replay: the recording goes into the home directory as REPLAY.IN, where replay.c opens it. */
@@ -246,7 +294,7 @@ static const char help_text[] =
     "  --audio-wav FILE       write everything the sound cards play to a WAV file (44100 Hz)\n"
     "  --ail-log FILE         log every AIL call and driver service\n"
     "  --hw-log FILE          log every register write and MIDI byte the drivers make\n"
-    "  --scale N              initial window scale, 1 to 8 (3)\n"
+    "  --scale N              this run's window scale, 1 to 8 (the settings screen's, 3x at first)\n"
     "  --hidden               no window; the scan-out still runs\n"
     "  --screenshot-after MS  write the screen to a PNG MS milliseconds after start\n"
     "  --screenshot FILE      that PNG's name (u8port.png)\n"
@@ -267,6 +315,7 @@ static const char help_text[] =
     "                         the next start. On in a window; off when hidden, recorded or replayed\n"
     "  --link PORT            tell an editor listening at 127.0.0.1:PORT where the game is\n"
     "                         (docs/LIVE-VIEW.md; u8edit starts the port with it)\n"
+    "  --check-save FILE...   say whether saved games (U8SAVE.nnn) can be loaded, and play nothing\n"
     "  -v                     trace (also U8PORT_TRACE=1)\n"
     "  -h, --help             this list\n"
     "\n"
@@ -320,12 +369,35 @@ static void moving_leap_row(int on)
 {
     if (!rp_request) moving_leap_set(on);
 }
-enum { ROW_REACH, ROW_MOVING_LEAP };
+enum { ROW_REACH, ROW_MOVING_LEAP, ROW_VOLUME, ROW_MOUSE, ROW_FULL, ROW_SCALE, ROW_ASPECT, ROW_WHOLE, ROW_FOLDER };
+
+static int most_scale(void) { return plat_max_scale(settings_value(ROW_ASPECT)); }
+static void display_row(int unused)
+{
+    (void)unused;
+    plat_set_display(settings_value(ROW_FULL), settings_value(ROW_SCALE) + 1, settings_value(ROW_ASPECT), settings_value(ROW_WHOLE));
+}
+static const char *const mouse_names[] = { "Follow", "Lock", NULL };
+static const char *const mouse_kept[] = { "follow", "lock", NULL };
+static const char *const scale_names[] = { "1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", NULL };
+static const char *const scale_kept[] = { "1", "2", "3", "4", "5", "6", "7", "8", NULL };
+
 static const struct setting setting_rows[] = {
     { .tab = SET_TAB_ENHANCE, .label = "Reach, % of original", .kind = SET_SLIDER, .key = REACH_KEY,
       .lo = REACH_MIN, .hi = REACH_MAX, .step = REACH_STEP, .def = REACH_DEFAULT, .apply = reach_row },
     { .tab = SET_TAB_ENHANCE, .label = "Leap of faith on the move", .kind = SET_BOOL, .key = MOVELEAP_KEY,
       .def = MOVELEAP_DEFAULT, .apply = moving_leap_row },
+    { .tab = SET_TAB_SOUND, .label = "Volume", .kind = SET_SLIDER, .key = "volume", .lo = 0, .hi = 100, .step = 10,
+      .def = 100, .apply = audio_set_volume },
+    { .tab = SET_TAB_CONTROLS, .label = "Mouse", .kind = SET_CYCLE, .key = "mouse", .names = mouse_names, .stored = mouse_kept,
+      .apply = plat_set_mouse_lock },
+    { .tab = SET_TAB_DISPLAY, .label = "Fullscreen", .kind = SET_BOOL, .key = "fullscreen", .apply = display_row },
+    { .tab = SET_TAB_DISPLAY, .label = "Window scale", .kind = SET_CYCLE, .key = "scale", .names = scale_names, .stored = scale_kept,
+      .def = 2, .apply = display_row, .limit = most_scale },
+    { .tab = SET_TAB_DISPLAY, .label = "4:3 aspect", .kind = SET_BOOL, .key = "aspect", .def = 1, .apply = display_row },
+    { .tab = SET_TAB_DISPLAY, .label = "Whole-number scaling", .kind = SET_BOOL, .key = "integer", .def = 1, .apply = display_row },
+    { .tab = SET_TAB_GAME, .label = "Game folder", .kind = SET_FOLDER, .key = "data", .restart = 1, .check = port_game_dir_ok,
+      .refuse = "That folder does not hold Ultima 8 version 2.13" },
 };
 
 /* The leap of faith on the move: TEXT, --moving-leap's (NULL: not given). A window keeps it. */
@@ -372,16 +444,41 @@ static int reach(const char *home, const char *text, int window)
     return 0;
 }
 
-/* The settings screen, and in a window what it kept of the two above. */
-static void comforts(const char *home, int window)
+/* The settings screen, and in a window what it kept: the two above, the volume and the display (SCALE:
+   --scale's, 0 when not given, which is this run's alone). */
+static void comforts(const char *home, int window, int scale, PlatConfig *cfg)
 {
     if (window) {
         settings_init(home, setting_rows, sizeof setting_rows / sizeof *setting_rows, "Ultima 8");
         reach_row(settings_value(ROW_REACH));
         moving_leap_row(settings_value(ROW_MOVING_LEAP));
+        audio_set_volume(settings_value(ROW_VOLUME));
+        if (scale) settings_set_value(ROW_SCALE, scale - 1);
+        cfg->scale = settings_value(ROW_SCALE) + 1;
+        cfg->mouse_lock = settings_value(ROW_MOUSE);
+        cfg->fullscreen = settings_value(ROW_FULL);
+        cfg->aspect = settings_value(ROW_ASPECT);
+        cfg->integer_scale = settings_value(ROW_WHOLE);
     }
     if (reach_percent() != REACH_MIN) fprintf(stderr, "u8port: reach %d%% of the original's\n", reach_percent());
     if (moving_leap()) fprintf(stderr, "u8port: the leap of faith works on the move\n");
+}
+
+/* The game's folder when --data names none: found (sys/gamedir.c), or chosen by the player. */
+static const char *find_data(const char *home, int window, char *buf, size_t n)
+{
+    char chosen[1024], text[2600];
+
+    if (port_find_game(home, buf, n) == 0) return buf;
+    fprintf(stderr, "u8port: no copy of Ultima 8 was found%s; give its folder with --data\n", port_game_refused());
+    if (!window) return NULL;
+    snprintf(text, sizeof text, "No copy of Ultima VIII was found.%s\n\nChoose the folder that holds U8.EXE, STATIC, "
+             "USECODE and SOUND. This program needs %s.", port_game_refused(), PORT_GAME_DESC);
+    while (plat_choose_folder("Ultima 8: where is the game?", text, chosen, sizeof chosen) == 0) {
+        if (port_game_in(chosen, home, buf, n) == 0) return buf;
+        snprintf(text, sizeof text, "%s\ndoes not hold %s.%s", chosen, PORT_GAME_DESC, port_game_refused());
+    }
+    return NULL;
 }
 
 int main(int argc, char *argv[])
@@ -393,7 +490,7 @@ int main(int argc, char *argv[])
     const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
     int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
-    int audio_device = 1, journey_wanted = 1, link_port = 0, i;
+    int audio_device = 1, journey_wanted = 1, link_port = 0, scale = 0, i;
     uint8_t *screen;
     PlatConfig cfg;
     PlatHooks hooks;
@@ -412,7 +509,7 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--home") && i + 1 < argc) home = argv[++i];
         else if (!strcmp(a, "--scale") && i + 1 < argc) {
             cfg.scale = atoi(argv[++i]);
-            cfg.scale = cfg.scale < 1 ? 1 : cfg.scale > 8 ? 8 : cfg.scale;
+            scale = cfg.scale = cfg.scale < 1 ? 1 : cfg.scale > 8 ? 8 : cfg.scale;
         }
         else if (!strcmp(a, "--hidden")) cfg.hidden = 1;
         else if (!strcmp(a, "--screenshot-after") && i + 1 < argc) cfg.screenshot_after_ms = atol(argv[++i]);
@@ -433,11 +530,21 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--no-enhance") && i + 1 < argc && fixes_off < 16) fix_off[fixes_off++] = argv[++i];
         else if (!strcmp(a, "--reach") && i + 1 < argc) reach_text = argv[++i];
         else if (!strcmp(a, "--moving-leap") && i + 1 < argc) leap_text = argv[++i];
+        else if (!strcmp(a, "--check-save") && i + 1 < argc) {
+            int bad = 0;
+            while (++i < argc) {
+                const char *why = port_save_file(argv[i]);
+                printf("%s: %s\n", argv[i], why ? why : "good");
+                bad |= why != NULL;
+            }
+            return bad;
+        }
         else if (!strcmp(a, "-v")) port_trace = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
         else if (a[0] == '-' && a[1] == '-') usage(0);
         else game_argv[game_argc++] = argv[i];
     }
+    windowed = !cfg.hidden && !cfg.exit_after_ms;
     enhance_init(fix_table, FIX_COUNT, "Ultima 8");
     for (i = 0; i < fixes_on; i++)
         if (!strcmp(fix_on[i], "list")) {
@@ -458,12 +565,8 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (!data) {
-        if (port_find_game(home, data_buf, sizeof data_buf) != 0) {
-            fprintf(stderr, "u8port: no copy of Ultima 8 was found%s; give its folder with --data\n",
-                    port_game_refused());
-            return 1;
-        }
-        data = data_buf;
+        data = find_data(home, windowed, data_buf, sizeof data_buf);
+        if (!data) return 1;
     } else if (port_game_dir_ok(data) != 0) {
         fprintf(stderr, "u8port: %s does not hold %s\n", data, PORT_GAME_DESC);
         return 1;
@@ -479,13 +582,20 @@ int main(int argc, char *argv[])
     }
     if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
     if (reach(home, reach_text, !cfg.hidden) || leap_option(home, leap_text, !cfg.hidden)) return 1;
-    comforts(home, !cfg.hidden);
+    comforts(home, !cfg.hidden, scale, &cfg);
     if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
     if (plat_files_init(data, home)) {
         fprintf(stderr, "u8port: %s is not a directory (give the game's folder with --data)\n", data);
         return 1;
+    }
+    if (rp_request != 2) {
+        const char *done = port_check_gamedat();
+        if (done) {
+            fprintf(stderr, "u8port: %s\n", done);
+            if (windowed) plat_message(1, "Ultima 8", done);
+        }
     }
     /* the VGA's memory is linear A0000h, which the game reaches through selectors
        (GRAPHICS\CVIDMODE.C, CPYVD.ASM's SlamScreen) */
@@ -506,6 +616,7 @@ int main(int argc, char *argv[])
     ail_set_logs(ail_log, hw_log);
     ail_set_slaved(rp_request == 2);    /* under replay the sound's timers follow the replayed clock */
     borland_init();
+    int0_install();                     /* a division by zero is DOS's "Divide overflow" */
     port_crash_handlers();
     pit_start();
     u8_timer_start();
@@ -513,9 +624,11 @@ int main(int argc, char *argv[])
     hooks.scanout = vga_scanout;
     hooks.key = kbd_byte;
     hooks.pointer = mouse_event;
+    hooks.ending = end_game;
     if (inscript) hooks.tick = inscript_tick;
     if (link_port && live_start(link_port, data, home, rp_request == 2 ? "replay" : rp_request ? "record" : "play")) return 1;
     i = plat_run(&cfg, &hooks, game, NULL);
     link_stop();
+    if (windowed && last_words[0]) plat_message(1, "Ultima 8 has stopped", last_words);
     return i;
 }

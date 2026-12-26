@@ -97,6 +97,9 @@ char *u8_gets(char *line);                 /* port/console.cpp: typed in the gam
 }
 #undef gets
 #define gets u8_gets
+
+/* Why the game ended, for the player who has no terminal (port/portmain.c). */
+extern "C" void port_last_words(const char *text);
 #undef printf
 #undef fprintf
 #undef sprintf

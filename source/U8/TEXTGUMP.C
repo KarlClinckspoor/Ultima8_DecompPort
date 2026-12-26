@@ -429,8 +429,15 @@ TextMenuBarGump::TextMenuBarGump(unsigned char id, NewGump *parent) :
 
 void TextMenuBarGump::draw(short x, short y)
 {
+#ifdef __TURBOC__
 	char line[80];
 	memset(line, ' ', rect.width());
+#else
+	char line[81];
+	int16 across = rect.width() < 80 ? rect.width() : 80;
+	memset(line, ' ', across);
+	line[across] = 0;	// DOS prints on, into what follows on the stack
+#endif
 	WindowGump window(0, 0, rect, 0x78, 0, 0);
 	window.moveto(x, y);
 	window.print(line);

@@ -9,6 +9,9 @@
 #include "FILESPEC.H"
 #include "FEXIST.H"
 #include "SAVEGAME.H"
+#ifndef __TURBOC__
+#include "savecheck.h"
+#endif
 
 inline unsigned char BaseFile::is_valid(void) { return handle != -1; }
 inline BaseFile::~BaseFile(void) { if (is_valid()) close(); }
@@ -90,10 +93,18 @@ void SavedGames::pack(int16 num, char *dir)
 	char path[80];
 	char saveName[80];
 
+#ifdef __TURBOC__
 	setNum(num);
+#endif
 	if (dir == 0)
 		dir = GamedatDir;
 	strcpy(path, dir);
+#ifndef __TURBOC__
+	// Written beside the old save, which stays until this one is whole.
+	sprintf(saveName, "%s.$$$", name);
+	unlink(saveName);
+	file.forceOpen(saveName, ReadWrite);
+#else
 	if (!isNew)
 	{
 		file.close();
@@ -101,6 +112,7 @@ void SavedGames::pack(int16 num, char *dir)
 		unlink(saveName);
 		file.forceOpen(saveName, ReadWrite);
 	}
+#endif
 	file.write(gameFileListId, strlen(gameFileListId) + 1);
 	BaseFile temp;
 	size = 0;
@@ -125,4 +137,14 @@ void SavedGames::pack(int16 num, char *dir)
 	} while (spec.getNext());
 	file.seek(strlen(gameFileListId) + 1);
 	file.write((char *)&count, sizeof(count));
+#ifndef __TURBOC__
+	file.close();
+	char whole[80];
+	sprintf(whole, "%s.%03d", name, num);
+	if (port_write_failed || port_replace_file(saveName, whole))
+	{
+		port_write_failed = 1;
+		unlink(saveName);
+	}
+#endif
 }

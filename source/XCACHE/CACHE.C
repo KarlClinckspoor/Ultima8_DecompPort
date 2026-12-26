@@ -449,6 +449,13 @@ void CacheNodePtr::merge(void)
 	}
 }
 
+// The two places can overlap: DOS's memcpy goes forward, the host's may not.
+#ifdef __TURBOC__
+#define SLIDE memcpy
+#else
+#define SLIDE memmove
+#endif
+
 // Moves this node distance bytes towards the start of the cache.
 void CacheNodePtr::shiftUp(int32 distance)
 {
@@ -459,7 +466,7 @@ void CacheNodePtr::shiftUp(int32 distance)
 	reset(CacheNodePtr(to));
 	char *dest = (char *)getPtr(to);
 	char *src = (char *)getPtr(offset);
-	memcpy(dest, src, getSize() + NODE_HEADER);
+	SLIDE(dest, src, getSize() + NODE_HEADER);
 	int16 type = ((CacheNode *)dest)->type;
 	CacheNodePtr moved;	// never used, but it has a frame slot
 	if (type < 0xff)
@@ -478,7 +485,7 @@ void CacheNodePtr::shiftUpToFreeBlock(void)
 	shiftUpSet(CacheNodePtr(to));
 	char *dest = (char *)getPtr(to);
 	char *src = (char *)getPtr(offset);
-	memcpy(dest, src, getSize() + getSizeDiff() + NODE_HEADER);
+	SLIDE(dest, src, getSize() + getSizeDiff() + NODE_HEADER);
 	CacheNodePtr moved(to);
 	moved.setPrev(before);
 	freeBytes += NODE_HEADER;

@@ -32,6 +32,12 @@
 #include "U8YESNO.H"
 #include "PREAMBLE.H"
 #include "MAINMENU.H"
+#ifdef __TURBOC__
+#define PLAIN(text) text
+#else
+#include "savecheck.h"
+#define PLAIN(text) "%s", text	// typed by the player: a % in it is only a %
+#endif
 
 // Inline in the shared headers when this file was built.
 inline Point::Point(void) {}
@@ -430,6 +436,24 @@ void MainMenu::commandPrivate(Event &event)
 	}
 	if (event.data == 32)
 	{
+#ifndef __TURBOC__
+		// The save first: when it fails, its old description stays with the old save.
+		U8MousePointer::pushMode((PointerModes)0x23, 1);
+		port_write_failed = 0;
+		if (!IDidNotTypeInAnything)
+			save(slot);
+		U8MousePointer::popMode();
+		if (port_write_failed)
+		{
+			BaseFile old(fileSpec(0, SavedgamesDir, HeaderFileName, "dat"), (OpenMode)0);
+			for (int16 n = 0; n < 12; n++)
+				old.read(saveNames[n], 104, -1);
+			mode = 0;
+			U8MousePointer::popMode();
+			refresh();
+			return;
+		}
+#endif
 		char *name = fileSpec(0, SavedgamesDir, HeaderFileName, "dat");
 		unlink(name);
 		BaseFile file;
@@ -437,10 +461,12 @@ void MainMenu::commandPrivate(Event &event)
 		for (int16 i = 0; i < 12; i++)
 			file.write(saveNames[i], 104, -1);
 		file.close();
+#ifdef __TURBOC__
 		U8MousePointer::pushMode((PointerModes)0x23, 1);
 		if (!IDidNotTypeInAnything)
 			save(slot);
 		U8MousePointer::popMode();
+#endif
 		mode = 0;
 		U8MousePointer::popMode();
 		refresh();
@@ -475,10 +501,10 @@ void MainMenu::draw(short x, short y)
 		int16 i;
 		for (i = start; i < 6; i++)
 		{
-			font.printf(slots[i].f_00 + x, slots[i].f_02 + 24, saveNames[i + page]);
-			font.printf(slots[i].f_00 + x, slots[i].f_02 + 30, saveNames[i + page] + 26);
-			font.printf(slots[i].f_00 + x, slots[i].f_02 + 36, saveNames[i + page] + 52);
-			font.printf(slots[i].f_00 + x, slots[i].f_02 + 42, saveNames[i + page] + 78);
+			font.printf(slots[i].f_00 + x, slots[i].f_02 + 24, PLAIN(saveNames[i + page]));
+			font.printf(slots[i].f_00 + x, slots[i].f_02 + 30, PLAIN(saveNames[i + page] + 26));
+			font.printf(slots[i].f_00 + x, slots[i].f_02 + 36, PLAIN(saveNames[i + page] + 52));
+			font.printf(slots[i].f_00 + x, slots[i].f_02 + 42, PLAIN(saveNames[i + page] + 78));
 		}
 		entry.set_frame(avatar.language);
 		entry.draw(x + 46, y + 10);
@@ -561,7 +587,7 @@ void MainMenu::draw(short x, short y)
 			}
 			CacheFont font((FontType)6);
 			int16 width = font.width(avatar.name);
-			font.printf(x + ((100 - width) >> 1) + 40, y + 126, avatar.name);
+			font.printf(x + ((100 - width) >> 1) + 40, y + 126, PLAIN(avatar.name));
 		}
 	}
 }
@@ -608,7 +634,7 @@ void EnterName::draw(short x, short y)
 {
 	CacheFont font((FontType)6);
 	font.printf(x, y - 12, enterNameText[avatar.language]);
-	font.printf(x, y, text);
+	font.printf(x, y, PLAIN(text));
 }
 
 // The name is typed with a '-' cursor at its end.

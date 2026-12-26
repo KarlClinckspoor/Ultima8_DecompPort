@@ -15,8 +15,9 @@ The port's own C (port/*.c: the main) and Exhume's replay.c are compiled too. --
 what only a program needs (the platform layer on SDL3, and the OPL emulator when --opl holds it), links
 everything into EXE, and lists the names the linker finds undefined. --libs is where exhume/tools/setup-libs.sh put SDL3 and libmt32emu
 (default build/libs), --opl where exhume/tools/setup-sound.sh put Nuked OPL3 (default build/nuked-opl3).
+--keep DIR keeps the objects there, and the next run with it compiles only what has changed.
 """
-import argparse, collections, os, re, subprocess, sys, tempfile
+import argparse, collections, contextlib, hashlib, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import portmeasure as pm
@@ -112,7 +113,8 @@ def link(args, pkg, built):
     each game object's .init_array becomes u8_init_array, which port/u8main.cpp runs (__start_ and
     __stop_u8_init_array) once the game's heap and selectors are there. C0 ran them in link order
     (no source sets a #pragma startup priority), so the game's objects go in lib/U8.LNK's order, those
-    it does not name (the replay build's) after them."""
+    it does not name (the replay build's) after them. Their destructors, and those of the port's own C++,
+    never run (port/u8main.cpp's u8_no_destructor): the program can end with the game's thread anywhere."""
     order = link_order()
     game = sorted([(src, obj) for kind, src, obj, err in built if obj and kind == 'game'],
                   key=lambda so: (order.get(so[0].stem.upper(), len(order)), str(so[0])))
@@ -120,6 +122,10 @@ def link(args, pkg, built):
         r = run(['objcopy', '--rename-section', '.init_array=u8_init_array', str(obj)])
         if r.returncode:
             sys.exit(f'portlink.py: objcopy {src.name}: {r.stderr}')
+    for obj in [obj for kind, src, obj, err in built if obj and kind in ('game', 'port')]:
+        r = run(['objcopy', '--redefine-sym', '__cxa_atexit=u8_no_destructor', str(obj)])
+        if r.returncode:
+            sys.exit(f'portlink.py: objcopy {obj.name}: {r.stderr}')
     objs = [obj for src, obj in game] + [obj for kind, src, obj, err in built if obj and kind != 'game']
     libs = pkg['libs']
     if args.rpath:      # a package's, in place of the libraries' folder here, which pkg-config gives
@@ -137,6 +143,30 @@ def link(args, pkg, built):
     return 1
 
 
+@contextlib.contextmanager
+def kept(folder):
+    """--keep's folder, in a temporary one's place: its objects stay; the headers' tree is made anew."""
+    root = Path(folder).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    for p in root.iterdir():
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+    yield str(root)
+
+
+def current(obj, cmd):
+    """Whether --keep's object is what this command would make of the files as they are now."""
+    line, deps = obj.with_suffix('.cmd'), obj.with_suffix('.d')
+    if not (obj.exists() and line.exists() and deps.exists()) or line.read_text() != '\n'.join(cmd):
+        return False
+    made = line.stat().st_mtime
+    names = re.findall(r'(?:\\ |\S)+', deps.read_text().split(':', 1)[1].replace('\\\n', ' '))
+    try:
+        return all(os.stat(n.replace('\\ ', ' ')).st_mtime < made for n in names if not n.endswith('prelude.h'))
+    except FileNotFoundError:
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--cxx', default=os.environ.get('CXX', 'clang++'))
@@ -144,6 +174,7 @@ def main():
     ap.add_argument('--list', metavar='GROUP', help='the names of one group, or all')
     ap.add_argument('--who', metavar='NAME', help='the objects that use a name')
     ap.add_argument('--link', metavar='EXE', help='link a program, and list what the linker finds undefined')
+    ap.add_argument('--keep', metavar='DIR', help='keep the objects in DIR, and compile only what has changed since')
     ap.add_argument('--rpath', metavar='DIR', help='where the linked program looks for its libraries ($ORIGIN: its own folder)')
     ap.add_argument('--libs', default=str(ROOT / 'build/libs'), help='SDL3 and libmt32emu (exhume/tools/setup-libs.sh)')
     ap.add_argument('--opl', default=str(ROOT / 'build/nuked-opl3'), help='Nuked OPL3 (exhume/tools/setup-sound.sh)')
@@ -151,7 +182,7 @@ def main():
     pkg = program_deps(args) if args.link else None
     every = sorted(p for p in pm.SRC.rglob('*') if p.suffix.upper() in ('.C', '.CPP') and 'EUSECODE' not in p.parts)
     dos_only = [p for p in every if pm.DOS_ONLY in p.read_bytes()[:4000].decode('latin-1')]
-    with tempfile.TemporaryDirectory() as t:
+    with kept(args.keep) if args.keep else tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         prelude = tmp / 'prelude.h'
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
@@ -176,7 +207,7 @@ def main():
 
         def build(job):
             i, (kind, src) = job
-            obj = tmp / f'{i}.o'
+            obj = tmp / (hashlib.sha1(str(src).encode()).hexdigest()[:16] + '.o' if args.keep else f'{i}.o')
             if kind in ('exhume', 'platform'):
                 cmd = [args.cc, '-c', '-w', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
                     + [x for d in ('platform', 'sys', 'sound', 'gfx', 'ui', 'mem') for x in ('-I', str(pm.RUNTIME / d))] + [
@@ -196,7 +227,13 @@ def main():
                 cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:
                 cmd = [args.cxx, '-c'] + flags + [str(src), '-o', str(obj)]
+            if args.keep:
+                cmd += ['-MD', '-MF', str(obj.with_suffix('.d'))]
+                if current(obj, cmd):
+                    return kind, src, obj, ''
             r = run(cmd)
+            if args.keep and r.returncode == 0:
+                obj.with_suffix('.cmd').write_text('\n'.join(cmd))
             return kind, src, obj if r.returncode == 0 else None, r.stderr
 
         with ThreadPoolExecutor(os.cpu_count() or 4) as ex:
@@ -207,13 +244,15 @@ def main():
                 print(f'{kind}: {src.relative_to(ROOT)} does not compile: '
                       + next((l for l in err.splitlines() if 'error' in l), '?'))
                 continue
+            if args.link:
+                continue
             defined |= names(obj, 'T')
             if kind not in ('exhume', 'layer'):
                 for n in names(obj, 'U'):
                     used[n].add(src.name)
-        host = host_names(args.cxx, tmp)
         if args.link:
             return link(args, pkg, built)
+        host = host_names(args.cxx, tmp)
     missing = {n for n in used if n not in defined and n not in host and n not in LINKER}
     pretty = demangled(missing)
     publics = asm_publics()

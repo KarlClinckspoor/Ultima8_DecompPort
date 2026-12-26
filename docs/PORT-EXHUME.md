@@ -483,3 +483,22 @@ documentation and tests, one subject to a commit. `port/` keeps what depends on 
 | Comparing an assembly module with its C in Unicorn, for a program with selectors | `tools/asmtest.py`; to be made general when the modules are done |
 | Comparing an AIL driver built as an NE DLL with Exhume's drivers in Unicorn | `tools/xmicheck.py`; `ailcheck.py` compares `.ADV` drivers against a port's logs |
 | Building a C++ port with its static constructors run on the game's thread, in the DOS link's order | `tools/portlink.py --link`; Exhume's `portbuild.py` builds C |
+
+## Saves, and how the program ends (2026-12-26)
+
+- **A save is written beside the old one** (`U8SAVE.$$$`) and takes its name only when every write
+  succeeded, so a full disk leaves the old save, its description and `NONFIXED.DAT`'s changes as they were,
+  and the player is told. `WRITFILE.ASM` left the error in `fileerr`, which nothing looked at;
+  `port_write_failed` (`port/asm/writfile.cpp`) keeps it for the whole save. DOS's program is unchanged.
+- **A save is checked before anything is given up for it** (`port/savecheck.cpp`): the names and sizes of its
+  files, `KERNEL.DAT`'s records and classes, the item cache's links, slots and coordinates. A bad one is
+  refused with a message and the game goes on. `u8port --check-save FILE...` asks the same from the command
+  line. Item types are not checked: real saves hold types above 2047.
+- **At the start** the game in progress (`GAMEDAT`) gets the same check. Scripts that cannot be read are set
+  aside as `KERNEL.BAD-n`, anything worse as the folder `GAMEDAT.BAD-n`; nothing is deleted.
+- **Closing the window** stops the game's thread at its next clock read, closes a recording whole and
+  flushes the files, then ends (`end_game`, called by the platform layer while SDL still runs: after
+  `SDL_Quit` a sleeping thread never wakes). F11 pauses the game's clock.
+- **The black box** (Exhume's recording of every session, for bug reports) is linked but not started:
+  recording turns the longer reach and the moving leap off, which would change play for everyone.
+- **`portlink.py --keep DIR`** compiles only what has changed since the last run.

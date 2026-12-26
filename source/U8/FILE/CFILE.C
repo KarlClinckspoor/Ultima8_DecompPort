@@ -50,6 +50,11 @@ void BaseFile::fileError(int16 error, char *file, int16 line)
 {
 	char source[30];
 
+#ifndef __TURBOC__
+	char *slash = file ? strrchr(file, '/') : 0;	// the host's __FILE__ is a whole path
+	if (slash)
+		file = slash + 1;
+#endif
 	if (file)
 		sprintf(source, "%s (%d)", file, line);
 	else
@@ -132,7 +137,11 @@ void BaseFile::remove(void)
 {
 	if (is_valid())
 		close();
+#ifdef __TURBOC__
 	if (::remove(filename))
+#else
+	if (unlink(filename))	// through the port's folders, as every other name
+#endif
 		fileError(FILE_REMOVE_FAILED);
 }
 

@@ -49,6 +49,8 @@
 #include "INIT.H"
 #ifndef __TURBOC__
 #include "journey.h"
+#include "MESSAGE.H"
+#include "savecheck.h"
 #endif
 
 #define NUM_FILES	40
@@ -402,8 +404,28 @@ void SimpleExitSystem::exit(void)
 	}
 }
 
+#ifndef __TURBOC__
+static void tell(const char *what, const char *why)
+{
+	static char text[200];
+
+	sprintf(text, "%s\n%.60s", what, why);
+	fprintf(stderr, "u8port: %s\n", text);
+	Dispatch(new MessageGump(NewGumpId(0), 0, text, GumpColorMap[5]));
+}
+#endif
+
 void load(short slot)
 {
+#ifndef __TURBOC__
+	// Before the game in progress makes way for it
+	const char *why = slot > 0 ? port_save_problem(slot) : 0;
+	if (why)
+	{
+		tell("This saved game cannot be loaded:", why);
+		return;
+	}
+#endif
 	if (soundOn)
 		soundDeInit();
 	if (musicOn)
@@ -455,6 +477,9 @@ void load(short slot)
 void save(short slot)
 {
 	if (((Npc *)&avatar)->isDead()) return;
+#ifndef __TURBOC__
+	port_write_failed = 0;
+#endif
 
 	if (soundOn)
 		soundDeInit();
@@ -481,6 +506,9 @@ void save(short slot)
 		savedGames.pack(slot, GamedatDir);
 	}
 
+#ifndef __TURBOC__
+	if (!port_kept_changes)
+#endif
 	ItemCache::itemFile->initTemp();
 
 	if (musicOn)
@@ -496,4 +524,8 @@ void save(short slot)
 			wait->start();
 		}
 	}
+#ifndef __TURBOC__
+	if (port_write_failed)
+		tell("The game was not saved.", "The disk may be full. The older save is as it was.");
+#endif
 }

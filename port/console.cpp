@@ -97,6 +97,7 @@ extern "C" char *u8_gets(char *line)
 	for (;;) {
 		while (!kbhit()) {
 			port_drive_modal();
+			port_pause_wait();
 			plat_sleep_ns(1000000);
 		}
 		c = getch();

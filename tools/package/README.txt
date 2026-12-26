@@ -41,7 +41,6 @@ F5 saves and starts the game on what was saved. F1 opens the manual.
 What is not there yet
 ---------------------
 
-- No full screen and no settings screen (the older port, Ultima8, has both).
 - Nobody has played this version from beginning to end. It gives the same results as the DOS
   game in 25 recorded sessions, which are short.
 - Only Linux on x86-64. No Windows or macOS version yet.

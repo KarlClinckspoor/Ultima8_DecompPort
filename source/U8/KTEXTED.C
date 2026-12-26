@@ -274,7 +274,11 @@ void KillerTextEditGump::commandKeyboard(Event &event)
 void KillerTextEditGump::draw(short x, short y)
 {
 	for (int16 i = 0; i < 4; i++)
+#ifdef __TURBOC__
 		font->printf(x, y + 17 + i * 6, text + i * 26);
+#else
+		font->printf(x, y + 17 + i * 6, "%s", text + i * 26);	// a % that was typed is only a %
+#endif
 	DrawRectangle(GlobalVport::global_ptr, x + col * 4, y + line * 6 + 16, x + col * 4 + 3, y + line * 6 + 20, GumpColorMap[0]);
 }
 

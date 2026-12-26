@@ -14,8 +14,10 @@
 #include "UPROCESS.H"
 #include "BALLS.H"
 #include "savefmt.h"
+#include "savecheck.h"
 
 inline Index::Index(void) { size = 0; offset = 0; }
+inline BaseFile::~BaseFile(void) { if (handle != -1) close(); }
 
 #define MAX_DOS_SIZE 2048	// more than any process that can be saved
 #define NAME_AT(unit) ((uint16)((unit) * sizeof(Overload) + 4))	// Overload::name in the table
@@ -32,12 +34,6 @@ static int writeBuild(void)
 		build = want && !strcmp(want, "replay") ? SAVE_REPLAY : SAVE_U8;
 	}
 	return build;
-}
-
-static void bad(FlexFile &file, const char *what, unsigned value)
-{
-	Fatal("%s: %s (%x). It is not a saved game of Ultima VIII 2.13.\n"
-		"Take this file away and the rest of the saved game loads, with no scripts running.\n", file.filename, what, value);
 }
 
 static void put16(unsigned char *&to, uint16 v)
@@ -414,47 +410,80 @@ static const SaveClass *classAt(uint16 table)
 	return c->name ? c : 0;
 }
 
-// Before Kernel::load frees what it replaces: after that the game cannot even end properly.
-void port_check_save(char *name)
+static const unsigned char *kernelRecord(const unsigned char *b, long n, long i, long &size)
 {
-	FlexFile file(name, ReadOnly, -1);
-	unsigned char bytes[SAVE_STATICS];
-	const unsigned char *from = bytes + 68;	// realTimeList, which begins with IntList's table
-	Index index;
-	uint16 processes;
-	uint16 table;
-	int16 record;
+	const unsigned char *p = b + 0x80 + i * 8;
+	uint32 at = get32(p);
 
-	if (file.totalIndexes < 10)
-		bad(file, "too few records", file.totalIndexes);
-	file.getIndex(1, index);
-	if (index.size != SAVE_STATICS)
-		bad(file, "record 1 has the wrong size", index.size);
-	file.readRecord(1, bytes);
-	table = get16(from);
+	size = (long)get32(p);
+	return (long)at <= n && size <= n - (long)at ? b + at : 0;
+}
+
+// What is wrong with a KERNEL.DAT, or 0. It also finds which program saved it, for the load.
+extern "C" const char *port_kernel_problem(const unsigned char *b, long n)
+{
+	static char text[80];
+	const unsigned char *r;
+	long count, size, i;
+	uint16 table;
+
+#define BAD(what, value) return sprintf(text, "%s (%x)", (what), (unsigned)(value)), text
+	if (n < 0x80 + 10 * 8)
+		BAD("its scripts are cut short", n);
+	r = b + 0x54;
+	count = (long)get32(r);
+	if (count < 10 || count > (n - 0x80) / 8)
+		BAD("its scripts have the wrong number of records", count);
+	r = kernelRecord(b, n, 1, size);
+	if (!r || size != SAVE_STATICS)
+		BAD("its scripts' first record has the wrong size", size);
+	const unsigned char *at = r + 68;	// realTimeList, which begins with IntList's table
+	table = get16(at);
 	for (readBuild = 0; saveMembers[3][readBuild] != table; )
-		if (++readBuild == SAVE_BUILDS)
-			bad(file, "saved by an unknown program", table);
-	from = bytes + 14;	// maxProcesses
-	processes = get16(from);
-	if (file.totalIndexes != processes * 2 + 10)
-		bad(file, "the wrong number of records", file.totalIndexes);
-	for (record = 10; record < file.totalIndexes; record += 2)
+		if (++readBuild == SAVE_BUILDS) {
+			readBuild = 0;
+			BAD("it was saved by an unknown program", table);
+		}
+	at = r + 14;	// maxProcesses
+	if (count != get16(at) * 2 + 10)
+		BAD("its scripts have the wrong number of records", count);
+	for (i = 10; i < count; i += 2)
 	{
 		const SaveClass *c;
 
-		file.getIndex(record, index);
-		if (index.size == 0)
+		r = kernelRecord(b, n, i, size);
+		if (!r)
+			BAD("its scripts are cut short", i);
+		if (size == 0)
 			continue;
-		file.readRecord(record, bytes, 2);
-		from = bytes;
-		table = get16(from);
+		if (size < 2)
+			BAD("a script of no known class", size);
+		table = get16(r);
 		c = classAt(table);
 		if (!c)
-			bad(file, "a process of no known class", table);
-		if (c->dosSize != index.size || c->dosSize > MAX_DOS_SIZE)
-			bad(file, c->name, index.size);
+			BAD("a script of no known class", table);
+		if (c->dosSize != size || c->dosSize > MAX_DOS_SIZE)
+			BAD(c->name, size);
 	}
+#undef BAD
+	return 0;
+}
+
+// Before Kernel::load frees what it replaces: after that the game cannot even end properly.
+void port_check_save(char *name)
+{
+	BaseFile file(name, ReadOnly);
+	int32 n = file.size();
+	unsigned char *bytes = (unsigned char *)::malloc(n + 1);
+	const char *why;
+
+	file.seek(0, FromStart);
+	file.read((char *)bytes, n);
+	why = port_kernel_problem(bytes, n);
+	::free(bytes);
+	if (why)
+		Fatal("%s: %s. It is not a saved game of Ultima VIII 2.13.\n"
+			"Take this file away and the rest of the saved game loads, with no scripts running.\n", name, why);
 }
 
 // Makes the process that a record holds, and gives its size here. port_check_save has seen the record.

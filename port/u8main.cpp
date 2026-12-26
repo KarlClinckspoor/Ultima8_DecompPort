@@ -10,6 +10,11 @@
 typedef void (*Constructor)(void);
 extern "C" Constructor __start_u8_init_array[], __stop_u8_init_array[];
 
+/* What the game's objects ask of __cxa_atexit, by tools/portlink.py: nothing. The game puts itself away
+   in uninit (INIT.C) and the exit list. Its destructors at the host's exit would run on the main thread
+   while the game's own is stopped somewhere, or, on a forced end, still going. */
+extern "C" int u8_no_destructor(void (*)(void *), void *, void *) { return 0; }
+
 extern "C" int PORT_GAME_MAIN(int argc, char *argv[])
 {
 	Constructor *c;

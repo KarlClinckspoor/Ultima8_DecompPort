@@ -10,8 +10,14 @@
 
 /* exit (sys/borland.c) runs, after the C library's, the routines the game gave Phar Lap's
    DosExitList (DEXT286\CEXIT.C): the PIT, the vectors and the video mode put back */
-void pharlap_run_exit_list(void);
-#define PORT_EXIT_CHAIN() pharlap_run_exit_list()
+void port_exit_chain(void);             /* port/portmain.c: that, and that the game has ended */
+#define PORT_EXIT_CHAIN() port_exit_chain()
+
+/* exit and a fault write out the recording in progress (sys/blackbox.c's port_blackbox_close), and so
+   does the end of main. No session is recorded unasked: nothing calls port_blackbox_start, whose copy
+   of the home directory would hold these. */
+#define PORT_BLACKBOX 1
+#define BLACKBOX_STAGE "SAVEGAME", "GAMEDAT"
 
 /* Finding the game (sys/gamedir.c): a folder that holds the shipped U8.EXE, version 2.13, the
    build this port was made from (port/portmain.c's port_check_exe). The port reads only

@@ -8,6 +8,10 @@
 #include "CFILE.H"
 #include "FEXIST.H"
 #include "STEPFLEX.H"
+#ifndef __TURBOC__
+#include "savecheck.h"
+int port_kept_changes;
+#endif
 
 // Inline in the shared headers when this file was built.
 inline Index::Index(void) { size = 0; offset = 0; }
@@ -67,6 +71,15 @@ void StepFlexFile::commit(void)
 			flexFile.copy(i, &newFile, -1);
 		else
 			copy(i, &newFile, -1);
+#ifndef __TURBOC__
+	port_kept_changes = port_write_failed;
+	if (port_write_failed)	// a full disk: this file and its changes stay as they are
+	{
+		newFile.close();
+		unlink(newName);
+		return;
+	}
+#endif
 	close();
 	newFile.close();
 	flexFile.close();

@@ -32,6 +32,9 @@ void Fatal(const char *format, ...)
 		ExitSystem::exit();
 		conputs(message);
 		conputs(ExitMessage);
+#ifndef __TURBOC__
+		port_last_words(message);	// a window shows them, when the program has ended
+#endif
 		depth--;
 		SimpleExitSystem::exit();
 		exit(1);
