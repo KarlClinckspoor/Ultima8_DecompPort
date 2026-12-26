@@ -132,7 +132,7 @@ printed, and nothing is changed), and 2 when a file cannot be read or written.
 | Globs: what glob eggs put down, new ones, and ones made from placed items | `STATIC/GLOB.FLX` | shared by every game; changing a glob changes it at every egg that has it |
 | Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it |
 | Names of maps, shapes and flags, and notes on flags | `u8edit-names.json` in the game's folder | the game does not read it |
-| Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`; the game's own scenes cannot be opened as steps |
+| Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`. The game's own scenes open as steps too; a change there is made in that line of their usecode alone |
 | Recordings of what is said | `SOUND/E<shape>.FLX` | shared by every game; a new file for a shape without one, which the game finds by itself |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 

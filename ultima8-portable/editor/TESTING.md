@@ -33,6 +33,9 @@ folder:
 | `globEditor` | a new glob filled, moved, copied and changed by mouse and keys, placed on the map; a shared glob changed at every egg or copied for one; eggs and containers refused; undone, saved and read back; the window closed with changes not saved |
 | `globViews` | the globs as pictures: listed, filtered, placed, given to an egg, undone; the border around every glob egg holds its items; the player's view against the game's camera and region rules |
 | `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
+| `playedScenes` | every scene of the game's own opened as steps and put back unchanged; a step of each kind changed, a new one of each kind added |
+| `playedScenesPage` | the same in the Scenes tab: names and comments kept, steps added, moved, copied, removed, undone |
+| `newClass` | a usecode class for a shape that has none; refused names and numbers; undone |
 | `inventory` | every character's things written again are the same bytes; things given, worn, copied, put in bags, taken away, undone, saved and loaded |
 | `changedOutside` | a file another program changed is told, not written over without asking, and kept as `.outside` |
 | `recovery` | work not saved comes back after a crash, typed text too; put off, damaged, two editors on one game |

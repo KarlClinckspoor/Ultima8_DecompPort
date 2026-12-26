@@ -43,6 +43,10 @@ struct SceneStep
 	int a = 0, b = 0;
 	bool wait = true;	// the next step waits for this one to end
 	QString text;
+	// Of a step of the game's own scenes only:
+	QString by;		// who, when that is only known while the game runs ("arg_6", "&local_2"); who is then -1
+	int depth = 0;		// how many blocks it is in
+	int from = -1, lines = 0;	// the lines of its routine it was read from; -1: a new one
 
 	// Whether the step has these.
 	static bool hasWho(Kind k) { return k <= Say || k == CameraOn; }
@@ -59,6 +63,7 @@ struct Scene
 	int ifFlag = -1;	// it plays only when this flag is ifValue, or -1
 	int ifValue = 1;
 	QVector<SceneStep> steps;
+	int routine = -1;	// one of the game's own (Scenes::open): where the routine that plays it starts
 
 	bool operator==(const Scene &o) const;
 	QJsonObject toJson() const;
@@ -96,5 +101,26 @@ bool build(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArra
 bool remove(const Usecode &u, const UcNotes &notes, int classId, QByteArray *file, UcNotes *after, QString *error);
 // The class is not what the steps make: it was changed in Source.
 bool changedByHand(const Usecode &u, const UcNotes &notes, const Scene &scene);
+
+// ---- The game's own scenes ----
+//
+// Those are usecode like any other. A routine is opened as steps line by line: a line that does what a kind of
+// step does is that step, and any other is a Code step, the ends of blocks too. Put back, a line that was not
+// changed is as it was, and a changed one keeps all of it that the step does not say.
+
+struct Played
+{
+	int classId = -1;
+	int start = 0;
+	int nth = 0;		// in its class: the same when the routines before it grow
+	QString name;		// of its routine
+};
+// The class's routines that take the Avatar's control away and do at least three things a scene does.
+QVector<Played> played(const Usecode &u, int classId);
+bool open(const Usecode &u, int classId, int start, Scene *out, QString *error);
+// A usecode step with nothing in it but comments: no line of the routine.
+bool says(const SceneStep &step);
+// The usecode with the routine made from the steps. False with *error, and *step the step that is wrong (-1: none).
+bool put(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArray *file, UcNotes *after, QString *error, int *step);
 
 }

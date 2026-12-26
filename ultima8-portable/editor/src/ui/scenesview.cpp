@@ -20,6 +20,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "data/ucdecomp.h"
 #include "data/world.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
@@ -57,7 +58,7 @@ static QString kindTitle(SceneStep::Kind k)
 ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), editor_(editor)
 {
 	list_ = new QListWidget;
-	list_->setToolTip(tr("The scenes in this game's usecode"));
+	list_->setToolTip(tr("Your scenes, and below them the ones the game came with"));
 	auto *add = new QPushButton(tr("New"));
 	add->setToolTip(tr("A new scene, in a usecode egg class the game does not use"));
 	delete_ = new QPushButton(tr("Delete"));
@@ -73,13 +74,22 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	connect(delete_, &QPushButton::clicked, this, &ScenesView::deleteScene);
 	connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
 		if (!filling_ && row >= 0)
-			showScene(list_->item(row)->data(Qt::UserRole).toInt());
+		{
+			const QListWidgetItem *i = list_->item(row);
+			const int start = i->data(Qt::UserRole + 1).toInt();
+			if (start >= 0)
+				showPlayed(i->data(Qt::UserRole).toInt(), start);
+			else
+				showScene(i->data(Qt::UserRole).toInt());
+		}
 	});
 
 	page_ = new QWidget;
 	auto *v = new QVBoxLayout(page_);
 	v->setContentsMargins(0, 0, 0, 0);
-	auto *top = new FlowLayout;
+	when_ = new QWidget;
+	auto *top = new FlowLayout(when_);
+	top->setContentsMargins(0, 0, 0, 0);
 	name_ = new QLineEdit;
 	name_->setMaxLength(8);
 	name_->setMaximumWidth(120);
@@ -98,7 +108,7 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	top->addWidget(if_);
 	top->addWidget(ifFlag_);
 	top->addWidget(ifValue_);
-	v->addLayout(top);
+	v->addWidget(when_);
 	connect(name_, &QLineEdit::editingFinished, this, [this] {
 		const QString n = name_->text().trimmed().toUpper();
 		if (filling_ || scene_.classId < 0 || n == scene_.name)
@@ -174,7 +184,7 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	state_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	v->addWidget(state_);
 	auto *bottom = new FlowLayout;
-	auto *egg = new QPushButton(tr("Put Its Egg on the Map..."));
+	auto *egg = putEgg_ = new QPushButton(tr("Put Its Egg on the Map..."));
 	egg->setToolTip(tr("The scene plays when the Avatar comes near its egg. Click on the map where it goes"));
 	goEgg_ = new QPushButton(tr("Go to Its Egg"));
 	auto *code = new QPushButton(tr("Usecode"));
@@ -237,7 +247,7 @@ QString ScenesView::who(int npc) const
 int ScenesView::mapAt(int step) const
 {
 	for (int k = std::min(step, int(scene_.steps.size()) - 1); k >= 0; k--)
-		if (scene_.steps[k].kind == SceneStep::Place && scene_.steps[k].who == 1)
+		if (scene_.steps[k].kind == SceneStep::Place && scene_.steps[k].who == 1 && scene_.steps[k].map >= 0)
 			return scene_.steps[k].map;
 	const auto e = world() && scene_.classId >= 0 ? Scenes::eggs(*world(), scene_.classId) : QVector<QPair<int, int>>();
 	return e.isEmpty() ? -1 : e.first().first;
@@ -249,23 +259,35 @@ QString ScenesView::describe(const SceneStep &s) const
 	QString out;
 	switch (s.kind)
 	{
-	case SceneStep::Walk: out = tr("%1 walks to %2").arg(who(s.who), at); break;
-	case SceneStep::Place: out = tr("%1 is put at %2 on map %3").arg(who(s.who), at, Names::mapShort(s.map)); break;
+	case SceneStep::Walk: out = tr("%1 walks to %2").arg(who(s), at); break;
+	case SceneStep::Place:
+		out = s.map < 0 ? tr("%1 is put at %2").arg(who(s), at) : tr("%1 is put at %2 on map %3").arg(who(s), at, Names::mapShort(s.map));
+		break;
 	case SceneStep::Turn:
-		out = s.a >= 0 ? tr("%1 turns %2").arg(who(s.who), tr(directions[s.a & 7])) : tr("%1 turns to %2").arg(who(s.who), who(s.b));
+		out = s.a >= 0 ? tr("%1 turns %2").arg(who(s), tr(directions[s.a & 7])) : tr("%1 turns to %2").arg(who(s), who(s.b));
 		break;
 	case SceneStep::Animate:
 	{
 		const QString n = Scenes::animationName(s.a);
-		out = tr("%1: %2").arg(who(s.who), n.isEmpty() ? tr("animation %1").arg(s.a) : n);
+		out = tr("%1: %2").arg(who(s), n.isEmpty() ? tr("animation %1").arg(s.a) : n);
 		if (s.b > 1)
 			out += tr(", %1 times").arg(s.b);
 		break;
 	}
-	case SceneStep::Say: out = tr("%1 says \u201c%2\u201d").arg(who(s.who), s.text.simplified()); break;
+	case SceneStep::Say: out = tr("%1 says \u201c%2\u201d").arg(who(s), s.text.simplified()); break;
 	case SceneStep::Wait: out = tr("Wait %1 seconds").arg(s.a / 10.0); break;
-	case SceneStep::CameraTo: out = tr("The view moves to %1 in %2 seconds").arg(at).arg(s.a / 10.0); break;
-	case SceneStep::CameraOn: out = tr("The view moves to %1 in %2 seconds, and follows").arg(who(s.who)).arg(s.a / 10.0); break;
+	case SceneStep::CameraTo:
+		if (own())
+			out = tr("The view moves to %1").arg(at);
+		else
+			out = tr("The view moves to %1 in %2 seconds").arg(at).arg(s.a / 10.0);
+		break;
+	case SceneStep::CameraOn:
+		if (own())
+			out = tr("The view moves to %1, and follows").arg(who(s));
+		else
+			out = tr("The view moves to %1 in %2 seconds, and follows").arg(who(s)).arg(s.a / 10.0);
+		break;
 	case SceneStep::FadeOut: out = s.a ? tr("The screen fades to white") : tr("The screen fades to black"); break;
 	case SceneStep::FadeIn: out = s.a ? tr("The screen comes back from white") : tr("The screen comes back from black"); break;
 	case SceneStep::Music: out = tr("Music %1").arg(s.a); break;
@@ -276,7 +298,7 @@ QString ScenesView::describe(const SceneStep &s) const
 		out = tr("Flag %1 is set %2").arg(n.isEmpty() ? QString::number(s.a) : QStringLiteral("%1 (%2)").arg(s.a).arg(n), s.b ? tr("on") : tr("off"));
 		break;
 	}
-	case SceneStep::Code: out = tr("Usecode: %1").arg(s.text.simplified()); break;
+	case SceneStep::Code: out = own() ? s.text.simplified() : tr("Usecode: %1").arg(s.text.simplified()); break;
 	case SceneStep::KindCount: break;
 	}
 	if (!s.wait && SceneStep::canWait(s.kind))
@@ -306,9 +328,39 @@ void ScenesView::fillScenes()
 		{
 			auto *row = new QListWidgetItem(tr("%1 (%2)").arg(s.value()["name"].toString()).arg(s.key()), list_);
 			row->setData(Qt::UserRole, s.key());
-			if (s.key() == scene_.classId)
+			row->setData(Qt::UserRole + 1, -1);
+			if (s.key() == scene_.classId && !own())
 				list_->setCurrentItem(row);
 		}
+		// Reading every class takes a moment: once the tab is seen, and then only what changed.
+		const Usecode &u = world()->usecode();
+		if (isVisible())
+			for (int c = 0; c < u.classCount(); c++)
+			{
+				const QByteArray record = u.hasClass(c) ? u.record(c) : QByteArray();
+				auto &had = played_[c];
+				if (had.first != record)
+					had = {record, Scenes::played(u, c)};
+			}
+		bool first = true;
+		for (auto p = played_.cbegin(); p != played_.cend(); ++p)
+			for (const Scenes::Played &one : p->second)
+			{
+				if (all.contains(p.key()))
+					continue;
+				if (first)
+				{
+					auto *title = new QListWidgetItem(tr("The game's own:"), list_);
+					title->setFlags(Qt::NoItemFlags);
+				}
+				first = false;
+				const QString named = world()->ucNotes().routineName(p.key(), one.start);
+				auto *row = new QListWidgetItem(tr("%1 %2 (%3)").arg(u.className(p.key()), named.isEmpty() ? one.name : named).arg(p.key()), list_);
+				row->setData(Qt::UserRole, p.key());
+				row->setData(Qt::UserRole + 1, one.start);
+				if (own() && p.key() == scene_.classId && one.nth == nth_)
+					list_->setCurrentItem(row);
+			}
 	}
 	filling_ = was;
 }
@@ -319,10 +371,24 @@ void ScenesView::reload()
 		return;
 	castStale_ = true;
 	const int row = step();
-	scene_.classId = scene_.classId >= 0 && world() && world()->ucNotes().scenes().contains(scene_.classId) ? scene_.classId
-		: world() && !world()->ucNotes().scenes().isEmpty() ? world()->ucNotes().scenes().firstKey() : -1;
 	text_ = nullptr;	// what was being typed is gone with the change
 	made_ = true;
+	if (own() && world())
+	{
+		// Its routine is where it was among the others, if those before it grew too.
+		QVector<Ucdecomp::Routine> routines;
+		const Usecode &u = world()->usecode();
+		if (u.hasClass(scene_.classId) && Ucdecomp::decompile(u.record(scene_.classId), scene_.classId, &routines, nullptr)
+			&& nth_ < routines.size() && !world()->ucNotes().scenes().contains(scene_.classId))
+		{
+			showPlayed(scene_.classId, routines[nth_].start, std::max(0, row));
+			fillScenes();
+			return;
+		}
+	}
+	scene_.routine = -1;
+	scene_.classId = scene_.classId >= 0 && world() && world()->ucNotes().scenes().contains(scene_.classId) ? scene_.classId
+		: world() && !world()->ucNotes().scenes().isEmpty() ? world()->ucNotes().scenes().firstKey() : -1;
 	fillScenes();
 	showScene(scene_.classId, std::max(0, row));
 }
@@ -349,7 +415,7 @@ void ScenesView::itemsChanged()
 
 void ScenesView::showScene(int classId, int step)
 {
-	if (classId != scene_.classId && scene_.classId >= 0 && !finish())
+	if ((classId != scene_.classId || own()) && scene_.classId >= 0 && !finish())
 	{
 		// The one with something wrong stays, or what was typed would be lost.
 		fillScenes();
@@ -357,21 +423,56 @@ void ScenesView::showScene(int classId, int step)
 	}
 	const bool there = world() && world()->ucNotes().scenes().contains(classId);
 	scene_ = there ? Scene::fromJson(classId, world()->ucNotes().scenes()[classId]) : Scene();
+	byHand_ = there && Scenes::changedByHand(world()->usecode(), world()->ucNotes(), scene_);
+	present(step);
+}
+
+void ScenesView::showPlayed(int classId, int start, int step)
+{
+	if ((classId != scene_.classId || start != scene_.routine) && scene_.classId >= 0 && !finish())
+	{
+		fillScenes();
+		return;
+	}
+	Scene s;
+	QString error;
+	QVector<Ucdecomp::Routine> routines;
+	if (!world() || !Scenes::open(world()->usecode(), classId, start, &s, &error)
+		|| !Ucdecomp::decompile(world()->usecode().record(classId), classId, &routines, &error))
+	{
+		if (world())
+			emit editor_->refused(error);
+		return;
+	}
+	nth_ = 0;
+	while (nth_ < routines.size() && routines[nth_].start != start)
+		nth_++;
+	scene_ = s;
+	byHand_ = false;
+	present(step);
+}
+
+void ScenesView::present(int step)
+{
+	const int classId = scene_.classId;
+	const bool there = classId >= 0;
 	made_ = true;
 	badStep_ = -1;
 	problem_.clear();
-	byHand_ = there && Scenes::changedByHand(world()->usecode(), world()->ucNotes(), scene_);
 	readCast();
 	filling_ = true;
 	page_->setEnabled(there);
-	delete_->setEnabled(there);
+	delete_->setEnabled(there && !own());
+	when_->setVisible(!own());
+	putEgg_->setVisible(!own());
 	name_->setText(scene_.name);
 	once_->setChecked(scene_.onceFlag >= 0);
 	if_->setChecked(scene_.ifFlag >= 0);
 	ifFlag_->setValue(std::max(0, scene_.ifFlag));
 	ifValue_->setCurrentIndex(scene_.ifValue ? 1 : 0);
 	for (int r = 0; r < list_->count(); r++)
-		if (list_->item(r)->data(Qt::UserRole).toInt() == classId)
+		if (there && list_->item(r)->flags() != Qt::NoItemFlags && list_->item(r)->data(Qt::UserRole).toInt() == classId
+			&& list_->item(r)->data(Qt::UserRole + 1).toInt() == scene_.routine)
 			list_->setCurrentRow(r);
 	filling_ = false;
 	fillSteps(step);
@@ -385,7 +486,7 @@ void ScenesView::fillSteps(int row)
 	filling_ = true;
 	steps_->clear();
 	for (int k = 0; k < scene_.steps.size(); k++)
-		steps_->addItem(QStringLiteral("%1. %2").arg(k + 1).arg(describe(scene_.steps[k])));
+		steps_->addItem(QStringLiteral("%1. %2").arg(k + 1).arg(QString(3 * scene_.steps[k].depth, QLatin1Char(' ')) + describe(scene_.steps[k])));
 	steps_->setCurrentRow(std::min(row, int(scene_.steps.size()) - 1));
 	filling_ = false;
 }
@@ -403,8 +504,11 @@ void ScenesView::showState()
 			.arg(badStep_ + 1).arg(problem_) : problem_).toHtmlEscaped());
 	if (byHand_)
 		lines << tr("Its usecode was changed in Source since. Changing it here makes it again from the steps.");
-	for (const QString &w : Scenes::warnings(*world(), scene_))
-		lines << w.toHtmlEscaped();
+	if (own())
+		lines << tr("One of the game's own scenes. What is not a step is shown as its usecode; a change is made in that line alone.");
+	else
+		for (const QString &w : Scenes::warnings(*world(), scene_))
+			lines << w.toHtmlEscaped();
 	goEgg_->setEnabled(!Scenes::eggs(*world(), scene_.classId).isEmpty());
 	state_->setText(lines.isEmpty() ? tr("Ready to play.") : lines.join(QStringLiteral("<br>")));
 	for (int k = 0; k < stepButtons_.size(); k++)
@@ -430,7 +534,8 @@ bool ScenesView::commit(const QString &what)
 	QByteArray file;
 	UcNotes notes;
 	problem_.clear();
-	made_ = Scenes::build(world()->usecode(), world()->ucNotes(), scene_, &file, &notes, &problem_, &badStep_);
+	made_ = own() ? Scenes::put(world()->usecode(), world()->ucNotes(), scene_, &file, &notes, &problem_, &badStep_)
+		: Scenes::build(world()->usecode(), world()->ucNotes(), scene_, &file, &notes, &problem_, &badStep_);
 	if (made_)
 	{
 		committing_ = true;
@@ -439,7 +544,28 @@ bool ScenesView::commit(const QString &what)
 		fillScenes();
 	}
 	const int row = step();
+	bool other = false;
+	if (made_ && own())
+	{
+		// The lines are others now, and what was typed as usecode can be a step, or several.
+		const Scene was = scene_;
+		QString error;
+		if (!Scenes::open(world()->usecode(), was.classId, was.routine, &scene_, &error))
+			scene_ = was;
+		else
+			// One with nothing in it yet is no line, and waits here for what is typed.
+			for (int k = 0; k < was.steps.size(); k++)
+				if (!Scenes::says(was.steps[k]) && k <= scene_.steps.size())
+				{
+					scene_.steps.insert(k, was.steps[k]);
+					scene_.steps[k].from = -1;
+				}
+		other = scene_.steps.size() != was.steps.size() || (row >= 0 && row < scene_.steps.size()
+			&& (scene_.steps[row].kind != was.steps[row].kind || scene_.steps[row].text != was.steps[row].text));
+	}
 	fillSteps(row);
+	if (other)
+		buildForm();
 	showState();
 	return made_;
 }
@@ -449,7 +575,7 @@ bool ScenesView::finish()
 	if (text_)
 	{
 		const int k = step();
-		if (k >= 0 && scene_.steps[k].text != text_->toPlainText())
+		if (k >= 0 && k < scene_.steps.size() && scene_.steps[k].text != text_->toPlainText())
 		{
 			scene_.steps[k].text = text_->toPlainText();
 			commit(tr("Change step %1 of scene %2").arg(k + 1).arg(scene_.name));
@@ -486,7 +612,7 @@ int ScenesView::newScene()
 
 void ScenesView::deleteScene()
 {
-	if (!world() || scene_.classId < 0)
+	if (!world() || scene_.classId < 0 || own())
 		return;
 	QByteArray file;
 	UcNotes notes;
@@ -503,7 +629,7 @@ void ScenesView::deleteScene()
 
 void ScenesView::setOnce(bool once)
 {
-	if (!world() || scene_.classId < 0 || once == (scene_.onceFlag >= 0))
+	if (!world() || scene_.classId < 0 || own() || once == (scene_.onceFlag >= 0))
 		return;
 	scene_.onceFlag = once ? Scenes::freeFlag(world()->usecode(), world()->ucNotes()) : -1;
 	commit(once ? tr("Play scene %1 once").arg(scene_.name) : tr("Play scene %1 each time").arg(scene_.name));
@@ -521,8 +647,16 @@ void ScenesView::addStep(SceneStep::Kind kind)
 		if (SceneStep::hasWho(scene_.steps[k].kind))
 		{
 			s.who = scene_.steps[k].who;
+			s.by = scene_.steps[k].by;
 			break;
 		}
+	if (kind == SceneStep::CameraOn && s.who < 0)
+	{
+		s.who = 1;
+		s.by.clear();
+	}
+	if (at > 0)
+		s.depth = scene_.steps[at - 1].depth + (scene_.steps[at - 1].kind == SceneStep::Code && scene_.steps[at - 1].text.endsWith(QLatin1Char('{')));
 	readCast();
 	const int here = mapAt(at - 1);
 	s.map = here >= 0 ? here : cast_.value(1);
@@ -553,7 +687,7 @@ void ScenesView::addStep(SceneStep::Kind kind)
 	case SceneStep::Animate: s.a = 47; s.b = 1; break;
 	case SceneStep::Wait: s.a = 10; break;
 	case SceneStep::CameraTo:
-	case SceneStep::CameraOn: s.a = 10; break;
+	case SceneStep::CameraOn: s.a = own() ? 2 : 10; break;
 	case SceneStep::Say: s.text = tr("..."); break;
 	case SceneStep::Code: s.text = QStringLiteral("// usecode"); break;
 	case SceneStep::SetFlag: s.a = scene_.ifFlag >= 0 ? scene_.ifFlag : 0; s.b = 1; break;
@@ -627,7 +761,12 @@ QComboBox *ScenesView::whoBox(int now, const std::function<void(SceneStep &, int
 	for (auto c = cast_.cbegin(); c != cast_.cend(); ++c)
 		box->addItem(tr("%1 \u00b7 %2 (map %3)").arg(c.key()).arg(who(c.key())).arg(c.value()), c.key());
 	int row = box->findData(now);
-	if (row < 0)
+	if (row < 0 && now < 0)
+	{
+		box->insertItem(0, tr("%1 (known when it plays)").arg(step() >= 0 ? scene_.steps[step()].by : QString()), now);
+		row = 0;
+	}
+	else if (row < 0)
 	{
 		box->insertItem(0, tr("%1 \u00b7 not in this saved game").arg(now), now);
 		row = 0;
@@ -669,14 +808,22 @@ void ScenesView::buildForm()
 	auto *f = new QFormLayout(box);
 	f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	if (SceneStep::hasWho(s.kind))
-		f->addRow(tr("Who"), whoBox(s.who, [](SceneStep &t, int v) { t.who = v; }));
+		f->addRow(tr("Who"), whoBox(s.who, [by = s.by](SceneStep &t, int v) {
+			t.who = v;
+			t.by = v < 0 ? by : QString();
+		}));
 	if (SceneStep::hasPlace(s.kind))
 	{
 		f->addRow(tr("X"), number(s.x, 0, 0x7fff, [](SceneStep &t, int v) { t.x = v; }));
 		f->addRow(tr("Y"), number(s.y, 0, 0x7fff, [](SceneStep &t, int v) { t.y = v; }));
 		f->addRow(tr("Z"), number(s.z, 0, 250, [](SceneStep &t, int v) { t.z = v; }));
 		if (s.kind == SceneStep::Place)
-			f->addRow(tr("Map"), number(s.map, 0, 255, [](SceneStep &t, int v) { t.map = v; }));
+		{
+			QSpinBox *map = number(s.map, own() ? -1 : 0, 255, [](SceneStep &t, int v) { t.map = v; });
+			if (own())
+				map->setSpecialValueText(tr("the one they are on"));
+			f->addRow(tr("Map"), map);
+		}
 		auto *pick = new QPushButton(tr("Pick on the Map..."));
 		pick->setToolTip(tr("Click on the map where it is; right-click or Esc to stop"));
 		f->addRow(pick);
@@ -736,7 +883,8 @@ void ScenesView::buildForm()
 	switch (s.kind)
 	{
 	case SceneStep::Walk:
-		check(tr("End exactly there"), s.b, tr("If the way is blocked, they are put there when they can get no nearer"), [](SceneStep &t, bool v) { t.b = v; });
+		if (!own())
+			check(tr("End exactly there"), s.b, tr("If the way is blocked, they are put there when they can get no nearer"), [](SceneStep &t, bool v) { t.b = v; });
 		break;
 	case SceneStep::Turn:
 	{
@@ -763,7 +911,7 @@ void ScenesView::buildForm()
 		const QSet<int> has = world()->animations(shape);
 		auto *c = new QComboBox;
 		for (int a = 0; a < 64; a++)
-			if (has.contains(a) && !Scenes::animationName(a).isEmpty())
+			if ((has.contains(a) || s.who < 0) && !Scenes::animationName(a).isEmpty())
 				c->addItem(Scenes::animationName(a), a);
 		if (c->findData(s.a) < 0)
 			c->insertItem(0, tr("%1 (they have none: nothing happens)").arg(Scenes::animationName(s.a)), s.a);
@@ -771,7 +919,8 @@ void ScenesView::buildForm()
 		c->setToolTip(tr("The animations this character's shape has"));
 		connect(c, &QComboBox::activated, this, [this, c] { changed(QString(), [&](SceneStep &t) { t.a = c->currentData().toInt(); }); });
 		f->addRow(tr("Animation"), c);
-		f->addRow(tr("Times"), number(std::max(1, s.b), 1, 100, [](SceneStep &t, int v) { t.b = v; }));
+		if (!own())
+			f->addRow(tr("Times"), number(std::max(1, s.b), 1, 100, [](SceneStep &t, int v) { t.b = v; }));
 		break;
 	}
 	case SceneStep::Say:
@@ -779,7 +928,10 @@ void ScenesView::buildForm()
 		break;
 	case SceneStep::Wait: seconds(tr("For")); break;
 	case SceneStep::CameraTo:
-	case SceneStep::CameraOn: seconds(tr("In")); break;
+	case SceneStep::CameraOn:
+		if (!own())
+			seconds(tr("In"));
+		break;
 	case SceneStep::FadeOut:
 	case SceneStep::FadeIn:
 		choice(s.kind == SceneStep::FadeOut ? tr("To") : tr("From"), {tr("black"), tr("white")}, s.a ? 1 : 0, [](SceneStep &t, int v) { t.a = v; });
@@ -798,6 +950,12 @@ void ScenesView::buildForm()
 	if (SceneStep::canWait(s.kind))
 		check(tr("Wait for it to end"), s.wait, tr("Off: the next step starts at the same time"), [](SceneStep &t, bool v) { t.wait = v; });
 	formPlace_->insertWidget(0, box);
+}
+
+void ScenesView::showEvent(QShowEvent *e)
+{
+	QWidget::showEvent(e);
+	fillScenes();
 }
 
 bool ScenesView::eventFilter(QObject *o, QEvent *e)

@@ -184,6 +184,9 @@ private slots:
 	void newMap();
 	void inventory();
 	void scenes();
+	void playedScenes();
+	void playedScenesPage();
+	void newClass();
 	void searchEveryMap();
 	void levelItemList();
 	void placingBlocks();
@@ -2218,6 +2221,273 @@ void Tests::inventory()
 	QCOMPARE(held(w, avatarMap, pack), packHas);
 	QVERIFY(window.save());
 	check(devonHas, {QStringLiteral("%1:0 q150").arg(coins)});
+}
+
+// The same steps; a call to a routine of the class itself goes to where that is now.
+static bool sameSteps(const Scene &a, const Scene &b)
+{
+	const QRegularExpression own(QStringLiteral("\\b%1::[0-9a-f]{4}").arg(a.classId));
+	if (a.steps.size() != b.steps.size())
+		return false;
+	for (int k = 0; k < a.steps.size(); k++)
+	{
+		SceneStep s = a.steps[k], t = b.steps[k];
+		s.text.replace(own, QString());
+		t.text.replace(own, QString());
+		if (!(s == t))
+			return false;
+	}
+	return true;
+}
+
+// The game's own scenes: each opens as steps and is put back as it was, and a changed step changes its line alone.
+void Tests::playedScenes()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	int scenes = 0, known = 0, tried = 0;
+	QSet<int> kinds;
+	for (int k = 0; k < u.classCount(); k++)
+		for (const Scenes::Played &p : Scenes::played(u, k))
+		{
+			const QByteArray where = QStringLiteral("%1 %2").arg(k).arg(p.name).toUtf8();
+			Scene s;
+			QVERIFY2(Scenes::open(u, k, p.start, &s, &error), qPrintable(where + ": " + error));
+			scenes++;
+			QByteArray file;
+			UcNotes notes;
+			int step = -1;
+			QVERIFY2(Scenes::put(u, w.ucNotes(), s, &file, &notes, &error, &step), qPrintable(where + ": " + error));
+			QVERIFY2(file == u.file(), where);
+			for (int i = 0; i < s.steps.size(); i++)
+			{
+				const SceneStep &t = s.steps[i];
+				if (t.kind == SceneStep::Code)
+					continue;
+				known++;
+				// One of each kind and sort: another value, which is what is read again, and no other line changed.
+				const int sort = int(t.kind) * 4 + (t.who < 0) * 2 + t.wait;
+				if (kinds.contains(sort))
+					continue;
+				kinds.insert(sort);
+				Scene c = s;
+				SceneStep &n = c.steps[i];
+				switch (t.kind)
+				{
+				case SceneStep::Walk: case SceneStep::Place: case SceneStep::CameraTo: n.x++; n.z = 7; break;
+				case SceneStep::Turn: n.a = t.a == 3 ? 4 : 3; n.b = 0; break;
+				case SceneStep::Animate: n.a = t.a == 47 ? 2 : 47; break;
+				case SceneStep::Say: n.text = "He said \"no\" \\ yes"; break;
+				case SceneStep::Wait: case SceneStep::Music: case SceneStep::Sound: n.a = t.a + 1; break;
+				case SceneStep::CameraOn: n.who = 2; break;
+				case SceneStep::FadeOut: case SceneStep::FadeIn: n.a = !t.a; break;
+				default: n.b = !t.b; break;
+				}
+				if (SceneStep::hasWho(t.kind))
+				{
+					n.who = 2;
+					n.by.clear();
+				}
+				const QByteArray which = where + " step " + QByteArray::number(i + 1);
+				QVERIFY2(Scenes::put(u, w.ucNotes(), c, &file, &notes, &error, &step), qPrintable(which + ": " + error));
+				Usecode with;
+				QVERIFY(with.setData(file, &error));
+				Scene again;
+				QVERIFY2(Scenes::open(with, k, p.start, &again, &error), which);
+				QVERIFY2(sameSteps(again, c), which);
+				tried++;
+			}
+		}
+	qInfo("%d scenes, %d steps told from usecode, %d changed", scenes, known, tried);
+	QVERIFY(scenes >= 80);
+	QVERIFY(known >= 1500);
+	QVERIFY(tried >= 18);
+
+	// A new step of every kind, and one with something wrong.
+	const int c = 1045;
+	const QVector<Scenes::Played> has = Scenes::played(u, c);
+	QVERIFY(!has.isEmpty());
+	Scene s;
+	QVERIFY(Scenes::open(u, c, has.last().start, &s, &error));
+	const int before = int(s.steps.size());
+	for (int k = 0; k < SceneStep::Code; k++)
+	{
+		SceneStep n;
+		n.kind = SceneStep::Kind(k);
+		n.who = n.kind == SceneStep::CameraOn ? 1 : 2;
+		n.x = 1000;
+		n.y = 2000;
+		n.z = 8;
+		n.map = 3;
+		n.a = n.kind == SceneStep::Wait ? 20 : n.kind == SceneStep::CameraTo || n.kind == SceneStep::CameraOn ? 2
+			: n.kind == SceneStep::Walk || n.kind == SceneStep::Place || n.kind == SceneStep::Say ? 0 : 1;
+		n.b = n.kind == SceneStep::Animate || n.kind == SceneStep::SetFlag;
+		n.text = n.kind == SceneStep::Say ? QStringLiteral("Hello.") : QString();
+		s.steps.insert(k, n);
+	}
+	QByteArray file;
+	UcNotes notes;
+	int step = -1;
+	QVERIFY2(Scenes::put(u, w.ucNotes(), s, &file, &notes, &error, &step), qPrintable(QStringLiteral("%1 %2").arg(step).arg(error)));
+	Usecode with;
+	QVERIFY(with.setData(file, &error));
+	Scene again;
+	QVERIFY(Scenes::open(with, c, s.routine, &again, &error));
+	QCOMPARE(again.steps.size(), before + int(SceneStep::Code));
+	QVERIFY(sameSteps(again, s));
+	SceneStep wrong;
+	wrong.kind = SceneStep::Code;
+	wrong.text = "nothing::here();";
+	s.steps.insert(4, wrong);
+	QVERIFY(!Scenes::put(u, w.ucNotes(), s, &file, &notes, &error, &step));
+	QCOMPARE(step, 4);
+}
+
+// They are in the Scenes tab, with the names and comments of their usecode kept.
+void Tests::playedScenesPage()
+{
+	QString error;
+	MainWindow window;
+	window.resize(1500, 1000);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	const QByteArray original = w.usecode().file();
+	ScenesView *view = window.scenesView();
+	auto *tabs = window.findChild<QTabWidget *>("mainTabs");
+	if (tabs)
+		tabs->setCurrentWidget(view);
+	else
+		for (QTabWidget *t : window.findChildren<QTabWidget *>())
+			if (t->indexOf(view) >= 0)
+				t->setCurrentWidget(view);
+	QApplication::processEvents();
+	QListWidget *list = nullptr;
+	for (QListWidget *l : view->findChildren<QListWidget *>())
+		if (l->toolTip().contains("the ones the game came with"))
+			list = l;
+	QVERIFY(list);
+	QVERIFY(list->count() > 80);
+	const int c = 1155;
+	int row = 0;
+	while (row < list->count() && list->item(row)->data(Qt::UserRole).toInt() != c)
+		row++;
+	QVERIFY(row < list->count());
+	list->setCurrentRow(row);
+	QCOMPARE(view->scene().classId, c);
+	const int start = view->scene().routine;
+	QVERIFY(start >= 0x80);
+
+	// A comment beside a step and one above it, made in Source, stay when the step is changed here.
+	int k = 0;
+	while (k < view->scene().steps.size() && view->scene().steps[k].kind != SceneStep::Wait)
+		k++;
+	QVERIFY(k < view->scene().steps.size());
+	{
+		QString text = w.ucNotes().show(w.usecode(), c, {}, &error);
+		QStringList lines = text.split('\n');
+		int at = 0;
+		while (!lines[at].contains("await spawn 1409::1c19("))
+			at++;
+		lines[at] += "    // beside";
+		lines.insert(at, "        // above");
+		UcNotes::Reading reading;
+		QVector<Uclink::Problem> problems;
+		QVERIFY(w.ucNotes().read(w.usecode(), c, lines.join('\n'), &reading, &problems));
+		window.editor()->editUsecode(c, original, w.ucNotes().settle(w.usecode(), w.usecode(), c, reading), "comments");
+	}
+	QCOMPARE(view->scene().routine, start);
+	SceneStep s = view->scene().steps[k];
+	s.a = 33;
+	view->setStep(k, s);
+	QVERIFY2(view->finish(), qPrintable(view->state()));
+	QCOMPARE(view->scene().steps[k].a, 33);
+	QVERIFY(w.usecode().file() != original);
+	const QString now = w.ucNotes().show(w.usecode(), c, {}, &error);
+	QVERIFY(now.contains("(0, 0xc6);    // beside"));
+	QVERIFY(now.contains("// above\n"));
+
+	// Steps added, moved, copied and taken out, and all of it undone.
+	const int count = int(view->scene().steps.size());
+	view->showPlayed(c, start, k);
+	view->addStep(SceneStep::Say);
+	QVERIFY2(view->finish(), qPrintable(view->state()));
+	QCOMPARE(view->scene().steps.size(), count + 1);
+	QCOMPARE(view->scene().steps[k + 1].kind, SceneStep::Say);
+	view->copyStep();
+	QCOMPARE(view->scene().steps.size(), count + 2);
+	view->removeStep();
+	view->showPlayed(c, start, k + 1);
+	view->moveStep(-1);
+	QVERIFY2(view->finish(), qPrintable(view->state()));
+	QCOMPARE(view->scene().steps[k].kind, SceneStep::Say);
+	// Two lines typed as usecode are two steps, one of them no usecode any more.
+	view->addStep(SceneStep::Code);
+	s = view->scene().steps[k + 1];
+	QCOMPARE(s.kind, SceneStep::Code);
+	s.text = "playMusic(5);\nexclusive();";
+	view->setStep(k + 1, s);
+	QVERIFY2(view->finish(), qPrintable(view->state()));
+	QCOMPARE(view->scene().steps[k + 1].kind, SceneStep::Music);
+	QCOMPARE(view->scene().steps[k + 2].text, QStringLiteral("exclusive();"));
+	while (window.editor()->undo()->canUndo())
+		window.editor()->undo()->undo();
+	QVERIFY(w.usecode().file() == original);
+	QCOMPARE(view->scene().routine, start);
+	QCOMPARE(view->scene().steps.size(), count);
+
+	// The editor's own scenes work beside them.
+	const int mine = view->newScene();
+	QVERIFY(mine > 0);
+	QCOMPARE(view->scene().routine, -1);
+	view->showPlayed(c, start);
+	QCOMPARE(view->scene().classId, c);
+	view->showScene(mine);
+	QCOMPARE(view->scene().classId, mine);
+	QCOMPARE(view->scene().routine, -1);
+}
+
+// A class for a shape that has none.
+void Tests::newClass()
+{
+	QString error;
+	MainWindow window;
+	window.resize(1500, 1000);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	const QByteArray original = w.usecode().file();
+	int shape = 1;
+	while (w.usecode().hasClass(shape))
+		shape++;
+	UsecodeView *view = window.findChild<UsecodeView *>();
+	QVERIFY(view);
+	view->showClass(shape);
+	QVERIFY(!view->addClass(shape, "9BAD", 1, &error));
+	QVERIFY(error.contains("letter"));
+	QVERIFY(!view->addClass(82, "MINE", 1, &error));
+	QVERIFY(error.contains("already"));
+	QVERIFY(!view->addClass(shape, w.usecode().className(82), 1, &error));
+	QVERIFY(error.contains("82"));
+	QVERIFY2(view->addClass(shape, "mine", 1, &error), qPrintable(error));
+	QCOMPARE(w.usecode().className(shape), QStringLiteral("MINE"));
+	QCOMPARE(w.usecode().events(shape), 1u << 1);
+	QCOMPARE(view->currentClass(), shape);
+	// The rest of the game's usecode is as it was, and the class takes more.
+	Usecode was;
+	QVERIFY(was.setData(original, &error));
+	for (int k = 0; k < was.classCount(); k++)
+		if (k != shape)
+			QVERIFY(was.record(k) == w.usecode().record(k) && was.events(k) == w.usecode().events(k));
+	const QString text = w.ucNotes().show(w.usecode(), shape, {}, &error);
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	QVERIFY2(Uclink::apply(w.usecode(), shape, text + "routine look {\n    long arg_6;\n    Item::bark(arg_6, (ptr)\"mine\");\n}\n", &r, &problems),
+		qPrintable(problems.value(0).text));
+	window.editor()->undo()->undo();
+	QVERIFY(w.usecode().file() == original);
 }
 
 // Scenes: made step by step in their tab, with places picked on the map; the usecode follows, comes

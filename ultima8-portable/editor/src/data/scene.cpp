@@ -6,9 +6,12 @@
 #include <QSet>
 
 #include <algorithm>
+#include <memory>
 
 #include "data/ucasm.h"
+#include "data/ucdecomp.h"
 #include "data/uclink.h"
+#include "data/ucparse.h"
 #include "data/ucode.h"
 #include "data/usecode.h"
 #include "data/world.h"
@@ -122,12 +125,13 @@ bool SceneStep::operator==(const SceneStep &o) const
 {
 	// What the kind has no use for does not count, and is not kept.
 	return kind == o.kind && (!hasWho(kind) || who == o.who) && (!hasPlace(kind) || (x == o.x && y == o.y && z == o.z))
-		&& (kind != Place || map == o.map) && a == o.a && b == o.b && (!canWait(kind) || wait == o.wait) && text == o.text;
+		&& (kind != Place || map == o.map) && a == o.a && b == o.b && (!canWait(kind) || wait == o.wait) && text == o.text
+		&& (!hasWho(kind) || by == o.by);
 }
 
 bool Scene::operator==(const Scene &o) const
 {
-	return classId == o.classId && name == o.name && onceFlag == o.onceFlag && ifFlag == o.ifFlag && ifValue == o.ifValue
+	return classId == o.classId && name == o.name && onceFlag == o.onceFlag && ifFlag == o.ifFlag && ifValue == o.ifValue && routine == o.routine
 		&& steps == o.steps;
 }
 
@@ -446,13 +450,7 @@ int freeFlag(const Usecode &u, const UcNotes &notes)
 
 QString whyNotName(const Usecode &u, int classId, const QString &name)
 {
-	static const QRegularExpression form(QStringLiteral("^[A-Za-z][A-Za-z0-9_]{0,7}$"));
-	if (!form.match(name).hasMatch())
-		return QObject::tr("A scene's name is a letter, then up to 7 letters, digits or _.");
-	for (int k = 0; k < u.classCount(); k++)
-		if (k != classId && u.className(k).compare(name, Qt::CaseInsensitive) == 0)
-			return QObject::tr("Class %1 has that name.").arg(k);
-	return QString();
+	return Uclink::whyNotName(u, classId, name);
 }
 
 bool build(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArray *file, UcNotes *after, QString *error, int *step)
@@ -524,6 +522,497 @@ bool changedByHand(const Usecode &u, const UcNotes &notes, const Scene &scene)
 	Usecode made;
 	return !build(u, notes, scene, &file, &after, &error, &step) || !made.setData(file, &error)
 		|| made.record(scene.classId) != u.record(scene.classId);
+}
+
+// ---- The game's own scenes ----
+
+namespace
+{
+
+// The routines the game's scenes use for what they do, by where they are now: a class that was edited has them
+// elsewhere, but in the same order. An empty name: this usecode has something else there.
+struct Library
+{
+	QString wait, scroll, back, turn, animate;
+
+	explicit Library(const Usecode &u)
+	{
+		auto find = [&](int classId, int nth, const char *says) {
+			QVector<Ucdecomp::Routine> all;
+			if (!u.hasClass(classId) || !Ucdecomp::decompile(u.record(classId), classId, &all, nullptr) || nth >= all.size()
+				|| !all[nth].text.contains(QLatin1String(says)))
+				return QString();
+			return QStringLiteral("%1::%2").arg(classId).arg(all[nth].start, 4, 16, QLatin1Char('0'));
+		};
+		enum { Free = 1409, Method = 1404 };
+		wait = find(Free, 19, "suspend();");
+		scroll = find(Free, 21, "await Camera::scrollTo(arg_6, arg_8, arg_10, ");
+		back = find(Free, 22, "Camera::setCenterOn(1);");
+		turn = find(Method, 11, "arg_10 = arg_10 % 8;");
+		animate = find(Method, 25, "await Npc::doAnim(arg_6, arg_10, arg_12, 0x2710, 0);");
+	}
+};
+
+// A line that is a step, and where in it each thing the step says stands.
+struct Read
+{
+	SceneStep step;
+	struct Place
+	{
+		int at, size;
+		char what;	// p: waited for or not; w: who; x y z m; a b; d: the direction; t: the text
+	};
+	QVector<Place> places;
+	bool known = false;
+};
+
+const char number[] = "(-?(?:0x[0-9a-f]+|\\d+))";
+const char someone[] = "(&\\((?:0x[0-9a-f]+|\\d+)\\)|&?(?:local|arg)_\\d+)";
+
+QRegularExpression form(QString pattern, const Library &lib)
+{
+	pattern.replace(QLatin1String("<n>"), QLatin1String(number)).replace(QLatin1String("<who>"), QLatin1String(someone))
+		.replace(QLatin1String("<p>"), QLatin1String("(await |temp = )"));
+	for (const auto &r : {qMakePair("<wait>", lib.wait), qMakePair("<scroll>", lib.scroll), qMakePair("<back>", lib.back),
+		qMakePair("<turn>", lib.turn), qMakePair("<animate>", lib.animate)})
+		pattern.replace(QLatin1String(r.first), r.second.isEmpty() ? QStringLiteral("(?!)") : r.second);
+	return QRegularExpression(QStringLiteral("^") + pattern + QStringLiteral(";$"));
+}
+
+class Reader
+{
+public:
+	explicit Reader(const Usecode &u) : lib(u)
+	{
+		auto add = [&](SceneStep::Kind kind, const char *pattern, const char *places) {
+			forms_.append({kind, form(QString::fromLatin1(pattern), lib), places});
+		};
+		add(SceneStep::Walk, "<p>Npc::pathfind\\(<who>, <n>, <n>, <n>, \\w+\\)", "pwxyz");
+		add(SceneStep::Place, "Npc::teleport\\(<who>, <n>, <n>, <n>, (<n>|Npc::getMap\\(<who>\\))\\)", "wxyzm..");
+		add(SceneStep::Turn, "<p>spawn <turn>\\(<who>, (<n>|Item::getDirToItem\\(<who>, <n>\\)), \\w+, \\w+\\)", "pwd...");
+		add(SceneStep::Animate, "<p>spawn <animate>\\(<who>, <n>, .+\\)", "pwa");
+		add(SceneStep::Animate, "<p>Npc::doAnim\\(<who>, <n>, .+\\)", "pwa");
+		add(SceneStep::Say, "<p>Item::bark\\(<who>, \\(ptr\\)\"((?:[^\"\\\\]|\\\\(?:[\"\\\\]|x[2-7][0-9a-f]))*)\"\\)", "pwt");
+		add(SceneStep::Wait, "await spawn <wait>\\(0, <n>\\)", "6");
+		add(SceneStep::CameraTo, "<p>spawn <scroll>\\(0, <n>, <n>, <n>, <n>\\)", "pxyz.");
+		add(SceneStep::CameraOn, "await spawn <scroll>\\(0, Item::getX\\(<who>\\), Item::getY\\(<who>\\), Item::getZ\\(<who>\\) \\+ <n>, <n>\\);\n"
+			"Camera::setCenterOn\\(<n>\\)", "w....c");
+		add(SceneStep::CameraOn, "await spawn <back>\\(0, <n>\\)", ".");
+		add(SceneStep::FadeOut, "await FadeTo(Black|White)\\(\\)", "f");
+		add(SceneStep::FadeIn, "await FadeFrom(Black|White)\\(\\)", "f");
+		add(SceneStep::Music, "playMusic\\(<n>\\)", "a");
+		add(SceneStep::Sound, "playSFX\\(<n>(?:, .+)?\\)", "a");
+		add(SceneStep::SetFlag, "flag\\[<n>\\] = ([01])", "ab");
+	}
+
+	// code: a line, or two, without the space before them.
+	Read read(const QString &code) const
+	{
+		for (const Form &f : forms_)
+		{
+			const QRegularExpressionMatch m = f.pattern.match(code);
+			if (!m.hasMatch())
+				continue;
+			Read out;
+			SceneStep &s = out.step;
+			s.kind = f.kind;
+			bool good = true;
+			for (int k = 0; f.places[k]; k++)
+			{
+				const QString got = m.captured(k + 1);
+				const char what = f.places[k];
+				bool isNumber = false;
+				const int n = got.toInt(&isNumber, 0);
+				if (what != '.')
+					out.places.append({int(m.capturedStart(k + 1)), int(got.size()), what});
+				switch (what)
+				{
+				case 'p': s.wait = got == QLatin1String("await "); break;
+				case 'w':
+					s.who = got.startsWith(QLatin1String("&(")) ? got.mid(2, got.size() - 3).toInt(nullptr, 0) : -1;
+					s.by = s.who < 0 ? got : QString();
+					break;
+				case 'x': s.x = n; good &= n >= 0 && n <= 0x7fff; break;
+				case 'y': s.y = n; good &= n >= 0 && n <= 0x7fff; break;
+				case 'z': s.z = n; good &= n >= 0 && n <= 250; break;
+				case 'm':
+					s.map = isNumber ? n : -1;
+					good &= isNumber || got == QStringLiteral("Npc::getMap(%1)").arg(m.captured(1));
+					break;
+				case 'a': s.a = n; break;
+				case 'b': s.b = n; break;
+				case '6': s.a = qRound(n / 6.0); break;
+				case 'd':
+					s.a = isNumber ? n : -1;
+					s.b = isNumber ? 0 : got.section(QLatin1String(", "), -1).chopped(1).toInt(nullptr, 0);
+					good &= isNumber ? n >= 0 && n < 8 : got.contains(QStringLiteral("(%1, ").arg(m.captured(k)));
+					break;
+				case 'c': good &= s.who >= 0 && n == s.who; break;
+				case 'f': s.a = got == QLatin1String("White"); break;
+				case 't':
+					s.text.clear();
+					for (int at = 0; at < got.size(); at++)
+						if (got[at] != QLatin1Char('\\'))
+							s.text += got[at];
+						else if (got[++at] != QLatin1Char('x'))
+							s.text += got[at];
+						else
+						{
+							s.text += QChar(got.mid(at + 1, 2).toInt(nullptr, 16));
+							at += 2;
+						}
+					while (s.text.endsWith(QLatin1Char(' ')))
+						s.text.chop(1);
+					break;
+				default: break;
+				}
+			}
+			if (s.kind == SceneStep::Animate)
+			{
+				s.b = 1;
+				good &= !Scenes::animationName(s.a).isEmpty();
+			}
+			if (s.kind == SceneStep::CameraTo || s.kind == SceneStep::CameraOn)
+				s.a = 2;	// the game's routine takes this long, whatever it is given
+			if (!good)
+				continue;
+			out.known = true;
+			return out;
+		}
+		Read out;
+		out.step.kind = SceneStep::Code;
+		out.step.text = code;
+		return out;
+	}
+
+	// The code of a step: was, where the step came from, with only what is said otherwise now; or new.
+	QString write(const SceneStep &s, const QString &was, QString *error) const
+	{
+		if (!was.isEmpty())
+		{
+			const Read old = read(was);
+			if (old.step == s)
+				return was;
+			if (old.known && old.step.kind == s.kind)
+			{
+				QString code = was;
+				const QString who = someoneText(s), before = someoneText(old.step);
+				for (int k = int(old.places.size()) - 1; k >= 0; k--)
+				{
+					const Read::Place &p = old.places[k];
+					QString now;
+					switch (p.what)
+					{
+					case 'p': now = s.wait == old.step.wait ? QString() : s.wait ? QStringLiteral("await ") : QStringLiteral("temp = "); break;
+					case 'x': now = s.x == old.step.x ? QString() : QString::number(s.x); break;
+					case 'y': now = s.y == old.step.y ? QString() : QString::number(s.y); break;
+					case 'z': now = s.z == old.step.z ? QString() : QString::number(s.z); break;
+					case 'm': now = s.map == old.step.map ? QString() : mapText(s); break;
+					case 'a': now = s.a == old.step.a ? QString() : QString::number(s.a); break;
+					case 'b': now = s.b == old.step.b ? QString() : QString::number(s.b); break;
+					case '6': now = s.a == old.step.a ? QString() : QString::number(s.a * 6); break;
+					case 'd': now = s.a == old.step.a && s.b == old.step.b ? QString() : directionText(s); break;
+					case 'c': now = QString::number(s.who); break;
+					case 'f': now = s.a ? QStringLiteral("White") : QStringLiteral("Black"); break;
+					case 't':
+						if (s.text != old.step.text)
+						{
+							const QString said = quoted(s.text), had = code.mid(p.at, p.size);
+							int space = 0;
+							while (space < had.size() && had[had.size() - 1 - space] == QLatin1Char(' '))
+								space++;
+							now = said.mid(1, said.size() - 2) + QString(space, QLatin1Char(' '));
+						}
+						break;
+					default: break;
+					}
+					if (!now.isEmpty())
+						code.replace(p.at, p.size, now);
+				}
+				if (who != before)
+					code.replace(before, who);
+				if (read(code).step == s)
+					return code;
+			}
+		}
+		return fresh(s, error);
+	}
+
+	const Library lib;
+
+private:
+	struct Form
+	{
+		SceneStep::Kind kind;
+		QRegularExpression pattern;
+		const char *places;
+	};
+	QVector<Form> forms_;
+
+	static QString someoneText(const SceneStep &s) { return s.who >= 0 ? QStringLiteral("&(%1)").arg(s.who) : s.by; }
+	static QString mapText(const SceneStep &s) { return s.map >= 0 ? QString::number(s.map) : QStringLiteral("Npc::getMap(%1)").arg(someoneText(s)); }
+	static QString directionText(const SceneStep &s)
+	{
+		return s.a >= 0 ? QString::number(s.a & 7) : QStringLiteral("Item::getDirToItem(%1, %2)").arg(someoneText(s)).arg(s.b);
+	}
+
+	QString fresh(const SceneStep &s, QString *error) const
+	{
+		const QString who = someoneText(s), start = s.wait ? QStringLiteral("await ") : QStringLiteral("temp = ");
+		auto call = [&](const QString &routine, const QString &arguments) {
+			if (routine.isEmpty())
+				*error = QObject::tr("this game's usecode has no routine for that where the game has it; write it as a Usecode step");
+			return QStringLiteral("spawn %1(%2);").arg(routine, arguments);
+		};
+		switch (s.kind)
+		{
+		case SceneStep::Walk: return start + QStringLiteral("Npc::pathfind(%1, %2, %3, %4, 5);").arg(who).arg(s.x).arg(s.y).arg(s.z);
+		case SceneStep::Place: return QStringLiteral("Npc::teleport(%1, %2, %3, %4, %5);").arg(who).arg(s.x).arg(s.y).arg(s.z).arg(mapText(s));
+		case SceneStep::Turn: return start + call(lib.turn, QStringLiteral("%1, %2, 0, 6").arg(who, directionText(s)));
+		case SceneStep::Animate: return start + call(lib.animate, QStringLiteral("%1, %2, Npc::getDir(%1)").arg(who).arg(s.a));
+		case SceneStep::Say: return start + QStringLiteral("Item::bark(%1, (ptr)%2);").arg(who, quoted(s.text));
+		case SceneStep::Wait: return QStringLiteral("await ") + call(lib.wait, QStringLiteral("0, %1").arg(s.a * 6));
+		case SceneStep::CameraTo: return start + call(lib.scroll, QStringLiteral("0, %1, %2, %3, 20").arg(s.x).arg(s.y).arg(s.z));
+		case SceneStep::CameraOn:
+			return QStringLiteral("await ") + call(lib.scroll, QStringLiteral("0, Item::getX(%1), Item::getY(%1), Item::getZ(%1) + 20, 20").arg(who))
+				+ QStringLiteral("\nCamera::setCenterOn(%1);").arg(s.who);
+		case SceneStep::FadeOut: return s.a ? QStringLiteral("await FadeToWhite();") : QStringLiteral("await FadeToBlack();");
+		case SceneStep::FadeIn: return s.a ? QStringLiteral("await FadeFromWhite();") : QStringLiteral("await FadeFromBlack();");
+		case SceneStep::Music: return QStringLiteral("playMusic(%1);").arg(s.a);
+		case SceneStep::Sound: return QStringLiteral("playSFX(%1);").arg(s.a);
+		case SceneStep::SetFlag: return QStringLiteral("flag[%1] = %2;").arg(s.a).arg(s.b ? 1 : 0);
+		case SceneStep::Code: return s.text;
+		case SceneStep::KindCount: break;
+		}
+		return QString();
+	}
+};
+
+bool declares(const QString &line)
+{
+	static const QRegularExpression form(QStringLiteral("^(frame|(own(<\\d>)? )?(byte|int|long|string|strings|list<\\d+>|bytes<\\d+>)) \\w+(, \\w+)*;$"));
+	return form.match(line).hasMatch();
+}
+
+// The routine's lines, without the space before them; how many blocks each is in.
+QStringList linesOf(const Usecode &u, int classId, int start, QString *name, QVector<int> *depth, QString *error)
+{
+	QVector<Ucdecomp::Routine> all;
+	if (!u.hasClass(classId) || !Ucdecomp::decompile(u.record(classId), classId, &all, error))
+		return QStringList();
+	for (const Ucdecomp::Routine &r : all)
+	{
+		if (r.start != start)
+			continue;
+		if (!r.lifted)
+		{
+			fail(error, QObject::tr("%1 is only shown as assembly (%2)").arg(r.name, r.why));
+			return QStringList();
+		}
+		if (name)
+			*name = r.name;
+		QStringList out = r.text.isEmpty() ? QStringList() : r.text.split(QLatin1Char('\n'));
+		for (QString &l : out)
+		{
+			int space = 0;
+			while (space < l.size() && l[space] == QLatin1Char(' '))
+				space++;
+			if (depth)
+				depth->append(std::max(0, space / 4 - 1));
+			l = l.mid(space);
+		}
+		return out;
+	}
+	fail(error, QObject::tr("class %1 has no routine at %2").arg(classId).arg(start, 4, 16, QLatin1Char('0')));
+	return QStringList();
+}
+
+QVector<SceneStep> stepsOf(const Reader &reader, const QStringList &lines, const QVector<int> &depth)
+{
+	QVector<SceneStep> out;
+	int k = 0;
+	while (k < lines.size() && declares(lines[k]))
+		k++;
+	while (k < lines.size())
+	{
+		Read r;
+		int took = 2;
+		if (k + 1 < lines.size() && lines[k + 1].startsWith(QLatin1String("Camera::setCenterOn(")))
+			r = reader.read(lines[k] + QLatin1Char('\n') + lines[k + 1]);
+		if (!r.known)
+		{
+			r = reader.read(lines[k]);
+			took = 1;
+		}
+		r.step.from = k;
+		r.step.lines = took;
+		r.step.depth = depth[k];
+		out << r.step;
+		k += took;
+	}
+	return out;
+}
+
+}
+
+QVector<Played> played(const Usecode &u, int classId)
+{
+	QVector<Played> out;
+	QVector<Ucdecomp::Routine> all;
+	// Most classes take no control from anyone: that is told from the text of one, once.
+	if (!u.hasClass(classId) || !Ucdecomp::decompile(u.record(classId), classId, &all, nullptr))
+		return out;
+	std::unique_ptr<Reader> reader;
+	for (const Ucdecomp::Routine &r : std::as_const(all))
+	{
+		if (!r.lifted || !r.text.contains(QLatin1String("setAvatarInStasis(1);")))
+			continue;
+		if (!reader)
+			reader = std::make_unique<Reader>(u);
+		int does = 0;
+		for (const QString &l : r.text.split(QLatin1Char('\n')))
+		{
+			const Read got = reader->read(l.trimmed());
+			does += got.known && got.step.kind != SceneStep::SetFlag;
+		}
+		if (does >= 3)
+			out.append({classId, r.start, int(&r - all.constData()), r.name});
+	}
+	return out;
+}
+
+bool open(const Usecode &u, int classId, int start, Scene *out, QString *error)
+{
+	*out = Scene();
+	QString name;
+	QVector<int> depth;
+	const QStringList lines = linesOf(u, classId, start, &name, &depth, error);
+	if (lines.isEmpty())
+		return false;
+	out->classId = classId;
+	out->routine = start;
+	out->name = u.className(classId);
+	out->steps = stepsOf(Reader(u), lines, depth);
+	return true;
+}
+
+bool says(const SceneStep &step)
+{
+	if (step.kind != SceneStep::Code)
+		return true;
+	for (const QString &l : step.text.split(QLatin1Char('\n')))
+		if (!Ucparse::withoutComment(l).trimmed().isEmpty())
+			return true;
+	return false;
+}
+
+bool put(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArray *file, UcNotes *after, QString *error, int *step)
+{
+	*step = -1;
+	const QStringList plain = linesOf(u, scene.classId, scene.routine, nullptr, nullptr, error);
+	const QString text = notes.show(u, scene.classId, {}, error);
+	QVector<Uclink::Section> sections;
+	QVector<Uclink::Problem> problems;
+	if (plain.isEmpty() || text.isEmpty() || !Uclink::cut(text, scene.classId, &sections, &problems))
+		return false;
+	const Uclink::Section *mine = nullptr;
+	for (const Uclink::Section &s : sections)
+		if (s.start == scene.routine)
+			mine = &s;
+	if (!mine)
+		return fail(error, QObject::tr("the routine is not in its class's text"));
+	// The text as it is shown, with names and comments: for each line of code, the lines that end with it.
+	QVector<QStringList> shown;
+	QStringList above;
+	for (const QString &l : mine->body)
+	{
+		above << l;
+		if (!Ucparse::withoutComment(l).trimmed().isEmpty())
+		{
+			shown << above;
+			above.clear();
+		}
+	}
+	if (shown.size() != plain.size())
+		return fail(error, QObject::tr("the routine's comments could not be told from its code"));
+
+	const Reader reader(u);
+	static const QRegularExpression variable(QStringLiteral("\\b(local|arg)_\\d+\\b"));
+	auto named = [&](const QString &code) {
+		QString out;
+		int done = 0;
+		for (auto it = variable.globalMatch(code); it.hasNext();)
+		{
+			const auto m = it.next();
+			const QString n = notes.varName(scene.classId, scene.routine, m.captured());
+			out += code.mid(done, m.capturedStart() - done) + (n.isEmpty() ? m.captured() : n);
+			done = int(m.capturedEnd());
+		}
+		return out + code.mid(done);
+	};
+	QStringList body;
+	int head = 0;
+	while (head < plain.size() && declares(plain[head]))
+		body += shown[head++];
+	QVector<int> lines;	// of the body, from 0: where each step starts
+	QSet<int> used;
+	for (int k = 0; k < scene.steps.size(); k++)
+	{
+		const SceneStep &s = scene.steps[k];
+		const bool had = s.from >= head && s.lines > 0 && s.from + s.lines <= plain.size();
+		const QString was = had ? plain.mid(s.from, s.lines).join(QLatin1Char('\n')) : QString();
+		QString why;
+		const QString code = reader.write(s, was, &why);
+		if (!why.isEmpty())
+		{
+			*step = k;
+			return fail(error, why);
+		}
+		lines << int(body.size());
+		if (!says(s))
+			continue;
+		const bool first = had && !used.contains(s.from);
+		used.insert(had ? s.from : -1);
+		const QString space(4 * (s.depth + 1), QLatin1Char(' '));
+		if (code == was && first)
+			for (int l = 0; l < s.lines; l++)
+				body += shown[s.from + l];
+		else
+		{
+			if (first)
+				body += shown[s.from].mid(0, shown[s.from].size() - 1);
+			for (const QString &l : named(code).split(QLatin1Char('\n')))
+				body << space + l;
+			// The comment that was beside it.
+			const QString last = first ? shown[s.from].last() : QString();
+			if (const QString beside = last.mid(Ucparse::withoutComment(last).size()); !beside.isEmpty())
+				body.last() += QStringLiteral("    ") + beside;
+		}
+	}
+	lines << int(body.size());
+	body += above;
+
+	QStringList all = text.split(QLatin1Char('\n'));
+	const int from = mine->line;	// its heading is this line, counted from 1
+	all = all.mid(0, from) + body + all.mid(from + mine->body.size());
+	Uclink::Result r;
+	UcNotes::Reading reading;
+	if (notes.read(u, scene.classId, all.join(QLatin1Char('\n')), &reading, &problems))
+		Uclink::apply(u, scene.classId, reading.plain, &r, &problems);
+	if (!problems.isEmpty())
+	{
+		const Uclink::Problem &p = problems.first();
+		for (int k = 0; k + 1 < lines.size(); k++)
+			if (p.line - from - 1 >= lines[k] && p.line - from - 1 < lines[k + 1])
+				*step = k;
+		return fail(error, notes.named(p.text, scene.classId, p.line, reading));
+	}
+	Usecode made;
+	if (!made.setData(r.file, error))
+		return false;
+	*after = notes.settle(u, made, scene.classId, reading);
+	*file = r.file;
+	return true;
 }
 
 }

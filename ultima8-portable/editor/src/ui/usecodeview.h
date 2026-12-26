@@ -39,6 +39,10 @@ public:
 	void itemsChanged() { usersStale_ = true; }
 	// Shows a class, at an event's routine (or at an offset in its code); -1 for the top.
 	void showClass(int classId, int event = -1, int offset = -1);
+	// Makes a class where there is none and shows its source; false, and why, when it cannot be.
+	bool addClass(int classId, const QString &name, int event, QString *error);
+	// Asks which class, its name and its first event (classId: the one to begin with).
+	void askNewClass(int classId);
 	int currentClass() const { return class_; }
 	QTextBrowser *listing() const { return listing_; }
 	UsecodeGraph *graph() const { return graph_; }
@@ -68,6 +72,7 @@ private:
 	QString routineTitle(int classId, int start) const;
 
 	const World *world_ = nullptr;
+	Editor *editor_ = nullptr;
 	int class_ = -1;
 	QHash<int, QVector<QPair<int, int>>> users_;	// class: the (map, item) pairs that run it
 	bool usersStale_ = true;

@@ -621,6 +621,11 @@ routine</code>, and cannot be changed here.</li>
 and a class can have 64K. A saved game remembers scripts that were running by their place in the
 code, so after changing usecode it is safest to start a new game; an older save may go wrong
 if a changed class was running in it.</p>
+<h3>A new class</h3>
+<p>A shape, character or usecode egg without usecode can be given some: <b>New Class...</b> under the list, or an item's
+<b>Usecode</b> button and then <b>Give it a class</b>. Choose its number (a shape's class has the shape's number), a name of up to 8
+letters, and the first event it answers. It begins with an empty routine for that event, open in Source; other events are more
+routines, named after them. Every item of that shape runs it. A mod carries the class whole.</p>
 <h3>Names and comments</h3>
 <p>Put the cursor on a variable, a routine or a flag and press <b>F2</b> (or <b>Name...</b>) to name it:</p>
 <ul>
@@ -666,7 +671,15 @@ with <b>Usecode</b>. The steps are kept in <code>EUSECODE.notes.json</code>: wit
 still plays but cannot be changed as steps. A scene changed in Source is made again from its steps, after
 asking, when you next change it here.</p>
 <p>To start a scene from other usecode, such as a conversation, write <code>temp = spawn 1164::0080(arg_6);</code>
-with the scene's class number; its start is always at 0080. The game's own scenes cannot be opened as steps.</p>
+with the scene's class number; its start is always at 0080.</p>
+<h4>The game's own scenes</h4>
+<p>Below your scenes the list has <b>the game's own</b>: the routines that take the control from the player and do at least
+three things a step can do. Such a routine opens line by line. A line that walks, turns, speaks, waits, fades and so on is
+that step, with its form; any other line, <code>if (...) {</code> and <code>}</code> among them, is shown as its usecode and
+can be changed as text. A change is made in that line only: the rest of the routine, its names and its comments stay. Steps
+can be added, moved and removed here too, and undone; take out an <code>if</code> and its <code>}</code> together. Who acts can be
+<i>known when it plays</i>, such as <code>arg_6</code>, the item the routine runs for. These scenes have no egg or
+<i>Plays once</i> of their own: when they play is in their usecode.</p>
 <h3>The machine</h3>
 <p>The usecode is a stack machine: values are pushed, operations take them off and push their
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push

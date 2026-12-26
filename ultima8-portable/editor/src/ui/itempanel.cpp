@@ -102,7 +102,7 @@ ItemPanel::ItemPanel(QWidget *parent) : QWidget(parent)
 	buttons->addWidget(follow_);
 	buttons->addWidget(findButton_);
 	usecode_ = new QPushButton(tr("Usecode"));
-	usecode_->setToolTip(tr("The usecode class this item runs, in the Usecode tab"));
+	usecode_->setToolTip(tr("The usecode class this item runs, in the Usecode tab; one can be made there if it has none"));
 	connect(usecode_, &QPushButton::clicked, this, [this] {
 		if (world_ && item_ >= 0)
 			emit showUsecode(world_->classOf(world_->map(map_).items[item_]), -1);
@@ -365,7 +365,7 @@ void ItemPanel::fillDetails()
 	QString clsName = world->usecode().className(cls);
 	row(s, tr("Class"), clsName.isEmpty() ? QString::number(cls) : QStringLiteral("%1 (%2)").arg(clsName).arg(cls));
 	row(s, tr("Has code"), world->usecode().hasClass(cls) ? tr("yes") : tr("no"));
-	usecode_->setEnabled(world->usecode().hasClass(cls));
+	usecode_->setEnabled(true);
 	// Each event the class handles leads to its routine.
 	for (int e = 0; e < Ucode::EventCount; e++)
 		if (world->usecode().eventOffset(cls, e))

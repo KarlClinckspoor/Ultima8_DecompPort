@@ -188,6 +188,42 @@ QByteArray blankClass(const Usecode &u, int classId, const QString &name, QStrin
 	return Language::replaceUsecodeClasses(base, {{classId, record}}, error);
 }
 
+QString whyNotName(const Usecode &u, int classId, const QString &name)
+{
+	static const QRegularExpression form(QStringLiteral("^[A-Za-z][A-Za-z0-9_]{0,7}$"));
+	if (!form.match(name).hasMatch())
+		return QObject::tr("The name is a letter, then up to 7 letters, digits or _.");
+	for (int k = 0; k < u.classCount(); k++)
+		if (k != classId && u.className(k).compare(name, Qt::CaseInsensitive) == 0)
+			return QObject::tr("Class %1 has that name.").arg(k);
+	return QString();
+}
+
+QByteArray newClass(const Usecode &u, int classId, const QString &name, int event, QString *error)
+{
+	auto no = [&](const QString &why) {
+		if (error)
+			*error = why;
+		return QByteArray();
+	};
+	if (u.hasClass(classId))
+		return no(QObject::tr("Class %1 has code already.").arg(classId));
+	if (const QString why = whyNotName(u, classId, name); !why.isEmpty())
+		return no(why);
+	if (Ucode::eventName(event).isEmpty())
+		return no(QObject::tr("The game sends no event %1.").arg(event));
+	const QByteArray blank = blankClass(u, classId, name, error);
+	Usecode with;
+	if (blank.isEmpty() || !with.setData(blank, error))
+		return QByteArray();
+	Result r;
+	QVector<Problem> problems;
+	const QString text = QStringLiteral("class %1 %2\n\nroutine %3 {\n    long arg_6;\n}\n").arg(classId).arg(name, Ucode::eventName(event));
+	if (!apply(with, classId, text, &r, &problems))
+		return no(problems.value(0).text);
+	return r.file;
+}
+
 QVector<int> routines(const QByteArray &record)
 {
 	QVector<int> out;

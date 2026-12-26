@@ -2,6 +2,11 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QHBoxLayout>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -20,7 +25,9 @@
 
 #include "data/disasm.h"
 #include "data/ucode.h"
+#include "data/uclink.h"
 #include "data/world.h"
+#include "ui/edits.h"
 #include "ui/names.h"
 #include "ui/usecodegraph.h"
 #include "ui/usecodesource.h"
@@ -61,6 +68,10 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	lv->setContentsMargins(0, 0, 0, 0);
 	lv->addWidget(find_);
 	lv->addWidget(classes_, 1);
+	auto *add = new QPushButton(tr("New Class..."));
+	add->setToolTip(tr("Usecode for a shape, a character or a usecode egg that has none"));
+	lv->addWidget(add);
+	connect(add, &QPushButton::clicked, this, [this] { askNewClass(world_ && class_ >= 0 && !world_->usecode().hasClass(class_) ? class_ : -1); });
 
 	title_ = new QLabel;
 	title_->setWordWrap(true);
@@ -167,6 +178,7 @@ void UsecodeView::setWorld(const World *world)
 
 void UsecodeView::setEditor(Editor *editor)
 {
+	editor_ = editor;
 	source_->setEditor(editor);
 }
 
@@ -367,7 +379,7 @@ void UsecodeView::showClass(int classId, int event, int offset)
 		QVector<Ucode::Line> lines;
 		QString error;
 		QString html = QStringLiteral("<html><body style='white-space:pre'>");
-		if (!Ucode::disassemble(u, classId, &lines, &error))
+		if (u.hasClass(classId) && !Ucode::disassemble(u, classId, &lines, &error))
 			html += esc(error);
 		lines_ = lines;
 		routines_->clear();
@@ -417,7 +429,8 @@ void UsecodeView::showClass(int classId, int event, int offset)
 		title_->setText(QStringLiteral("<b>%1</b> &mdash; %2<br>%3")
 			.arg(esc(name.isEmpty() ? tr("class %1").arg(classId) : QStringLiteral("%1 (%2)").arg(name).arg(classId)),
 				esc(classRole(*world_, classId)),
-				events.isEmpty() ? tr("No events.") : tr("Events: %1").arg(events.join(QStringLiteral(", ")))));
+				!u.hasClass(classId) && classId > 0 && classId < u.classCount() ? tr("It has no code. <a href='new:%1'>Give it a class...</a>").arg(classId)
+				: events.isEmpty() ? tr("No events.") : tr("Events: %1").arg(events.join(QStringLiteral(", ")))));
 
 		items_->clear();
 		QList<QTreeWidgetItem *> rows;
@@ -458,6 +471,74 @@ void UsecodeView::showClass(int classId, int event, int offset)
 	goTo(event, offset);
 }
 
+bool UsecodeView::addClass(int classId, const QString &name, int event, QString *error)
+{
+	if (!world_ || !editor_ || !leaveSource())
+		return false;
+	const QByteArray file = Uclink::newClass(world_->usecode(), classId, name.trimmed().toUpper(), event, error);
+	if (file.isEmpty() || !editor_->editUsecode(classId, file, tr("New class %1 (%2)").arg(name.trimmed().toUpper()).arg(classId)))
+		return false;
+	showClass(classId, event);
+	setSourceMode(true);
+	return true;
+}
+
+void UsecodeView::askNewClass(int classId)
+{
+	if (!world_)
+		return;
+	const Usecode &u = world_->usecode();
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("New Class"));
+	auto *f = new QFormLayout(&dialog);
+	auto *number = new QSpinBox;
+	number->setRange(1, u.classCount() - 1);
+	auto *role = new QLabel;
+	role->setWordWrap(true);
+	role->setMinimumWidth(320);
+	auto *name = new QLineEdit;
+	name->setMaxLength(8);
+	auto *event = new QComboBox;
+	for (int e = 0; e < Ucode::EventCount; e++)
+		if (!Ucode::eventName(e).isEmpty())
+			event->addItem(Ucode::eventName(e), e);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	f->addRow(tr("Class"), number);
+	f->addRow(role);
+	f->addRow(tr("Name"), name);
+	f->addRow(tr("First event"), event);
+	f->addRow(buttons);
+	number->setToolTip(tr("A shape's class has the shape's number; a character's is %1 more than its own, a usecode egg's %2 more than its quality")
+		.arg(NpcClassBase).arg(UsecodeEggClassBase));
+	event->setToolTip(tr("What it answers first. More are added in its source, a routine each"));
+	auto look = [&] {
+		const int c = number->value();
+		const bool has = u.hasClass(c);
+		role->setText(has ? tr("This is %1. It has code already: %2.").arg(classRole(*world_, c), u.className(c)) : tr("This is %1.").arg(classRole(*world_, c)));
+		buttons->button(QDialogButtonBox::Ok)->setEnabled(!has);
+		if (!name->isModified())
+			name->setText(!u.className(c).isEmpty() ? u.className(c) : c >= UsecodeEggClassBase ? QStringLiteral("EGG%1").arg(c - UsecodeEggClassBase)
+				: c >= NpcClassBase ? QStringLiteral("NPC%1").arg(c - NpcClassBase) : QStringLiteral("SHAPE%1").arg(c));
+		event->setCurrentIndex(event->findData(c >= UsecodeEggClassBase ? 7 : 1));
+	};
+	connect(number, &QSpinBox::valueChanged, &dialog, look);
+	if (classId < 0)
+		for (classId = 1; classId + 1 < u.classCount() && u.hasClass(classId); )
+			classId++;
+	number->setValue(classId);
+	look();
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+		QString error;
+		const int c = number->value();
+		if (addClass(c, name->text(), event->currentData().toInt(), &error))
+			dialog.accept();
+		else if (!error.isEmpty())
+			QMessageBox::warning(&dialog, tr("New Class"), error);
+	});
+	dialog.exec();
+}
+
 QString UsecodeView::routineTitle(int classId, int start) const
 {
 	const QString name = world_->ucNotes().routineName(classId, start);
@@ -480,7 +561,9 @@ void UsecodeView::openLink(const QUrl &url)
 {
 	const QString s = url.toString();
 	const QStringList parts = s.split(QLatin1Char(':'));
-	if (parts.size() >= 2 && parts[0] == QLatin1String("go"))
+	if (parts.size() >= 2 && parts[0] == QLatin1String("new"))
+		askNewClass(parts[1].toInt());
+	else if (parts.size() >= 2 && parts[0] == QLatin1String("go"))
 		goTo(-1, parts[1].toInt());
 	else if (parts.size() >= 3 && parts[0] == QLatin1String("class"))
 		showClass(parts[1].toInt(), -1, parts[2].toInt());

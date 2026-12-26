@@ -44,6 +44,8 @@ public:
 	const Scene &scene() const { return scene_; }
 	int step() const;
 	void showScene(int classId, int step = 0);
+	// One of the game's own, by where its routine starts.
+	void showPlayed(int classId, int start, int step = 0);
 	// A new scene in the first free class; its class, or -1.
 	int newScene();
 	void deleteScene();
@@ -66,6 +68,7 @@ signals:
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;
+	void showEvent(QShowEvent *e) override;
 
 private:
 	const World *world() const;
@@ -77,6 +80,9 @@ private:
 	void showState();
 	void changed(const QString &what, const std::function<void(SceneStep &)> &change);
 	QString who(int npc) const;
+	QString who(const SceneStep &s) const { return s.who >= 0 ? who(s.who) : s.by; }
+	void present(int step);
+	bool own() const { return scene_.routine >= 0; }
 	QComboBox *whoBox(int now, const std::function<void(SceneStep &, int)> &set);
 	QSpinBox *number(int now, int min, int max, const std::function<void(SceneStep &, int)> &set);
 	// The map the scene plays on, as far as is known: its egg's, or where the Avatar was placed.
@@ -91,6 +97,9 @@ private:
 	bool byHand_ = false;	// its class was changed in Source
 	int badStep_ = -1;
 	QString problem_;
+	int nth_ = -1;		// of the game's own scene shown
+	// The game's own scenes of each class, and the class they were found in.
+	QMap<int, QPair<QByteArray, QVector<Scenes::Played>>> played_;
 	QMap<int, int> cast_;	// characters and their maps
 	QMap<int, QString> names_;
 	bool castStale_ = true;
@@ -111,4 +120,6 @@ private:
 	QPlainTextEdit *text_ = nullptr;
 	QLabel *state_;
 	QPushButton *goEgg_;
+	QPushButton *putEgg_;
+	QWidget *when_;		// name and conditions: only of the editor's scenes
 };
