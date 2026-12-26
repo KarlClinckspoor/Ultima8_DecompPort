@@ -222,7 +222,7 @@ int main(int argc, char **argv)
 	QCommandLineOption size("size", "The window's size.", "wxh");
 	QCommandLineOption shot("shot", "Save the window to this PNG, then quit.", "file");
 	QCommandLineOption graph("graph", "Show the transitions tab.");
-	QCommandLineOption tab("tab", "Show a tab: map, transitions, data, flags or usecode.", "name");
+	QCommandLineOption tab("tab", "Show a tab: map, transitions, data, flags, usecode, scenes, voices or films.", "name");
 	QCommandLineOption usecodeClass("class", "Show this usecode class in the Usecode tab.", "n");
 	QCommandLineOption codeGraph("code-graph", "With --class: show it as a graph, at this event.", "event");
 	QCommandLineOption noEggs("no-eggs", "Start with eggs hidden.");

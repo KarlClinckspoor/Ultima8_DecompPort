@@ -133,6 +133,7 @@ printed, and nothing is changed), and 2 when a file cannot be read or written.
 | Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it |
 | Names of maps, shapes and flags, and notes on flags | `u8edit-names.json` in the game's folder | the game does not read it |
 | Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`; the game's own scenes cannot be opened as steps |
+| Recordings of what is said | `SOUND/E<shape>.FLX` | shared by every game; a new file for a shape without one, which the game finds by itself |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
@@ -295,6 +296,15 @@ when they differ from the original ones.
   flag under the cursor everywhere it is used; names and comments are kept beside the usecode, in
   `EUSECODE.notes.json`. The manual has the language. The Item
   window's Usecode button, and its Details rows for each event, open an item's class there.
+- **Voices** (View > Voices, Ctrl+Shift+O): what each character says, which of it is recorded and for how long. Listen,
+  save a recording as a WAV, put a WAV in for a line (new, or in place of the one there), or take one out, which shows
+  the line as text again. Someone without a voice gets one with the first recording. The game does the rest: it needs
+  no change in the program, so voices go in a `.u8mod` like anything else. Any plain WAV will do; it is made mono, 11,111
+  samples a second and 8 bits, as the game's own are, and packed as they are. Playing uses what the computer has
+  (Windows itself, `afplay`, or `pw-play`, `paplay`, `aplay`, `ffplay` or `play`).
+- **Films** (View > Films, Ctrl+Shift+I): the opening and the ending, played with their speech, stopped, and looked through
+  picture by picture, with a list of what happens when. A picture can be saved as a PNG and what is said as a WAV. To look
+  at only: they are not changed.
 - **Flags** (View > Flags, Ctrl+L): every global flag the usecode reads or writes (445 of
   them), with its value in the open saved game, the classes that read and write it, and a name
   and notes of your own (saved in `u8edit-names.json` too; a few the editor knows
@@ -314,10 +324,10 @@ when they differ from the original ones.
   each item in plain words, and every field in the Item window has a tooltip.
 - **Game > Check the Mod** (Ctrl+K) lists what would go wrong in the game, errors first: too many items on a
   map, items the game drops when it loads the map, eggs that lead nowhere or run nothing, globs and pictures that are not there, monster eggs that make
-  nothing, locked doors without a key, scenes nothing starts. What the original game has too (from the `.orig`
+  nothing, locked doors without a key, scenes nothing starts, lines whose end is lost because only the beginning is recorded. What the original game has too (from the `.orig`
   files) is left out unless asked for. Double-click a line to go there.
 - **Game > What Changed** lists what differs from the original game (the `.orig` files), map by map: items new,
-  changed and gone, characters, globs, usecode routines, shapes, statistics, flags, names. Double-click a line to go there.
+  changed and gone, characters, globs, usecode routines, shapes, statistics, flags, recordings, names. Double-click a line to go there.
 - **Mods**: **Game > Export the Mod** writes those changes to one file (`.u8mod`), and **Game > Apply a Mod** puts
   one on another copy of the game, as work to look at and save. See [Mods](#mods).
 - **Changes made by another program**: when one of the open files changes on the disk (another editor, the
@@ -347,6 +357,9 @@ Applying one checks that each record is as the mod expects it, by its SHA-1:
   flags or numbers of a shape in `TYPEFLAG.DAT`, other bytes of `U8.EXE`, `NPCDATA.DAT` and `FLAG.DAT`. This goes by
   the `.orig` file; without one, by what the mod says was there: an item is looked for wherever it is now in
   the map, and bytes must be as they were. A glob or a shape's pictures are one mod's or the other's.
+
+Recordings go by what is said, not by their place in the file: mods that record other lines of one character go
+together, in any order, also where a copy has no voices (a translation).
 
 **Usecode follows the code.** Of a class the game had, a mod has the instructions that changed in each routine, with
 the routine's other instructions, a hash each, as the context (`src/data/ucpatch.h`). Texts, offsets and line

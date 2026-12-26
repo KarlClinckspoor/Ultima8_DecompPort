@@ -46,6 +46,11 @@ folder:
 | `modWindow` | the list leads to its places; a mod exported, applied over unsaved work and with a player's saved game open, refused |
 | `importMap` | a map from another copy of the game with its shapes, glob and usecode, undone, saved and loaded; the same where a mod took the numbers: new ones, and every call still goes to its routine; the window (`U8_IMPORT_SHOT=<file.png>` keeps a picture) |
 | `copyPaste` | items with what they hold to another map, by keys and mouse, cut, undone, saved and loaded; globs keep their places, and come along to another game; characters stay; bad clipboards refused |
+| `keysAndToolbar` | no two actions have one key; a long Undo does not push the toolbar out of the window |
+| `voiceSounds` | every recording read, packed again and read: the same samples; noise at the lengths where the format changes; WAVs; how a line is looked up |
+| `voices` | the Voices tab: a recording replaced, added, removed, a voice for someone without one, undone, checked, listed, recovered, saved, loaded |
+| `voiceMods` | two mods on one voice in either order, a clash, a damaged mod and one that would write elsewhere |
+| `films` | the opening and the ending: timed, drawn the same whichever way they are gone through, their speech, damaged files |
 | `usecodeSourcePage` | the Source page: check, apply, undo, a save with a mistake in the text |
 
 `U8_INVENTORY_OUT=<file>` makes `inventory` write its saved game, and `U8_INVENTORY_SHOT=<file.png>` a picture of the
@@ -53,6 +58,8 @@ window.
 
 `U8_MOD_OUT=<file>` makes `modFile` write its mod, and `U8_CHANGES_SHOT=<file.png>` makes `modWindow` save a picture of the
 list.
+
+`U8_VOICES_SHOT=<file.png>` makes `voices` save a picture of its tab, and `U8_FILM_SHOT` does it for `films`.
 
 `U8_SCENE_SHOT=<file.png>` makes `scenes` save a picture of its tab.
 

@@ -1,6 +1,7 @@
 #include "data/world.h"
 
 #include "data/gamefiles.h"
+#include "data/voices.h"
 
 #include <QDir>
 #include <QFile>
@@ -261,6 +262,15 @@ QHash<QString, QByteArray> World::originals(const QString &dataDir, const QStrin
 		if (!path.isEmpty() && f.open(QIODevice::ReadOnly))
 			out.insert(path, f.readAll());
 	}
+	// The voices. An empty .orig: the game had no such file.
+	if (const QString folder = findEntry(dataDir, "SOUND"); !folder.isEmpty())
+		for (const QString &name : QDir(folder).entryList({QStringLiteral("*.orig")}, QDir::Files))
+		{
+			const QString path = QDir(folder).filePath(name.chopped(5));
+			QFile f(path + QStringLiteral(".orig"));
+			if (!Voices::nameOf(path).isEmpty() && f.open(QIODevice::ReadOnly))
+				out.insert(path, f.size() ? f.readAll() : QByteArray());
+		}
 	// The editor's own files: the game came with none.
 	out.insert(QDir(usecode).filePath(QStringLiteral("EUSECODE.notes.json")), QByteArray());
 	out.insert(QDir(dataDir).filePath(QStringLiteral("u8edit-names.json")), QByteArray());
@@ -314,6 +324,22 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 	animFile_ = readAll(findEntry(staticDir_, "ANIM.DAT"));
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
+	soundDir_ = findEntry(dataDir, "SOUND");
+	voices_.clear();
+	if (!soundDir_.isEmpty())
+	{
+		QStringList paths;
+		for (const QString &name : QDir(soundDir_).entryList(QDir::Files))
+			paths << QDir(soundDir_).filePath(name);
+		for (auto f = recovered_.cbegin(); f != recovered_.cend(); ++f)
+			if (QFileInfo(f.key()).path() == soundDir_ && !paths.contains(f.key()))
+				paths << f.key();
+		for (const QString &path : paths)
+			if (const QString name = Voices::nameOf(path); !name.isEmpty())
+				if (const QByteArray bytes = readAll(path); !bytes.isEmpty())
+					voices_.insert(name, bytes);
+	}
+	voicesSaved_ = voices_;
 	Flex fixed;
 	fixedFile_ = readAll(findEntry(staticDir_, "FIXED.DAT"));
 	if (!fixed.setData(fixedFile_, "FIXED.DAT", error))
@@ -1045,7 +1071,7 @@ bool World::dirty() const
 {
 	return !recovered_.isEmpty() || !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
 		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_
-		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_;
+		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_ || voices_ != voicesSaved_;
 }
 
 int World::flag(int bit, int width) const
@@ -1199,6 +1225,8 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("STATIC/U8SHAPES.FLX");
 	if (globsDirty_)
 		out << QStringLiteral("STATIC/GLOB.FLX");
+	for (const QString &name : changedVoices())
+		out << Voices::fileName(name);
 	if (usecode_.file() != usecodeSaved_)
 		out << QStringLiteral("USECODE/EUSECODE.FLX");
 	if (ucNotes_ != ucNotesSaved_)
@@ -1264,9 +1292,10 @@ QByteArray World::rebuildFlex(const QByteArray &original, const QVector<QByteArr
 bool World::backup(const QString &path, QString *error)
 {
 	const QString orig = path + QStringLiteral(".orig");
-	if (QFile::exists(orig) || !QFile::exists(path))
+	if (QFile::exists(orig) || (!QFile::exists(path) && Voices::nameOf(path).isEmpty()))
 		return true;
-	if (!QFile::copy(path, orig))
+	QFile none(orig);
+	if (QFile::exists(path) ? !QFile::copy(path, orig) : !none.open(QIODevice::WriteOnly))
 	{
 		if (error)
 			*error = QStringLiteral("Cannot keep a copy of %1 as %2").arg(path, orig);
@@ -1408,6 +1437,8 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 		put(findEntry(staticDir_, "U8SHAPES.FLX"), shapes_.shapeFile());
 	if (globsDirty_)
 		put(findEntry(staticDir_, "GLOB.FLX"), globs_.bytes());
+	for (const QString &name : changedVoices())
+		put(filePath(dataDir_, Voices::fileName(name)), voices_.contains(name) ? voices_[name] : Voices::build({}));
 	const bool code = usecode_.file() != usecodeSaved_;
 	if (code)
 		put(usecodePath_, usecode_.file());
@@ -1508,6 +1539,10 @@ bool World::save(QString *error, bool overOthers)
 	flagsDirty_ = false;
 	exe_.saved();
 	typesDirty_ = shapesDirty_ = globsDirty_ = false;
+	for (const QString &name : changedVoices())
+		if (!voices_.contains(name))
+			voices_.insert(name, Voices::build({}));
+	voicesSaved_ = voices_;
 	usecodeSaved_ = usecode_.file();
 	ucNotesSaved_ = ucNotes_;
 	gameNamesSaved_ = *gameNames_;
@@ -1547,6 +1582,26 @@ bool World::putAside(const QString &path, QString *error)
 	if (error)
 		*error = QStringLiteral("Cannot put %1 aside").arg(path);
 	return false;
+}
+
+void World::setVoiceFile(const QString &name, const QByteArray &bytes)
+{
+	if (bytes.isNull())
+		voices_.remove(name);
+	else
+		voices_.insert(name, bytes);
+}
+
+QStringList World::changedVoices() const
+{
+	QStringList out;
+	for (auto v = voices_.cbegin(); v != voices_.cend(); ++v)
+		if (voicesSaved_.value(v.key()) != v.value())
+			out << v.key();
+	for (auto v = voicesSaved_.cbegin(); v != voicesSaved_.cend(); ++v)
+		if (!voices_.contains(v.key()))
+			out << v.key();
+	return out;
 }
 
 bool World::setShapeRecords(const QMap<int, QByteArray> &records)

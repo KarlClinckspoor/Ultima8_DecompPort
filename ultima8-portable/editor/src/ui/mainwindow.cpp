@@ -48,6 +48,7 @@
 #include "ui/changesview.h"
 #include "ui/checkview.h"
 #include "ui/edits.h"
+#include "ui/filmview.h"
 #include "ui/flagsview.h"
 #include "ui/gamedata.h"
 #include "ui/globeditor.h"
@@ -69,6 +70,7 @@
 #include "ui/translatedialog.h"
 #include "ui/usecodesource.h"
 #include "ui/usecodeview.h"
+#include "ui/voicesview.h"
 
 enum { MapColumn, NameColumn, ItemsColumn, ExitsColumn, PeopleColumn };
 
@@ -117,6 +119,11 @@ MainWindow::MainWindow()
 	tabs_->addTab(usecodeView_, tr("Usecode"));
 	scenes_ = new ScenesView(editor_);
 	tabs_->addTab(scenes_, tr("Scenes"));
+	voices_ = new VoicesView(editor_);
+	tabs_->addTab(voices_, tr("Voices"));
+	films_ = new FilmView;
+	tabs_->addTab(films_, tr("Films"));
+	connect(films_, &FilmView::refused, editor_, &Editor::refused);
 	globEditor_ = new GlobEditor(editor_);
 	tabs_->addTab(globEditor_, tr("Glob Editor"));
 	tabs_->setDocumentMode(true);
@@ -214,6 +221,11 @@ MainWindow::MainWindow()
 		usecodeView_->showClass(classId);
 		usecodeView_->setSourceMode(true);
 	});
+	connect(voices_, &VoicesView::showUsecode, this, [this](int classId, int offset) {
+		tabs_->setCurrentWidget(usecodeView_);
+		usecodeView_->showClass(classId, -1, offset);
+	});
+	connect(editor_, &Editor::voicesChanged, this, &MainWindow::updateTitle);
 	connect(shapes_, &ShapeBrowser::propertiesRequested, this, &MainWindow::editShapeProperties);
 	connect(shapes_, &ShapeBrowser::spriteRequested, this, &MainWindow::editSprite);
 	connect(shapes_, &ShapeBrowser::blockChanged, view_, &MapView::setPlaceBlock);
@@ -411,6 +423,7 @@ MainWindow::MainWindow()
 	connect(editor_, &Editor::usecodeChanged, this, [this] {
 		usecodeView_->usecodeChanged();
 		scenes_->reload();
+		voices_->reload();
 		graphStale_ = true;
 		flags_->reload();
 		panel_->refresh();
@@ -464,6 +477,7 @@ MainWindow::~MainWindow()
 	globPicker_->setWorld(nullptr);
 	globEditor_->setWorld(nullptr);
 	scenes_->leave();
+	voices_->reload();
 }
 
 void MainWindow::editShapeProperties(int shape, int frame)
@@ -956,6 +970,11 @@ void MainWindow::buildDocks()
 		}
 		else if (p.item >= 0 && p.map >= 0 && p.item < int(world_->map(p.map).items.size()))
 			goToItem(p.map, p.item, true);
+		else if (!p.voice.isEmpty())
+		{
+			tabs_->setCurrentWidget(voices_);
+			voices_->showVoice(p.voice, p.said);
+		}
 		else if (p.glob >= 0)
 			editGlob(p.glob);
 		else if (p.classId >= 0)
@@ -985,6 +1004,11 @@ void MainWindow::buildDocks()
 			if (c.placed)
 				view_->centerOn(MapRender::toScreen(c.x, c.y, c.z));
 			tabs_->setCurrentIndex(0);
+		}
+		else if (!c.voice.isEmpty())
+		{
+			tabs_->setCurrentWidget(voices_);
+			voices_->showVoice(c.voice, c.said);
 		}
 		else if (c.glob >= 0)
 			editGlob(c.glob);
@@ -1098,7 +1122,7 @@ void MainWindow::buildMenus()
 		return a;
 	};
 	follow_ = check(tr("&Follow the Avatar"), "live/follow");
-	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
 	connect(follow_, &QAction::toggled, this, [this] {
 		followed_ = QPoint(-1, -1);
 		liveMoved();
@@ -1114,6 +1138,10 @@ void MainWindow::buildMenus()
 	undo->setShortcut(QKeySequence::Undo);
 	QAction *redo = editor_->undo()->createRedoAction(this, tr("&Redo"));
 	redo->setShortcut(QKeySequence::Redo);
+	// On the toolbar only the word: what is undone can be long, and pushed the last buttons out of the
+	// window. The tooltip has it whole.
+	undo->setIconText(tr("Undo"));
+	redo->setIconText(tr("Redo"));
 	edit->addAction(undo);
 	edit->addAction(redo);
 	edit->addSeparator();
@@ -1359,6 +1387,8 @@ void MainWindow::buildMenus()
 	entry(viewMenu, tr("&Game Data"), this, [this] { tabs_->setCurrentWidget(gameData_); }, QKeySequence(Qt::CTRL | Qt::Key_G));
 	entry(viewMenu, tr("&Flags"), this, [this] { tabs_->setCurrentWidget(flags_); }, QKeySequence(Qt::CTRL | Qt::Key_L));
 	entry(viewMenu, tr("&Scenes"), this, [this] { tabs_->setCurrentWidget(scenes_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
+	entry(viewMenu, tr("&Voices"), this, [this] { tabs_->setCurrentWidget(voices_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+	entry(viewMenu, tr("Fil&ms"), this, [this] { tabs_->setCurrentWidget(films_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
 	entry(viewMenu, tr("Glob &Editor"), this, [this] {
 		if (const int egg = selectedGlobEgg(); egg >= 0)
 			editGlob(world_->map(view_->mapNumber()).items[egg].quality);
@@ -1509,6 +1539,8 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	itemList_->setWorld(world_.get());
 	usecodeView_->setWorld(world_.get());
 	scenes_->reload();
+	voices_->reload();
+	films_->setGame(world_->dataDir());
 	gameData_->reload();
 	flags_->reload();
 	if (!world_->notes().isEmpty())

@@ -18,6 +18,7 @@
 #include "data/language.h"
 #include "data/uclink.h"
 #include "data/ucpatch.h"
+#include "data/voices.h"
 #include "data/world.h"
 
 namespace Mod
@@ -42,7 +43,7 @@ enum class Kind
 	Cache,		// ITEMCACH.DAT: made again from the maps, or one mod's
 	Save,		// a saved game, of files
 	Notes, Names	// the editor's own
-};
+};	// and the voices: SOUND/E80.FLX, a phrase at a time
 
 struct Place
 {
@@ -68,6 +69,13 @@ template <size_t N> static const Place *placeOf(const Place (&all)[N], const QSt
 		if (path == QLatin1String(p.path))
 			return &p;
 	return nullptr;
+}
+
+// A voice file has no fixed name: one can be made for any shape.
+static bool voicePlace(const QString &path)
+{
+	const QString name = Voices::nameOf(path);
+	return !name.isEmpty() && name.size() <= 5 && path == Voices::fileName(name);
 }
 
 static bool flexKind(Kind k)
@@ -881,6 +889,52 @@ static QJsonObject without(QJsonObject o, const QJsonObject &english)
 	return classes.isEmpty() && records.isEmpty() ? QJsonObject() : o;
 }
 
+// ---- Voices ----
+
+static QHash<QByteArray, QByteArray> recordings(const QVector<Voices::Phrase> &phrases)
+{
+	QHash<QByteArray, QByteArray> out;
+	for (const Voices::Phrase &p : phrases)
+		if (p.recorded() && !out.contains(p.said()))
+			out.insert(p.said(), p.sound);
+	return out;
+}
+
+// What was said with each recording that is not the same: by its text, so that it does not matter which
+// others a copy has, or in what order.
+static QJsonObject voiceChanges(const QString &path, const QByteArray &was, const QByteArray &is, QString *error)
+{
+	QVector<Voices::Phrase> before, after;
+	if (was == is)
+		return {};
+	if ((!was.isNull() && !Voices::read(was, &before, error)) || !Voices::read(is, &after, error))
+		return {};
+	const QHash<QByteArray, QByteArray> a = recordings(before), b = recordings(after);
+	QJsonArray list;
+	auto add = [&](const QByteArray &text, const QByteArray &said) {
+		QJsonObject o{{"text", QString::fromLatin1(text)}};
+		if (a.contains(said))
+			o["was"] = hex(a[said]);
+		if (b.contains(said))
+			o["sound"] = QString::fromLatin1(b[said].toBase64());
+		list.append(o);
+	};
+	QSet<QByteArray> told;
+	for (const Voices::Phrase &p : after)
+		if (p.recorded() && !told.contains(p.said()) && a.value(p.said()) != p.sound)
+		{
+			told.insert(p.said());
+			add(p.text, p.said());
+		}
+	for (const Voices::Phrase &p : before)
+		if (p.recorded() && !told.contains(p.said()) && !b.contains(p.said()))
+		{
+			told.insert(p.said());
+			add(p.text, p.said());
+		}
+	return list.isEmpty() ? QJsonObject() : QJsonObject{{"path", path}, {"voices", list}};
+}
+
 QByteArray make(const World &w, const Info &info, QString *error)
 {
 	QString why;
@@ -943,6 +997,18 @@ QByteArray make(const World &w, const Info &info, QString *error)
 			english = o;
 		else if (p.kind == Kind::Usecode && !o.isEmpty())
 			o = without(o, english);
+		if (!error->isEmpty())
+			return QByteArray();
+		if (!o.isEmpty())
+			files.append(o);
+	}
+	for (const QString &voice : w.voiceFiles())
+	{
+		const QString name = Voices::fileName(voice), path = g.path(name);
+		const QByteArray is = g.now(path);
+		if (is.isNull() || !voicePlace(name))
+			continue;
+		const QJsonObject o = voiceChanges(name, g.original(path), is, error);
 		if (!error->isEmpty())
 			return QByteArray();
 		if (!o.isEmpty())
@@ -1197,6 +1263,49 @@ static QJsonObject joinedNotes(const QJsonObject &mod, const QJsonObject &here, 
 	return out;
 }
 
+// The voice file with the mod's recordings, or null when nothing changed or something is in the way.
+static QByteArray withVoices(const QJsonObject &o, const QByteArray &now, Applied *out)
+{
+	const QString path = o["path"].toString();
+	QVector<Voices::Phrase> phrases;
+	if (QString why; !now.isNull() && !Voices::read(now, &phrases, &why))
+	{
+		out->clashes << QStringLiteral("%1: %2").arg(path, why);
+		return QByteArray();
+	}
+	bool any = false;
+	for (const QJsonValue &v : o["voices"].toArray())
+	{
+		const QByteArray text = v.toObject()["text"].toString().toLatin1();
+		const QByteArray sound = QByteArray::fromBase64(v.toObject()["sound"].toString().toLatin1());
+		const QString was = v.toObject()["was"].toString();
+		const QString what = tr("%1: the recording of \"%2\"").arg(path, Language::fromCp437(text).trimmed());
+		QByteArray samples;
+		// The game stops at a damaged one.
+		if (!Voices::whyNot(text).isEmpty() || (!sound.isEmpty() && !Voices::decode(sound, &samples, nullptr, nullptr)))
+		{
+			out->clashes << tr("%1: the mod is damaged").arg(what);
+			continue;
+		}
+		const int at = Voices::indexOf(phrases, text);
+		const QByteArray here = at >= 0 && phrases[at].recorded() ? phrases[at].sound : QByteArray();
+		if (here == sound)
+			out->there << what;
+		else if (!here.isEmpty() && hex(here) != was)
+			out->clashes << tr("%1: changed in this copy too, in the same place").arg(what);
+		else
+		{
+			if (sound.isEmpty())
+				phrases.remove(at);
+			else
+				Voices::put(&phrases, {text, sound});
+			out->done << what;
+			any = true;
+		}
+	}
+	return any ? Voices::build(phrases) : QByteArray();
+}
+
 bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 {
 	*out = Applied();
@@ -1208,7 +1317,7 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 	for (const QJsonValue &v : all["files"].toArray())
 	{
 		const QString path = v.toObject()["path"].toString();
-		if (!placeOf(places, path) || files.contains(path))
+		if ((!placeOf(places, path) && !voicePlace(path)) || files.contains(path))
 		{
 			if (error)
 				*error = tr("This mod has a file the editor does not know: %1.").arg(path);
@@ -1363,6 +1472,22 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 			}
 		}
 		if (!made.isNull() && made != now)
+			out->files.insert(path, made);
+	}
+	QStringList voices;
+	for (auto f = files.cbegin(); f != files.cend(); ++f)
+		if (voicePlace(f.key()))
+			voices << f.key();
+	voices.sort();
+	for (const QString &name : voices)
+	{
+		if (!w.canHaveVoices())
+		{
+			out->clashes << tr("%1: this copy has no SOUND folder").arg(name);
+			continue;
+		}
+		const QString path = g.path(name);
+		if (const QByteArray made = withVoices(files[name], g.now(path), out); !made.isNull())
 			out->files.insert(path, made);
 	}
 	if (!out->clashes.isEmpty())

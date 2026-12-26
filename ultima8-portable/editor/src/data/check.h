@@ -21,6 +21,8 @@ struct Problem
 	int classId = -1;	// of the usecode
 	int glob = -1;
 	bool scene = false;	// classId is a scene's
+	QString voice;		// a voice file's name (E80), and what is said, as the file or the usecode has it
+	QByteArray said;
 	QString text;
 	// The same problem in another copy of the game (the items' places in their lists may differ).
 	QString key;

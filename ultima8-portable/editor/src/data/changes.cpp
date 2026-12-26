@@ -12,6 +12,8 @@
 
 #include "data/ucdecomp.h"
 #include "data/ucode.h"
+#include "data/language.h"
+#include "data/voices.h"
 #include "data/world.h"
 
 namespace Changes
@@ -437,6 +439,49 @@ static void names(const World &before, const World &now, QVector<Change> *out)
 		add(tr("usecode"), tr("names and comments in the usecode; %1 scenes").arg(now.ucNotes().scenes().size()));
 }
 
+static void voices(const World &before, const World &now, QVector<Change> *out)
+{
+	QStringList names = before.voiceFiles() + now.voiceFiles();
+	names.removeDuplicates();
+	names.sort();
+	auto long_ = [](const QByteArray &sound) {
+		return tr("%1 seconds").arg(double(Voices::samplesIn(sound)) / Voices::Rate, 0, 'f', 1);
+	};
+	for (const QString &name : names)
+	{
+		QVector<Voices::Phrase> a, b;
+		if (before.voiceFile(name) == now.voiceFile(name))
+			continue;
+		if (!before.voiceFile(name).isNull())
+			Voices::read(before.voiceFile(name), &a, nullptr);
+		if (!now.voiceFile(name).isNull())
+			Voices::read(now.voiceFile(name), &b, nullptr);
+		auto add = [&](Change::Kind kind, const QByteArray &text, const QString &how) {
+			const int shape = Voices::shapeOf(name);
+			Change c;
+			c.kind = kind;
+			c.group = tr("Recordings");
+			c.what = QStringLiteral("%1 (%2): %3").arg(name, shape == Voices::NoSpeaker ? tr("the Guardian") : now.usecode().className(shape),
+				Language::fromCp437(text).trimmed());
+			c.text = how;
+			c.voice = name;
+			c.said = text;
+			out->append(c);
+		};
+		for (const Voices::Phrase &p : b)
+		{
+			const int at = Voices::indexOf(a, p.text);
+			const QByteArray was = at < 0 ? QByteArray() : a[at].sound;
+			if (was != p.sound && p.recorded())
+				add(was.size() > 32 ? Change::Changed : Change::Added, p.text, was.size() > 32
+					? tr("%1 → %2").arg(long_(was), long_(p.sound)) : long_(p.sound));
+		}
+		for (const Voices::Phrase &p : a)
+			if (const int at = Voices::indexOf(b, p.text); p.recorded() && (at < 0 || !b[at].recorded()))
+				add(Change::Removed, p.text, long_(p.sound));
+	}
+}
+
 QVector<Change> between(const World &before, const World &now)
 {
 	QVector<Change> out;
@@ -462,6 +507,7 @@ QVector<Change> between(const World &before, const World &now)
 	shapes(before, now, &out);
 	tables(before, now, &out);
 	flags(before, now, &out);
+	voices(before, now, &out);
 	names(before, now, &out);
 	return out;
 }

@@ -44,6 +44,8 @@ class SearchPanel;
 class ShapeBrowser;
 class TransitionGraph;
 class UsecodeView;
+class VoicesView;
+class FilmView;
 
 class MainWindow : public QMainWindow
 {
@@ -81,6 +83,8 @@ public:
 	void editGlob(int glob, int item = -1);
 	GlobEditor *globEditor() const { return globEditor_; }
 	ScenesView *scenesView() const { return scenes_; }
+	VoicesView *voicesView() const { return voices_; }
+	FilmView *filmView() const { return films_; }
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
 	void showManual(const QString &anchor);
@@ -222,6 +226,8 @@ private:
 	GlobEditor *globEditor_ = nullptr;
 	ManualView *manual_ = nullptr;
 	ScenesView *scenes_ = nullptr;
+	VoicesView *voices_ = nullptr;
+	FilmView *films_ = nullptr;
 	std::function<void(const MapItem &)> picked_;	// a click on the map is a place for this, not an item
 	UsecodeView *usecodeView_;
 	QDockWidget *details_;

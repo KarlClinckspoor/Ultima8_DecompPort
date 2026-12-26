@@ -28,6 +28,8 @@ add_library(u8edit_core STATIC
 	src/data/clip.h
 	src/data/disasm.cpp
 	src/data/disasm.h
+	src/data/film.cpp
+	src/data/film.h
 	src/data/flex.cpp
 	src/data/flex.h
 	src/data/gamefiles.cpp
@@ -79,6 +81,8 @@ add_library(u8edit_core STATIC
 	src/data/intrinsics.inc
 	src/data/usecode.cpp
 	src/data/usecode.h
+	src/data/voices.cpp
+	src/data/voices.h
 	src/data/world.cpp
 	src/data/world.h
 	src/ui/changesview.cpp
@@ -115,6 +119,8 @@ add_library(u8edit_core STATIC
 	src/ui/mapview.h
 	src/ui/minimap.cpp
 	src/ui/names.cpp
+	src/ui/player.cpp
+	src/ui/player.h
 	src/ui/names.h
 	src/ui/itemlist.cpp
 	src/ui/itemlist.h
@@ -133,6 +139,10 @@ add_library(u8edit_core STATIC
 	src/ui/shapebrowser.h
 	src/ui/translatedialog.cpp
 	src/ui/translatedialog.h
+	src/ui/filmview.cpp
+	src/ui/filmview.h
+	src/ui/voicesview.cpp
+	src/ui/voicesview.h
 	src/ui/usecodegraph.cpp
 	src/ui/usecodegraph.h
 	src/ui/usecodesource.cpp
@@ -144,6 +154,9 @@ target_include_directories(u8edit_core PUBLIC src)
 # The manual (Help > Manual), built into the program.
 qt_add_resources(u8edit_core manual PREFIX /manual BASE manual FILES manual/manual.html)
 target_link_libraries(u8edit_core PUBLIC Qt6::Widgets Qt6::Network)
+if(WIN32)
+	target_link_libraries(u8edit_core PUBLIC winmm)	# PlaySound (ui/player.cpp)
+endif()
 
 add_executable(u8edit WIN32 MACOSX_BUNDLE src/main.cpp)
 target_link_libraries(u8edit PRIVATE u8edit_core)

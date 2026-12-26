@@ -312,6 +312,25 @@ private:
 	Side before_, after_;
 };
 
+class EditVoices : public QUndoCommand
+{
+public:
+	EditVoices(Editor *e, const QString &name, const QByteArray &after, const QString &text)
+		: QUndoCommand(text), e_(e), name_(name), before_(e->world()->voiceFile(name)), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QByteArray &file)
+	{
+		e_->world()->setVoiceFile(name_, file);
+		e_->notifyVoices(name_);
+	}
+	Editor *e_;
+	QString name_;
+	QByteArray before_, after_;
+};
+
 class EditUsecode : public QUndoCommand
 {
 public:
@@ -1297,6 +1316,19 @@ bool Editor::editUsecode(int classId, const QByteArray &after, const UcNotes &no
 		return false;
 	}
 	undo_.push(new EditUsecode(this, classId, after, notes, what));
+	return true;
+}
+
+bool Editor::editVoices(const QString &name, const QByteArray &after, const QString &what)
+{
+	if (!world_ || after == world_->voiceFile(name))
+		return false;
+	if (!world_->canHaveVoices())
+	{
+		emit refused(tr("The game folder has no SOUND folder."));
+		return false;
+	}
+	undo_.push(new EditVoices(this, name, after, what));
 	return true;
 }
 

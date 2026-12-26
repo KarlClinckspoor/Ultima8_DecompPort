@@ -5,7 +5,9 @@
 
 #include <algorithm>
 
+#include "data/language.h"
 #include "data/scene.h"
+#include "data/voices.h"
 #include "data/world.h"
 
 namespace Check
@@ -184,6 +186,60 @@ QVector<Problem> find(const World &w)
 			Problem &p = add(Problem::Warning, -1, -1, tr("scene %1: %2").arg(scene.name, what));
 			p.classId = s.key();
 			p.scene = true;
+		}
+	}
+
+	if (!w.voiceFiles().isEmpty())
+	{
+		const QVector<Voices::Line> lines = Voices::lines(w);
+		for (const QString &name : w.voiceFiles())
+		{
+			auto tell = [&](Problem::Severity s, const QByteArray &said, const QString &text) {
+				Problem &p = add(s, -1, -1, tr("recordings %1: %2").arg(name, text));
+				p.voice = name;
+				p.said = said;
+			};
+			auto shown = [](const QByteArray &text) { return Language::fromCp437(text).trimmed(); };
+			QVector<Voices::Phrase> phrases;
+			QString why;
+			if (!Voices::read(w.voiceFile(name), &phrases, &why))
+			{
+				tell(Problem::Error, QByteArray(), why);
+				continue;
+			}
+			// The usecode open is the English one.
+			const bool english = name.startsWith(QLatin1Char('E'));
+			QSet<int> used;
+			for (const Voices::Line &l : lines)
+			{
+				const bool own = l.shape == Voices::shapeOf(name);
+				if (!english || (!own && l.shape >= 0))
+					continue;
+				const Voices::Heard h = Voices::hear(phrases, l.text);
+				for (int i : h.phrases)
+					used.insert(i);
+				if (own && l.whole && !h.lost.isEmpty())
+					tell(Problem::Warning, l.text, tr("only the beginning of \"%1\" is recorded: \"%2\" is neither heard nor shown")
+						.arg(shown(l.text), shown(h.lost)));
+			}
+			for (const Voices::Line &l : lines)
+				if (english && l.shape == Voices::shapeOf(name) && !l.whole && !Voices::hear(phrases, l.text).phrases.isEmpty())
+					tell(Problem::Warning, l.text, tr("\"%1…\" goes on with something made while the game runs, which is lost once its beginning is heard")
+						.arg(shown(l.text)));
+			for (int i = 0; i < phrases.size(); i++)
+			{
+				const Voices::Phrase &p = phrases[i];
+				if (const QString bad = Voices::whyNot(p.text); !bad.isEmpty())
+					tell(Problem::Error, p.text, QStringLiteral("\"%1\": %2").arg(shown(p.text), bad));
+				int first = 0;
+				while (first < i && !p.text.startsWith(phrases[first].said()))
+					first++;
+				if (first < i)
+					tell(Problem::Warning, p.text, tr("\"%1\" is never played: \"%2\" comes before it, and it begins with that")
+						.arg(shown(p.text), shown(phrases[first].text)));
+				else if (english && p.recorded() && !used.contains(i))
+					tell(Problem::Note, p.text, tr("nothing in the usecode says \"%1\", as far as the editor can tell").arg(shown(p.text)));
+			}
 		}
 	}
 	std::stable_sort(out.begin(), out.end(), [](const Problem &a, const Problem &b) { return a.severity < b.severity; });

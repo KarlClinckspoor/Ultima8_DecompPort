@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QHash>
+#include <QMap>
 #include <QSet>
 #include <QString>
 #include <QVector>
@@ -200,6 +201,14 @@ public:
 	// The same with records of another U8SHAPES.FLX, by shape (Shapes::setRecords).
 	bool setShapeRecords(const QMap<int, QByteArray> &records);
 	const Usecode &usecode() const { return usecode_; }
+	// ---- Recordings of what is said: the SOUND/E80.FLX files (data/voices.h), by name ("E80") ----
+	QStringList voiceFiles() const { return voices_.keys(); }
+	// Null when there is none.
+	QByteArray voiceFile(const QString &name) const { return voices_.value(name); }
+	// Null takes away one that is not on the disk; one that is stays there, with nothing in it.
+	void setVoiceFile(const QString &name, const QByteArray &bytes);
+	// The game folder has a SOUND folder to put them in.
+	bool canHaveVoices() const { return !soundDir_.isEmpty(); }
 	// Puts another EUSECODE.FLX (Uclink's) in place of the one loaded.
 	bool setUsecodeFile(const QByteArray &file, QString *error);
 	// The names and comments given to the usecode, kept in EUSECODE.notes.json beside it.
@@ -332,6 +341,7 @@ private:
 	static bool writeFile(const QString &path, const QByteArray &bytes, QString *error);
 	// Keeps a copy of what another program made of the file.
 	static bool keepOther(const QString &path, QString *error);
+	// One that was not in the game is marked by an empty .orig when it is a voice file (originals).
 	bool backup(const QString &path, QString *error);
 	// Puts a character and all it holds in the item taken, and what it wears in its record. taken
 	// gets the slot each of the map's items is given (0: none any more).
@@ -364,6 +374,9 @@ private:
 	QSet<int> started_;		// maps that stay in the list with nothing on them
 	Usecode usecode_;
 	Flex globs_;
+	QString soundDir_;
+	QStringList changedVoices() const;
+	QMap<QString, QByteArray> voices_, voicesSaved_;
 	QByteArray fixedFile_;
 	QByteArray nonFixedFile_;
 	QVector<QPair<QString, QByteArray>> saveFiles_;	// a saved game's files, in its order

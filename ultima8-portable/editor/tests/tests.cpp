@@ -34,6 +34,7 @@
 #include "data/gamefiles.h"
 #include "data/recovery.h"
 #include "data/scene.h"
+#include "ui/filmview.h"
 #include "ui/names.h"
 #include "ui/changesview.h"
 #include "ui/checkview.h"
@@ -59,6 +60,8 @@
 #include "ui/usecodesource.h"
 #include "ui/usecodeview.h"
 #include "ui/usecodegraph.h"
+#include "ui/voicesview.h"
+#include "data/voices.h"
 #include "data/ucasm.h"
 #include "data/ucdecomp.h"
 #include "data/uccomp.h"
@@ -79,6 +82,8 @@
 #include "data/disasm.h"
 #include "data/ucode.h"
 
+#include <QToolBar>
+#include <QDataStream>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 
@@ -205,6 +210,11 @@ private slots:
 	void modFollows();
 	void modByContent();
 	void modWindow();
+	void keysAndToolbar();
+	void voiceSounds();
+	void voices();
+	void voiceMods();
+	void films();
 	void liveLink();
 	void liveGame();
 
@@ -227,6 +237,13 @@ void Tests::init()
 		QVERIFY(QFile::remove(d.filePath(file)));
 		QVERIFY(QFile::rename(orig, d.filePath(file)));
 	}
+	const QDir sound(d.filePath("SOUND"));
+	for (const QString &orig : sound.entryList({"*.orig"}, QDir::Files))
+	{
+		QFile::remove(sound.filePath(orig.chopped(5)));
+		QVERIFY(QFileInfo(sound.filePath(orig)).size() ? QFile::rename(sound.filePath(orig), sound.filePath(orig.chopped(5)))
+			: QFile::remove(sound.filePath(orig)));
+	}
 	for (const char *file : {"USECODE/EUSECODE.notes.json", "USECODE/EUSECODE.notes.json.unread",
 			"USECODE/EUSECODE.notes.json.unread2", "u8edit-names.json", "u8edit-names.json.unread"})
 		QFile::remove(d.filePath(file));
@@ -248,6 +265,18 @@ void Tests::initTestCase()
 		const QString from = find(source, part);
 		QVERIFY2(!from.isEmpty(), part);
 		QVERIFY(copyTree(from, QDir(data_).filePath(QFileInfo(from).fileName())));
+	}
+	// The recordings, without the music and the effects.
+	if (const QString from = find(source, "SOUND"); !from.isEmpty())
+	{
+		QVERIFY(QDir(data_).mkdir("SOUND"));
+		for (const QString &file : QDir(from).entryList(QDir::Files))
+			if (!Voices::nameOf(file).isEmpty())
+			{
+				const QString to = QDir(data_).filePath("SOUND/" + file);
+				QVERIFY(QFile::copy(QDir(from).filePath(file), to));
+				QFile::setPermissions(to, QFile::permissions(to) | QFileDevice::WriteOwner);
+			}
 	}
 	const QString exe = find(source, "U8.EXE");
 	if (!exe.isEmpty())
@@ -344,14 +373,19 @@ void Tests::translation()
 	QCOMPARE(Language::rebuildUsecode(usecode, {}, &error), usecode);
 	QCOMPARE(Language::rebuildUsecode(usecode, Language::usecodeStrings(usecode, &error), &error), usecode);
 
-	// A voice file and the music, to see which stay.
+	// A voice file at least, and the music, to see which stay.
 	QDir(data_).mkpath("SOUND");
 	for (const char *name : {"SOUND/E80.FLX", "SOUND/MUSIC.FLX"})
 	{
 		QFile s(QDir(data_).filePath(name));
+		if (s.exists())
+			continue;
 		QVERIFY(s.open(QIODevice::WriteOnly));
 		s.write("x");
 	}
+	int voices = 0;
+	for (const QString &name : QDir(data_ + "/SOUND").entryList({"*.FLX"}, QDir::Files))
+		voices += Voices::nameOf("SOUND/" + name).startsWith('E');
 
 	Language::Options o;
 	o.englishDir = data_;
@@ -380,7 +414,7 @@ void Tests::translation()
 			return QCryptographicHash::hash(fonts.readAll(), QCryptographicHash::Md5).toHex();
 		}().constData());
 	QVERIFY(!QFile::exists(QDir(o.outputDir).filePath("GAMEDAT/NONFIXED.DAT")));
-	QCOMPARE(r.voicesRemoved, 1);
+	QCOMPARE(r.voicesRemoved, voices);
 	QVERIFY(!QFile::exists(QDir(o.outputDir).filePath("SOUND/E80.FLX")));
 	QVERIFY(QFile::exists(QDir(o.outputDir).filePath("SOUND/MUSIC.FLX")));
 
@@ -4186,6 +4220,8 @@ bool cleanCopy(const QString &data, const QString &to)
 	for (const char *part : {"STATIC", "USECODE", "SAVEGAME"})
 		if (!copyTree(find(data, part), QDir(to).filePath(part)))
 			return false;
+	if (const QString sound = find(data, "SOUND"); !sound.isEmpty() && !copyTree(sound, QDir(to).filePath("SOUND")))
+		return false;
 	const QString exe = QDir(to).filePath("U8.EXE");
 	return QFile::copy(find(data, "U8.EXE"), exe) && QFile::setPermissions(exe, QFile::permissions(exe) | QFileDevice::WriteOwner);
 }
@@ -5394,13 +5430,488 @@ void Tests::liveGame()
 	QCOMPARE(live->mode(), QStringLiteral("replay"));
 	QVERIFY(live->going() && arrived.isEmpty());
 	QCOMPARE(window.mapView()->mapNumber(), live->where().map);
-	QVERIFY(!window.mapView()->live().items.isEmpty());
+	// Right after a change of map, what is on the new one has not been sent yet.
+	QTRY_VERIFY_WITH_TIMEOUT(!window.mapView()->live().items.isEmpty(), 10000);
 	QVERIFY(window.mapView()->live().items.size() < 1000);
 	if (qEnvironmentVariableIsSet("U8_MAP_SHOT"))
 		window.grab().save(qEnvironmentVariable("U8_MAP_SHOT") + "-live.png");
 	qInfo("%d items not as the map has them", int(window.mapView()->live().items.size()));
 	QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
 	QVERIFY(!window.world()->dirty());
+}
+
+// No two actions have one key (then it does nothing), and what can be undone does not push the toolbar's
+// last buttons out of the window.
+void Tests::keysAndToolbar()
+{
+	MainWindow window;
+	window.resize(1580, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	QHash<QKeySequence, QString> keys;
+	for (const QAction *a : window.findChildren<QAction *>())
+		for (const QKeySequence &k : a->shortcuts())
+		{
+			QVERIFY2(!keys.contains(k), qPrintable(QStringLiteral("%1: %2 and %3").arg(k.toString(), a->text(), keys[k])));
+			keys.insert(k, a->text());
+		}
+	const QToolBar *bar = window.findChild<QToolBar *>("layers");
+	QVERIFY(bar);
+	const int before = bar->sizeHint().width();
+	GameNames names = *window.world()->gameNames();
+	names.maps[5] = "x";
+	window.editor()->editNames(names, QString(200, QChar('W')));
+	QCoreApplication::processEvents();
+	QCOMPARE(bar->sizeHint().width(), before);
+	window.editor()->undo()->undo();
+}
+
+// A tone as a WAV: 16 bits, two channels.
+static QByteArray tone(double seconds, int rate, double pitch)
+{
+	QByteArray data, out;
+	QDataStream d(&data, QIODevice::WriteOnly);
+	d.setByteOrder(QDataStream::LittleEndian);
+	for (int i = 0; i < int(seconds * rate); i++)
+		d << qint16(12000 * std::sin(2 * M_PI * pitch * i / rate)) << qint16(12000 * std::sin(2 * M_PI * pitch * i / rate));
+	QDataStream o(&out, QIODevice::WriteOnly);
+	o.setByteOrder(QDataStream::LittleEndian);
+	o.writeRawData("RIFF", 4);
+	o << quint32(36 + data.size());
+	o.writeRawData("WAVEfmt ", 8);
+	o << quint32(16) << quint16(1) << quint16(2) << quint32(rate) << quint32(rate * 4) << quint16(4) << quint16(16);
+	o.writeRawData("data", 4);
+	o << quint32(data.size());
+	return out + data;
+}
+
+void Tests::voiceSounds()
+{
+	// Every recording of the game read, packed again, and read again: the same samples.
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	if (w.voiceFiles().isEmpty())
+		QSKIP("The game has no recordings.");
+	int count = 0;
+	for (const QString &name : w.voiceFiles())
+	{
+		QVector<Voices::Phrase> all, again;
+		QVERIFY2(Voices::read(w.voiceFile(name), &all, &error), qPrintable(error));
+		QVERIFY(Voices::read(Voices::build(all), &again, &error));
+		QVERIFY(again == all);
+		for (const Voices::Phrase &p : all)
+		{
+			QByteArray samples, back;
+			int rate = 0;
+			QVERIFY2(Voices::decode(p.sound, &samples, &rate, &error), p.text.constData());
+			QVERIFY(rate == Voices::Rate || rate == 11025);
+			QVERIFY(Voices::decode(Voices::encode(samples), &back, &rate, &error));
+			QVERIFY(back == samples);
+			count++;
+		}
+	}
+	qInfo("%d recordings", count);
+
+	// Noise, the worst there is, about the lengths where the way it is kept changes.
+	for (int size : {1, 1023, int(Voices::FirstChunk), int(Voices::FirstChunk) + 1, 3 * int(Voices::NextChunk), int(Voices::MaxSamples), int(Voices::MaxSamples) + 9})
+	{
+		QByteArray noise(size, '\0'), back;
+		QRandomGenerator random(7);
+		for (char &c : noise)
+			c = char(random.bounded(256));
+		const QByteArray record = Voices::encode(noise);
+		QVERIFY2(Voices::decode(record, &back, nullptr, &error), qPrintable(error));
+		QVERIFY(back.size() >= std::min(size, int(Voices::MaxSamples)) - 1024 && back.size() <= size + 1024);
+		if (back.size() > Voices::FirstChunk)
+		{
+			// The pieces have room, begin where the game asks for them, and the last has something in it.
+			QVERIFY(back.size() % Voices::NextChunk);
+			auto place = [&](int i) { return int(read32(record.constData() + 32 + i * 8)) - 32; };
+			auto offset = [&](int i) { return int(read32(record.constData() + 36 + i * 8)); };
+			int i = 0;
+			for (int at = 0; at < back.size(); at = place(++i))
+			{
+				QCOMPARE(place(i), at);
+				QVERIFY(offset(i + 1) - offset(i) <= (i ? Voices::NextChunk : Voices::FirstChunk));
+			}
+			QCOMPARE(place(i), int(back.size()));
+			QCOMPARE(offset(i), int(record.size()));
+		}
+	}
+	QByteArray damaged = Voices::encode(QByteArray(5000, char(0x90))), none;
+	damaged[60] = char(damaged[60] ^ 4);
+	QVERIFY(!Voices::decode(damaged, &none, nullptr, &error));
+	QVERIFY(!Voices::decode(QByteArray(40, '\0'), &none, nullptr, &error));
+
+	// WAVs: another rate gives as long a sound, a tone too high for the game's is gone, and what is no WAV is refused.
+	QByteArray a, b;
+	QVERIFY2(Voices::readWav(tone(1, 44100, 440), false, &a, &error), qPrintable(error));
+	QVERIFY(std::abs(int(a.size()) - Voices::Rate) < 3);
+	auto loud = [](const QByteArray &s) {
+		double sum = 0;
+		for (int i = 200; i < s.size() - 200; i++)
+			sum += std::pow(int(uint8_t(s[i])) - 128, 2);
+		return std::sqrt(sum / (s.size() - 400));
+	};
+	QVERIFY(std::fabs(loud(a) - 12000 / 256.0 / std::sqrt(2)) < 1);
+	QVERIFY(Voices::readWav(tone(1, 44100, 9000), false, &b, &error));
+	QVERIFY(loud(b) < 1);
+	QVERIFY(Voices::readWav(Voices::writeWav(a, Voices::Rate), false, &b, &error));
+	QVERIFY(a == b);
+	QVERIFY(!Voices::readWav("OggS", false, &b, &error));
+	QVERIFY(!Voices::readWav(tone(1, 44100, 440).left(44), false, &b, &error));
+	QVERIFY(!Voices::readWav(tone(100, 8000, 440), false, &b, &error) && error.contains("93"));
+
+	// How a line is looked up.
+	QVector<Voices::Phrase> p;
+	const QByteArray sound = Voices::encode(QByteArray(100, char(0x80)));
+	Voices::put(&p, {"Who dares? ", sound});
+	Voices::put(&p, {"Go away. ", sound});
+	QCOMPARE(Voices::put(&p, {"Who dares? You! ", sound}), 0);	// else the shorter would be found first
+	QCOMPARE(Voices::put(&p, {"Go away.", sound}), 2);
+	QCOMPARE(p.size(), 3);
+	QCOMPARE(Voices::hear(p, "  Who dares?  Go away. ").phrases, (QVector<int>{1, 2}));
+	QVERIFY(Voices::hear(p, "Who dares?  Go away. ").lost.isEmpty());
+	QCOMPARE(Voices::hear(p, "Who dares? Go home. ").lost, QByteArray("Go home. "));
+	QVERIFY(Voices::hear(p, "Hello. Who dares? ").phrases.isEmpty());
+	QVERIFY(!Voices::whyNot("").isEmpty() && !Voices::whyNot(" a").isEmpty() && !Voices::whyNot(QByteArray(256, 'a')).isEmpty());
+	QVERIFY(Voices::whyNot(QByteArray(255, 'a')).isEmpty());
+	QCOMPARE(Voices::nameOf("x/SOUND/e80.flx"), QStringLiteral("E80"));
+	QVERIFY(Voices::nameOf("SOUND/SOUND.FLX").isEmpty() && Voices::nameOf("E80.FLX.orig").isEmpty());
+}
+
+// The films play as FlicPlayer plays them: timed by its ticks, a picture over the last.
+void Tests::films()
+{
+	MainWindow window;
+	window.resize(1500, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	FilmView &v = *window.filmView();
+	if (v.films().isEmpty())
+		QSKIP("no films in U8_DATA");
+	for (const QString &name : v.films())
+	{
+		QVERIFY2(v.showFilm(name), qPrintable(v.problem()));
+		const Film &f = v.film();
+		qInfo("%s: %d pictures, %.1f s", qPrintable(name), f.pictures(), f.length() / 1000.0);
+		QVERIFY(f.pictures() > 200 && f.length() > 20000 && f.length() < 10 * 60000);
+		int said = 0, was = 0;
+		for (const FilmMoment &m : f.moments())
+		{
+			QVERIFY(m.ms >= was);
+			was = m.ms;
+			if (m.what != FilmMoment::Say)
+				continue;
+			said++;
+			int rate = 0, jumps = 0;
+			const QByteArray samples = f.speech(m.value, &rate);
+			QVERIFY(samples.size() > 1000 && rate > 10000 && rate < 12000);
+			for (int i = 1; i < samples.size(); i++)
+				jumps += std::abs(int(uint8_t(samples[i])) - int(uint8_t(samples[i - 1]))) > 128;
+			QVERIFY(jumps < samples.size() / 1000);	// read with the wrong sign it is all jumps
+		}
+		QVERIFY(said > 0);
+	}
+	const QString intro = v.films().contains("EINTRO.SKF") ? "EINTRO.SKF" : v.films().first();
+	QVERIFY(v.showFilm(intro));
+	auto black = [](const QImage &i) {
+		for (int y = 0; y < i.height(); y++)
+			for (int x = 0; x < i.width(); x++)
+				if (qGray(i.pixel(x, y)) > 8)
+					return false;
+		return true;
+	};
+	Film f = v.film();
+	QCOMPARE(f.at(0).size(), QSize(Film::Width, Film::Height));
+	QVERIFY(black(f.at(0)));
+	// Back and forth is the same as straight there.
+	const int middle = f.length() / 2;
+	const QImage once = f.at(middle);
+	QVERIFY(!black(once));
+	QVERIFY(f.at(f.length()) != once);
+	QCOMPARE(f.at(middle), once);
+	// The slider, the buttons and the files.
+	v.seek(middle);
+	QCOMPARE(v.time(), middle);
+	v.step(1);
+	const int next = v.time();
+	QVERIFY(next > middle);
+	v.step(1);
+	QVERIFY(v.time() > next);
+	v.step(-1);
+	QCOMPARE(v.time(), next);
+	const QString png = temp_.filePath("film.png"), wav = temp_.filePath("film.wav");
+	QVERIFY2(v.savePicture(png, &error), qPrintable(error));
+	QCOMPARE(QImage(png).size(), QSize(Film::Width, Film::Height));
+	QVERIFY2(v.saveSpeech(wav, &error), qPrintable(error));
+	QVERIFY(QFileInfo(wav).size() > 5000);
+	window.tabs()->setCurrentWidget(&v);
+	if (const QString shot = qEnvironmentVariable("U8_FILM_SHOT"); !shot.isEmpty())
+	{
+		QTest::qWait(100);
+		QVERIFY(window.grab().save(shot));
+	}
+	// Playing keeps the clock's time, and stops when the tab is left.
+	v.seek(0);
+	v.findChild<QCheckBox *>()->setChecked(false);
+	v.play();
+	QTRY_VERIFY_WITH_TIMEOUT(v.time() > 300, 3000);
+	QVERIFY(v.playing());
+	window.tabs()->setCurrentIndex(0);
+	QVERIFY(!v.playing());
+	// A film cut short is refused or ends early, and nothing worse.
+	QFile file(World::filePath(data_, "STATIC/" + intro));
+	QVERIFY(file.open(QIODevice::ReadOnly));
+	const QByteArray whole = file.readAll();
+	Film bad;
+	QVERIFY(!bad.load(QByteArray(), &error) && !bad.load(whole.left(100), &error));
+	for (int seed = 0; seed < 20; seed++)
+	{
+		QByteArray b = whole;
+		for (int k = 0; k < 400; k++)
+			b[int((seed * 7919LL + k * 104729LL * (seed + 3)) % b.size())] = char(k * 37 + seed);
+		if (bad.load(b, &error))
+			bad.at(std::min(bad.length(), 60000));
+	}
+}
+
+void Tests::voices()
+{
+	QString error;
+	const QString wav = QDir(data_).filePath("tone.wav"), sound = find(data_, "SOUND");
+	auto put = [&](double seconds) {
+		QFile f(wav);
+		return f.open(QIODevice::WriteOnly) && f.write(tone(seconds, 22050, 300)) > 0;
+	};
+	QVERIFY(put(2));
+	const QByteArray first = "Who dares? ";
+	{
+		MainWindow window;
+		window.resize(1400, 800);
+		window.show();
+		QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+		if (window.world()->voiceFile("E80").isNull())
+			QSKIP("The game has no recordings.");
+		VoicesView *v = window.voicesView();
+		window.tabs()->setCurrentWidget(v);
+		QVERIFY(v->speakers()->topLevelItemCount() > 30);
+
+		// Hydros: her first line is there, and so is one of several recordings.
+		v->showVoice("E80", first);
+		QCOMPARE(v->voice(), QStringLiteral("E80"));
+		QVERIFY(v->said()->currentItem());
+		QCOMPARE(v->text()->text(), QString::fromLatin1(first));
+		QVERIFY(v->said()->currentItem()->text(1).endsWith(" s"));
+		QVERIFY(v->said()->currentItem()->text(2).startsWith("HYDROS"));
+		v->showVoice("E80", "Indeed, piteous mortal, I am Hydros. Know that it is into -my- domain that you have trespassed. ");
+		QCOMPARE(v->said()->currentItem()->childCount(), 2);
+		if (qEnvironmentVariableIsSet("U8_VOICES_SHOT"))
+			window.grab().save(qEnvironmentVariable("U8_VOICES_SHOT"));
+
+		// Another recording for one line; out again; and back.
+		const QByteArray before = window.world()->voiceFile("E80");
+		QVERIFY2(v->setRecording("E80", first, wav), qPrintable(v->problem()));
+		QVector<Voices::Phrase> all;
+		QVERIFY(Voices::read(window.world()->voiceFile("E80"), &all, &error));
+		QVERIFY(std::abs(Voices::samplesIn(all[Voices::indexOf(all, first)].sound) - 2 * Voices::Rate) < 3);
+		QVERIFY(window.world()->dirty());
+		QCOMPARE(window.world()->pendingFiles(), QStringList{"SOUND/E80.FLX"});
+		window.editor()->undo()->undo();
+		QVERIFY(window.world()->voiceFile("E80") == before && !window.world()->dirty());
+		window.editor()->undo()->redo();
+		QVERIFY(v->removeRecordings("E80", {"Why do you disturb my rest? "}));
+		v->showVoice("E80", "Why do you disturb my rest? ");
+		QVERIFY(v->said()->currentItem()->text(1).isEmpty());
+		QVERIFY(!v->removeRecordings("E80", {"Nobody says this. "}));
+		QVERIFY(!v->setRecording("E80", first, wav + "x") && !v->problem().isEmpty());
+
+		// Somebody without a voice gets one: a file the game had not.
+		int devon = -1;
+		for (int m : window.world()->mapNumbers())
+			for (const MapItem &i : window.world()->map(m).items)
+				if (i.source == MapItem::Npc && i.parent < 0 && i.record == 2)
+					devon = i.shape;
+		QVERIFY(devon > 0);
+		const QString name = Voices::nameFor(devon);
+		QVERIFY(window.world()->voiceFile(name).isNull());
+		v->showVoice(name);
+		QCOMPARE(v->voice(), name);
+		QByteArray line;
+		for (const Voices::Line &l : Voices::lines(*window.world()))
+			if (l.shape == devon && l.whole && l.text.count(". ") > 1 && l.text.size() < 200 && line.isEmpty())
+				line = l.text;
+		QVERIFY(!line.isEmpty());
+		const QByteArray part = line.left(line.indexOf(". ") + 2);
+		QVERIFY(v->setRecording(name, part, wav));
+		v->showVoice(name, line);
+		QCOMPARE(v->said()->currentItem()->text(1), QStringLiteral("in part"));
+		auto told = [&](const QString &what) {
+			for (const Problem &p : Check::find(*window.world()))
+				if (p.voice == name && p.text.contains(what))
+					return true;
+			return false;
+		};
+		QVERIFY(told("neither heard nor shown"));
+		QVERIFY(v->setRecording(name, line.mid(part.size()).trimmed(), wav));
+		QVERIFY(!told("neither heard nor shown"));
+		QVERIFY(v->setRecording(name, "Nobody says this. ", wav));
+		QVERIFY(told("nothing in the usecode says"));
+		QVERIFY(v->removeRecordings(name, {"Nobody says this. "}));
+
+		QVector<Change> changes;
+		QVERIFY(Changes::find(*window.world(), &changes, &error));
+		QMap<Change::Kind, int> kinds;
+		for (const Change &c : changes)
+			if (!c.voice.isEmpty())
+				kinds[c.kind]++;
+		QCOMPARE(kinds, (QMap<Change::Kind, int>{{Change::Added, 2}, {Change::Changed, 1}, {Change::Removed, 1}}));
+		QCOMPARE(changes.size(), 4);
+
+		// Recovered as not saved, then saved.
+		World::Recovered work;
+		QVERIFY(window.world()->unsavedWork(&work, &error));
+		World again;
+		QVERIFY2(again.load(data_, QString(), &error, work), qPrintable(error));
+		QVERIFY(again.dirty());
+		QVERIFY(again.voiceFile(name) == window.world()->voiceFile(name) && again.voiceFile("E80") == window.world()->voiceFile("E80"));
+		QVERIFY(window.save());
+		QVERIFY(QFile::exists(QDir(sound).filePath(name + ".FLX")));
+		QCOMPARE(QFileInfo(QDir(sound).filePath(name + ".FLX.orig")).size(), 0);
+		QVERIFY(QFile::exists(QDir(sound).filePath(name + ".FLX.orig")));
+
+		// Undone after the save: the file stays, with nobody saying anything.
+		while (window.editor()->undo()->canUndo())
+			window.editor()->undo()->undo();
+		QVERIFY(window.save());
+		QVERIFY(Changes::find(*window.world(), &changes, &error));
+		QVERIFY(changes.isEmpty());
+		while (window.editor()->undo()->canRedo())
+			window.editor()->undo()->redo();
+		QVERIFY(window.save());
+	}
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	QVERIFY(!w.dirty());
+	QVector<Change> changes;
+	QVERIFY(Changes::find(w, &changes, &error));
+	QCOMPARE(changes.size(), 4);
+}
+
+void Tests::voiceMods()
+{
+	// Two mods on one voice file and a new one, on a clean copy in either order: the same phrases.
+	QTemporaryDir other;
+	const QString clean = other.filePath("GAME");
+	QVERIFY(copyTree(data_, clean));
+	auto world = [&](const QString &dir) {
+		auto w = std::make_unique<World>();
+		QString error;
+		if (!w->load(dir, QString(), &error))
+			qWarning("%s", qPrintable(error));
+		return w;
+	};
+	auto file = [](const World &w, const QString &name) {
+		QVector<Voices::Phrase> out;
+		if (!w.voiceFile(name).isNull())
+			Voices::read(w.voiceFile(name), &out, nullptr);
+		return out;
+	};
+	if (world(data_)->voiceFile("E80").isNull())
+		QSKIP("The game has no recordings.");
+	auto sound = [](int level, int size) {
+		QByteArray s(size, char(0x80));
+		for (int i = 0; i < size; i += 50)
+			s[i] = char(level);
+		return Voices::encode(s);
+	};
+	auto mod = [&](const std::function<void(World &)> &change) {
+		auto w = world(data_);
+		change(*w);
+		QString error;
+		const QByteArray out = Mod::make(*w, {"m", "", ""}, &error);
+		if (out.isNull())
+			qWarning("%s", qPrintable(error));
+		return out;
+	};
+	auto with = [&](World &w, const QString &name, const QByteArray &text, const QByteArray &s) {
+		QVector<Voices::Phrase> all = file(w, name);
+		if (s.isEmpty())
+			all.remove(Voices::indexOf(all, text));
+		else
+			Voices::put(&all, {text, s});
+		w.setVoiceFile(name, Voices::build(all));
+	};
+	const QByteArray one = mod([&](World &w) {
+		with(w, "E80", "Who dares? ", sound(200, 3000));
+		with(w, "E80", "I like fish. ", sound(210, 100));
+		with(w, "E1", "I am the Avatar. ", sound(220, 70000));
+	});
+	const QByteArray two = mod([&](World &w) {
+		with(w, "E80", "I like fish. Very much. ", sound(230, 100));
+		with(w, "E80", "Why do you disturb my rest? ", QByteArray());
+		with(w, "E1", "Hello! ", sound(240, 100));
+	});
+	const QByteArray clash = mod([&](World &w) { with(w, "E80", "Who dares? ", sound(201, 50)); });
+	QVERIFY(!one.isNull() && !two.isNull() && !clash.isNull());
+	QVERIFY(one.size() < 200000);	// what changed, not the file
+
+	QHash<QByteArray, QByteArray> made[2];
+	for (int order = 0; order < 2; order++)
+	{
+		const QString dir = other.filePath(QString::number(order));
+		QVERIFY(copyTree(clean, dir));
+		QString error;
+		for (const QByteArray &m : order ? QVector<QByteArray>{two, one} : QVector<QByteArray>{one, two})
+		{
+			auto w = world(dir);
+			Mod::Applied a;
+			QVERIFY2(Mod::apply(*w, m, &a, &error), qPrintable(error));
+			QVERIFY2(a.clashes.isEmpty(), qPrintable(a.clashes.join('\n')));
+			QCOMPARE(a.done.size(), 3);
+			World::Recovered work;
+			work.files = a.files;
+			World next;
+			QVERIFY2(next.load(dir, QString(), &error, work), qPrintable(error));
+			QVERIFY2(next.save(&error), qPrintable(error));
+		}
+		auto w = world(dir);
+		for (const QString &name : {QStringLiteral("E80"), QStringLiteral("E1")})
+			for (const Voices::Phrase &p : file(*w, name))
+				made[order].insert(name.toLatin1() + p.text, p.sound);
+		const QVector<Voices::Phrase> all = file(*w, "E80");
+		QVERIFY(Voices::indexOf(all, "I like fish. Very much. ") < Voices::indexOf(all, "I like fish. "));
+		QVERIFY(Voices::indexOf(all, "Why do you disturb my rest? ") < 0);
+		QCOMPARE(file(*w, "E1").size(), 2);
+
+		Mod::Applied a;
+		QVERIFY(Mod::apply(*w, one, &a, &error));
+		QVERIFY(a.files.isEmpty() && a.clashes.isEmpty() && a.there.size() == 3);
+		QVERIFY(Mod::apply(*w, clash, &a, &error));
+		QCOMPARE(a.clashes.size(), 1);
+		// Both in one mod: a made file is not taken for the game's own.
+		const QByteArray both = Mod::make(*w, {"both", "", ""}, &error);
+		QVERIFY(Mod::apply(*world(clean), both, &a, &error));
+		QCOMPARE(a.done.size(), 6);
+	}
+	QVERIFY(made[0] == made[1]);
+
+	// A mod cannot write anywhere, or put in what would stop the game.
+	auto bad = [&](const QByteArray &from, const QByteArray &to) {
+		QByteArray m = one;
+		m.replace(from, to);
+		Mod::Applied a;
+		QString error;
+		return m != one && (!Mod::apply(*world(clean), m, &a, &error) || !a.clashes.isEmpty()) && a.files.isEmpty();
+	};
+	QVERIFY(bad("SOUND/E1.FLX", "SOUND/../E1.FLX"));
+	QVERIFY(bad("SOUND/E1.FLX", "SOUND/SOUND.FLX"));
+	QVERIFY(bad("SOUND/E1.FLX", "SOUND/E100000.FLX"));
+	QVERIFY(bad("I am the Avatar. ", " I am the Avatar. "));
+	QVERIFY(bad("\"sound\":\"", "\"sound\":\"AAAAAAAAAAAAAAAAAAAA"));
 }
 
 QTEST_MAIN(Tests)

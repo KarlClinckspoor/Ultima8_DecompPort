@@ -19,6 +19,8 @@ struct Change
 	bool placed = false;
 	int x = 0, y = 0, z = 0;
 	int glob = -1, shape = -1, classId = -1, flag = -1;
+	QString voice;		// a voice file's name (E80), and what is said, as the file has it
+	QByteArray said;
 	bool table = false;	// weapons, armour, monsters and characters' numbers
 };
 

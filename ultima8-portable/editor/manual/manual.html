@@ -45,6 +45,8 @@ a brown passage for why it is not certain.</p>
 <li><a href="#check">Check the Mod</a></li>
 <li><a href="#mods">What changed, and mods as files</a></li>
 <li><a href="#limits">New maps and other new content: the limits</a></li>
+<li><a href="#voices">Voices</a></li>
+<li><a href="#films">Films</a></li>
 </ol>
 
 <a name="start"></a>
@@ -85,6 +87,8 @@ dock like the others: drag its title bar to put it elsewhere, or out of the wind
 the title bar to float it or dock it again.</li>
 <li><b>Usecode</b> (Ctrl+U): the game's scripts, class by class (<a href="#usecode">The usecode</a>).</li>
 <li><b>Scenes</b> (Ctrl+Shift+S): cutscenes made as lists of steps (<a href="#usecode">The usecode</a>).</li>
+<li><b>Voices</b> (Ctrl+Shift+O): what is said, and its recordings (<a href="#voices">Voices</a>).</li>
+<li><b>Films</b> (Ctrl+Shift+I): the game's opening and ending (<a href="#films">Films</a>).</li>
 </ul>
 <p>Where the docks are, and whether they float, is kept when the editor closes. View &gt; Reset the
 Layout puts them back where they start.</p>
@@ -124,6 +128,10 @@ Fade.</p>
 <tr><td>Ctrl+F</td><td>search</td></tr>
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
+<tr><td>Ctrl+Shift+O</td><td>the Voices tab</td></tr>
+<tr><td>Ctrl+Shift+I</td><td>the Films tab</td></tr>
+<tr><td>Ctrl+Shift+F</td><td>search the whole game</td></tr>
+<tr><td>Ctrl+Shift+A</td><td>follow the Avatar of the running game, or not</td></tr>
 <tr><td>Ctrl+Shift+G</td><td>the globs, as pictures</td></tr>
 <tr><td>Ctrl+E</td><td>the Glob Editor tab, with the selected egg's glob</td></tr>
 <tr><td>G, V</td><td>glob borders; the player's view</td></tr>
@@ -501,6 +509,7 @@ between its least and most. Record 0 is for shapes not in the table.</li>
 <tr><td><code>STATIC/GLOB.FLX</code></td><td>what glob eggs put down</td></tr>
 <tr><td><code>STATIC/TYPEFLAG.DAT</code></td><td>the shapes' type flags</td></tr>
 <tr><td><code>U8.EXE</code></td><td>weapon, armour and monster tables</td></tr>
+<tr><td><code>SOUND/E80.FLX</code> and others</td><td>what the characters of shape 80 say, recorded; <code>E666</code> is the Guardian</td></tr>
 </table>
 <p>The starting save, <code>U8SAVE.000</code>, has map 3 in its item cache, and the game takes a map from the
 cache, not from the .DAT files, when the cache holds that map.
@@ -777,9 +786,9 @@ map; a glob egg whose glob is not in GLOB.FLX; a monster egg with a chance past 
 <li><b>Warnings</b>: something does nothing. A teleport egg, or usecode, that sends the Avatar to an arrival egg
 that is not there; two arrival eggs with one number on a map; a usecode egg without a class; an empty glob; a
 monster egg that makes none; a shape or frame without a picture; a scene nothing starts; a map close to the
-limit.</li>
+limit; a line with only its beginning recorded, or a recording another one hides.</li>
 <li><b>Notes</b>: worth a look. A locked door no key in the game has the number of; a container that holds more
-than fits in it.</li>
+than fits in it; a recording of something nobody says, as far as the editor can tell.</li>
 </ul>
 <p>The game as it was sold has more than a hundred of these itself. They are left out, by comparing with the
 <code>.orig</code> files, unless "Also what the original game has" is on. An empty list does not mean the mod works:
@@ -789,7 +798,7 @@ nothing is played, and usecode is not followed.</p>
 <h2>26. What changed, and mods as files</h2>
 <p>Game &gt; What Changed compares the game being edited, saved or not, with the original (the
 <code>.orig</code> files), and lists the differences: items new, changed and gone on each map, characters, globs,
-usecode routines, shapes, weapons, armour and monsters, flags, and names. Double-click a line to go there. An item
+usecode routines, shapes, weapons, armour and monsters, flags, recordings, and names. Double-click a line to go there. An item
 that moved more than about 2,000 units is listed as one gone and one new.</p>
 <p>Game &gt; Export the Mod writes those differences to one file, <code>.u8mod</code>, to give to others or to put
 on a clean copy. It has the changes only, not the game's files; what the original has nothing of, such as names and
@@ -799,7 +808,7 @@ another saved game is not part of a mod.</p>
 (Ctrl+K), and save. Several can be chosen at once and go on one after another. Undo does not go back past it; to take it back, open the game again without saving.</p>
 <ul>
 <li>Several mods can go on one copy, in any order, when they change different things: other items of the same map, other
-shapes, other statistics, other lines of the same usecode routine. That needs the <code>.orig</code> files, so keep them.</li>
+shapes, other statistics, other lines of the same usecode routine, recordings of other lines. That needs the <code>.orig</code> files, so keep them.</li>
 <li>When two change the same thing (an item, a glob, a shape's pictures, the same lines of usecode, or both what characters
 carry or where they stand), the editor says what is in the way and changes nothing. New globs, shapes and usecode classes count too: two mods
 often take the same free number.</li>
@@ -844,6 +853,45 @@ once.</li>
 <li><b>Movable items</b> added to <code>U8SAVE.000</code> appear only in new games: each saved game
 keeps its own NONFIXED.DAT. Fixed items (FIXED.DAT) show in every game.</li>
 </ul>
+
+<a name="voices"></a>
+<h2>28. Voices</h2>
+<p>Nine voices are recorded in the English game: the Titans, the Guardian and a few others. The <b>Voices</b> tab
+(Ctrl+Shift+O) has them and everyone else, with what each says, how long its recording is, and where in the usecode it is
+said. A line without one is text.</p>
+<ul>
+<li><b>Play</b> (or a double-click) plays the recording; <b>Save as WAV</b> writes it to a file.</li>
+<li><b>Add from a WAV</b> puts a recording in for the selected line; <b>Replace</b> does it where there is one. <b>As loud as
+the game's</b> evens out how loud it is. The file has to be a WAV with plain samples, of any rate; it is kept as the
+game's own are, mono, 8 bits and 11,111 samples a second, which sounds like 1994. The longest is 93 seconds.</li>
+<li><b>Remove</b> takes the recording out, and the line is text again.</li>
+</ul>
+<p>Each is one step to undo, is saved with the rest, and goes in a mod (<a href="#mods">mods as files</a>). The game itself
+needs no change.</p>
+<h3>How the game finds a recording</h3>
+<p>A voice belongs to a shape: <code>SOUND/E80.FLX</code> is shape 80's, so all who look the same sound the same. The game looks
+which files there are, so the first recording for a shape without a voice makes its file, and that is all it takes.</p>
+<p>A recording has a text. When something is said, the first recording whose text it <i>begins with</i> is played; what
+comes after is then looked up the same way. So a long line can be recorded in parts: shorten <b>Recording for</b> to its first
+sentence, then do the next. (The editor cuts it for you when a line has more than the 255 letters one recording can be for.)</p>
+<p><b>Once a line begins with a recording, none of it is shown as text.</b> If its rest has no recording, that rest is lost: the
+list says "in part", with the lost words in a row of their own, and Check the Mod warns. For the same reason a line that goes on
+with something made while the game runs (the Avatar's name) is better left as text; those end in "…" in the list.</p>
+<p><span style="color:#b0702c" title="Inferred: who says a line is read from the usecode's text. A speaker chosen while the game runs is known only when the code looks for a shape just before.">Who
+says what is read from the usecode</span>, so a few lines are not under their speaker, and a recording whose line the editor
+does not find says "not found". You can type any text in Recording for.</p>
+<p>Speech has to be on in the game's options, and it follows the game's language: E files are English, F French, G German. The
+French and German files are in the list when the folder has them, without their lines.</p>
+
+<a name="films"></a>
+<h2>29. Films</h2>
+<p>The <b>Films</b> tab (Ctrl+Shift+I) plays the opening (<code>STATIC/EINTRO.SKF</code>; other languages have their own) and
+the ending (<code>ENDGAME.SKF</code>). Drag the slider, go picture by picture, or click a line of the list, which has
+everything that happens: speech, music, sounds, fades and waits. The speech is heard; music and sounds are only listed. The words
+under the picture are those the game shows when its sound is off. <b>Save the Picture</b> writes a PNG of 320 by 200, <b>Save
+the Speech</b> a WAV of what is being said.</p>
+<p>The times are those the game's own player works out. <span style="color:#b0702c" title="Inferred: a fade takes one step each time the game goes round, so its length depends on the computer; the editor takes one second.">How
+long a fade lasts is a guess.</span> Films cannot be changed here, and are not in mods.</p>
 
 </body>
 </html>

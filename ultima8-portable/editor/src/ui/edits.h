@@ -103,6 +103,9 @@ public:
 	void notifyShape(int shape) { emit shapeChanged(shape); }
 	// A shape's frames (U8SHAPES.FLX); false (after saying why) when they cannot be written.
 	bool editShapeFrames(int shape, const QVector<Frame> &after, const QString &what);
+	// The recordings of a voice file (World::voiceFile); false when they are the same.
+	bool editVoices(const QString &name, const QByteArray &after, const QString &what);
+	void notifyVoices(const QString &name) { emit voicesChanged(name); }
 	TableSnapshot tables() const;
 	void editTables(const TableSnapshot &after, const QString &what);
 
@@ -125,6 +128,7 @@ signals:
 	void namesChanged(bool flags);	// flags: also those of flags
 	void mapsChanged();	// a map was begun, or that was undone
 	void usecodeChanged(int classId);
+	void voicesChanged(const QString &name);
 	void refused(const QString &why);
 
 private:
