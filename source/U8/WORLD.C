@@ -184,12 +184,10 @@ static uint32 typedInt(void)
 		return 0;
 #endif
 #ifndef __TURBOC__
-	if (rp_request == 2 || !gets(buffer))	// no line at all: the port's input can be at its end
+	if (rp_request == 2)
 		return 0;
-	if (strlen(buffer) == 1)
-#else
-	if (strlen(gets(buffer)) == 1)
 #endif
+	if (strlen(gets(buffer)) == 1)
 		return 0;
 	buffer[strlen(buffer) - 1] = 0;
 	skip = buffer[1] == 'x' || buffer[1] == 'X' ? 2 : 0;

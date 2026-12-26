@@ -19,6 +19,7 @@
 enum { LONGEST = 1024 };
 
 extern "C" void port_fatal(const char *format, ...);
+extern "C" char *u8_gets(char *line);
 
 static void host_format(char *to, const char *from, int scanning)
 {
@@ -70,8 +71,33 @@ extern "C" int u8_vsprintf(char *to, const char *format, va_list args)
 	return vsprintf(to, host, args);
 }
 
-extern "C" int u8_printf(const char *format, ...) { FORMATTED(vprintf(host, args), 0); }
+/* printf's text goes to the game's own screen too, once it has one (port/console.cpp) */
+extern "C" void (*u8_screen_text)(const char *text) = 0;
+
+extern "C" int u8_vprintf(const char *host, va_list args)
+{
+	char text[LONGEST];
+	va_list again;
+	int n;
+
+	va_copy(again, args);
+	n = vprintf(host, args);
+	if (u8_screen_text) {
+		vsnprintf(text, sizeof text, host, again);
+		u8_screen_text(text);
+	}
+	va_end(again);
+	return n;
+}
+
+extern "C" int u8_printf(const char *format, ...) { FORMATTED(u8_vprintf(host, args), 0); }
 extern "C" int u8_fprintf(FILE *file, const char *format, ...) { FORMATTED(vfprintf(file, host, args), 0); }
 extern "C" int u8_sprintf(char *to, const char *format, ...) { FORMATTED(vsprintf(to, host, args), 0); }
-extern "C" int u8_scanf(const char *format, ...) { FORMATTED(vscanf(host, args), 1); }
+extern "C" int u8_scanf(const char *format, ...)
+{
+	char line[256];
+
+	do u8_gets(line); while (strspn(line, " \t\r") == strlen(line));     /* scanf passes over empty lines */
+	FORMATTED(vsscanf(line, host, args), 1);
+}
 extern "C" int u8_sscanf(const char *from, const char *format, ...) { FORMATTED(vsscanf(from, host, args), 1); }

@@ -137,7 +137,11 @@ public:
 	void teleport(unsigned short, unsigned short, unsigned char, unsigned char);
 	int16 getMap(void);
 	int16 setActivity(uint32);
+#ifdef __TURBOC__
 	void cSetActivity(Activity);
+#else
+	int16 cSetActivity(Activity);	// usecode waits for the process that DOS left in AX
+#endif
 	int16 schedule(uint32);
 	unsigned char getDamageAmount(void);
 	unsigned char getArmorClass(void);

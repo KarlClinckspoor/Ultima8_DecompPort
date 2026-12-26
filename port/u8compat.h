@@ -93,7 +93,10 @@ int u8_sprintf(char *to, const char *format, ...);
 int u8_vsprintf(char *to, const char *format, va_list args);
 int u8_scanf(const char *format, ...);
 int u8_sscanf(const char *from, const char *format, ...);
+char *u8_gets(char *line);                 /* port/console.cpp: typed in the game's own screen */
 }
+#undef gets
+#define gets u8_gets
 #undef printf
 #undef fprintf
 #undef sprintf

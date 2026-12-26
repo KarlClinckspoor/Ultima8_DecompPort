@@ -878,7 +878,13 @@ int16 Npc::setActivity(uint32 activity)
 	return 0;
 }
 
+#ifdef __TURBOC__
 void Npc::cSetActivity(Activity activity)
+#else
+// The process that each call below leaves in AX in DOS: usecode waits for it (CYRRUS, TORWIN and
+// XAVIER, until the fight ends).
+int16 Npc::cSetActivity(Activity activity)
+#endif
 {
 	Kernel::resetRef(referent, (ProcessType)0xf0);
 	if (isInCombat())
@@ -890,14 +896,23 @@ void Npc::cSetActivity(Activity activity)
 		new Loiter(referent, -1);
 		break;
 	case 1:
+#ifndef __TURBOC__
+		return
+#endif
 		setInCombat();
 		break;
 	case 2:
+#ifndef __TURBOC__
+		return
+#endif
 		doAnim(ANIM_STAND, 8, 0, 0);
 		break;
 	default:
 		halt(__FILE__, 1346);	// __LINE__
 	}
+#ifndef __TURBOC__
+	return 0;
+#endif
 }
 
 int16 Npc::schedule(uint32 time)

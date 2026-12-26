@@ -19,6 +19,9 @@ extern "C" {
 #include "protmode.h"
 #include "u8sel.h"
 
+/* port/console.cpp's, which u8format.cpp's scanf reads from */
+extern "C" char *u8_gets(char *line) { strcpy(line, "\r"); return line; }
+
 static int failures, checks;
 static const char *test;
 static jmp_buf halted;

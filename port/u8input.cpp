@@ -9,6 +9,7 @@ extern "C" {
 #include "port.h"
 }
 #include "drive.h"
+#include "mousedrv.h"
 
 /* the platform, as the keyboard interrupted the CPU; the PIT thread, for the typematic repeat */
 extern "C" void kbd_byte(uint8_t scancode)
@@ -62,13 +63,13 @@ unsigned u8RpDayOfWeek(void)
 	return t ? (unsigned)t->tm_wday : 0;
 }
 
-/* int 33h AX=3 into u8RpMouseX, u8RpMouseY and u8RpButtons */
+/* the mouse for one poll into u8RpMouseX, u8RpMouseY and u8RpButtons: a change of the buttons at a time */
 void u8RpMouseRead(void)
 {
-	uint16_t ax = 3, bx = 0, cx = 0, dx = 0;
+	uint16_t bx = 0, cx = 0, dx = 0;
 
 	port_drive_modal();
-	mouse_int33(&ax, &bx, &cx, &dx);
+	mouse_poll(&bx, &cx, &dx);
 	u8RpButtons = bx;
 	u8RpMouseX = cx;
 	u8RpMouseY = dx;

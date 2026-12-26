@@ -743,7 +743,13 @@ unsigned char playSpeech(short npc, char *text)
 	if (skip + strlen(text) > strlen(speechFile->phrases[i - 1]))
 	{
 		*(short *)speechQueue = npc;
+#ifdef __TURBOC__
 		strcpy(speechQueue + 2, text + strlen(speechFile->phrases[i - 1]) + skip);
+#else
+		// The rest of the queue moves down over itself, which the host's strcpy may do in any order.
+		char *rest = text + strlen(speechFile->phrases[i - 1]) + skip;
+		memmove(speechQueue + 2, rest, strlen(rest) + 1);
+#endif
 	}
 	else
 	{

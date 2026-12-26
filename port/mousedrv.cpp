@@ -17,17 +17,33 @@
 
    In text mode (BASECAM.C's textVideoMode: the cheat menu, the hardware test, the debugger) the
    range is 8 units a character, 640 by 400 for 50 rows, as a driver sets it when the mode changes;
-   the position keeps its place on the screen. */
+   the position keeps its place on the screen.
+
+   DOS's driver called the game for every press and release (NEWHOOK.ASM's mouseHook). Here the
+   dispatcher compares one poll with the next, so a press and its release between two polls would
+   cancel out: each change of the buttons waits in a queue, with its position, and a poll takes one
+   (mouse_poll). */
 extern "C" {
 #include "port.h"
 #include "platform/plat.h"
 }
+#include "mousedrv.h"
 
 /* the position, x high and y low, as the driver reports it before the box: the host's pointer
    or the game's own move, whichever came last */
 static unsigned pos = 320u << 16 | 100u;
 static unsigned buttons;
 static float frac_x, frac_y;            /* the backend's: captured motion's fractions */
+
+/* the changes of the buttons that no poll has taken, oldest first; the lock keeps them, pos and
+   buttons together for a poll. A full queue drops the newest: what the mouse is now follows it. */
+enum { CHANGES = 64 };
+static struct { unsigned pos, buttons; } changes[CHANGES];
+static unsigned first_change, waiting;
+static char change_lock;
+
+static void take_lock(void) { while (__atomic_test_and_set(&change_lock, __ATOMIC_ACQUIRE)) ; }
+static void give_lock(void) { __atomic_clear(&change_lock, __ATOMIC_RELEASE); }
 
 /* the box, the game's thread's own */
 static int16_t min_x = 0, max_x = 639, min_y = 0, max_y = 199;
@@ -62,8 +78,11 @@ static void follow_mode(void)
 
 	if (rows == range_rows)
 		return;
+	take_lock();                        /* the changes were at places on the other screen */
+	waiting = 0;
 	p = get(&pos);
 	put(&pos, pack((int)(p >> 16), (int)(p & 0xFFFF) * (max_line(rows) + 1) / (max_line(range_rows) + 1)));
+	give_lock();
 	if (!rows != !range_rows)
 		__atomic_store_n(&hidden, -1, __ATOMIC_RELEASE);
 	range_rows = rows;
@@ -77,6 +96,7 @@ extern "C" void mouse_event(const PlatPointer *ev)
 	int rows = vga_text_rows();
 	float across = rows ? 1.0f : 2.0f, down = rows ? (float)rows / 50.0f : 1.0f;
 
+	take_lock();
 	if (ev->absolute)
 		put(&pos, pack((int)(ev->x * across), (int)(ev->y * down)));
 	else {
@@ -89,7 +109,14 @@ extern "C" void mouse_event(const PlatPointer *ev)
 		   driver's interrupt would have overtaken it */
 		put(&pos, pack((int)(p >> 16) + ix, (int)(p & 0xFFFF) + iy));
 	}
+	if ((ev->buttons & 3) != get(&buttons) && waiting < CHANGES) {
+		unsigned at = (first_change + waiting++) % CHANGES;
+
+		changes[at].pos = get(&pos);
+		changes[at].buttons = ev->buttons & 3;
+	}
 	put(&buttons, ev->buttons & 3);
+	give_lock();
 	show_pointer();
 }
 
@@ -99,6 +126,27 @@ static void bounds(int16_t *lo, int16_t *hi, uint16_t a, uint16_t b)
 
 	*lo = x < y ? x : y;
 	*hi = x < y ? y : x;
+}
+
+extern "C" void mouse_poll(uint16_t *b, uint16_t *x, uint16_t *y)
+{
+	unsigned p, held;
+
+	follow_mode();
+	take_lock();
+	if (waiting) {
+		p = changes[first_change].pos;
+		held = changes[first_change].buttons;
+		first_change = (first_change + 1) % CHANGES;
+		waiting--;
+	} else {
+		p = get(&pos);
+		held = get(&buttons);
+	}
+	give_lock();
+	*b = (uint16_t)held;
+	*x = (uint16_t)clampi((int)(p >> 16), min_x, max_x);
+	*y = (uint16_t)clampi((int)(p & 0xFFFF), min_y, max_y);
 }
 
 /* int 33h: AX the function; its results in the registers, as the driver gave them. 0 for a

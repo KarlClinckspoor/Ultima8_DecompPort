@@ -10,7 +10,9 @@ import argparse, os, subprocess, sys, tempfile
 from pathlib import Path
 import portmeasure as pm
 
-TESTS = {'memtest': ['u8sel.cpp', 'u8heap.cpp', 'spanker.cpp', 'u8format.cpp']}
+TESTS = {'memtest': ['u8sel.cpp', 'u8heap.cpp', 'spanker.cpp', 'u8format.cpp'],
+         'mousetest': ['mousedrv.cpp']}
+ALONE = {'mousetest'}               # without the protected-mode layer
 
 
 def main():
@@ -36,7 +38,7 @@ def main():
         for name, parts in TESTS.items():
             exe = tmp / name
             srcs = [str(pm.PORT / 'tests' / f'{name}.cpp')] + [str(pm.PORT / p) for p in parts]
-            if subprocess.run([args.cxx] + flags + srcs + ['-x', 'none'] + layer + ['-o', str(exe), '-lpthread']).returncode:
+            if subprocess.run([args.cxx] + flags + srcs + ['-x', 'none'] + ([] if name in ALONE else layer) + ['-o', str(exe), '-lpthread']).returncode:
                 sys.exit(f'{name} does not build')
             # ASan's fake stack would put locals outside the stack that has _SS's selector
             env = dict(os.environ, ASAN_OPTIONS='detect_stack_use_after_return=0')
