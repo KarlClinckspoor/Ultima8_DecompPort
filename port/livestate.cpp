@@ -10,6 +10,7 @@
 #include "CAMERA.H"
 #include "FLAG.H"
 #include "live.h"
+#include "drive.h"
 
 extern Avatar avatar;
 
@@ -45,6 +46,7 @@ void port_live_pass(void)
 
 	if (!live_on())
 		return;
+	drive_pass();
 	live_commands();
 	if (!playing())
 		return;
@@ -78,6 +80,16 @@ const char *live_goto(int map, int x, int y, int z)
 		return "the Avatar cannot act now";
 	if (theGameTime->isPaused())
 		return "the game is paused";
-	avatar.teleport((unsigned short)x, (unsigned short)y, (unsigned char)z, (unsigned char)map);
+	// Onto another map as the game's TeleporterProcess goes (EGG.C): in two steps, which end the waking that
+	// the Avatar's cachein plays at the game's start, and then with their control back (SuspendAvatar), which
+	// that waking had taken. They had it before: see above.
+	if (map != ItemCache::mapIn)
+	{
+		avatar.teleport(0, 0, 0, (unsigned char)map);
+		avatar.teleport((unsigned short)x, (unsigned short)y, (unsigned char)z, (unsigned char)map);
+		avatar.inStasis = 0;
+	}
+	else
+		avatar.teleport((unsigned short)x, (unsigned short)y, (unsigned char)z, (unsigned char)map);
 	return 0;
 }

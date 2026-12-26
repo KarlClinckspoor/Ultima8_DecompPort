@@ -8,6 +8,7 @@
 #include "plat.h"
 #include "sys/link.h"
 #include "live.h"
+#include "drive.h"
 
 extern int16_t rp_request;              /* Exhume's replay.c: 1 when recording, 2 when replaying */
 
@@ -67,20 +68,25 @@ static void answer(const char *fmt, ...)
     link_send('A', line, strlen(line));
 }
 
+void live_text(char kind, const char *text, int n) { link_send(kind, text, (size_t)n); }
+
 void live_commands(void)
 {
     const char *c;
+    char why[200];
     while ((c = link_command()) != NULL) {
         int map, x, y, z, on;
         if (sscanf(c, "state %d", &on) == 1) {
             state_wanted = on != 0;
             last[LIVE_STATE] = 0;
         } else if (sscanf(c, "goto %d %d %d %d", &map, &x, &y, &z) == 4) {
-            const char *why = rp_request ? "a session being recorded or replayed is not changed" : live_goto(map, x, y, z);
+            const char *why = rp_request ? "a session being recorded or replayed is not changed" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
             if (why) answer("refused goto %s", why);
             else answer("done goto");
         } else if (!strcmp(c, "quit") && !rp_request) {
             plat_game_exit(0);
+        } else if (drive_command(c, why, sizeof why)) {
+            answer("%s", why);
         } else
             answer("refused %.40s is no command", c);
     }

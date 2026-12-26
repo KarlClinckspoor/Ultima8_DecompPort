@@ -8,6 +8,7 @@
 extern "C" {
 #include "port.h"
 }
+#include "drive.h"
 
 /* the platform, as the keyboard interrupted the CPU; the PIT thread, for the typematic repeat */
 extern "C" void kbd_byte(uint8_t scancode)
@@ -39,6 +40,7 @@ unsigned u8RpKeyRead(void)
 {
 	int none;
 
+	port_drive_modal();
 	int16(0x0100, &none);
 	if (none)
 		return 0;
@@ -65,6 +67,7 @@ void u8RpMouseRead(void)
 {
 	uint16_t ax = 3, bx = 0, cx = 0, dx = 0;
 
+	port_drive_modal();
 	mouse_int33(&ax, &bx, &cx, &dx);
 	u8RpButtons = bx;
 	u8RpMouseX = cx;

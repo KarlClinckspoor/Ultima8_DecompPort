@@ -14,6 +14,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `A` | an answer: `done goto`, or `refused` and why |
 | `B` | nothing; every second, also in menus |
+| `G` | the answer to `gumps`, below |
 
 To the port, lines: `state 1` or `state 0`; `goto MAP X Y Z` (the cheat menu's teleport); `quit`. `goto` and
 `quit` are refused while recording or replaying.
@@ -22,3 +23,20 @@ The port's side is `port/live.c` and `port/livestate.cpp`, called once a pass of
 `port/spanker.cpp`. It only reads, so a replay is the same with an editor watching:
 `python3 tools/livecheck.py --data GAME` checks that, and `goto` in a new game. The editor's side is
 `LiveLink` (`editor/src/ui/livelink.cpp`), tested by `liveLink` and, with `U8_PORT` and `U8_REPLAY` set, `liveGame`.
+
+## Playing from outside, for tests
+
+With `EXHUME_TEST_CHEATS=1` in its environment the port also takes these lines (`port/drive.cpp`), so a script can
+play as a person would and see what they would. Without it they are refused.
+
+| Line | What it does, and the answer |
+| --- | --- |
+| `mouse X Y HELD` | the mouse at X Y of 320 by 200, with the buttons held (1 left, 2 right, 3 both) |
+| `key CODE DOWN` | a set-1 scan code, plus 256 after E0, pressed (1) or let go (0) |
+| `gumps` | a `G` frame, a line for each window in sight, the topmost last: its kind, its rectangle on the screen, its item, its text. The kinds: `answer` (one to click), `ask`, `bark`, `container`, `inside` (where a container's things lie), `target` (a script or a gump waits for one), `slider`, `world`, `gump`; `modal` begins the windows that hold the game still |
+| `find ITEM` | `found ITEM X Y PIXELS`: a place where a click would be on the item, on the map or in an open container; 0 pixels if it is nowhere in sight |
+| `shot FILE` | the screen as a PNG |
+| `save SLOT`, `load SLOT` | the diary's own functions, from the main loop |
+
+Only `load` and `goto` do what a player's hands could not. While the game is busy in a loop of its own (a question,
+a window being dragged) `goto`, `save` and `load` are refused; the rest work there too.
