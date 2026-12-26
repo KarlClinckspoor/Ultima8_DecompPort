@@ -140,6 +140,11 @@ public:
 				}
 			}
 		}
+		for (int64_t off : order_)
+		{
+			const Ty t = varType(Ucast::varNameOf(off));
+			more_ = std::max(more_, int(off) + (t.k == 'b' ? 1 : t.size()) - 10);
+		}
 		lret_ = newLabel();
 		block(body);
 		finalReturn();
@@ -175,9 +180,11 @@ private:
 	QVector<int64_t> order_;	// declared locals and arguments, in declaration order
 	int frame_ = -1;
 	int lret_ = -1;
+	int more_ = 0;			// bytes of arguments declared after the first four
 public:
 	const Signatures *sigs_ = nullptr;
 	int line_ = 0;			// of the statement being compiled
+	int classId_ = -1, start_ = 0;	// the routine
 private:
 
 	// Declared locals fit in the frame, and all fit the signed byte the instructions hold.
@@ -343,6 +350,8 @@ private:
 				const Ty l = typeOf(e->k[0]);
 				return l.k == 'S' ? ty('s') : l.n == 4 ? ty('l') : ty('i');
 			}
+			if (e->s == QLatin1String("await"))
+				return ty('l');
 			if (sigs_ && sigs_->result.value(sigKeyOf(e)) == 0x5f)
 				return ty('l');
 			return ty('i');
@@ -694,6 +703,15 @@ private:
 			byte(l.k == 'S' ? 1 : 0);
 			return l.k == 'S' ? ty('s') : l.n == 4 ? ty('l') : ty('i');
 		}
+		if (e->s == QLatin1String("await"))
+		{
+			byte(0x59);
+			wait(e->k[0]);
+			byte(0x12);
+			byte(0x53);
+			byte(0x6d);
+			return ty('l');
+		}
 		if (e->s == QLatin1String("search_next"))
 		{
 			byte(0x73);
@@ -786,6 +804,52 @@ private:
 
 	// ---- Statements ----
 
+	// The process id under it waits for the process x starts.
+	void wait(const E &x)
+	{
+		value(x);
+		byte(0x54);
+		byte(1);
+		byte(1);
+	}
+
+	// after (x, y) { ... }: a process of its own with a copy of the locals, and a way out of its own.
+	void after(const S &s)
+	{
+		if (classId_ < 0)
+			bad(QObject::tr("an after block needs a routine to be in"));
+		// It runs at once, waiting for nothing, unless it stops there itself.
+		if (sigs_ && (s->a.size() < 2 || !s->a[0]->text.startsWith(QLatin1String("set_process_info(")) || s->a[1]->text != QLatin1String("suspend()")))
+			bad(QObject::tr("an after block begins with `set_process_info(1, 0);` (or another type and item) and `suspend();`"));
+		byte(0x58);
+		word(classId_);
+		word(start_);
+		const int code = int(out_.size());
+		word(0);
+		byte(2);
+		byte(more_);
+		wait(s->expr);
+		for (const E &c : s->chain)
+			wait(c);
+		byte(0x12);
+		const int end = newLabel();
+		jump(0x52, end);
+		out_[code] = char(out_.size() & 0xff);
+		out_[code + 1] = char(out_.size() >> 8);
+		byte(0x5a);
+		byte(0);
+		const QVector<LoopLabels> loops = loops_;
+		const int lret = lret_;
+		loops_.clear();
+		lret_ = newLabel();
+		block(s->a);
+		place(lret_);
+		byte(0x50);
+		loops_ = loops;
+		lret_ = lret;
+		place(end);
+	}
+
 	void block(const Block &b)
 	{
 		for (const S &s : b)
@@ -847,6 +911,24 @@ private:
 			byte(t.size());
 			return;
 		}
+		if (lhs.startsWith(QLatin1String("element(")) && s->lhsE && s->lhsE->k.size() == 2)
+		{
+			const E &list = s->lhsE->k[0];
+			if (list->kind != Expr::Var)
+				bad(QObject::tr("%1: only a list in a variable can be changed").arg(lhs));
+			known(list->s);
+			const Ty l = varType(list->s);
+			if (l.k != 'L' && l.k != 'S')
+				bad(QObject::tr("%1 is not declared a list").arg(list->s));
+			const int size = l.k == 'S' ? 2 : l.n ? l.n : 2;
+			fits(s->expr, value(s->expr, size == 4 ? ty('l') : ty('i')), size, lhs);
+			value(s->lhsE->k[1]);
+			byte(0x09);
+			byte(int(offsetOf(list->s)));
+			byte(size);
+			byte(l.k == 'S' ? 1 : 0);
+			return;
+		}
 		known(lhs);
 		Ty t = varType(lhs);
 		const int off = int(offsetOf(lhs));
@@ -902,6 +984,13 @@ private:
 				byte(0x53);
 			else if (s->text == QLatin1String("return"))
 				jump(0x52, lret_);
+			else if (const int n = s->text.section(QLatin1Char(' '), 1).toInt(); n > 1 && !s->expr)
+			{
+				if (loops_.size() < n)
+					bad(QObject::tr("%1: there are not that many loops around it").arg(s->text));
+				const LoopLabels &l = loops_[loops_.size() - n];
+				jump(0x52, s->text.startsWith(QLatin1String("break")) ? l.exit : l.start);
+			}
 			else if (s->text == QLatin1String("break"))
 			{
 				if (loops_.isEmpty())
@@ -957,6 +1046,9 @@ private:
 			byte(0x12);
 			break;
 		}
+		case Stmt::After:
+			after(s);
+			break;
 		case Stmt::Call:
 			call(s->expr, false, ty('i'));
 			break;
@@ -1210,10 +1302,12 @@ Signatures signatures(const Usecode &u)
 	return s;
 }
 
-QByteArray compile(const Block &body, const Signatures *sigs, QString *error, int *line)
+QByteArray compile(const Block &body, const Signatures *sigs, QString *error, int *line, int classId, int start)
 {
 	Comp c;
 	c.sigs_ = sigs;
+	c.classId_ = classId;
+	c.start_ = start;
 	try
 	{
 		return c.run(body);

@@ -606,8 +606,16 @@ it to end. A spawned routine that is given a string declares it <code>own string
 <li><code>flag[41]</code> is a global flag, <code>flag[40:3]</code> one of 3 bits.</li>
 <li>In a string, <code>\"</code> and <code>\\</code> stand for themselves and <code>\x82</code> for a
 character of the game's font by its number.</li>
-<li>A few routines (17 in the English game) are shown as <code>asm routine</code>: the language
-cannot say what they do yet, and they cannot be changed here.</li>
+<li><code>after (spawn 1409::1c19(0, 60)) {</code> ... <code>}</code> starts what is in the block as a process of its own, to
+run when what is in the brackets has ended, while the routine goes on past it. It has the variables as they were then: what it
+changes, the routine does not see. It begins with <code>set_process_info(1, 0);</code> and <code>suspend();</code>. With two in
+the brackets, <code>after (x, y)</code>, x itself waits for y.</li>
+<li><code>break 2;</code> and <code>continue 2;</code> are for the loop around the one they are in.
+<code>element(local_16, 0) = 5;</code> changes one place of a list, counted from 0.</li>
+<li><code>await</code> also works inside an expression, as a long: <code>(int)(await spawn 1404::08b9(&amp;local_4)) == 0</code> is what
+the routine left in <code>result</code>.</li>
+<li>Every routine of the English game shows as text. One the editor cannot read (made by another tool) is shown as <code>asm
+routine</code>, and cannot be changed here.</li>
 </ul>
 <p>The game gives a script 200 bytes for all it holds at once, its locals and what it is working on,
 and a class can have 64K. A saved game remembers scripts that were running by their place in the

@@ -48,6 +48,7 @@ struct Loop
 	bool in = false;
 	int start = -1;
 	int exit = -1;
+	const Loop *around = nullptr;	// the loop this one is in
 };
 
 struct Temp
@@ -163,6 +164,7 @@ private:
 	QHash<int, QVector<int>> backward_;
 	int retStart_ = 0, retEnd_ = 0;
 	int cur_ = 0;
+	int skip_ = 0;			// instructions after the current one that it took with it
 	std::vector<Ent> stack_;
 	Block stmts_;
 	Temp temp_;
@@ -412,14 +414,29 @@ private:
 		}
 		else if (is("store_bytes"))
 		{
-			const std::vector<E> v = topArgs(int(a[1]));
-			if (v.size() != 1)
-				fail(QStringLiteral("store_bytes of several values"));
+			// The engine leaves the value on the stack, where nothing uses it.
+			Ent x = pop(int(a[1]));
 			S s = stmt(Stmt::Assign);
 			s->lhs = varName(a[0]);
-			s->expr = v[0];
+			s->expr = x.e;
 			s->op = i.op;
 			s->opArgs = {a[0], a[1]};
+			addStmt(s);
+		}
+		else if (is("store_list_element"))
+		{
+			// The value stays on the stack here too.
+			Ent index = pop(2);
+			Ent x = pop(int(a[1]));
+			MutE e = mk(Expr::Call, i.op, a[1] == 1 ? 2 : int(a[1]), 'i');
+			e->s = QStringLiteral("element");
+			e->k = {mkVar(a[0], 0, 2, 'L'), index.e};
+			S s = stmt(Stmt::Assign);
+			s->lhs = fmt(e);
+			s->lhsE = e;
+			s->expr = x.e;
+			s->op = i.op;
+			s->opArgs = {a[0], a[1], a[2]};
 			addStmt(s);
 		}
 		else if (is("store_ptr"))
@@ -645,6 +662,15 @@ private:
 				: QStringLiteral("near_%1").arg((i.at + i.size + a[0]) & 0xffff, 4, 16, QLatin1Char('0'));
 			callStmt(mkCall(name, i.op, std::vector<int64_t>(a.begin(), a.end()), topArgs(nb)));
 		}
+		else if (is("spawn_inline"))
+		{
+			// The process id it leaves, which the implies after it uses; parse() makes the block.
+			MutE c = mk(Expr::Call, i.op, 2, 'i');
+			c->s = QStringLiteral("inline");
+			c->opArgs.assign(a.begin(), a.end());
+			c->v = i.at;
+			push(c);
+		}
 		else if (is("spawn"))
 		{
 			Ent ptr = pop(4);
@@ -762,7 +788,19 @@ private:
 				};
 				for (const Ent &held : stack_)
 					if (!held.implied && held.size() != -1 && calls(held.e))
-						fail(QStringLiteral("value held across await"));
+					{
+						// What was called before the wait would come after it, were the wait a statement.
+						auto next = [&](int k, const char *name) { return cur_ + k < ins_.size() && ins_[cur_ + k].name == QLatin1String(name); };
+						if (!next(1, "pop_temp") || !next(2, "suspend") || !next(3, "push_result") || !pending_.empty())
+							fail(QStringLiteral("value held across await"));
+						skip_ = 3;
+						MutE w = mk(Expr::Call, i.op, 4, 'l');
+						w->s = QStringLiteral("await");
+						w->k = {x.e};
+						temp_.kind = Temp::None;
+						push(w);
+						return;
+					}
 				S w = stmt(Stmt::Wait);
 				w->expr = x.e;
 				addStmt(w);
@@ -809,7 +847,7 @@ private:
 						b = std::max(b, x);
 				if (b >= 0)
 				{
-					i = loopAt(i, b);
+					i = loopAt(i, b, loop);
 					continue;
 				}
 			}
@@ -817,7 +855,7 @@ private:
 			{
 				E cond = pop(2).e;
 				if (!onlyFinders())
-					fail(QStringLiteral("stack not empty at branch"));
+					leftOver(false);
 				const int t = target(ins);
 				const Ucasm::Insn *before = t - 1 > i ? &ins_[t - 1] : nullptr;
 				// A branch just before the end may belong to a nested if that ends at the same place,
@@ -884,6 +922,12 @@ private:
 			if (ins.name == QLatin1String("branch"))
 			{
 				const int t = target(ins);
+				// First: over a block at the routine's end the jump would pass for a return.
+				if (inlineAt(ins, t))
+				{
+					i = t;
+					continue;
+				}
 				// A jump to the next instruction shows nothing, unless it is a return (into the end).
 				if (t == i + 1 && t != retStart_)
 				{
@@ -905,7 +949,7 @@ private:
 					jumpStmt(QStringLiteral("return"), false);
 					stmts_.back()->opArgs = {t - retStart_};	// how many cleanup instructions it skips
 				}
-				else
+				else if (!outOf(loop, t))
 					fail(QStringLiteral("goto"));
 				i++;
 				continue;
@@ -923,24 +967,10 @@ private:
 			if (ins.name == QLatin1String("for_each") || ins.name == QLatin1String("for_each_string"))
 				fail(QStringLiteral("for_each"));
 			step(ins);
-			i++;
+			i += 1 + skip_;
+			skip_ = 0;
 		}
-		// What was pushed and never used stays pushed: keep each push where it was made.
-		{
-			size_t shift = 0;
-			for (const Ent &x : stack_)
-			{
-				if (x.size() == -1 || (x.e->kind == Expr::Call && x.e->s == QLatin1String("search_next")))
-					continue;
-				S p = plain(QStringLiteral("push ") + fmt(x.e));
-				p->op = 0xff;
-				p->expr = x.e;
-				const size_t at = std::min(x.pos + shift, stmts_.size());
-				stmts_.insert(stmts_.begin() + at, p);
-				shift++;
-			}
-			stack_.clear();
-		}
+		leftOver(true);
 		// Cleanup left at the end of the range ran inside it: it goes after the last statement.
 		if (!pending_.empty() && (lo < hi))
 		{
@@ -959,8 +989,75 @@ private:
 		return r;
 	}
 
+	// What was pushed and never used stays pushed: keep each push where it was made. Not at the end: a
+	// search the code is in stays, and what is left was pushed by the statements before this one.
+	void leftOver(bool end)
+	{
+		size_t shift = 0;
+		std::vector<Ent> keep;
+		for (const Ent &x : stack_)
+		{
+			if (x.size() == -1 || (x.e->kind == Expr::Call && x.e->s == QLatin1String("search_next")))
+			{
+				keep.push_back(x);
+				continue;
+			}
+			if (!end && (x.implied || !pending_.empty()))
+				fail(QStringLiteral("stack not empty at branch"));
+			S p = plain(QStringLiteral("push ") + fmt(x.e));
+			p->op = 0xff;
+			p->expr = x.e;
+			const size_t at = std::min(x.pos + shift, stmts_.size());
+			stmts_.insert(stmts_.begin() + at, p);
+			shift++;
+		}
+		stack_.clear();
+		if (!end)
+			stack_ = keep;
+	}
+
+	// A jump to the start or past the end of a loop further out: "continue 2", "break 2".
+	bool outOf(const Loop &loop, int t)
+	{
+		int n = 1;
+		for (const Loop *l = &loop; l && l->in; l = l->around, n++)
+			if (n > 1 && (t == l->start || t == l->exit))
+			{
+				jumpStmt((t == l->start ? QStringLiteral("continue %1") : QStringLiteral("break %1")).arg(n), false);
+				return true;
+			}
+		return false;
+	}
+
+	// The jump over the code of a spawn_inline, right after what it waits for: that code, as a block.
+	bool inlineAt(const Ucasm::Insn &branch, int t)
+	{
+		const S s = stmts_.empty() ? nullptr : stmts_.back();
+		if (!s || s->kind != Stmt::Implies || s->cond->kind != Expr::Call || s->cond->s != QLatin1String("inline"))
+			return false;
+		const auto &a = s->cond->opArgs;
+		const int from = int(&branch - ins_.constData()) + 1;
+		// class, the routine's start, the way from there to the code, 2, the bytes of arguments after the first
+		if (from + 1 >= t || t > ins_.size() || a[1] != ins_.first().at || ((a[1] + a[2]) & 0xffff) != ins_[from].at || a[3] != 2
+			|| ins_[from].name != QLatin1String("locals") || ins_[from].args[0] != 0 || ins_[t - 1].name != QLatin1String("return"))
+			fail(QStringLiteral("spawn_inline of another form"));
+		s->kind = Stmt::After;
+		s->opArgs = {a[4]};
+		s->cond = nullptr;
+		const int wasStart = retStart_, wasEnd = retEnd_;
+		const int wasCur = cur_;
+		retStart_ = retEnd_ = t - 1;
+		while (retStart_ > from + 1 && ins_[retStart_ - 1].name.startsWith(QLatin1String("free_")))
+			retStart_--;
+		s->a = sub(from + 1, t, Loop());
+		retStart_ = wasStart;
+		retEnd_ = wasEnd;
+		cur_ = wasCur;
+		return true;
+	}
+
 	// for_each: [list, cursor] on the stack, the loop's top, a branch back to it.
-	int forEachAt(int start, int b)
+	int forEachAt(int start, int b, const Loop &around)
 	{
 		const Ucasm::Insn &fe = ins_[start];
 		const int T = b + 1;
@@ -973,6 +1070,7 @@ private:
 		inner.in = true;
 		inner.start = start;
 		inner.exit = T;
+		inner.around = &around;
 		S w = stmt(Stmt::While);
 		w->each = true;
 		w->lhs = varName(fe.args[0]);
@@ -985,15 +1083,16 @@ private:
 		return T;
 	}
 
-	int loopAt(int start, int b)
+	int loopAt(int start, int b, const Loop &around)
 	{
 		if (ins_[start].name == QLatin1String("for_each") || ins_[start].name == QLatin1String("for_each_string"))
-			return forEachAt(start, b);
+			return forEachAt(start, b, around);
 		const int T = b + 1;
 		Loop inner;
 		inner.in = true;
 		inner.start = start;
 		inner.exit = T;
+		inner.around = &around;
 		Block saved = std::move(stmts_);
 		stmts_.clear();
 		const std::vector<Ent> stack0 = stack_;
@@ -1020,7 +1119,8 @@ private:
 					|| ins.name == QLatin1String("return"))
 					fail(QStringLiteral("loop head"));
 				step(ins);
-				j++;
+				j += 1 + skip_;
+				skip_ = 0;
 			}
 			if (!cond)
 				fail(QStringLiteral("loop without test"));
@@ -1031,6 +1131,7 @@ private:
 			temp_ = temp0;
 			tmpn_ = tmpn0;
 			pending_ = pending0;
+			skip_ = 0;
 			stmts_ = std::move(saved);
 			S w = stmt(Stmt::While);
 			w->endless = true;
@@ -1198,6 +1299,7 @@ Block declarations(const QVector<Ucasm::Insn> &body, int frame)
 		case 0x41: case 0x62: case 0x69: case 0x76: type.insert(a[0], QStringLiteral("string")); break;
 		case 0x43: case 0x63: type.insert(a[0], QStringLiteral("strings")); break;
 		case 0x42: type.insert(a[0], QStringLiteral("list<%1>").arg(a[1])); break;
+		case 0x09: type.insert(a[0], a[2] ? QStringLiteral("strings") : QStringLiteral("list<%1>").arg(a[1])); break;
 		case 0x6c: type.insert(a[0], a[1] == 1 ? QStringLiteral("string") : a[1] == 3 ? QStringLiteral("strings") : QStringLiteral("list<2>")); break;
 		default: break;
 		}

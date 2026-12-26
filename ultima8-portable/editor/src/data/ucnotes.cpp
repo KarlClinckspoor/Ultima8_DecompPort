@@ -224,7 +224,7 @@ QByteArray print(const QByteArray &code, const std::vector<Ucode::Instruction> &
 const QSet<QString> &reserved()
 {
 	static const QSet<QString> words = {"asm", "routine", "class", "if", "else", "while", "foreach", "in", "break", "continue",
-		"return", "await", "spawn", "implies", "exclusive", "suspend", "set_process_info", "push", "frame", "own", "byte", "int",
+		"return", "await", "spawn", "implies", "exclusive", "suspend", "set_process_info", "after", "push", "frame", "own", "byte", "int",
 		"long", "string", "strings", "list", "bytes", "ptr", "word", "flag", "pid", "true", "false", "temp", "result"};
 	return words;
 }

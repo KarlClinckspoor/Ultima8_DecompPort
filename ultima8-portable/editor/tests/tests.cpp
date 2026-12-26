@@ -860,7 +860,7 @@ void Tests::usecodeDecompile()
 		reasons << QStringLiteral("%1 %2").arg(it.value()).arg(it.key());
 	qInfo("%d of %d routines lifted; not lifted: %s", lifted, total, qPrintable(reasons.join(QStringLiteral(", "))));
 	QVERIFY(total > 1500);
-	QVERIFY(lifted * 100 / total >= 98);
+	QVERIFY2(lifted == total, qPrintable(reasons.join(QStringLiteral(", "))));
 	QCOMPARE(unparsed, 0);
 	QCOMPARE(reprinted, 0);
 
@@ -892,6 +892,11 @@ void Tests::usecodeDecompile()
 	// A chain of processes, each waiting for the one before, starts each one once.
 	const QString chain = Ucdecomp::classText(u.record(1037), 1037, &u, &error);
 	QVERIFY(chain.contains(QStringLiteral("implies(spawn 1404::091c(arg_6, Item::getDirToItem(arg_6, 7), 0, 20), spawn 1404::15e7(arg_6, 47, local_4), spawn 1404::091c(")));
+	// A process started inside a routine, a wait in the middle of a test, a jump two loops out, a list changed.
+	QVERIFY(avatar.contains(QRegularExpression(QStringLiteral("after \\(spawn 1404::15e7\\(&local_23, 14, Npc::getDir\\(&local_23\\)\\)\\) \\{\n +set_process_info\\(1, 0\\);\n +suspend\\(\\);\n +Npc::setDead\\(&local_23\\);\n +\\}"))));
+	QVERIFY(Ucdecomp::classText(u.record(1417), 1417, &u, &error).contains(QStringLiteral("(int)(await spawn 1404::08b9(&local_4)) == 0")));
+	QVERIFY(Ucdecomp::classText(u.record(1430), 1430, &u, &error).contains(QStringLiteral("continue 2;")));
+	QVERIFY(Ucdecomp::classText(u.record(672), 672, &u, &error).contains(QStringLiteral("element(local_16, local_18) = element(local_16, local_22);")));
 }
 
 // The tree gives the code back: every lifted routine is generated again and compared with the
@@ -926,7 +931,7 @@ void Tests::usecodeGenerate()
 				continue;
 			total++;
 			QString gerr;
-			const QByteArray gen = Ucgen::generate(r.tree, r.hasFrame, r.frame, &gerr);
+			const QByteArray gen = Ucgen::generate(r.tree, r.hasFrame, r.frame, &gerr, k, r.start);
 			const QByteArray orig = code.mid(r.start, r.end - r.start);
 			{
 				// The same, by rules alone: the text parsed back, nothing the decompiler recorded.
@@ -934,7 +939,7 @@ void Tests::usecodeGenerate()
 				QString cerr;
 				QByteArray made;
 				if (Ucparse::parseBlock(r.text, &parsed, &cerr))
-					made = Uccomp::compile(parsed, &sigs, &cerr);
+					made = Uccomp::compile(parsed, &sigs, &cerr, nullptr, k, r.start);
 				if (made == orig)
 					byRules++;
 				else
@@ -1181,7 +1186,7 @@ void Tests::usecodePadded()
 			QVERIFY2(Ucparse::parseBlock(text, &tree, &error, &line), qPrintable(error));
 			Uclink::Piece p;
 			p.start = r.start;
-			p.code = Uccomp::compile(tree, &sigs, &error, &line);
+			p.code = Uccomp::compile(tree, &sigs, &error, &line, k, r.start);
 			QVERIFY2(!p.code.isEmpty(), qPrintable(QStringLiteral("%1::%2 line %3: %4").arg(k).arg(r.start, 4, 16, QChar('0')).arg(line).arg(error)));
 			QVERIFY(p.code.size() > r.end - r.start);
 			pieces[k].append(p);
@@ -1382,6 +1387,32 @@ void Tests::usecodeMistakes()
 		const QString with = text + "routine darken {    // fade to black\n}\n";
 		QVERIFY2(Uclink::apply(w.usecode(), key, with, &r, &problems), problems.isEmpty() ? "" : qPrintable(problems[0].text));
 	}
+	// The rarer statements in a new routine, and again after it was made: the same text.
+	{
+		Uclink::Result r;
+		QVector<Uclink::Problem> problems;
+		const QString body = "    frame 6;\n    long arg_6;\n    int arg_10, local_4;\n    list<2> local_2;\n    set_process_info(1, *arg_6);\n"
+			"    local_2 = list(1, 2);\n    element(local_2, 0) = arg_10;\n    while (local_4 < 3) {\n        while (local_4 < 2) {\n"
+			"            local_4 = local_4 + 1;\n            if (local_4 == 1) {\n                continue 2;\n            }\n            break 2;\n"
+			"        }\n    }\n    after (spawn 1409::1c19(0, 9), spawn 1409::1c19(0, 5)) {\n        set_process_info(1, 0);\n        suspend();\n"
+			"        if (arg_10) {\n            return;\n        }\n        playSFX(arg_10);\n    }\n"
+			"    if (Item::getX(arg_6) == 1 || (int)(await Item::use(arg_6)) == 2) {\n        playSFX(2);\n    }";
+		QVERIFY2(Uclink::apply(w.usecode(), key, text + "routine test {\n" + body + "\n}\n", &r, &problems), qPrintable(problems.value(0).text));
+		Usecode with;
+		QVERIFY2(with.setData(r.file, &error), qPrintable(error));
+		QVector<Ucdecomp::Routine> made;
+		QVERIFY(Ucdecomp::decompile(with.record(key), key, &made, &error));
+		QVERIFY2(made.last().lifted, qPrintable(made.last().why));
+		QCOMPARE(made.last().text, body);
+		// The process started inside says where its code is: still so after a routine before it grew.
+		QString longer = Ucdecomp::classText(with.record(key), key, &with, &error);
+		longer.insert(longer.indexOf("set_process_info("), "if (pid == 0) {\nreturn;\n}\n");
+		QVERIFY2(Uclink::apply(with, key, longer, &r, &problems), qPrintable(problems.value(0).text));
+		QVERIFY(with.setData(r.file, &error));
+		QVERIFY(Ucdecomp::decompile(with.record(key), key, &made, &error));
+		QVERIFY2(made.last().lifted, qPrintable(made.last().why));
+		QCOMPARE(made.last().text, body);
+	}
 	const int lines = int(text.count(QChar('\n')));
 	struct Case
 	{
@@ -1404,6 +1435,10 @@ void Tests::usecodeMistakes()
 		{"long arg_6;\nspawn 1404::0001(arg_6);\n", 2, "no routine"},
 		{"long arg_6;\nspawn 1404::15e7(arg_6, 1);\n", 2, "bytes of arguments"},
 		{"break;\n", 1, "outside a loop"},
+		{"while (pid == 0) {\ncontinue 2;\n}\n", 2, "that many loops"},
+		{"after (spawn 1409::1c19(0, 9)) {\nplaySFX(1);\n}\n", 1, "suspend"},
+		{"after (spawn 1409::1c19(0, 9)) {\nset_process_info(1, 0);\nsuspend();\nbreak;\n}\n", 4, "outside a loop"},
+		{"frame 2;\nint local_2;\nelement(local_2, 0) = 1;\n", 3, "not declared a list"},
 		{"long arg_6;\nItem::bark(arg_6, (ptr)\"caf\xc3\xa9\");\n", 2, "by its number"},
 		{"if (1 == 1) {\nint local_2;\n}\n", 2, "top of the routine"},
 	};

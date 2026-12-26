@@ -15,6 +15,7 @@ namespace Ucgen
 
 // The routine's code: `locals` (when hasFrame), the statements, then `end`. Branches are relative,
 // so the bytes do not depend on where the routine sits. Empty with *error set if it cannot.
-QByteArray generate(const Ucast::Block &body, bool hasFrame, int frame, QString *error);
+// An `after` block names the routine it is in: its class and start.
+QByteArray generate(const Ucast::Block &body, bool hasFrame, int frame, QString *error, int classId = -1, int start = 0);
 
 }

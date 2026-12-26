@@ -49,6 +49,7 @@ bool borrows(const Ucast::Block &body);
 // cannot, and *line the statement's line in the text parsed. With sigs it also refuses what would
 // compile to code that breaks the stack: calls of routines that are not there, too few or too
 // many arguments, values of the wrong size, names not declared or outside the frame.
-QByteArray compile(const Ucast::Block &body, const Signatures *sigs, QString *error, int *line = nullptr);
+// An `after` block names the routine it is in: classId and start, as Uclink::Piece has it.
+QByteArray compile(const Ucast::Block &body, const Signatures *sigs, QString *error, int *line = nullptr, int classId = -1, int start = 0);
 
 }

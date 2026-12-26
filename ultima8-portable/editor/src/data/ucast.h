@@ -62,7 +62,9 @@ using Block = std::vector<S>;
 
 struct Stmt
 {
-	enum Kind { Assign, Plain, Wait, Implies, Call, If, While, Decl };
+	// After: a process of its own, started here, which runs its body when others have ended, while this
+	// routine goes on (spawn_inline): expr is what it waits for, chain what that waits for in turn.
+	enum Kind { Assign, Plain, Wait, Implies, Call, If, While, Decl, After };
 	Kind kind = Plain;
 	QString lhs;		// Assign; a foreach's variable; Decl: the type ("long", "list<2>"), or "frame"
 	QString text;		// Plain; Decl: the names, ", " between, or the frame's size
@@ -70,7 +72,7 @@ struct Stmt
 	E expr;			// Assign's value; Call; Wait; Implies' second
 	E cond;			// If, While; Implies' first
 	std::vector<E> chain;	// Implies: the processes after the second, each waiting for the one before
-	Block a;		// If: then; While: body
+	Block a;		// If: then; While, After: body
 	Block b;		// If: else
 	Block pre;		// While: statements the test needs first
 	bool hasElse = false;

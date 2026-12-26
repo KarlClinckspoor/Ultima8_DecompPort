@@ -223,7 +223,7 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 	// Of each class that changes: where its routines were and are.
 	struct Span
 	{
-		int start, end, at;
+		int start, end, at, size;
 		bool changed;
 		QHash<int, int> moved;
 	};
@@ -232,6 +232,16 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 		std::vector<Span> spans;	// in the old order
 		QHash<int, int> added;		// a new routine's number: where it is
 		QByteArray code;		// the new code, its references still the old ones
+		int addedFrom = 0;		// where the new routines begin
+		// Whether what is at a place in the new code is compiled: a new routine, or a changed one that does
+		// not tell where its old instructions are.
+		bool made(int at) const
+		{
+			for (const Span &s : spans)
+				if (at >= s.at && at < s.at + s.size)
+					return s.changed && s.moved.isEmpty();
+			return at >= addedFrom;
+		}
 	};
 	std::map<int, Class> classes;
 	std::vector<Ucode::Instruction> ins;
@@ -249,7 +259,7 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 			if (i.op != 0x79 && &i != &ins.back())
 				continue;
 			const int end = i.at + i.size;
-			Span s{start, end, int(c.code.size()), false, {}};
+			Span s{start, end, int(c.code.size()), 0, false, {}};
 			QByteArray code = old.mid(start, end - start);
 			for (const Piece &piece : p.value())
 				if (!piece.added && piece.start == start)
@@ -259,10 +269,12 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 					s.moved = piece.moved;
 					placed.insert(start);
 				}
+			s.size = int(code.size());
 			c.code += code;
 			c.spans.push_back(s);
 			start = end;
 		}
+		c.addedFrom = int(c.code.size());
 		for (const Piece &piece : p.value())
 		{
 			if (piece.added)
@@ -335,7 +347,9 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 			{
 				// Spawn inline: class, the routine's start, and how far into it.
 				const int start = word(i.at + 3), delta = int16_t(word(i.at + 5));
-				const int s = where(word(i.at + 1), start), to = where(word(i.at + 1), start + delta);
+				const int s = where(word(i.at + 1), start);
+				// Code compiled here says where its own blocks are by itself.
+				const int to = c != classes.end() && c->second.made(i.at) ? s + delta : where(word(i.at + 1), start + delta);
 				if (s != start || to - s != delta)
 				{
 					put16(code, i.at + 3, s);
@@ -516,7 +530,7 @@ bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVec
 		p.added = s.start < 0;
 		p.start = p.added ? numbers.value(s.name) : s.start;
 		p.event = p.added ? eventNumber(s.name) : -1;
-		p.code = Uccomp::compile(job.tree, &sigs, &error, &line);
+		p.code = Uccomp::compile(job.tree, &sigs, &error, &line, classId, p.start);
 		if (p.code.isEmpty())
 		{
 			problems->append({s.line + line, error});

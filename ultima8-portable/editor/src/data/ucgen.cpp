@@ -27,6 +27,7 @@ struct Bad
 class Gen
 {
 public:
+	int classId_ = -1, start_ = 0;
 	QByteArray run(const Block &body, bool hasFrame, int frame)
 	{
 		if (hasFrame)
@@ -39,20 +40,7 @@ public:
 			const S &s = body[k];
 			const bool last = k + 1 == body.size();
 			if (last && s->kind == Stmt::Plain && s->op == 0x50)
-			{
-				// The cleanup before the final return: an early return may jump into it part way.
-				std::vector<RawOp> clean = s->raw;
-				clean.insert(clean.end(), s->mid.begin(), s->mid.end());
-				for (size_t c = 0; c <= clean.size(); c++)
-				{
-					if (lret_.contains(int(c)))
-						place(lret_[int(c)]);
-					if (c < clean.size())
-						rawOps({clean[c]});
-				}
-				byte(0x50);
-				rawOps(s->tail);
-			}
+				finalReturn(s);
 			else
 				statement(s);
 		}
@@ -224,6 +212,18 @@ private:
 			byte(int(e->opArgs[1]));
 			return;
 		}
+		if (e->s == QLatin1String("await"))
+		{
+			byte(0x59);
+			value(e->k[0]);
+			byte(0x54);
+			byte(1);
+			byte(1);
+			byte(0x12);
+			byte(0x53);
+			byte(0x6d);
+			return;
+		}
 		if (e->s == QLatin1String("search_next"))
 		{
 			byte(0x73);
@@ -281,6 +281,64 @@ private:
 		}
 	}
 
+	// The code of an after block: its own frame, its own way out.
+	void after(const S &s)
+	{
+		byte(0x58);
+		word(classId_);
+		word(start_);
+		const int code = int(out_.size());
+		word(0);
+		byte(2);
+		byte(int(s->opArgs[0]));
+		value(s->expr);
+		byte(0x54);
+		byte(1);
+		byte(1);
+		for (const E &c : s->chain)
+		{
+			value(c);
+			byte(0x54);
+			byte(1);
+			byte(1);
+		}
+		byte(0x12);
+		const int end = newLabel();
+		jump(0x52, end);
+		out_[code] = char(out_.size() & 0xff);
+		out_[code + 1] = char(out_.size() >> 8);
+		byte(0x5a);
+		byte(0);
+		const QHash<int, int> was = lret_;
+		const QVector<LoopLabels> loops = loops_;
+		lret_.clear();
+		loops_.clear();
+		for (const S &in : s->a)
+			if (in->kind == Stmt::Plain && in->op == 0x50)
+				finalReturn(in);
+			else
+				statement(in);
+		lret_ = was;
+		loops_ = loops;
+		place(end);
+	}
+
+	// The cleanup before the final return: an early return may jump into it part way.
+	void finalReturn(const S &s)
+	{
+		std::vector<RawOp> clean = s->raw;
+		clean.insert(clean.end(), s->mid.begin(), s->mid.end());
+		for (size_t c = 0; c <= clean.size(); c++)
+		{
+			if (lret_.contains(int(c)))
+				place(lret_[int(c)]);
+			if (c < clean.size())
+				rawOps({clean[c]});
+		}
+		byte(0x50);
+		rawOps(s->tail);
+	}
+
 	void block(const Block &b)
 	{
 		for (const S &s : b)
@@ -320,6 +378,15 @@ private:
 				byte(0x4f);
 				word(int(s->opArgs[0]));
 				byte(int(s->opArgs[1]));
+			}
+			else if (s->op == 0x09)
+			{
+				value(s->expr);
+				value(s->lhsE->k[1]);
+				rawOps(s->mid);
+				byte(0x09);
+				for (int64_t a : s->opArgs)
+					byte(int(a));
 			}
 			else if (s->op == 0x4d)
 			{
@@ -377,6 +444,13 @@ private:
 					lret_.insert(skip, newLabel());
 				jump(0x52, lret_[skip]);
 			}
+			else if (const int n = s->text.section(QLatin1Char(' '), 1).toInt(); n > 1)
+			{
+				if (loops_.size() < n)
+					bad(QObject::tr("%1 has no such loop").arg(s->text));
+				const LoopLabels &l = loops_[loops_.size() - n];
+				jump(0x52, s->text.startsWith(QLatin1String("break")) ? l.exit : l.start);
+			}
 			else if (s->text == QLatin1String("break"))
 			{
 				if (loops_.isEmpty())
@@ -415,6 +489,9 @@ private:
 				byte(1);
 			}
 			byte(0x12);
+			break;
+		case Stmt::After:
+			after(s);
 			break;
 		case Stmt::Call:
 			call(s->expr);
@@ -507,11 +584,13 @@ private:
 
 }
 
-QByteArray generate(const Block &body, bool hasFrame, int frame, QString *error)
+QByteArray generate(const Block &body, bool hasFrame, int frame, QString *error, int classId, int start)
 {
 	try
 	{
 		Gen g;
+		g.classId_ = classId;
+		g.start_ = start;
 		return g.run(body, hasFrame, frame);
 	}
 	catch (const Bad &b)

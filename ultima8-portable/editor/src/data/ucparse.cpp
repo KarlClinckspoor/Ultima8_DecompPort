@@ -275,6 +275,8 @@ private:
 			expect(QStringLiteral("]"));
 			return flag(bit, width);
 		}
+		if (w == QLatin1String("await"))
+			return make(Expr::Call, w, {unary()});
 		if (w == QLatin1String("spawn"))
 			w += QStringLiteral(" ") + word();
 		if (take(QStringLiteral("(")))
@@ -420,8 +422,10 @@ private:
 			return whileStatement(line);
 		if (line.startsWith(QLatin1String("foreach (")) && line.endsWith(QLatin1String(") {")))
 			return foreachStatement(line);
+		if (line.startsWith(QLatin1String("after (")) && line.endsWith(QLatin1String(") {")))
+			return afterStatement(line);
 		if (!line.endsWith(QChar(';')))
-			failHere(QObject::tr("a statement (ending in ;) or a block (`if (...) {`, `while (...) {`, `foreach (... in ...) {`) is expected"));
+			failHere(QObject::tr("a statement (ending in ;) or a block (`if (...) {`, `while (...) {`, `foreach (... in ...) {`, `after (...) {`) is expected"));
 		i_++;
 		return simple(line.left(line.size() - 1));
 	}
@@ -461,6 +465,9 @@ private:
 				}
 				return plain(text);
 			}
+		static const QRegularExpression further(QStringLiteral("^(break|continue) [2-9]$"));
+		if (further.match(text).hasMatch())
+			return plain(text);
 		if (text.startsWith(QLatin1String("push ")))
 		{
 			// A value left on the stack, used by nothing the text shows.
@@ -509,6 +516,8 @@ private:
 		s->expr = value;
 		if (lhs.startsWith(QChar('*')))
 			s->lhsE = parseExpr(lhs.mid(1));
+		else if (lhs.startsWith(QLatin1String("element(")))
+			s->lhsE = parseExpr(lhs);
 		return s;
 	}
 
@@ -575,6 +584,22 @@ private:
 		}
 		s->cond = parseExpr(cond);
 		s->a = std::move(body);
+		return s;
+	}
+
+	S afterStatement(const QString &line)
+	{
+		S s = Ucast::stmt(Stmt::After);
+		ExprParser ep(line.mid(7, line.size() - 7 - 2));
+		s->expr = ep.parse();
+		while (ep.take(QStringLiteral(",")))
+			s->chain.push_back(ep.parse());
+		ep.expect(QStringLiteral(")"));
+		const int from = at_;
+		i_++;
+		s->a = block();
+		at_ = from;
+		close(QStringLiteral("after"));
 		return s;
 	}
 

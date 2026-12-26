@@ -114,6 +114,11 @@ QString fmt(const E &e, int outer)
 				own = int(a->v);
 			args << (own >= 0 ? QStringLiteral("&(@%1)").arg(own) : fmt(a));
 		}
+		if (e->s == QLatin1String("await"))
+		{
+			const QString text = QStringLiteral("await ") + args.join(QString());
+			return outer > 0 ? QStringLiteral("(%1)").arg(text) : text;
+		}
 		return QStringLiteral("%1(%2)").arg(e->s, args.join(QStringLiteral(", ")));
 	}
 	case Expr::Pid:
@@ -172,6 +177,16 @@ void render(const Block &block, int indent, QStringList *out)
 			break;
 		}
 			break;
+		case Stmt::After:
+		{
+			QString more;
+			for (const E &c : s->chain)
+				more += QStringLiteral(", ") + fmt(c);
+			out->append(QStringLiteral("%1after (%2%3) {").arg(p, fmt(s->expr), more));
+			render(s->a, indent + 1, out);
+			out->append(QStringLiteral("%1}").arg(p));
+			break;
+		}
 		case Stmt::Call:
 			out->append(QStringLiteral("%1%2%3;").arg(p, s->var.isEmpty() ? QString() : s->var + QStringLiteral(" = "), fmt(s->expr)));
 			break;
