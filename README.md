@@ -121,6 +121,9 @@ grow, and combat, with the formulas.
 
 [docs/ENGINE.md](docs/ENGINE.md): how U8.EXE works as a program: build, boot, the process kernel and timers, memory, the world and its drawing, input, sound, files, usecode and open questions.
 
+[docs/QUEST_WALKTHROUGH.md](docs/QUEST_WALKTHROUGH.md): all that the quest needs, from the ending back, with the proof
+that it can be finished. Spoilers.
+
 ## Lessons learned
 
 - [docs/LESSONS-DECOMPILATION.md](docs/LESSONS-DECOMPILATION.md): what working on top of the

@@ -1,0 +1,92 @@
+# The ways between the quest's checkpoints, for tools/questpath.cpp; docs/QUEST_WALKTHROUGH.md explains them.
+# They start in the starting world and never use the recall item. What the steps before have opened is in "keys" and "ignore":
+# 633 is the docks' gate (Toran's execution), 566 the rock wall (Open Ground, each time), 790 and 791 the Crag's sliders (a lever),
+# 250 the tomb's door (Mythran's scroll), 102 its outer doors (a golem).
+
+link 50 2943 10879 48 6 7679 19551 8 rock wall, from within
+link 8 13988 15084 48 8 6078 1786 0 to Mythran's house
+link 8 3071 1791 0 8 14138 15118 48 from Mythran's house
+link 28 15182 8146 104 16 17920 18144 104 Carthax, from Alexis's grave
+link 49 22744 22944 48 16 19263 9631 104 to Carthax Lake
+link 49 27359 19935 48 24 20287 24191 64 to the Mouth of the Daemon
+link 24 20287 23807 64 49 27367 19719 48 from the Mouth of the Daemon
+link 24 19263 31487 64 12 20275 13904 64 to Daemon's Crag
+link 12 20223 13663 56 24 19263 31103 64 from Daemon's Crag
+nec-01 Devon -> Mythran, recall item | 3 11732 5844 48 | 8 2104 1544 0 | str 12 | ignore 633
+nec-02 Devon -> the docks, execution | 3 14527 5887 8 | 3 11732 5844 48 | str 12
+nec-03 docks -> cemetery | 3 11732 5844 48 | 6 5375 29823 8 | str 12 | ignore 633
+nec-04 -> Vividos | 6 5375 29823 8 | 6 7359 24415 56 | str 12 | ignore 633
+nec-05 -> Aramina | 6 7359 24415 56 | 41 16735 16127 48 | str 12 | ignore 633
+nec-06a -> key 33, palace bedroom | 41 16735 16127 48 | 40 12650 9080 48 | str 12 | keys 48 | ignore 633
+nec-06b -> dagger closet | 40 12650 9080 48 | 40 12860 8080 48 | str 12 | keys 48 33 | ignore 633
+nec-07 -> the ceremony | 40 12860 8080 48 | 6 7935 28223 8 | str 12 | keys 48 33 | ignore 633
+nec-09 -> executioners hood | 6 7839 24831 8 | 5 11487 13119 48 | str 12 | keys 48 33 | ignore 633
+nec-10 -> deadmans elbow | 5 11487 13119 48 | 39 15103 2655 48 | str 12 | keys 48 33 | ignore 633
+nec-11 -> Vividos | 39 15103 2655 48 | 6 7359 24415 56 | str 12 | keys 48 33 | ignore 633
+nec-12 -> library | 6 7359 24415 56 | 6 7291 24936 80 | str 12 | keys 48 33 | ignore 633
+nec-13 -> rock wall (opened by the spell) | 6 7291 24936 80 | 6 7775 19400 8 | str 12 | keys 48 33 | ignore 633
+nec-14 -> Stone Cove | 6 7775 19400 8 | 21 4420 2180 0 | str 12 | keys 48 33 | ignore 566 633
+nec-15 -> Hall of the Mountain King, chest | 21 4420 2180 0 | 31 19184 7680 120 | str 12 | keys 48 33 | ignore 566 633
+nec-16c chest -> door, lock 9 | 31 19230 7640 120 | 31 17970 15870 120 | str 12 | keys 48 33 9 | ignore 566 633
+nec-17 door 9 -> Lithos | 31 17970 15870 120 | 31 1790 1768 0 | str 12 | keys 48 33 9 | ignore 566 633
+nec-18 Lithos -> Vividos | 31 1790 1768 0 | 6 7359 24415 56 | str 12 | keys 48 33 9 | ignore 566 633
+nec-21 -> lock-72 door, Lower Catacombs | 6 7359 24415 56 | 50 11080 8920 48 | str 12 | keys 48 33 9 72 | ignore 566 633
+nec-22 -> Pit of Death | 50 11080 8920 48 | 57 9280 12024 0 | str 12 | keys 48 33 9 72 | ignore 566 633
+nec-23a -> switch by the crypt | 57 9280 12024 0 | 57 14440 16110 0 | str 12 | keys 48 33 9 72 | ignore 566 633
+nec-23b -> Mariotas body | 57 14440 16110 0 | 57 14370 16290 16 | str 12 | keys 48 33 9 72 | ignore 566 633
+nec-24 -> hall of the Heart, key 59 | 57 14370 16290 16 | 57 25440 30310 0 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+nec-24b -> the Heart | 57 25440 30310 0 | 57 25330 29190 0 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+sor-01 Heart -> Mythran | 57 25330 29190 0 | 8 2104 1544 0 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+tem-04 Mythran -> palace dungeon wall | 8 2104 1544 0 | 40 3480 4960 0 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+tem-06 -> Bentics journal (wall dissolved) | 40 3480 4960 0 | 40 3760 4830 0 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+tem-07 docks (brought there) -> Devon | 3 11732 5844 48 | 3 11778 4878 48 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+sor-01b Mythran -> the shield on his wall | 8 2104 1544 0 | 8 1160 1740 48 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+nec-13b rock wall -> golem reagent: blackmoor | 6 7775 19800 8 | 50 10560 760 48 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+sor-02 docks -> tomb, lock 102 (a golem opens it) | 3 11778 4878 48 | 54 14330 11600 8 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+sor-03 opened door -> key 17 | 54 14330 11600 8 | 54 12520 7506 16 | str 12 | keys 48 33 9 72 59 102 | ignore 566 633
+sor-07 -> keyless tomb door | 54 12520 7506 16 | 54 11360 3060 8 | str 12 | keys 48 33 9 72 59 17 102 | ignore 566 633
+sor-08 -> obelisk tip (door open) | 54 11360 3060 8 | 54 9900 2880 8 | str 12 | keys 48 33 9 72 59 250 102 17 | ignore 566 633
+the-01 tip -> Argentrock | 54 9900 2880 8 | 37 18655 19263 56 | str 12 | keys 48 33 9 72 59 250 102 17 | ignore 566 633
+the-05 -> Xavier | 37 18655 19263 56 | 37 22495 18143 56 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+the-06 -> the highest rock | 37 22495 18143 56 | 37 14750 18898 168 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+the-07 -> Stellos, mine key | 37 14750 18898 168 | 37 21886 19914 56 | str 12 | keys 48 33 9 72 59 | ignore 566 633
+the-08 -> the mine, ore | 37 21886 19914 56 | 37 8180 3820 64 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-08b -> all four ores | 37 8180 3820 64 | 37 17022 4970 64 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-09 -> Korick | 37 17022 4970 64 | 39 12316 16668 48 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-10 -> Altar of Focus | 39 12316 16668 48 | 37 18560 18600 56 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-12 -> the wounded torax | 37 18560 18600 56 | 37 3370 3290 8 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-13 torax -> Torwin | 37 3370 3290 8 | 37 17503 20223 56 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-16 -> Cyrrus | 37 17503 20223 56 | 37 20319 21631 56 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-18 -> Windy Point | 37 20319 21631 56 | 37 14036 18860 112 | str 12 | keys 48 33 9 72 59 8 | ignore 566 633
+the-22 pads -> Stratos | 37 12063 18879 112 | 37 10638 17229 112 | str 13 | keys 48 33 9 72 59 8 | ignore 566 633
+the-26 Stratos -> home | 37 10638 17229 112 | 3 14600 5950 8 | str 31 | link 37 12052 18880 112 37 13054 18866 112 Air Walk | keys 48 33 9 72 59 8 | ignore 566 619 633
+nec-26 home -> the Crag's lever | 3 14600 5950 8 | 49 27103 18600 48 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-20 lever -> the Enclave (sliders open) | 49 27103 18600 48 | 12 16511 16127 40 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633 790 791
+sor-22 Vardion -> Bane | 12 16511 16127 40 | 12 18527 16095 40 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-24 -> library | 12 18527 16095 40 | 12 14000 18720 56 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-25 -> pentacle | 12 14000 18720 56 | 12 16880 16230 40 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-25b -> Ignite focus | 12 16880 16230 40 | 12 16992 20986 8 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-26 -> fortress gate | 12 16992 20986 8 | 12 10130 15640 64 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-26b gate -> map 14 | 12 9951 15615 64 | 14 15935 2303 8 | str 17 | keys 48 33 9 72 59 8 70 | ignore 566 633
+sor-27 -> Arcadion | 14 15935 2303 8 | 14 15379 2539 8 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-27b -> the pad | 14 15379 2539 8 | 14 13567 2303 24 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-28a pad -> symbol 1 | 14 15615 16639 88 | 14 19240 5928 104 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-28b -> symbol 2 | 14 19310 5988 104 | 14 31148 23020 88 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-28c -> symbol 3 | 14 31218 23080 88 | 14 15466 24718 72 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-28d -> symbol 4 | 14 15536 24778 72 | 14 6698 22824 72 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-28e -> back to the pad | 14 6698 22824 72 | 14 15615 16639 88 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-30 pad -> Malchir | 14 8959 2303 24 | 14 7750 2256 8 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-30b -> Flame Bolt, book | 14 7750 2256 8 | 14 6789 2619 8 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-32 ritual -> fortress | 12 17382 19549 56 | 12 10047 15615 64 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+sor-33 leave map 14 -> gate inside | 14 8959 2303 24 | 12 9951 15615 64 | str 17 | link 14 8959 2303 24 14 13567 2303 24 sanctum pad | keys 48 33 9 72 59 8 70 | ignore 566 633
+tem-09 fortress -> Devon | 12 9951 15615 64 | 40 13600 9900 48 | str 17 | keys 48 33 9 72 59 8 70 | ignore 566 633 790 791
+tem-10 -> Devons chest | 40 13600 9900 48 | 40 11960 11060 48 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end Ether -> pad to 44 | 43 16767 17279 16 | 43 13567 15295 16 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end map 44 -> its Titan | 44 27295 30367 8 | 44 23950 15300 48 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end Ether -> pad to 46 | 43 16767 17279 16 | 43 14770 19166 16 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end map 46 -> its Titan | 46 13951 7455 176 | 46 14850 3470 176 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end Ether -> pad to 45 | 43 16767 17279 16 | 43 14764 14036 16 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end map 45 -> its Titan | 45 21823 14431 8 | 45 7154 12760 32 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end Ether -> pad to 47 | 43 16767 17279 16 | 43 18678 15266 16 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end map 47 -> its Titan | 47 25279 13503 0 | 47 2790 14600 56 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
+end Ether -> the black gate | 43 16767 17279 16 | 43 16300 16700 24 | str 17 | keys 48 33 9 72 59 8 | ignore 566 633
