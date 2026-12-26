@@ -20,14 +20,17 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "data/gamefiles.h"
+#include "data/language.h"
 #include "data/ucdecomp.h"
 #include "data/world.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
 #include "ui/flowlayout.h"
 #include "ui/names.h"
+#include "ui/translatedialog.h"
 
-enum { UsecodeEggShape = 73, AvatarShape = 1, FlagBits = 0x400 * 8 };
+enum { UsecodeEggShape = 73, AvatarShape = 1, FlagBits = 0x400 * 8, TitleRow = -2 };
 
 static const char *const directions[8] = {QT_TR_NOOP("up and right"), QT_TR_NOOP("right"), QT_TR_NOOP("down and right"),
 	QT_TR_NOOP("down"), QT_TR_NOOP("down and left"), QT_TR_NOOP("left"), QT_TR_NOOP("up and left"), QT_TR_NOOP("up")};
@@ -58,6 +61,7 @@ static QString kindTitle(SceneStep::Kind k)
 ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), editor_(editor)
 {
 	list_ = new QListWidget;
+	list_->setObjectName(QStringLiteral("scenes"));
 	list_->setToolTip(tr("Your scenes, and below them the ones the game came with"));
 	auto *add = new QPushButton(tr("New"));
 	add->setToolTip(tr("A new scene, in a usecode egg class the game does not use"));
@@ -70,10 +74,17 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	lb->addWidget(delete_);
 	lv->addWidget(list_, 1);
 	lv->addLayout(lb);
+	connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem *i) {
+		if (i->data(Qt::UserRole).toInt() == TitleRow)
+		{
+			folded_ = !folded_;
+			fold();
+		}
+	});
 	connect(add, &QPushButton::clicked, this, [this] { newScene(); });
 	connect(delete_, &QPushButton::clicked, this, &ScenesView::deleteScene);
 	connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
-		if (!filling_ && row >= 0)
+		if (!filling_ && row >= 0 && list_->item(row)->data(Qt::UserRole).toInt() != TitleRow)
 		{
 			const QListWidgetItem *i = list_->item(row);
 			const int start = i->data(Qt::UserRole + 1).toInt();
@@ -350,8 +361,11 @@ void ScenesView::fillScenes()
 					continue;
 				if (first)
 				{
-					auto *title = new QListWidgetItem(tr("The game's own:"), list_);
-					title->setFlags(Qt::NoItemFlags);
+					auto *title = new QListWidgetItem(QString(), list_);
+					title->setFlags(Qt::ItemIsEnabled);
+					title->setData(Qt::UserRole, TitleRow);
+					title->setData(Qt::UserRole + 1, -1);
+					title->setToolTip(tr("Click to show or hide them"));
 				}
 				first = false;
 				const QString named = world()->ucNotes().routineName(p.key(), one.start);
@@ -362,7 +376,24 @@ void ScenesView::fillScenes()
 					list_->setCurrentItem(row);
 			}
 	}
+	fold();
 	filling_ = was;
+}
+
+// The game's own scenes are many: they are folded away until asked for, or until one is open.
+void ScenesView::fold()
+{
+	int title = -1;
+	for (int r = 0; r < list_->count(); r++)
+		if (list_->item(r)->data(Qt::UserRole).toInt() == TitleRow)
+			title = r;
+	if (title < 0)
+		return;
+	const bool shut = folded_ && list_->currentRow() <= title;
+	list_->item(title)->setText(tr("%1 The game's own (%2)").arg(shut ? QStringLiteral("\u25b8") : QStringLiteral("\u25be"))
+		.arg(list_->count() - title - 1));
+	for (int r = title + 1; r < list_->count(); r++)
+		list_->item(r)->setHidden(shut);
 }
 
 void ScenesView::reload()
@@ -370,6 +401,11 @@ void ScenesView::reload()
 	if (committing_)
 		return;
 	castStale_ = true;
+	if (world() && fontsOf_ != world()->media("STATIC/U8FONTS.FLX"))
+	{
+		fontsOf_ = world()->media("STATIC/U8FONTS.FLX");
+		Scenes::setLetters(Language::letters(fontsOf_, TranslateDialog::bundledFonts()));
+	}
 	const int row = step();
 	text_ = nullptr;	// what was being typed is gone with the change
 	made_ = true;
@@ -471,9 +507,10 @@ void ScenesView::present(int step)
 	ifFlag_->setValue(std::max(0, scene_.ifFlag));
 	ifValue_->setCurrentIndex(scene_.ifValue ? 1 : 0);
 	for (int r = 0; r < list_->count(); r++)
-		if (there && list_->item(r)->flags() != Qt::NoItemFlags && list_->item(r)->data(Qt::UserRole).toInt() == classId
+		if (there && list_->item(r)->data(Qt::UserRole).toInt() != TitleRow && list_->item(r)->data(Qt::UserRole).toInt() == classId
 			&& list_->item(r)->data(Qt::UserRole + 1).toInt() == scene_.routine)
 			list_->setCurrentRow(r);
+	fold();
 	filling_ = false;
 	fillSteps(step);
 	buildForm();
@@ -588,7 +625,7 @@ int ScenesView::newScene()
 {
 	if (!world() || !finish())
 		return -1;
-	const QVector<int> free = Scenes::freeClasses(world()->usecode());
+	const QVector<int> free = Scenes::freeClasses(world()->usecode(), world()->ucNotes());
 	if (free.isEmpty())
 	{
 		emit editor_->refused(tr("There is no usecode egg class left for a scene."));
@@ -600,7 +637,7 @@ int ScenesView::newScene()
 	do
 		scene_.name = QStringLiteral("SCENE%1").arg(n++);
 	while (!Scenes::whyNotName(world()->usecode(), scene_.classId, scene_.name).isEmpty());
-	scene_.onceFlag = Scenes::freeFlag(world()->usecode(), world()->ucNotes());
+	scene_.onceFlag = Scenes::freeFlag(world()->usecode(), world()->ucNotes(), world()->flagBytes());
 	byHand_ = false;
 	text_ = nullptr;
 	const int c = scene_.classId;
@@ -624,14 +661,14 @@ void ScenesView::deleteScene()
 	}
 	text_ = nullptr;
 	made_ = true;
-	editor_->editUsecode(scene_.classId, file, notes, tr("Delete scene %1").arg(scene_.name));
+	editor_->deleteScene(scene_.classId, file, notes, Scenes::eggs(*world(), scene_.classId), tr("Delete scene %1").arg(scene_.name));
 }
 
 void ScenesView::setOnce(bool once)
 {
 	if (!world() || scene_.classId < 0 || own() || once == (scene_.onceFlag >= 0))
 		return;
-	scene_.onceFlag = once ? Scenes::freeFlag(world()->usecode(), world()->ucNotes()) : -1;
+	scene_.onceFlag = once ? Scenes::freeFlag(world()->usecode(), world()->ucNotes(), world()->flagBytes()) : -1;
 	commit(once ? tr("Play scene %1 once").arg(scene_.name) : tr("Play scene %1 each time").arg(scene_.name));
 }
 

@@ -36,6 +36,7 @@ Clip Clip::of(const World &w, int map, const QVector<int> &items, QString *left)
 		it.contents.clear();
 		it.parent = parent;
 		it.record = -1;
+		it.slot = 0;
 		it.next = 0;
 		// What the game was doing with it.
 		it.flags &= ~(FlagInDisplayList | FlagInNpcList | FlagGumpOpen | FlagEthereal | FlagFastArea | FlagHasGump);

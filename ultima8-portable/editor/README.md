@@ -127,13 +127,20 @@ printed, and nothing is changed), and 2 when a file cannot be read or written.
 | NPC strength, dexterity, intelligence, hit points, mana, alignment, flags | `NPCDATA.DAT` in the saved game | |
 | Weapons, armour, monsters | `U8.EXE` | tables in the program's data; see below |
 | Global flags (the story so far) | `FLAG.DAT` in the saved game | written when a flag is changed; `U8SAVE.000` has none, so a new game starts with every flag 0 |
-| Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag are not changed |
+| Shapes' sizes and flags | `STATIC/TYPEFLAG.DAT` | shared by every game; the family and the fixed flag only while nothing in the game is of the shape |
 | Shapes' pictures (frames) | `STATIC/U8SHAPES.FLX` | shared by every game; written uncompressed |
 | Globs: what glob eggs put down, new ones, and ones made from placed items | `STATIC/GLOB.FLX` | shared by every game; changing a glob changes it at every egg that has it |
 | Names and comments given to the usecode | `USECODE/EUSECODE.notes.json` | the game does not read it |
 | Names of maps, shapes and flags, and notes on flags | `u8edit-names.json` in the game's folder | the game does not read it |
 | Scenes: cutscenes made of steps | `USECODE/EUSECODE.FLX`, their eggs in the saved game | the steps are in `EUSECODE.notes.json`. The game's own scenes open as steps too; a change there is made in that line of their usecode alone |
 | Recordings of what is said | `SOUND/E<shape>.FLX` | shared by every game; a new file for a shape without one, which the game finds by itself |
+| Tunes and sound effects | `SOUND/MUSIC.FLX`, `SOUND/SOUND.FLX` | shared by every game |
+| Films | `STATIC/*.SKF` | shared by every game |
+| Animations, and where weapons are held in them | `STATIC/ANIM.DAT`, `STATIC/WPNOVLAY.DAT` | shared by every game |
+| The interface's pictures, the pointer, the fonts | `STATIC/U8GUMPS.FLX`, `GUMPAGE.DAT`, `U8MOUSE.SHP`, `U8FONTS.FLX` | shared by every game |
+| Colours | `STATIC/U8PAL.PAL`, `STATIC/XFORMPAL.DAT` | shared by every game |
+| Credits and quotes | `STATIC/ECREDITS.DAT`, `STATIC/QUOTES.DAT` | shared by every game |
+| The Avatar's name and progress | `AVATAR.DAT` in the saved game | no name in `U8SAVE.000`: the game would skip its beginning |
 | Usecode: the scripts | `USECODE/EUSECODE.FLX` | shared by every game; unchanged routines keep their bytes; start a new game after changing it |
 
 The saved game is `SAVEGAME/U8SAVE.000` unless another is opened: every new game starts from it.
@@ -142,11 +149,11 @@ File > Open the Game in Progress edits `GAMEDAT` (the game the DOS version conti
 A new item goes in `FIXED.DAT` when its shape is fixed (`TYPEFLAG.DAT`), else in
 `NONFIXED.DAT`; an item put in a container goes where the container is. Changing an item's shape
 moves it between the files when that changes. Glob items (the floors and scenery a glob egg puts
-down) cannot be edited on the map: change the glob in the Glob Editor tab (Ctrl+E), which changes it
+down) cannot be edited on the map: change the glob in the Globs tab (Ctrl+E), which changes it
 at every egg that has it, or for one egg after giving it a copy; move or delete the glob egg, pick another glob, or
-break the egg apart (Edit > Break Apart the Glob Egg), which puts its items on the map as items of
+break the egg apart (Map > Break Apart the Glob Egg), which puts its items on the map as items of
 their own. They then stay loaded with the map and count against what it can hold, and the
-GLOBSWAP and REGWIPER routines treat them as placed items. Edit > Make Globs from the Selection
+GLOBSWAP and REGWIPER routines treat them as placed items. Map > Make Globs from the Selection
 does the opposite: selected fixed scenery becomes one glob egg a 512-unit region, with a glob in
 `GLOB.FLX` (shared when two regions hold the same items); what a glob cannot keep (a quality,
 flags, contents, eggs) is left as it is. The manual has more.
@@ -180,6 +187,10 @@ when they differ from the original ones.
 
 ## Using it
 
+The middle of the window has five workspaces, each with its views: **World** (Map, Map Links), **Story** (Usecode, Scenes,
+Flags, Texts, Credits), **Art** (Shapes, Globs, Animations, Interface, Colours), **Sound** (Voices, Films, Tunes, Effects) and
+**Statistics**. The panels at the sides belong to the map.
+
 - **Maps** (left): every map with items, with counts and the number of teleport eggs leading out.
   Double-click a name (or press F2) to name a map; names are saved beside the game, in `u8edit-names.json`, and
   show wherever the map is named (egg labels, the Item window, search results, the graph).
@@ -206,11 +217,11 @@ when they differ from the original ones.
     another, or in another editor with another copy of the game: click to put it down (the wheel raises and lowers
     it). Ctrl+Shift+V puts it at once at the coordinates it was copied from. With a glob egg among the items they
     move in steps of 512, the globs' own; a glob the other game does not have comes along under a free number.
-    Characters and the single items of a glob are not copied.
-  - Edit > Import a Map brings a whole map from another copy of the game under a free number, with the globs,
+    The single items of a glob are not copied, nor are characters: Map > Copy a Character does those.
+  - Map > Import a Map brings a whole map from another copy of the game under a free number, with the globs,
     shapes and usecode classes this one lacks, renumbered where the numbers are taken. Characters stay behind.
   - Snap (toolbar) sets the step for moves and placing, in world units.
-  - The layer buttons show and hide fixed, glob, movable and NPC items, eggs (with where each
+  - Show (toolbar, or View > Show) shows and hides fixed, glob, movable and NPC items, eggs (with where each
     hatches and what it does), and invisible items. "Roof below" hides what is above a height,
     as the game does inside buildings. Opacity has a slider for each layer, to see through walls
     and roofs.
@@ -219,8 +230,8 @@ when they differ from the original ones.
   - Glob Borders (G) draws a border around every glob egg and the items it puts down. Player's View
     (V) shows the 320 by 200 screen the player sees from the selected item or the pointer, and the
     area the game runs around it.
-  - Edit > Globs (Ctrl+Shift+G) shows every glob as a picture, to place one or give it to the
-    selected glob egg. The Glob Editor tab (Ctrl+E) edits one item by item, or makes a new one.
+  - Map > Globs (Ctrl+Shift+G) shows every glob as a picture, to place one or give it to the
+    selected glob egg. The Globs tab (Ctrl+E) edits one item by item, or makes a new one.
     Paint on the Map there puts them down by dragging, one to a 512-unit square, in place of what the square
     had or only where it is empty; Shift+drag fills a rectangle, several chosen globs are mixed by chance, and
     Ctrl+click takes the glob and height from the map. A stroke is one step to undo.
@@ -229,7 +240,7 @@ when they differ from the original ones.
     pointer, and F, or "What fits the square" with a glob egg selected, lists them as pictures.
   - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
     solid items orange, the rest faint blue, what can be stood on with a green top.
-  - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets
+  - X-ray (X) fades what is at or above a height in a circle around the pointer (X-ray Settings sets
     the height and the radius, and Fade how much of each layer still shows, as Opacity does; at
     the left a layer is left out). A click inside the circle
     passes over what is faded.
@@ -242,10 +253,10 @@ when they differ from the original ones.
   Ctrl+wheel zooms). Heights stays on while placing. A generic shape (floors, ground) is placed as
   a block of columns x rows copies (Block, 3 x 3 to begin with), one step to undo. Right-click or
   Esc stops placing. I picks the selected item's shape.
-  - **Properties** (or Edit > Shape Properties): the shape's TYPEFLAG.DAT record over its picture:
+  - **Properties** (or Map > Shape Properties): the shape's TYPEFLAG.DAT record over its picture:
     the box the game moves, collides and sorts by (x and y in steps of 32, height in steps of 8),
     its flags, weight, volume and animation. A change holds for every item of the shape.
-  - **Sprite** (or Edit > Shape Sprite): the shape's frames in a window of their own: paint with
+  - **Sprite** (or Map > Shape Sprite): the shape's frames in a window of their own: paint with
     the game's palette, set each frame's size and hot spot, add, copy, delete and reorder frames,
     import PNG images (colours mapped to the palette) and export them (with their hot spots), and
     write them to this or another shape (855 to 1023 are free). What the game cannot draw is
@@ -283,12 +294,12 @@ when they differ from the original ones.
   number, lock and open state (quality's low byte, 0x400 and 0x100).
 - **Minimap**: the whole map with the view's area and the teleport eggs (orange sends, green
   receives). Click or drag to move.
-- **Transitions**: the maps as a graph. Solid arrows are teleport eggs; dashed ones usecode that
+- **Map Links** (the World workspace): the maps as a graph. Solid arrows are teleport eggs; dashed ones usecode that
   calls `teleportToEgg` with constant arguments; dotted ones (off by default) usecode that calls
   `Npc::teleport` with a fixed place, which also moves NPCs off stage. Hover an arrow for the
   ways it stands for; double-click to go to the first. Double-click a map to open it. Drag maps
   to tidy the picture; the places are kept.
-- **Game Data**: the weapon, armour and monster tables and the NPCs' statistics, to type into.
+- **Statistics**: the weapon, armour and monster tables and the NPCs' statistics, to type into.
 - **Usecode** (View > Usecode, Ctrl+U): every usecode class with its events and how many items
   run it; a class's code disassembled an instruction a line (intrinsics by name, strings, flags),
   with its branches, calls and spawns as links to follow and its flags linked to the Flags tab;
@@ -309,8 +320,23 @@ when they differ from the original ones.
   samples a second and 8 bits, as the game's own are, and packed as they are. Playing uses what the computer has
   (Windows itself, `afplay`, or `pw-play`, `paplay`, `aplay`, `ffplay` or `play`).
 - **Films** (View > Films, Ctrl+Shift+I): the opening and the ending, played with their speech, stopped, and looked through
-  picture by picture, with a list of what happens when. A picture can be saved as a PNG and what is said as a WAV. To look
-  at only: they are not changed.
+  picture by picture, with a list of what happens when. A picture can be saved as a PNG and what is said as a WAV. A film can
+  be skipped, replaced with another SKF file, or made from pictures shown one after the other with a tune.
+- **Tunes** and **Effects** (the Sound workspace): the game's music and sound effects, to hear, to save as MIDI or WAV, and to
+  replace with a MIDI or WAV file. A tune with an instrument the game does not have is refused: the game would stop.
+- **Texts** (View > Texts): every text of the scripts in one list, to find, change, and replace in all that are shown. A text
+  changes everywhere its class has it, since scripts tell questions apart by their text. Names and comments stay in place.
+- **Credits** (View > Credits and Quotes): the texts that roll up the screen.
+- **Animations** (the Art workspace): what characters and monsters do, played, changed step by step, given to another shape;
+  and where the Avatar holds each weapon. The Avatar's animations with a weapon keep their number of steps.
+- **Interface** (the Art workspace): the pictures of the game's windows and buttons, the mouse pointer and the fonts, opened
+  in the sprite window; and where a container's window shows what is in it.
+- **Colours** (the Art workspace): the palette, and how each see-through colour mixes with what is under it.
+- **Characters** (Map menu): Add a Character, Copy a Character (looks, statistics and things; the script is a new one that says
+  the name), Conversation (greeting, questions, answers and flags as a form), Take the Character Away, and The Avatar (the
+  name, except in the starting save, and how near each statistic is to going up).
+- **A new adventure** (Map menu): Empty the World takes everything off every map, and Start the Game Here makes a new game
+  begin at the place of your choice. File > Make a Working Copy copies the whole game folder first, to work in.
 - **Flags** (View > Flags, Ctrl+L): every global flag the usecode reads or writes (445 of
   them), with its value in the open saved game, the classes that read and write it, and a name
   and notes of your own (saved in `u8edit-names.json` too; a few the editor knows
@@ -318,7 +344,7 @@ when they differ from the original ones.
   `FLAG.DAT`. Search by number, name, notes or class, or show only the flags that are not 0.
   Double-click a flag's number or its classes for every place the usecode uses it, with the
   routine and the strings around it, which usually say what the flag means.
-- **File > Apply a Translation** makes a translated copy of the English game folder from a
+- **Mod > Apply a Translation** makes a translated copy of the English game folder from a
   translation table: the dialogue, books, signs and item names, the letters the language needs
   added to the fonts, and (by choice) the English voices left out, so that their lines show as
   text. The Brazilian Portuguese table comes with the editor (`languages/` beside it); see
@@ -328,13 +354,13 @@ when they differ from the original ones.
   decompiled sources; what is inferred rather than read plainly from the code is brown, with a
   tooltip saying why. The map's tooltip, the right-click list and the search results describe
   each item in plain words, and every field in the Item window has a tooltip.
-- **Game > Check the Mod** (Ctrl+K) lists what would go wrong in the game, errors first: too many items on a
+- **Mod > Check the Mod** (Ctrl+K) lists what would go wrong in the game, errors first: too many items on a
   map, items the game drops when it loads the map, eggs that lead nowhere or run nothing, globs and pictures that are not there, monster eggs that make
   nothing, locked doors without a key, scenes nothing starts, lines whose end is lost because only the beginning is recorded. What the original game has too (from the `.orig`
   files) is left out unless asked for. Double-click a line to go there.
-- **Game > What Changed** lists what differs from the original game (the `.orig` files), map by map: items new,
+- **Mod > What Changed** lists what differs from the original game (the `.orig` files), map by map: items new,
   changed and gone, characters, globs, usecode routines, shapes, statistics, flags, recordings, names. Double-click a line to go there.
-- **Mods**: **Game > Export the Mod** writes those changes to one file (`.u8mod`), and **Game > Apply a Mod** puts
+- **Mods**: **Mod > Export the Mod** writes those changes to one file (`.u8mod`), and **Mod > Apply a Mod** puts
   one on another copy of the game, as work to look at and save. See [Mods](#mods).
 - **Changes made by another program**: when one of the open files changes on the disk (another editor, the
   game, a copied file), a bar over the tabs says so and can load the game again. Saving then asks first, writes
@@ -342,8 +368,8 @@ when they differ from the original ones.
 - **Recovery**: work not saved is kept in the editor's own data folder up to 15 seconds after a change, and
   offered when the same game and saved game are next opened after a crash. Text typed in the Source page is
   kept too; text still being typed in a scene's step is not until the step is left.
-- **File > Test in the Port** (F5) saves, then starts the port (`u8port` beside `u8edit` or one
-  level up, or the one chosen with File > Choose the Port Program) on a home folder of its own
+- **Play > Start** (F5) saves, then starts the port (`u8port` beside `u8edit` or one
+  level up, or the one chosen with Play > Choose the Port Program) on a home folder of its own
   holding only the edited saved game, so it begins a new game from what was saved.
 
 ## Mods
@@ -388,7 +414,7 @@ has are kept. A mod can only change the files listed in `src/data/modfile.cpp`. 
 `src/data/modfile.h`. Mods of version 1, from before usecode followed the code, can still be applied; editors of then
 refuse those of version 2.
 
-`--apply-mod` can be given more than once, and Game > Apply a Mod takes several files: they go on one after
+`--apply-mod` can be given more than once, and Mod > Apply a Mod takes several files: they go on one after
 another. On the command line it is all of them or none.
 
 ## How the data is read

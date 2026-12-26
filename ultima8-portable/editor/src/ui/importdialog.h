@@ -1,4 +1,4 @@
-// Edit > Import a Map: which map of another copy of the game, the number it gets here, and what comes along.
+// Map > Import a Map: which map of another copy of the game, the number it gets here, and what comes along.
 #pragma once
 
 #include <QDialog>

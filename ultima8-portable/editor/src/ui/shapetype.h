@@ -30,7 +30,8 @@ private:
 	int frame_;
 	TypeInfo original_;
 	QSpinBox *x_, *y_, *z_, *weight_, *volume_, *animType_, *animData_, *animSpeed_, *equip_;
-	QCheckBox *solid_, *land_, *sea_, *roof_, *draw_, *trans_, *occl_, *noisy_, *damaging_, *bag_;
+	QCheckBox *solid_, *land_, *sea_, *roof_, *draw_, *trans_, *occl_, *noisy_, *damaging_, *bag_, *editor_, *explode_, *top_, *fixed_;
+	QComboBox *family_;
 	QLabel *preview_;
 	QLabel *summary_;
 };

@@ -95,6 +95,11 @@ public:
 	bool read(const Usecode &u, int classId, const QString &text, Reading *out, QVector<Uclink::Problem> *problems) const;
 	// The notes after the text was compiled: before is the usecode it was made from, after the new.
 	UcNotes settle(const Usecode &before, const Usecode &after, int classId, const Reading &reading) const;
+	// The notes after a class's code moved but is otherwise the same (Texts::change): its routines are in the same order.
+	UcNotes moved(const Usecode &before, const Usecode &after, int classId) const;
+	// A text made anew (reading, against after) with the names and comments its class had in before: those of
+	// the routines of the same name, or with the same code.
+	Reading carried(const Usecode &before, const Usecode &after, int classId, Reading reading) const;
 	// A message about the text at a line with the names the text has.
 	QString named(const QString &message, int classId, int line, const Reading &reading) const;
 

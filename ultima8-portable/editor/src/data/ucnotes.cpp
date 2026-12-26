@@ -643,6 +643,50 @@ UcNotes UcNotes::settle(const Usecode &before, const Usecode &after, int classId
 	return out;
 }
 
+UcNotes UcNotes::moved(const Usecode &before, const Usecode &after, int classId) const
+{
+	UcNotes out = *this;
+	if (!classes_.contains(classId))
+		return out;
+	const QVector<int> from = Uclink::routines(before.record(classId)), to = Uclink::routines(after.record(classId));
+	QMap<int, Routine> routines;
+	for (auto r = classes_[classId].routines.cbegin(); r != classes_[classId].routines.cend(); ++r)
+		if (const int i = int(from.indexOf(r.key())); i >= 0 && i < to.size())
+			routines.insert(to[i], r.value());
+	out.classes_[classId].routines = routines;
+	return out;
+}
+
+UcNotes::Reading UcNotes::carried(const Usecode &before, const Usecode &after, int classId, Reading reading) const
+{
+	const Class had = classes_.value(classId);
+	QVector<Ucdecomp::Routine> old, now;
+	if (had.empty() || !before.hasClass(classId) || !Ucdecomp::decompile(before.record(classId), classId, &old, nullptr)
+		|| !Ucdecomp::decompile(after.record(classId), classId, &now, nullptr))
+		return reading;
+	reading.around = had;
+	reading.around.routines.clear();
+	QSet<int> used;
+	for (int pass = 0; pass < 2; pass++)
+		for (int k = 0; k < reading.sections.size() && k < now.size(); k++)
+		{
+			Reading::Section &s = reading.sections[k];
+			for (const Ucdecomp::Routine &r : old)
+			{
+				const Routine n = had.routines.value(r.start);
+				const QString name = n.name.isEmpty() ? r.name : n.name;
+				// First by name; then one that was given another name, by its code.
+				if (used.contains(r.start) || used.contains(-1 - k) || (pass ? bodyOf(r) != bodyOf(now[k]) : name != s.name))
+					continue;
+				used << r.start << -1 - k;
+				s.notes = n;
+				s.name = name;
+				s.code = bodyOf(r);
+			}
+		}
+	return reading;
+}
+
 QString UcNotes::named(const QString &message, int classId, int line, const Reading &reading) const
 {
 	const Reading::Section *in = nullptr;

@@ -25,8 +25,62 @@ void makeImages(Frame &f, const Palette &palette)
 	f.flipped = f.image.mirrored(true, false);
 }
 
+QImage toImage(const Frame &f, const Palette &palette)
+{
+	bool used[256] = {};
+	for (size_t i = 0; i < f.pixels.size(); i++)
+		used[f.pixels[i]] |= f.opaque[i] != 0;
+	const int none = int(std::find(used, used + 256, false) - used);
+	if (none == 256)
+		return f.image.convertToFormat(QImage::Format_ARGB32);
+	QVector<QRgb> colors;
+	for (int i = 0; i < 256; i++)
+		colors << (i == none ? qRgba(0, 0, 0, 0) : palette.color(i) | 0xff000000);
+	QImage out(f.width, f.height, QImage::Format_Indexed8);
+	out.setColorTable(colors);
+	for (int y = 0; y < f.height; y++)
+		for (int x = 0; x < f.width; x++)
+		{
+			const size_t at = size_t(y) * f.width + x;
+			out.scanLine(y)[x] = f.opaque[at] ? f.pixels[at] : uint8_t(none);
+		}
+	return out;
+}
+
+// The image's pixels are numbers of the game's own palette (toImage).
+static bool ownNumbers(const QImage &image, const Palette &palette)
+{
+	if (image.format() != QImage::Format_Indexed8 || image.colorCount() != 256)
+		return false;
+	int none = 0;
+	for (int i = 0; i < 256; i++)
+		if (qAlpha(image.color(i)) == 0)
+			none++;
+		else if ((image.color(i) | 0xff000000) != (palette.color(i) | 0xff000000))
+			return false;
+	return none <= 1;
+}
+
 Frame fromImage(const QImage &source, int xoff, int yoff, const Palette &palette, int *offPalette)
 {
+	if (ownNumbers(source, palette))
+	{
+		Frame f = blank(source.width(), source.height(), palette);
+		f.xoff = xoff;
+		f.yoff = yoff;
+		for (int y = 0; y < f.height; y++)
+			for (int x = 0; x < f.width; x++)
+			{
+				const size_t at = size_t(y) * f.width + x;
+				const uint8_t c = source.constScanLine(y)[x];
+				f.opaque[at] = qAlpha(source.color(c)) != 0;
+				f.pixels[at] = f.opaque[at] ? c : 0;
+			}
+		if (offPalette)
+			*offPalette = 0;
+		makeImages(f, palette);
+		return f;
+	}
 	const QImage image = source.convertToFormat(QImage::Format_ARGB32);
 	Frame f;
 	f.width = image.width();
@@ -94,8 +148,9 @@ Frame blank(int width, int height, const Palette &palette)
 	return f;
 }
 
-// One frame's rows, uncompressed: for each row, skip and run pairs (each at most 255, no run of
-// no pixels) adding up to the width.
+// One frame's rows, compressed: for each row, skip and run pairs adding up to the width, the run a
+// count of 1 to 127 times 2, plus 1 when one colour byte stands for them all. Never uncompressed: the
+// game's drawer for translucent flipped frames loses its stack on those (u8/sdfdxf.asm).
 static QByteArray encodeRows(const Frame &f, QVector<int> &rowStarts)
 {
 	QByteArray data;
@@ -114,14 +169,29 @@ static QByteArray encodeRows(const Frame &f, QVector<int> &rowStarts)
 				data.append(char(skip));
 				break;
 			}
-			int run = 0;
-			while (x + skip + run < f.width && f.opaque[size_t(y) * f.width + x + skip + run] && run < 255)
-				run++;
+			const size_t at = size_t(y) * f.width;
+			const int from = x + skip;
+			// How many pixels of one colour start at i, up to a run's length.
+			auto same = [&](int i) {
+				int n = 1;
+				while (n < MaxRun && i + n < f.width && f.opaque[at + i + n] && f.pixels[at + i + n] == f.pixels[at + i])
+					n++;
+				return n;
+			};
+			int run = same(from);
+			const bool fill = f.packed && run >= 3;
+			if (!fill)
+			{
+				// Up to a stretch of one colour long enough to be worth a run of its own (5 bytes with the next).
+				run = 0;
+				while (run < MaxRun && from + run < f.width && f.opaque[at + from + run] && (!f.packed || same(from + run) < 6))
+					run++;
+			}
 			data.append(char(skip));
-			data.append(char(run));
-			for (int i = 0; i < run; i++)
-				data.append(char(f.pixels[size_t(y) * f.width + x + skip + i]));
-			x += skip + run;
+			data.append(char(f.packed ? run * 2 + (fill ? 1 : 0) : run));
+			for (int i = 0; i < (fill ? 1 : run); i++)
+				data.append(char(f.pixels[at + from + i]));
+			x = from + run;
 		}
 	}
 	return data;
@@ -138,7 +208,7 @@ static QByteArray encodeFrame(int shape, int frame, const Frame &f)
 		out.append(char(v & 0xff));
 		out.append(char((v >> 8) & 0xff));
 	};
-	put16(0);	// not compressed
+	put16(f.packed ? 1 : 0);
 	put16(f.width);
 	put16(f.height);
 	put16(f.xoff);
@@ -228,33 +298,8 @@ Check checkShape(int shape, const QVector<Frame> &frames, const TypeInfo &t)
 	return c;
 }
 
-QByteArray encodeShape(int shape, const QVector<Frame> &frames, QString *error)
+static QByteArray joined(const QVector<Frame> &frames, const QVector<QByteArray> &encoded)
 {
-	QStringList problems;
-	if (frames.isEmpty())
-		problems << QObject::tr("A shape needs at least one frame.");
-	if (frames.size() > MaxFrames)
-		problems << QObject::tr("At most %1 frames.").arg(int(MaxFrames));
-	for (int i = 0; i < frames.size() && problems.isEmpty(); i++)
-	{
-		const Frame &f = frames[i];
-		if (f.width < 1 || f.height < 1 || f.width > MaxWidth || f.height > MaxHeight)
-			problems << QObject::tr("Frame %1 is %2 x %3; frames must be 1 x 1 to %4 x %5.").arg(i).arg(f.width)
-				.arg(f.height).arg(int(MaxWidth)).arg(int(MaxHeight));
-	}
-	QVector<QByteArray> encoded;
-	for (int i = 0; i < frames.size() && problems.isEmpty(); i++)
-	{
-		encoded << encodeFrame(shape, i, frames[i]);
-		if (encoded.last().size() > MaxFrameBytes)
-			problems << QObject::tr("Frame %1 takes more than %2 bytes.").arg(i).arg(int(MaxFrameBytes));
-	}
-	if (!problems.isEmpty())
-	{
-		if (error)
-			*error = problems.join(QLatin1Char(' '));
-		return {};
-	}
 	int maxWidth = 0, maxHeight = 0;
 	for (const Frame &f : frames)
 	{
@@ -282,6 +327,83 @@ QByteArray encodeShape(int shape, const QVector<Frame> &frames, QString *error)
 	for (const QByteArray &e : encoded)
 		out.append(e);
 	return out;
+}
+
+QByteArray encodeShape(int shape, const QVector<Frame> &frames, QString *error)
+{
+	QStringList problems;
+	if (frames.isEmpty())
+		problems << QObject::tr("A shape needs at least one frame.");
+	if (frames.size() > MaxFrames)
+		problems << QObject::tr("At most %1 frames.").arg(int(MaxFrames));
+	for (int i = 0; i < frames.size() && problems.isEmpty(); i++)
+	{
+		const Frame &f = frames[i];
+		if (f.width < 1 || f.height < 1 || f.width > MaxWidth || f.height > MaxHeight)
+			problems << QObject::tr("Frame %1 is %2 x %3; frames must be 1 x 1 to %4 x %5.").arg(i).arg(f.width)
+				.arg(f.height).arg(int(MaxWidth)).arg(int(MaxHeight));
+	}
+	QVector<QByteArray> encoded;
+	for (int i = 0; i < frames.size() && problems.isEmpty(); i++)
+	{
+		// The game draws a translucent shape's as packed, whatever they say.
+		Frame f = frames[i];
+		f.packed = true;
+		encoded << encodeFrame(shape, i, f);
+		if (encoded.last().size() > MaxFrameBytes)
+			problems << QObject::tr("Frame %1 takes more than %2 bytes.").arg(i).arg(int(MaxFrameBytes));
+	}
+	if (!problems.isEmpty())
+	{
+		if (error)
+			*error = problems.join(QLatin1Char(' '));
+		return {};
+	}
+	return joined(frames, encoded);
+}
+
+QVector<Frame> framesOf(const QByteArray &record, const Palette &palette)
+{
+	QVector<Frame> out;
+	const int n = record.size() >= 6 ? read16(record.constData() + 4) : 0;
+	for (int i = 0; i < n; i++)
+		out << Shapes::decode(record.constData(), int(record.size()), i, palette);
+	return out;
+}
+
+QByteArray encodeRecord(const QVector<Frame> &frames, QString *error)
+{
+	QVector<QByteArray> encoded;
+	QString why;
+	for (int i = 0; i < frames.size() && why.isEmpty(); i++)
+	{
+		const Frame &f = frames[i];
+		if (f.width < 1 || f.height < 1 || f.width > ScreenWidth || f.height > ScreenHeight)
+			why = QObject::tr("Frame %1 is %2 x %3; it can be 1 x 1 to %4 x %5.").arg(i).arg(f.width).arg(f.height).arg(int(ScreenWidth)).arg(int(ScreenHeight));
+		for (int y = 0; y < f.height && why.isEmpty(); y++)
+			for (int x = 0, gap = 0; x < f.width; x++)
+				if ((gap = f.opaque[size_t(y) * f.width + x] ? 0 : gap + 1) > MaxWidth)
+				{
+					why = QObject::tr("Frame %1 has more than %2 transparent pixels side by side.").arg(i).arg(int(MaxWidth));
+					break;
+				}
+		if (!why.isEmpty())
+			break;
+		encoded << encodeFrame(0, i, f);
+		if (encoded.last().size() > MaxFrameBytes)
+			why = QObject::tr("Frame %1 takes more than %2 bytes.").arg(i).arg(int(MaxFrameBytes));
+	}
+	if (frames.isEmpty())
+		why = QObject::tr("There must be at least one frame.");
+	// The game reads a record's size as a 16-bit number.
+	const QByteArray out = why.isEmpty() ? joined(frames, encoded) : QByteArray();
+	if (out.size() > 0xffff)
+		why = QObject::tr("The pictures take %1 bytes together, and there is room for 65535.").arg(out.size());
+	if (why.isEmpty())
+		return out;
+	if (error)
+		*error = why;
+	return QByteArray();
 }
 
 }

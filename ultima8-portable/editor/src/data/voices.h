@@ -21,6 +21,7 @@ namespace Voices
 enum
 {
 	Rate = 11111,			// samples a second, of all the game's recordings but four of 11025
+	MaxTexts = 32767,		// bytes all the texts of a file take: the game counts them in a signed word and never ends past that
 	MaxPhrase = 255,		// bytes, with the NUL in the game's 256
 	NoSpeaker = 666,		// the Guardian
 	// A recording longer than FirstChunk is read in pieces, by a table of 32.
@@ -54,6 +55,8 @@ QString whyNot(const QByteArray &text);
 // first phrase it begins with, which would be found in its place. Returns where it is.
 int put(QVector<Phrase> *phrases, const Phrase &phrase);
 int indexOf(const QVector<Phrase> &phrases, const QByteArray &text);
+// What their texts take in the file's first record (MaxTexts).
+int textBytes(const QVector<Phrase> &phrases);
 
 // What is heard of a line: the phrases played, in order, and the rest that is lost. No phrase: it is text.
 struct Heard

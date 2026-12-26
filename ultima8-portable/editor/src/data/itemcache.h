@@ -31,13 +31,32 @@ public:
 	MapItem slot(int r) const;
 	// Writes the item's fields into slot r, but not its links: next, x of a contained item, and
 	// what holder says is a container's quality (its first item).
+	// The status bits the running game keeps for itself (which list the item is in, its open window)
+	// stay as the slot has them: the item in the editor may hold them from before the last save.
 	void setSlot(int r, const MapItem &item, bool holder);
 	// A free slot for a new item (ItemCache::create), or 0 when there is none; and a slot freed
 	// (what it held is not).
 	int takeSlot();
 	void releaseSlot(int r);
+	// A character's slot (2 to 255; 1 is the Avatar), taken off the free ones as ItemCache::push does; false
+	// when it is not free. releaseNpc frees it with all they carry, wherever they stood.
+	bool takeNpc(int n);
+	void releaseNpc(int n, const Shapes &shapes);
 	// Makes these taken, in this order, all that holder has in it.
 	void setContents(int holder, const std::vector<int> &taken);
+
+	// One item changed in place, its slot kept, for a saved game whose running scripts and open bags
+	// (KERNEL.DAT, GUMPS.DAT) name items by slot. detach takes it out of its region's list or its
+	// container, attach puts it in the region where its x and y are, attachTo last into a container.
+	void detach(int r);
+	void attach(int r);
+	void attachTo(int r, int holder);
+	// Characters who are not on the loaded map are in a list of their own.
+	void toNpcList(int r);
+	// The region whose list has it (x * Regions + y), or -1.
+	int regionOf(int r) const;
+	// The game had the region's globs put down when it was saved (RegionRectangle::isNeeded).
+	bool regionLoaded(int rx, int ry) const;
 
 	// A region's items in list order, and a container's contents in list order.
 	std::vector<int> chain(int rx, int ry) const;

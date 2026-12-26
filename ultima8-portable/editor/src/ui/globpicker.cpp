@@ -15,6 +15,7 @@
 #include <algorithm>
 
 #include "data/world.h"
+#include "ui/flowlayout.h"
 #include "ui/maprender.h"
 
 static const int GlobIcon = 128;
@@ -175,9 +176,9 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	use_ = new QPushButton(tr("Give to the Selected Egg"));
 	use_->setToolTip(tr("The glob egg selected on the map puts this glob down instead of its own"));
 	edit_ = new QPushButton(tr("Edit..."));
-	edit_->setToolTip(tr("Change what this glob puts down, in the Glob Editor"));
+	edit_->setToolTip(tr("Change what this glob puts down, in the Globs tab"));
 	auto *fresh = new QPushButton(tr("New..."));
-	fresh->setToolTip(tr("An empty glob, in the Glob Editor"));
+	fresh->setToolTip(tr("An empty glob, in the Globs tab"));
 	connect(edit_, &QPushButton::clicked, this, [this] {
 		if (glob_ > 0)
 			emit editRequested(glob_);
@@ -232,25 +233,25 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	auto *top = new QHBoxLayout;
 	top->addWidget(filter_, 1);
 	top->addWidget(order_);
-	top->addWidget(count_);
-	auto *bottom = new QHBoxLayout;
-	bottom->addWidget(info_, 1);
-	bottom->addWidget(fresh);
-	bottom->addWidget(edit_);
-	bottom->addWidget(use_);
-	bottom->addWidget(place_);
-	auto *painting = new QHBoxLayout;
-	painting->addWidget(paint_);
+	auto *bottom = new FlowLayout;
+	for (QPushButton *b : {place_, paint_, use_, edit_, fresh})
+		bottom->addWidget(b);
+	how_ = new QWidget;
+	auto *painting = new FlowLayout(how_);
+	painting->setContentsMargins(0, 0, 0, 0);
 	painting->addWidget(new QLabel(tr("Height")));
 	painting->addWidget(height_);
 	painting->addWidget(keep_);
 	painting->addWidget(match_);
-	painting->addStretch(1);
+	how_->hide();
+	connect(paint_, &QPushButton::toggled, how_, &QWidget::setVisible);
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(top);
+	v->addWidget(count_);
 	v->addWidget(list_, 1);
+	v->addWidget(info_);
 	v->addLayout(bottom);
-	v->addLayout(painting);
+	v->addWidget(how_);
 	updateInfo();
 }
 

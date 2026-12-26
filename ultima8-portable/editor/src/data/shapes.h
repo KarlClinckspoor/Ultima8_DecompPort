@@ -62,6 +62,7 @@ struct Frame
 	QImage flipped;
 	std::vector<uint8_t> pixels;	// palette indices, 0xff... see opaque
 	std::vector<uint8_t> opaque;	// 1 where the frame draws
+	bool packed = true;	// its file has runs of one colour as such; the letters of a font have not
 
 	// The frame's rectangle with its hot spot at (0, 0).
 	int left(bool flip) const { return flip ? -(width - 1 - xoff) : -xoff; }
@@ -73,6 +74,7 @@ class Palette
 {
 public:
 	bool load(const QString &path, QString *error);
+	bool setData(const QByteArray &file);
 	QRgb color(int index) const { return colors_[index & 0xff]; }
 
 private:
@@ -85,6 +87,7 @@ public:
 	bool load(const QString &staticDir, QString *error);
 	int count() const { return flex_.count(); }
 	int frameCount(int shape) const;
+	QByteArray record(int shape) const { return flex_.record(shape); }
 	// The frame, decoded the first time it is asked for; null when there is none. Thread safe.
 	const Frame *frame(int shape, int frame) const;
 	// Every frame of the shape, decoded (a missing one is empty).
@@ -101,9 +104,12 @@ public:
 	void setType(int shape, const TypeInfo &type);
 	const QByteArray &typeFile() const { return typeFile_; }
 	const Palette &palette() const { return palette_; }
+	// The colours of another U8PAL.PAL: every frame is drawn again with them.
+	bool setPalette(const QByteArray &file);
+	// A frame of any record like a shape's: the interface's pictures, a font, the mouse pointer.
+	static Frame decode(const char *record, int size, int frame, const Palette &palette);
 
 private:
-	Frame decode(int shape, int frame) const;
 
 	Flex flex_;
 	Palette palette_;

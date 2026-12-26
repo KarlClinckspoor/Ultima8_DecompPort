@@ -91,6 +91,14 @@ QByteArray build(const QVector<Phrase> &phrases)
 	return buildFlex(head, records, true);
 }
 
+int textBytes(const QVector<Phrase> &phrases)
+{
+	int n = 0;
+	for (const Phrase &p : phrases)
+		n += int(p.text.size()) + 1;
+	return n;
+}
+
 // ---- Phrases ----
 
 QString whyNot(const QByteArray &text)

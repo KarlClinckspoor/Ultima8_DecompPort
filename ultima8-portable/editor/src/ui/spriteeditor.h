@@ -88,7 +88,10 @@ class SpriteEditor : public QDialog
 	Q_OBJECT
 
 public:
-	SpriteEditor(const World &world, Editor *editor, int shape, int frame, QWidget *parent = nullptr);
+	SpriteEditor(const World &world, Editor *editor, int shape, int frame, QWidget *parent = nullptr)
+		: SpriteEditor(world, editor, QString(), shape, frame, parent) {}
+	// Pictures that are no shape: a record of one of World::mediaPaths, or the file itself when it is no flex file.
+	SpriteEditor(const World &world, Editor *editor, const QString &file, int record, int frame, QWidget *parent = nullptr);
 	// For tests and scripts.
 	const QVector<Frame> &frames() const { return frames_; }
 	bool importImages(const QStringList &paths, QString *error);
@@ -106,10 +109,16 @@ private:
 	void frameEdited();
 	void updateChecks();
 	void resizeFrame(int width, int height);
+	QByteArray recordIn(const QByteArray &file) const;
+	QByteArray encoded(QString *error) const;	// of a file's record
+	QString name() const;
+	TypeInfo typeShown() const;
 
 	const World &world_;
 	Editor *editor_;
-	int shape_;
+	QString file_;		// empty: a shape
+	int shape_;		// or the record
+	QVector<Frame> first_;	// a file's record as it was
 	QVector<Frame> frames_;
 	int current_ = 0;
 	bool dirty_ = false;

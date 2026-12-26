@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "data/language.h"
+#include "data/ucasm.h"
+#include "data/ucstack.h"
 #include "data/uccomp.h"
 #include "data/ucdecomp.h"
 #include "data/ucode.h"
@@ -427,6 +429,33 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 	return Language::replaceUsecodeClasses(base, records, error);
 }
 
+// Why the game would not keep going with a routine, or this editor could not show it again; empty when all is
+// well. had: the routine it was.
+static QString notKept(const QByteArray &record, int classId, const Ucast::Block &tree, const Uccomp::Signatures &sigs, const Ucdecomp::Routine *had)
+{
+	constexpr int At = 0x80;
+	QString error;
+	QByteArray alone = record.left(12) + QByteArray(At, '\0') + Uccomp::compile(tree, &sigs, &error, nullptr, classId, At);
+	alone[12] = char(At);
+	QVector<Ucdecomp::Routine> made;
+	if (!Ucdecomp::decompile(alone, classId, &made, &error) || made.size() != 1)
+		return QObject::tr("this makes code that cannot be read back: %1").arg(error);
+	if (!made.first().lifted)
+		return QObject::tr("this makes code that cannot be shown as a script again (%1)").arg(made.first().why);
+	auto grows = [classId](const QByteArray &code, int from, int to) {
+		QVector<Ucasm::Insn> all, own;
+		if (!Ucasm::decodeInsns(code.mid(12), &all, nullptr))
+			return false;
+		for (const Ucasm::Insn &i : all)
+			if (i.at >= from && i.at < to)
+				own << i;
+		return Ucstack::routine(own, 0, int(own.size()), classId).grows;
+	};
+	if (grows(alone, At, int(alone.size())) && !(had && grows(record, had->start, had->end)))
+		return QObject::tr("a loop in it leaves something on the game's stack at every turn: a `push` or a call in a jump out of the loop");
+	return QString();
+}
+
 bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVector<Problem> *problems)
 {
 	*out = Result();
@@ -558,6 +587,7 @@ bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVec
 		args.borrows = !r && Uccomp::borrows(job.tree);
 		jobs.push_back(std::move(job));
 	}
+	auto r0 = [&](const Section &s) { return s.start >= 0 ? byStart.value(s.start) : nullptr; };
 	for (const Job &job : jobs)
 	{
 		const Section &s = *job.section;
@@ -570,6 +600,11 @@ bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVec
 		if (p.code.isEmpty())
 		{
 			problems->append({s.line + line, error});
+			continue;
+		}
+		if (const QString why = notKept(u.record(classId), classId, job.tree, sigs, r0(s)); !why.isEmpty())
+		{
+			problems->append({s.line, why});
 			continue;
 		}
 		pieces.append(p);
@@ -586,6 +621,31 @@ bool apply(const Usecode &u, int classId, const QString &text, Result *out, QVec
 	if (out->file.isEmpty())
 	{
 		problems->append({0, error});
+		return false;
+	}
+	Usecode after;
+	if (!after.setData(out->file, &error))
+	{
+		problems->append({0, error});
+		return false;
+	}
+	if (const Ucstack::File::Process most = Ucstack::File(after).deepest(); most.bytes > Ucstack::Size && most.bytes > Ucstack::File(u).deepest().bytes)
+	{
+		// Said at the routine of this text that is in it, the deepest first.
+		QVector<Ucdecomp::Routine> now;
+		Ucdecomp::decompile(after.record(classId), classId, &now, nullptr);
+		int line = 0;
+		for (const auto &[c, at] : most.path)
+			for (const Ucdecomp::Routine &r : now)
+				for (const Section &s : sections)
+					if (c == classId && r.start == at && r.name == s.name && (out->changed + out->added).contains(s.name))
+						line = s.line;
+		if (!line)
+			for (const Section &s : sections)
+				if (!line && (out->changed + out->added).contains(s.name))
+					line = s.line;
+		problems->append({line, QObject::tr("%1 would take %2 bytes of the game's stack, with the %n routine(s) it calls: there are %3. Use fewer locals, "
+			"shorter lists or fewer calls inside calls", nullptr, int(most.path.size()) - 1).arg(most.name).arg(most.bytes).arg(int(Ucstack::Size))});
 		return false;
 	}
 	for (const Piece &p : pieces)

@@ -1,3 +1,6 @@
+#include "data/adventure.h"
+#include "data/ucdecomp.h"
+#include "data/voices.h"
 #include "data/flex.h"
 #include "ui/names.h"
 #include "ui/edits.h"
@@ -104,21 +107,20 @@ private:
 class EditShapeFrames : public QUndoCommand
 {
 public:
-	EditShapeFrames(Editor *e, int shape, const QVector<Frame> &before, const QVector<Frame> &after, const QString &text)
-		: QUndoCommand(text), e_(e), shape_(shape), before_(before), after_(after) {}
+	EditShapeFrames(Editor *e, int shape, const QByteArray &after, const QString &text)
+		: QUndoCommand(text), e_(e), shape_(shape), before_(e->world()->shapes().record(shape)), after_(after) {}
 	void redo() override { set(after_); }
 	void undo() override { set(before_); }
 
 private:
-	void set(const QVector<Frame> &frames)
+	void set(const QByteArray &record)
 	{
-		QString error;
-		e_->world()->setShapeFrames(shape_, frames, &error);
+		e_->world()->setShapeRecords({{shape_, record}});
 		e_->notifyShape(shape_);
 	}
 	Editor *e_;
 	int shape_;
-	QVector<Frame> before_, after_;
+	QByteArray before_, after_;	// the records themselves, so that undone is what it was, byte for byte
 };
 
 class SetGlobRecord : public QUndoCommand
@@ -312,6 +314,25 @@ private:
 	Side before_, after_;
 };
 
+class EditMedia : public QUndoCommand
+{
+public:
+	EditMedia(Editor *e, const QString &path, const QByteArray &after, const QString &text)
+		: QUndoCommand(text), e_(e), path_(path), before_(e->world()->media(path)), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QByteArray &file)
+	{
+		e_->world()->setMedia(path_, file);
+		e_->notifyMedia(path_);
+	}
+	Editor *e_;
+	QString path_;
+	QByteArray before_, after_;
+};
+
 class EditVoices : public QUndoCommand
 {
 public:
@@ -374,6 +395,82 @@ private:
 	Editor *e_;
 	int from_, to_, item_;
 	QHash<int, int> fromTo_, toFrom_;	// an item's index in one map, by its index in the other
+};
+
+// A character there or gone. The number is another's when they are gone.
+class NpcThere : public QUndoCommand
+{
+public:
+	NpcThere(Editor *e, int map, const MapItem &item, int n, const QByteArray &record, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), map_(map), item_(item), n_(n), add_(true), after_(record) {}
+	NpcThere(Editor *e, int map, int index, const QString &text, QUndoCommand *group = nullptr)
+		: QUndoCommand(text, group), e_(e), map_(map), index_(index), n_(e->world()->map(map).items[index].record), add_(false) {}
+	void redo() override { set(add_); }
+	void undo() override { set(!add_); }
+	int index() const { return index_; }
+
+private:
+	void set(bool there)
+	{
+		World *w = e_->world();
+		if (there && index_ < 0)
+			index_ = w->addNpc(map_, item_, n_);
+		else
+			w->setNpcGone(map_, index_, n_, !there);
+		if (add_)
+		{
+			if (there)
+				before_ = w->npcRecord(n_);
+			w->setNpcRecord(n_, there ? after_ : before_);
+		}
+		e_->notifyMap(map_, there ? index_ : -1);
+		e_->notifyNpc(n_);
+	}
+	Editor *e_;
+	int map_, index_ = -1;
+	MapItem item_;
+	int n_;
+	bool add_;
+	QByteArray before_, after_;
+};
+
+class EditAvatar : public QUndoCommand
+{
+public:
+	EditAvatar(Editor *e, const QByteArray &after)
+		: QUndoCommand(QObject::tr("Change the Avatar")), e_(e), before_(e->world()->avatarData()), after_(after) {}
+	void redo() override { set(after_); }
+	void undo() override { set(before_); }
+
+private:
+	void set(const QByteArray &bytes)
+	{
+		e_->world()->setAvatarData(bytes);
+		e_->notifyNpc(1);
+	}
+	Editor *e_;
+	QByteArray before_, after_;
+};
+
+class ClearMap : public QUndoCommand
+{
+public:
+	ClearMap(Editor *e, int map, int keep, QUndoCommand *group) : QUndoCommand(group), e_(e), map_(map), keep_(keep) {}
+	void redo() override
+	{
+		gone_ = e_->world()->clearMap(map_, keep_);
+		e_->notifyMap(map_, -1);
+	}
+	void undo() override
+	{
+		e_->world()->unclearMap(map_, gone_);
+		e_->notifyMap(map_, -1);
+	}
+
+private:
+	Editor *e_;
+	int map_, keep_;
+	QVector<int> gone_;
 };
 
 // An empty map begun; its name goes with it.
@@ -538,8 +635,198 @@ QString Editor::whyNot(int map, int item, bool forDelete) const
 	if (!why.isEmpty())
 		return why;
 	if (forDelete && world_->map(map).items[item].source == MapItem::Npc && world_->map(map).items[item].parent < 0)
-		return tr("NPCs cannot be deleted or copied; move them to another map instead (Map in the Item window).");
+		return tr("A character is not deleted or copied as an item is: use Map > Take the Character Away, or give them another map in the Item panel.");
 	return QString();
+}
+
+bool Editor::startHere(int map, int x, int y, int z)
+{
+	if (!world_)
+		return false;
+	QByteArray file;
+	UcNotes notes;
+	QString why;
+	if (!Adventure::startHere(*world_, {map, x, y, z}, &file, &notes, &why))
+	{
+		emit refused(why);
+		return false;
+	}
+	undo_.push(new EditUsecode(this, Adventure::FirstClass, file, notes, tr("Begin the game on map %1").arg(map)));
+	return true;
+}
+
+int Editor::addCharacter(int map, int x, int y, int z, int shape, const QString &name)
+{
+	if (!world_)
+		return -1;
+	const int n = world_->freeNpcWithClass();
+	QString why;
+	QByteArray file;
+	UcNotes notes;
+	if (world_->openMap() < 0 || !world_->hasNpcData())
+		why = tr("Characters can only be added in a saved game that has ITEMCACH.DAT and NPCDATA.DAT.");
+	else if (n < 0)
+		why = tr("There is no place left for a character with a script of their own (numbers %1 to %2).").arg(int(World::FirstNpc)).arg(int(World::LastNpc));
+	else if (world_->shapes().type(shape).family != FamilyContainer || world_->animations(shape).isEmpty())
+		why = tr("Shape %1 is not a person's or a monster's: it has no animations, or cannot carry anything.").arg(shape);
+	else if (Adventure::newPerson(*world_, n, name.trimmed().isEmpty() ? tr("someone") : name.trimmed(), &file, &notes, &why))
+	{
+		MapItem it;
+		it.shape = uint16_t(shape);
+		it.x = uint16_t(std::clamp(x, 0, 0x7fff));
+		it.y = uint16_t(std::clamp(y, 0, 0x7fff));
+		it.z = uint8_t(std::clamp(z, 0, 0xfa));
+		// A monster's as the game would make it; else as most of the townspeople are.
+		NpcStats s;
+		s.str = s.dex = s.intelligence = 15;
+		s.hp = 30;
+		s.alignment = 1;
+		for (const MonsterStats &m : world_->exeTables().monsters)
+			if (m.shape == shape)
+			{
+				s.hp = (m.minHp + m.maxHp) / 2;
+				s.dex = (m.minDex + m.maxDex) / 2;
+				s.alignment = m.alignment;
+				break;
+			}
+		NpcDataFile one;
+		QByteArray blank(NpcDataFile::Count * NpcDataFile::RecordSize, '\0');
+		one.setAll(blank);
+		one.set(n, s);
+		auto *group = new Group(this, tr("Add %1, character %2").arg(name.trimmed()).arg(n));
+		new EditUsecode(this, NpcClassBase + n, file, notes, QString(), group);
+		auto *add = new NpcThere(this, map, it, n, one.record(n), QString(), group);
+		undo_.push(group);
+		return add->index();
+	}
+	emit refused(why);
+	return -1;
+}
+
+int Editor::copyCharacter(int map, int item, int dx, int dy, const QString &name)
+{
+	if (!world_)
+		return -1;
+	const MapData &d = world_->map(map);
+	const MapItem from = d.items[item];
+	const int n = world_->freeNpcWithClass();
+	QString why;
+	QByteArray file;
+	UcNotes notes;
+	if (from.source != MapItem::Npc || from.parent >= 0)
+		why = tr("This is not a character.");
+	else if (from.record < World::FirstNpc)
+		why = tr("There is only one Avatar.");
+	else if (world_->openMap() < 0 || !world_->hasNpcData())
+		why = tr("Characters can only be added in a saved game that has ITEMCACH.DAT and NPCDATA.DAT.");
+	else if (n < 0)
+		why = tr("There is no place left for a character with a script of their own (numbers %1 to %2).").arg(int(World::FirstNpc)).arg(int(World::LastNpc));
+	else if (Adventure::newPerson(*world_, n, name.trimmed().isEmpty() ? tr("someone") : name.trimmed(), &file, &notes, &why))
+	{
+		MapItem it = from;
+		it.contents.clear();
+		it.next = 0;
+		// What the game was doing with them.
+		it.flags &= ~(FlagInDisplayList | FlagInNpcList | FlagGumpOpen | FlagEthereal | FlagFastArea | FlagHasGump);
+		it.x = uint16_t(std::clamp(int(it.x) + dx, 0, 0x7fff));
+		it.y = uint16_t(std::clamp(int(it.y) + dy, 0, 0x7fff));
+		// Their numbers, and nothing of what they were at in a game in progress.
+		NpcDataFile one;
+		one.setAll(QByteArray(NpcDataFile::Count * NpcDataFile::RecordSize, '\0'));
+		one.set(n, world_->npcStats(from.record));
+		auto *group = new Group(this, tr("Copy %1 as character %2").arg(world_->describe(from)).arg(n));
+		new EditUsecode(this, NpcClassBase + n, file, notes, QString(), group);
+		auto *add = new NpcThere(this, map, it, n, one.record(n), QString(), group);
+		const int holder = int(d.items.size());	// where addNpc puts them
+		for (int c : from.contents)
+		{
+			if (d.items[c].deleted)
+				continue;
+			QVector<MapItem> tree = treeOf(Clip::of(*world_, map, {c}, nullptr), 0);
+			tree[0].flags |= d.items[c].flags & (FlagContained | FlagEquipped);	// worn as theirs is
+			tree[0].x = d.items[c].x;
+			tree[0].y = d.items[c].y;
+			tree[0].z = d.items[c].z;
+			new AddTree(this, map, tree, holder, QString(), group);
+		}
+		undo_.push(group);
+		return add->index();
+	}
+	emit refused(why);
+	return -1;
+}
+
+bool Editor::removeCharacter(int map, int item)
+{
+	if (!world_)
+		return false;
+	const MapItem it = world_->map(map).items[item];
+	QString why = world_->readOnlyReason(map, item);
+	if (it.source != MapItem::Npc || it.parent >= 0)
+		why = tr("This is not a character.");
+	else if (it.record < World::FirstNpc)
+		why = tr("The Avatar cannot be taken away.");
+	else if (world_->gameInProgress())
+		why = tr("Scripts of the game in progress may be about them. Take characters away in the game's starting state.");
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return false;
+	}
+	auto *group = new Group(this, tr("Take away %1").arg(world_->describe(it)));
+	new NpcThere(this, map, item, QString(), group);
+	// The script goes along when it does nothing but say a name.
+	QByteArray file;
+	UcNotes notes;
+	const int classId = NpcClassBase + it.record;
+	QVector<Ucdecomp::Routine> routines;
+	if (world_->usecode().hasClass(classId) && Ucdecomp::decompile(world_->usecode().record(classId), classId, &routines, nullptr)
+		&& routines.size() == 1 && routines.first().name == QLatin1String("look")
+		&& Adventure::noPerson(*world_, it.record, &file, &notes, nullptr))
+		new EditUsecode(this, classId, file, notes, QString(), group);
+	undo_.push(group);
+	return true;
+}
+
+bool Editor::emptyWorld()
+{
+	if (!world_)
+		return false;
+	int map = -1, avatar = -1;
+	const int open = world_->openMap(), egg = Adventure::startEgg(*world_);
+	QString why;
+	QByteArray file;
+	UcNotes notes;
+	if (!world_->startsNewGames() || world_->gameInProgress() || open < 1)
+		why = tr("Open the game's starting state first (File > Use the Game's Starting State): that is what a new game begins from.");
+	else if (egg < 0)
+		why = tr("The egg that begins the game is not on map %1.").arg(open);
+	else if (!world_->findNpc(1, &map, &avatar))
+		why = tr("The Avatar is not on any map.");
+	const Adventure::Start now = Adventure::start(*world_);
+	if (why.isEmpty() && !now.valid())
+	{
+		const MapItem &a = world_->map(map).items[avatar];
+		Adventure::startHere(*world_, {map, a.x, a.y, a.z}, &file, &notes, &why);
+	}
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return false;
+	}
+	auto *group = new Group(this, tr("Empty the world"));
+	if (!file.isEmpty())
+		new EditUsecode(this, Adventure::FirstClass, file, notes, QString(), group);
+	for (int m : world_->mapNumbers())
+	{
+		const auto &items = world_->map(m).items;
+		for (size_t i = 0; i < items.size(); i++)
+			if (!items[i].deleted && items[i].source == MapItem::Npc && items[i].parent < 0 && items[i].record >= World::FirstNpc)
+				new NpcThere(this, m, int(i), QString(), group);
+		new ClearMap(this, m, m == open ? egg : -1, group);
+	}
+	undo_.push(group);
+	return true;
 }
 
 bool Editor::moveItems(int map, const QVector<int> &items, int dx, int dy, int dz)
@@ -572,7 +859,11 @@ bool Editor::editItems(int map, const QVector<int> &items, const std::function<v
 		const MapItem &now = world_->map(map).items[item];
 		MapItem next = now;
 		change(next);
-		if (!now.sameRecord(next))
+		if (now.sameRecord(next))
+			continue;
+		if (const QString no = whyNotThese(map, item, next); !no.isEmpty())
+			refusal = no;
+		else
 			new EditItem(this, map, item, now, next, what, group);
 	}
 	if (!refusal.isEmpty())
@@ -669,6 +960,17 @@ QVector<int> Editor::duplicateItems(int map, const QVector<int> &items, int dx, 
 	return out;
 }
 
+// Why an item cannot get these fields; empty when it can. A full container only stays one.
+QString Editor::whyNotThese(int map, int item, const MapItem &fields) const
+{
+	const MapItem &now = world_->map(map).items[item];
+	if (world_->holds(now) && !world_->holds(fields))
+		for (int c : now.contents)
+			if (!world_->map(map).items[c].deleted)
+				return tr("%1 has things in it, and shape %2 is no container.").arg(world_->describe(now)).arg(fields.shape);
+	return fields.npcNum == now.npcNum ? QString() : world_->cannotBe(map, fields);
+}
+
 bool Editor::editItem(int map, int item, const MapItem &wanted, const QString &what)
 {
 	MapItem fields = wanted;
@@ -704,17 +1006,14 @@ bool Editor::editItem(int map, int item, const MapItem &wanted, const QString &w
 		undo_.push(new MoveNpc(this, map, item, to, tr("Move %1 to map %2").arg(world_->describe(world_->map(map).items[item])).arg(to)));
 		return true;
 	}
-	if (now.source == MapItem::Npc && world_->holds(now) && !world_->holds(fields))
+	if (const QString no = whyNotThese(map, item, fields); !no.isEmpty())
 	{
-		for (int c : now.contents)
-			if (!world_->map(map).items[c].deleted)
-			{
-				emit refused(tr("%1 has things in it, and shape %2 is no container.").arg(world_->describe(now)).arg(fields.shape));
-				emit mapChanged(map, item);
-				return false;
-			}
-		fields.quality = 0;	// it was the slot of its first item
+		emit refused(no);
+		emit mapChanged(map, item);	// shows what it is
+		return false;
 	}
+	if (now.source == MapItem::Npc && world_->holds(now) && !world_->holds(fields))
+		fields.quality = 0;	// it was the slot of its first item
 	if (World::worn(fields) && now.parent >= 0)
 	{
 		const int other = world_->wearing(map, now.parent, fields.z);
@@ -746,6 +1045,11 @@ int Editor::addItem(int map, const MapItem &item, int parent, const QString &wha
 {
 	if (!world_)
 		return -1;
+	if (const QString no = world_->cannotBe(map, item); !no.isEmpty())
+	{
+		emit refused(no);
+		return -1;
+	}
 	if (world_->saveSource().isEmpty() && !world_->shapes().type(item.shape).fixed && parent < 0)
 	{
 		emit refused(tr("There is no saved game to put movable items in."));
@@ -782,6 +1086,12 @@ QVector<int> Editor::addItems(int map, const QVector<MapItem> &items, const QStr
 		emit refused(tr("There is no saved game to put movable items in."));
 		return out;
 	}
+	for (const MapItem &it : items)
+		if (const QString no = world_->cannotBe(map, it); !no.isEmpty())
+		{
+			emit refused(no);
+			return out;
+		}
 	auto *group = new Group(this, what);
 	QVector<AddItem *> adds;
 	for (const MapItem &it : items)
@@ -797,20 +1107,13 @@ bool Editor::editShapeFrames(int shape, const QVector<Frame> &after, const QStri
 	if (!world_)
 		return false;
 	QString error;
-	if (Sprites::encodeShape(shape, after, &error).isEmpty())
+	const QByteArray record = Sprites::encodeShape(shape, after, &error);
+	if (record.isEmpty())
 	{
 		emit refused(error);
 		return false;
 	}
-	QVector<Frame> before = world_->shapes().frames(shape);
-	for (Frame &f : before)
-		if (f.width <= 0 || f.height <= 0)
-			f = Sprites::blank(1, 1, world_->shapes().palette());
-	// A shape that had no frames gets them back as one empty frame when undone; the game draws
-	// none for it either way.
-	if (before.isEmpty())
-		before << Sprites::blank(1, 1, world_->shapes().palette());
-	undo_.push(new EditShapeFrames(this, shape, before, after, what));
+	undo_.push(new EditShapeFrames(this, shape, record, what));
 	return true;
 }
 
@@ -991,9 +1294,9 @@ bool Editor::editGlob(int glob, const QVector<MapItem> &items, const QString &wh
 {
 	if (!world_ || glob <= 0 || glob >= world_->globCount())
 		return false;
-	if (items.size() > 0x7fff)
+	if (items.size() > World::MaxGlobItems)
 	{
-		emit refused(tr("A glob holds at most 32767 items."));
+		emit refused(tr("A glob holds at most %1 items; the game reads no more.").arg(int(World::MaxGlobItems)));
 		return false;
 	}
 	// What is there already may stay as it is; what comes new has to be something a glob can keep.
@@ -1161,7 +1464,7 @@ int Editor::duplicateItem(int map, int item, int dx, int dy)
 	MapItem copy = world_->map(map).items[item];
 	if (copy.source == MapItem::Npc && copy.parent < 0)
 	{
-		emit refused(tr("NPCs cannot be copied."));
+		emit refused(tr("A character is copied one at a time, with a name of their own: Map > Copy a Character."));
 		return -1;
 	}
 	if (world_->saveSource().isEmpty() && copy.parent < 0 && !world_->shapes().type(copy.shape).fixed)
@@ -1218,6 +1521,12 @@ QVector<int> Editor::paste(int map, const Clip &clip, int dx, int dy, int dz)
 	QVector<int> out;
 	if (!world_ || clip.empty() || map <= 0)
 		return out;
+	for (const MapItem &it : clip.items)
+		if (const QString no = world_->cannotBe(map, it); !no.isEmpty())
+		{
+			emit refused(no);
+			return out;
+		}
 	const int count = world_->savedItemCount(map) + int(clip.items.size());
 	if (count > World::mapItemLimit())
 	{
@@ -1364,6 +1673,33 @@ bool Editor::editUsecode(int classId, const QByteArray &after, const UcNotes &no
 	return true;
 }
 
+bool Editor::deleteScene(int classId, const QByteArray &after, const UcNotes &notes, const QVector<QPair<int, int>> &eggs, const QString &what)
+{
+	if (!world_)
+		return false;
+	for (const auto &[map, item] : eggs)
+		if (const QString why = whyNot(map, item, true); !why.isEmpty())
+		{
+			emit refused(why);
+			return false;
+		}
+	auto *group = new Group(this, what);
+	new EditUsecode(this, classId, after, notes, what, group);
+	for (const auto &[map, item] : eggs)
+		new DeleteItem(this, map, item, what, group);
+	undo_.push(group);
+	return true;
+}
+
+bool Editor::editMedia(const QString &path, const QByteArray &after, const QString &what)
+{
+	// The game stops without one of these files, so none is ever taken away.
+	if (!world_ || after.isEmpty() || world_->media(path).isNull() || after == world_->media(path))
+		return false;
+	undo_.push(new EditMedia(this, path, after, what));
+	return true;
+}
+
 bool Editor::editVoices(const QString &name, const QByteArray &after, const QString &what)
 {
 	if (!world_ || after == world_->voiceFile(name))
@@ -1373,7 +1709,33 @@ bool Editor::editVoices(const QString &name, const QByteArray &after, const QStr
 		emit refused(tr("The game folder has no SOUND folder."));
 		return false;
 	}
+	QVector<Voices::Phrase> phrases;
+	if (Voices::read(after, &phrases, nullptr) && Voices::textBytes(phrases) > Voices::MaxTexts)
+	{
+		emit refused(tr("The recorded lines of %1 would have %2 letters together. The game stops for good when they pass %3: "
+			"leave some lines without a recording.").arg(name).arg(Voices::textBytes(phrases)).arg(int(Voices::MaxTexts)));
+		return false;
+	}
 	undo_.push(new EditVoices(this, name, after, what));
+	return true;
+}
+
+bool Editor::editAvatar(const QByteArray &after)
+{
+	if (!world_ || after == world_->avatarData())
+		return false;
+	QString why;
+	if (after.size() != World::AvatarBytes || world_->avatarData().size() != World::AvatarBytes)
+		why = tr("The saved game has no AVATAR.DAT.");
+	// A name there is how the game knows a story that has begun (u8/preamble.cpp): it would go past its start.
+	else if (world_->startsNewGames() && after[World::AvatarName])
+		why = tr("New games begin from this saved game, and the player gives the name then: with one here already, the game would skip its beginning.");
+	if (!why.isEmpty())
+	{
+		emit refused(why);
+		return false;
+	}
+	undo_.push(new EditAvatar(this, after));
 	return true;
 }
 

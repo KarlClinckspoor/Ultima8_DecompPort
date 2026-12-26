@@ -3,7 +3,11 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QSpinBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPainter>
@@ -16,6 +20,7 @@
 #include <QVBoxLayout>
 
 #include "data/language.h"
+#include "data/tunes.h"
 #include "data/voices.h"
 #include "data/world.h"
 #include "ui/flowlayout.h"
@@ -95,6 +100,17 @@ FilmView::FilmView(QWidget *parent) : QWidget(parent), player_(new Player(this))
 	for (QPushButton *b : {play_, back_, forward_, picture_, speech_})
 		bar->addWidget(b);
 	bar->addWidget(hear_);
+	skip_ = new QPushButton(tr("S&kip This Film"));
+	skip_->setToolTip(tr("The game goes on at once where it would play it"));
+	replace_ = new QPushButton(tr("&Replace..."));
+	replace_->setToolTip(tr("With another film file (SKF)"));
+	slides_ = new QPushButton(tr("&Make from Pictures..."));
+	slides_->setToolTip(tr("Pictures shown one after the other, with a tune"));
+	for (QPushButton *b : {skip_, replace_, slides_})
+		bar->addWidget(b);
+	connect(skip_, &QPushButton::clicked, this, &FilmView::skip);
+	connect(replace_, &QPushButton::clicked, this, &FilmView::replace);
+	connect(slides_, &QPushButton::clicked, this, &FilmView::makeSlides);
 	l->addLayout(bar);
 	auto *split = new QSplitter;
 	split->setChildrenCollapsible(false);
@@ -128,7 +144,7 @@ FilmView::FilmView(QWidget *parent) : QWidget(parent), player_(new Player(this))
 	};
 	connect(picture_, &QPushButton::clicked, this, [save] { save(true); });
 	connect(speech_, &QPushButton::clicked, this, [save] { save(false); });
-	setGame(QString());
+	setGame(nullptr);
 }
 
 QStringList FilmView::films() const
@@ -139,21 +155,95 @@ QStringList FilmView::films() const
 	return out;
 }
 
-void FilmView::setGame(const QString &dataDir)
+void FilmView::setGame(const World *world)
 {
-	if (dataDir == dir_ && !dir_.isEmpty())
-		return;
 	pause();
-	dir_ = dataDir;
+	const QString was = files_->currentText();
+	world_ = world;
 	files_->clear();
 	film_ = Film();
-	if (!dir_.isEmpty())
-		for (const QString &name : QDir(QFileInfo(World::filePath(dir_, "STATIC/FIXED.DAT")).path()).entryList({"*.SKF"}, QDir::Files, QDir::Name))
-			files_->addItem(name.toUpper());
-	// The opening first.
-	const int intro = files_->findText(QStringLiteral("INTRO.SKF"), Qt::MatchEndsWith);
-	files_->setCurrentIndex(std::max(0, intro));
+	if (world_)
+		for (const QString &path : World::mediaPaths())
+			if (path.endsWith(QLatin1String(".SKF")) && !world_->media(path).isNull())
+				files_->addItem(path.section('/', 1));
+	files_->setCurrentIndex(std::max(0, files_->findText(was)));
 	showFilm(files_->currentText());
+}
+
+QString FilmView::path() const
+{
+	return "STATIC/" + files_->currentText();
+}
+
+void FilmView::reload(const QString &changed)
+{
+	if (changed == path())
+		showFilm(files_->currentText());
+}
+
+void FilmView::skip()
+{
+	emit changeAsked(path(), Film::nothing(world_->media(path())), tr("Skip the film %1").arg(files_->currentText()));
+}
+
+void FilmView::replace()
+{
+	const QString from = QFileDialog::getOpenFileName(this, tr("Another Film"), QString(), tr("Films (*.SKF *.skf)"));
+	if (from.isEmpty())
+		return;
+	QFile f(from);
+	Film film;
+	QString error;
+	const QByteArray bytes = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+	if (bytes.isEmpty() || !film.load(bytes, &error))
+		emit refused(tr("%1: %2").arg(from, bytes.isEmpty() ? f.errorString() : error));
+	else
+		emit changeAsked(path(), bytes, tr("Replace the film %1").arg(files_->currentText()));
+}
+
+void FilmView::makeSlides()
+{
+	QStringList from = QFileDialog::getOpenFileNames(this, tr("Pictures, in the Order of Their Names"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.bmp *.gif)"));
+	if (from.isEmpty())
+		return;
+	from.sort();
+	QDialog d(this);
+	d.setWindowTitle(tr("Make a Film from %n Pictures", nullptr, int(from.size())));
+	auto *form = new QFormLayout(&d);
+	auto *seconds = new QSpinBox;
+	seconds->setRange(1, 600);
+	seconds->setValue(6);
+	auto *tune = new QComboBox;
+	tune->addItem(tr("no music"), 0);
+	Flex music;
+	QString error;
+	if (music.setData(world_->media("SOUND/MUSIC.FLX"), "MUSIC.FLX", &error))
+	{
+		const QStringList names = Tunes::names(music.record(0));
+		for (int n = 1; n < names.size(); n++)
+			if (!names[n].isEmpty())
+				tune->addItem(tr("%1, %2").arg(n).arg(names[n]), n);
+	}
+	form->addRow(tr("Seconds for each"), seconds);
+	form->addRow(tr("Tune"), tune);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	form->addRow(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+	if (d.exec() != QDialog::Accepted)
+		return;
+	QVector<QImage> pictures;
+	for (const QString &p : from)
+	{
+		pictures << QImage(p);
+		if (pictures.last().isNull())
+			return emit refused(tr("%1: not a picture").arg(p));
+	}
+	const QByteArray film = Film::slides(world_->media(path()), pictures, seconds->value(), tune->currentData().toInt(), &error);
+	if (film.isEmpty())
+		emit refused(error);
+	else
+		emit changeAsked(path(), film, tr("Make the film %1").arg(files_->currentText()));
 }
 
 bool FilmView::showFilm(const QString &name)
@@ -167,13 +257,11 @@ bool FilmView::showFilm(const QString &name)
 	else
 	{
 		files_->setCurrentIndex(row);
-		QFile f(World::filePath(dir_, "STATIC/" + name));
-		if (!f.open(QIODevice::ReadOnly))
-			problem_ = f.errorString();
-		else
-			film_.load(f.readAll(), &problem_);
+		film_.load(world_->media("STATIC/" + name), &problem_);
 	}
 	const bool there = problem_.isEmpty();
+	for (QPushButton *b : {skip_, replace_, slides_})
+		b->setEnabled(row >= 0);
 	list_->clear();
 	for (const FilmMoment &m : film_.moments())
 	{

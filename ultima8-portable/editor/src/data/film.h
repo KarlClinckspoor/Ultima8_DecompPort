@@ -40,6 +40,14 @@ public:
 	// The recording, in samples as Voices has them; empty when there is none. Films have theirs unpacked.
 	QByteArray speech(int record, int *rate = nullptr) const;
 
+	// ---- Other films ----
+	// original's file with nothing in it: the game opens it and goes on at once. It must be there: without it
+	// the game stops (FlicPlayer's constructor).
+	static QByteArray nothing(const QByteArray &original);
+	// Pictures one after the other, each for some seconds, between fades; with a tune when it is not 0.
+	enum { MostPictures = 45 };
+	static QByteArray slides(const QByteArray &original, const QVector<QImage> &pictures, int seconds, int tune, QString *error);
+
 private:
 	void run();
 	void draw(int record);

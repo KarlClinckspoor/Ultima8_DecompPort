@@ -44,6 +44,7 @@
 #include "ui/mainwindow.h"
 #include "ui/mapview.h"
 #include "ui/usecodeview.h"
+#include "ui/workspaces.h"
 
 static void darkPalette(QApplication &app)
 {
@@ -56,6 +57,7 @@ static void darkPalette(QApplication &app)
 	p.setColor(QPalette::ToolTipBase, QColor(45, 45, 52));
 	p.setColor(QPalette::ToolTipText, QColor(230, 230, 230));
 	p.setColor(QPalette::Text, QColor(225, 225, 225));
+	p.setColor(QPalette::PlaceholderText, QColor(150, 150, 155));
 	p.setColor(QPalette::Button, QColor(45, 45, 52));
 	p.setColor(QPalette::ButtonText, QColor(225, 225, 225));
 	p.setColor(QPalette::Highlight, QColor(60, 110, 180));
@@ -183,6 +185,8 @@ static int mods(const QString &dir, const QString &save, const QString &exportTo
 	if (!exportTo.isEmpty())
 	{
 		const QByteArray mod = Mod::make(world, info, &why);
+		for (const QString &f : Mod::withoutOriginal(world))
+			out << f << " is not as the game is sold and has no .orig beside it: its changes are not in the mod\n";
 		if (mod.isNull())
 			return fail(1);
 		QSaveFile f(exportTo);
@@ -248,6 +252,7 @@ int main(int argc, char **argv)
 		dir = QSettings().value("dataDir").toString();
 	if (dir.isEmpty())
 		dir = MainWindow::portDataDir();
+	const bool named = cl.isSet(data) || !qEnvironmentVariable("U8_DATA").isEmpty() || cl.isSet(shot);
 
 	if (cl.isSet(namesOut))
 	{
@@ -308,6 +313,8 @@ int main(int argc, char **argv)
 	QString error;
 	while (!window.world())
 	{
+		if (!dir.isEmpty() && !named)
+			dir = window.offerCopy(dir);
 		if (!dir.isEmpty() && window.loadWorld(dir, cl.value(save), &error))
 			break;
 		if (!dir.isEmpty())
@@ -342,8 +349,11 @@ int main(int argc, char **argv)
 	if (cl.isSet(tab))
 	{
 		const QString want = cl.value(tab).toLower();
+		// The names some views had before.
+		const QString now = want == QLatin1String("data") || want.startsWith(QLatin1String("game")) ? QStringLiteral("stat")
+			: want.startsWith(QLatin1String("trans")) ? QStringLiteral("map links") : want.startsWith(QLatin1String("glob")) ? QStringLiteral("globs") : want;
 		for (int i = 0; i < window.tabs()->count(); i++)
-			if (window.tabs()->tabText(i).toLower().startsWith(want == QLatin1String("data") ? QStringLiteral("game") : want))
+			if (window.tabs()->tabText(i).toLower().startsWith(now))
 				window.tabs()->setCurrentIndex(i);
 	}
 	if (cl.isSet(usecodeClass))

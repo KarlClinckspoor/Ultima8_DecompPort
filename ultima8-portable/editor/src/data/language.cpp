@@ -467,6 +467,53 @@ QString fromCp437(const QByteArray &bytes)
 	return out;
 }
 
+QHash<QChar, uint8_t> letters(const QByteArray &fonts, const QStringList &patches)
+{
+	QHash<QChar, uint8_t> out;
+	std::vector<FlexIndex> index;
+	// What characters say on the map (source/U8/BARK.C): by who it is.
+	const int speech[] = {0, 5, 6, 7, 8};
+	if (!flexIndex(fonts, &index, nullptr) || index.size() <= 8)
+		return out;
+	auto frame = [](const QByteArray &shape, int code) {
+		const int slot = 6 + code * 6;
+		if (shape.size() < slot + 6 || code >= read16(shape.constData() + 4))
+			return QByteArray();
+		const int at = uint8_t(shape[slot]) | uint8_t(shape[slot + 1]) << 8 | uint8_t(shape[slot + 2]) << 16;
+		return shape.mid(at, read16(shape.constData() + slot + 4));
+	};
+	QVector<QByteArray> shapes;
+	for (int f : speech)
+		shapes << fonts.mid(int(index[size_t(f)].offset), int(index[size_t(f)].size));
+	for (int b = 128; b < 256; b++)
+	{
+		bool drawn = true;
+		for (const QByteArray &s : shapes)
+			// A letter a font lacks is the same small box as character 1.
+			drawn &= !frame(s, b).isEmpty() && frame(s, b) != frame(s, 1);
+		if (drawn)
+			out.insert(fromCp437(QByteArray(1, char(b))).at(0), uint8_t(b));
+	}
+	for (const QString &path : patches)
+	{
+		FontPatch p;
+		if (!p.load(path, nullptr))
+			continue;
+		QSet<int> here;
+		for (const FontPatch::Glyph &g : p.glyphs)
+			if (g.font == speech[0] && frame(shapes[0], g.code).left(g.frame.size()) == g.frame)
+				here.insert(g.code);
+		for (auto it = p.characters.cbegin(); it != p.characters.cend(); ++it)
+			if (here.contains(it.value()))
+			{
+				for (auto o = out.begin(); o != out.end();)
+					o = o.value() == it.value() ? out.erase(o) : ++o;
+				out.insert(it.key(), it.value());
+			}
+	}
+	return out;
+}
+
 QByteArray encode(const QString &text, const QHash<QChar, uint8_t> &characters, bool carved, QString *error)
 {
 	static const QHash<QChar, QString> quotes = {{QChar(0x2019), "'"}, {QChar(0x2018), "'"}, {QChar(0x201c), "\""},
@@ -545,11 +592,12 @@ bool build(const Options &o, Result *result, QString *error, const std::function
 	if (!readFile(usecodePath, &usecode, error) || !readFile(fontsPath, &fonts, error))
 		return false;
 	QString why;
+	auto translated = [&](const QByteArray &usecode, Result &r) {
 	QHash<int, QVector<QByteArray>> strings = usecodeStrings(usecode, &why);
 	if (strings.isEmpty())
 	{
 		fail(error, QObject::tr("Cannot read EUSECODE.FLX: %1").arg(why));
-		return false;
+		return QByteArray();
 	}
 	for (auto it = strings.begin(); it != strings.end(); ++it)
 		for (int n = 0; n < it->size(); n++)
@@ -565,15 +613,25 @@ bool build(const Options &o, Result *result, QString *error, const std::function
 			const bool carved = e->className.contains("GRAVE") || e->className.contains("PLAQUE");
 			const QByteArray bytes = encode(e->translation, patch.characters, carved, error);
 			if (bytes.isEmpty() && !e->translation.isEmpty())
-				return false;
+				return QByteArray();
 			(*it)[n] = bytes;
 			r.translated++;
 		}
-	const QByteArray newUsecode = rebuildUsecode(usecode, strings, &why);
-	if (newUsecode.isEmpty())
-	{
+	const QByteArray made = rebuildUsecode(usecode, strings, &why);
+	if (made.isEmpty())
 		fail(error, QObject::tr("Cannot rebuild the usecode: %1").arg(why));
+	return made;
+	};
+	const QByteArray newUsecode = translated(usecode, r);
+	if (newUsecode.isEmpty())
 		return false;
+	// The game as it was before the editor changed it, translated too: what was changed stays told apart.
+	QByteArray first;
+	if (QFile::exists(usecodePath + QStringLiteral(".orig")))
+	{
+		Result unused;
+		if (!readFile(usecodePath + QStringLiteral(".orig"), &first, error) || (first = translated(first, unused)).isEmpty())
+			return false;
 	}
 	std::vector<FlexIndex> idx;
 	flexIndex(newUsecode, &idx, nullptr);
@@ -607,7 +665,8 @@ bool build(const Options &o, Result *result, QString *error, const std::function
 		const QFileInfo info = it.fileInfo();
 		if (top.compare("GAMEDAT", Qt::CaseInsensitive) == 0 && rel.contains('/'))
 			continue;	// a game in progress stays behind
-		if (rel.endsWith(".orig", Qt::CaseInsensitive))
+		// The other files' originals come along; these two are written anew, and so are theirs.
+		if (rel.compare("STATIC/U8FONTS.FLX.orig", Qt::CaseInsensitive) == 0 || rel.compare("USECODE/EUSECODE.FLX.orig", Qt::CaseInsensitive) == 0)
 			continue;
 		const QString to = QDir(output).filePath(rel);
 		if (info.isDir())
@@ -630,7 +689,8 @@ bool build(const Options &o, Result *result, QString *error, const std::function
 
 	say(QObject::tr("Writing the new files"));
 	if (!writeFile(findIn(output, "USECODE/EUSECODE.FLX"), newUsecode, error)
-		|| !writeFile(findIn(output, "STATIC/U8FONTS.FLX"), newFonts, error))
+		|| !writeFile(findIn(output, "STATIC/U8FONTS.FLX"), newFonts, error)
+		|| (!first.isEmpty() && !writeFile(findIn(output, "USECODE/EUSECODE.FLX") + QStringLiteral(".orig"), first, error)))
 		return false;
 	if (result)
 		*result = r;

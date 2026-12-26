@@ -1,7 +1,7 @@
 # Example mods
 
 Six small mods made with u8edit, to use or to learn from. Put on any of them, in any order, in a copy of the
-game in any language: Game > Apply a Mod takes several files at once, and so does the command line:
+game in any language: Mod > Apply a Mod takes several files at once, and so does the command line:
 
 ```sh
 u8edit --data COPY --apply-mod no-spitter-fire.u8mod --apply-mod no-stalactites.u8mod

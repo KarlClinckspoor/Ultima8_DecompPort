@@ -65,6 +65,12 @@ class ExeTables
 {
 public:
 	bool load(const QString &path, QString *error);
+	bool parse(const QByteArray &exe, const QString &path, QString *error);
+	// one with the tables of other: all else as it is in one.
+	static QByteArray withTablesOf(const QByteArray &one, const QByteArray &other);
+	// They differ in nothing but the tables.
+	static bool sameOutside(const QByteArray &one, const QByteArray &other) { return withTablesOf(one, other) == other; }
+	const QByteArray &file() const { return exe_; }	// as it was read
 	bool loaded() const { return !exe_.isEmpty(); }
 	QString path() const { return path_; }
 	// The exe with the tables as they are now: only their bytes differ from the file read.
@@ -110,6 +116,10 @@ public:
 	QByteArray bytes() const { return file_; }
 	NpcStats get(int npc) const;
 	void set(int npc, const NpcStats &s);
+	// All of a record, with what the editor has no name for.
+	void setAll(const QByteArray &records) { file_ = records; at_ = 0; }	// Count of them, with nothing before
+	QByteArray record(int npc) const;
+	void setRecord(int npc, const QByteArray &record);
 	// What the NPC wears: an item slot for each of the eight places, or 0 (npcData[].equip).
 	enum { Worn = 8 };
 	int worn(int npc, int place) const;

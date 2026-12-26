@@ -77,6 +77,19 @@ public:
 	void nameFlag(int bit, int width, const GameNames::Flag &flag);
 	void setNames(const GameNames &names);	// for the commands
 	bool deleteItem(int map, int item);
+	// ---- A new adventure (data/adventure) ----
+	// The game begins here; false after saying why.
+	bool startHere(int map, int x, int y, int z);
+	// A new character with a script of their own, that says their name; their index on the map, or -1 after saying why.
+	int addCharacter(int map, int x, int y, int z, int shape, const QString &name);
+	// Another one like a character, with the same looks, statistics and things on them, beside them; the script is
+	// a new one that says the name. Their index, or -1 after saying why.
+	int copyCharacter(int map, int item, int dx, int dy, const QString &name);
+	// Takes a character away with all they carry, and their script when it is no more than addCharacter made.
+	bool removeCharacter(int map, int item);
+	// Takes everything off every map, and every character, but the Avatar and the egg the game begins with, and
+	// makes it begin where the Avatar stands. One step to undo.
+	bool emptyWorld();
 	int duplicateItem(int map, int item, int dx, int dy);
 	// A new item of a shape in a container or on a character, as the game would put it: worn when
 	// the character has nothing in its place, else in the backpack when there is one. Returns it, or
@@ -95,6 +108,8 @@ public:
 	// Copies, with what they hold; their indices, in the order of items.
 	QVector<int> duplicateItems(int map, const QVector<int> &items, int dx, int dy);
 	void editNpc(int npc, const NpcStats &stats);
+	// AVATAR.DAT (World::avatarData): the name, and how far each statistic is from going up. False after saying why.
+	bool editAvatar(const QByteArray &after);
 	// A global flag's value (World::setFlag), width bits from bit.
 	void editFlag(int bit, int width, int value);
 	// A shape's TYPEFLAG.DAT record: its size and flags, for every item of it.
@@ -103,12 +118,17 @@ public:
 	bool editUsecode(int classId, const QByteArray &after, const QString &what);
 	// The same with the names and comments that go with it; the code may be the same.
 	bool editUsecode(int classId, const QByteArray &after, const UcNotes &notes, const QString &what);
+	// The same with the eggs (map and item) that start what is no longer there, in one step.
+	bool deleteScene(int classId, const QByteArray &after, const UcNotes &notes, const QVector<QPair<int, int>> &eggs, const QString &what);
 	void notifyUsecode(int classId) { emit usecodeChanged(classId); }
 	void notifyShape(int shape) { emit shapeChanged(shape); }
 	// A shape's frames (U8SHAPES.FLX); false (after saying why) when they cannot be written.
 	bool editShapeFrames(int shape, const QVector<Frame> &after, const QString &what);
 	// The recordings of a voice file (World::voiceFile); false when they are the same.
 	bool editVoices(const QString &name, const QByteArray &after, const QString &what);
+	// The same for one of World::mediaPaths.
+	bool editMedia(const QString &path, const QByteArray &after, const QString &what);
+	void notifyMedia(const QString &path) { emit mediaChanged(path); }
 	void notifyVoices(const QString &name) { emit voicesChanged(name); }
 	TableSnapshot tables() const;
 	void editTables(const TableSnapshot &after, const QString &what);
@@ -133,10 +153,12 @@ signals:
 	void mapsChanged();	// a map was begun, or that was undone
 	void usecodeChanged(int classId);
 	void voicesChanged(const QString &name);
+	void mediaChanged(const QString &path);
 	void refused(const QString &why);
 
 private:
 	QString whyNot(int map, int item, bool forDelete) const;
+	QString whyNotThese(int map, int item, const MapItem &fields) const;
 
 	World *world_ = nullptr;
 	QUndoStack undo_;

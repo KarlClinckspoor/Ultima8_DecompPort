@@ -46,7 +46,16 @@ class ShapeBrowser;
 class TransitionGraph;
 class UsecodeView;
 class VoicesView;
+class Workspaces;
+class QSplitter;
 class FilmView;
+class SoundsView;
+class AnimView;
+class ArtView;
+class ColoursView;
+class FileView;
+class TextsView;
+class RollsView;
 
 class MainWindow : public QMainWindow
 {
@@ -75,23 +84,30 @@ public:
 	LiveLink *live() const { return live_; }
 	// The last save of this home folder but the one a new game starts from; empty for none.
 	static QString lastSave(const QString &home);
-	QTabWidget *tabs() const { return tabs_; }
+	Workspaces *tabs() const { return tabs_; }
 	UsecodeView *usecodeView() const { return usecodeView_; }
 	GlobPicker *globPicker() const { return globPicker_; }
 	// Puts the shape down where the open tab is: in the glob being edited, else on the map.
 	void placeShape(int shape, int frame);
-	// Opens a glob in the Glob Editor tab (-1: a new one).
+	// Opens a glob in the Globs tab (-1: a new one).
 	void editGlob(int glob, int item = -1);
 	GlobEditor *globEditor() const { return globEditor_; }
 	ScenesView *scenesView() const { return scenes_; }
 	VoicesView *voicesView() const { return voices_; }
 	FilmView *filmView() const { return films_; }
+	AnimView *animView() const { return anims_; }
+	ArtView *artView() const { return art_; }
+	ColoursView *coloursView() const { return colours_; }
+	TextsView *textsView() const { return texts_; }
+	RollsView *rollsView() const { return rolls_; }
+	SoundsView *tunesView() const { return tunes_; }
+	SoundsView *effectsView() const { return effects_; }
 	void showDetails(int map, int item);
 	// The manual, at the section with this anchor (empty: the top).
 	void showManual(const QString &anchor);
 	// Search the Game: the window that searches every map, with query in it when not empty.
 	void showSearch(const QString &query = QString());
-	// Game > Check the Mod: checks, and shows the list.
+	// Mod > Check the Mod: checks, and shows the list.
 	void checkMod();
 	CheckView *checkView() const { return check_; }
 	// The selected items to the clipboard; cut takes them off the map too.
@@ -100,7 +116,7 @@ public:
 	void pasteItems(bool same);
 	// Brings a map as planned, and shows it; false after saying why.
 	bool importMap(const MapImport &plan);
-	// Game > What Changed: compares with the original, and shows the list.
+	// Mod > What Changed: compares with the original, and shows the list.
 	void showChanges();
 	ChangesView *changesView() const { return changes_; }
 	// Writes the mod to a file; false after saying why.
@@ -116,6 +132,8 @@ public:
 	// false does it without (for tests).
 	void makeGlobs(bool ask = true);
 	void setRoof(int z);
+	// A folder opened for the first time: whether to work in a copy of it. The folder to open.
+	QString offerCopy(const QString &dir);
 	const World *world() const { return world_.get(); }
 	// Writes the changes; false (after saying why) when that failed.
 	bool save();
@@ -146,9 +164,22 @@ private:
 	Left askLeftWork(const Recovery::Kept &kept);
 	void buildMenus();
 	void buildDocks();
+	void resetLayout();
+	void showPanel(QDockWidget *panel);
+	void showPanels();
+	void askWorkingCopy();
+	void askStartHere();
+	void editTalk();
+	void copyCharacter();
+	void toFront(QDockWidget *dock);
+	QDockWidget *front_ = nullptr;	// the last put in front
+	void editAvatar();
+	void askCharacter();
+	void takeCharacterAway();
+	void askEmptyWorld();
 	void fillMapList();
 	void askNewMap();
-	// The globs as pictures, in a window of their own.
+	// The globs as pictures, beside the map or the Globs tab.
 	void showGlobs();
 	// The glob egg selected, or the one that put down the selected item; -1 for none.
 	int selectedGlobEgg() const;
@@ -181,6 +212,7 @@ private:
 	void editShapeProperties(int shape, int frame);
 	// The shape's frames, in the sprite editor (a window of its own).
 	void editSprite(int shape, int frame);
+	QVector<FileView *> fileViews() const;
 	void exportNames();
 	void importNames();
 	// Who stands on the map, by name, to tell maps apart.
@@ -202,7 +234,13 @@ private:
 	FlagsView *flags_ = nullptr;
 	GameDataView *gameData_;
 	ShapeBrowser *shapes_;
-	QTabWidget *tabs_;
+	Workspaces *tabs_;
+	QWidget *shapesPage_ = nullptr;
+	QSplitter *globPage_ = nullptr;		// the globs as pictures, and the one open
+	QDockWidget *shapesDock_ = nullptr, *globsDock_ = nullptr;
+	bool panelsShown_ = false;		// the map's panels are there; else they are:
+	QList<QDockWidget *> mapPanels_;
+	QDockWidget *mapFront_ = nullptr;
 	QTreeWidget *maps_;
 	ItemPanel *panel_;
 	SearchPanel *search_;
@@ -216,6 +254,7 @@ private:
 	// What is being typed in the usecode's Source page and in a scene becomes part of the world; false
 	// (after saying why, which begins with what) when it has a mistake.
 	bool finishTyping(const QString &what);
+	void takeInField();
 	ChangesView *changes_ = nullptr;
 	QWidget *changesWindow_ = nullptr;
 	CheckView *check_ = nullptr;
@@ -225,12 +264,17 @@ private:
 	GlobFit fit_;		// learnt when the game is loaded
 	int paintMap_ = -1;	// the map last painted on
 	GlobPicker *globPicker_ = nullptr;
-	QWidget *globWindow_ = nullptr;
 	GlobEditor *globEditor_ = nullptr;
 	ManualView *manual_ = nullptr;
 	ScenesView *scenes_ = nullptr;
 	VoicesView *voices_ = nullptr;
 	FilmView *films_ = nullptr;
+	AnimView *anims_ = nullptr;
+	ArtView *art_ = nullptr;
+	ColoursView *colours_ = nullptr;
+	TextsView *texts_ = nullptr;
+	RollsView *rolls_ = nullptr;
+	SoundsView *tunes_ = nullptr, *effects_ = nullptr;
 	std::function<void(const MapItem &)> picked_;	// a click on the map is a place for this, not an item
 	UsecodeView *usecodeView_;
 	QDockWidget *details_;
@@ -240,6 +284,7 @@ private:
 	QLabel *liveLabel_;
 	QAction *follow_ = nullptr, *showState_ = nullptr;
 	QPoint followed_;			// where the Avatar was when the view last went there
+	bool saidRunning_ = false;		// that changed scripts and a game in progress do not go together
 	QString testHome_;			// the last game's home folder
 	QSpinBox *roof_;
 	QComboBox *snap_;

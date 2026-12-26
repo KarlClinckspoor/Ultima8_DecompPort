@@ -168,6 +168,8 @@ private:
 	struct LoopLabels
 	{
 		int start, back, exit;
+		uint8_t list = 0;	// foreach over a list: what frees it. It and the place in it are on the stack
+		int finder = 0;		// a search: the bytes it has there
 	};
 	QByteArray out_;
 	QVector<Fix> fixes_;
@@ -235,6 +237,40 @@ private:
 		bad(QObject::tr("%1 takes %2 bytes and %3 has %4").arg(place).arg(size).arg(fmt(e)).arg(got.size()));
 	}
 
+	// The game has 1,024 bytes of flags and looks no further than the number it is given; a flag's value is a word.
+	void flagFits(int64_t flag, int width) const
+	{
+		if (!sigs_)
+			return;
+		if (width < 1 || width > 16)
+			bad(QObject::tr("flag[%1:%2]: a flag is 1 to 16 bits wide").arg(flag).arg(width));
+		if (flag < 0 || flag + width > 8192)
+			bad(QObject::tr("flag[%1]: the last flag is 8191").arg(width > 1 ? QStringLiteral("%1:%2").arg(flag).arg(width) : QString::number(flag)));
+	}
+
+	// What a routine is given is declared by how long it is, and may be the number of a list or a string.
+	bool untold(const E &e) const { return e->kind == Expr::Var && e->s.startsWith(QLatin1String("arg_")) && typeOf(e).k == 'i'; }
+
+	// Strings and lists are the numbers of memory the game frees: another number there frees what is not its own.
+	void holds(const E &e, const Ty &want, const QString &place) const
+	{
+		if (!sigs_ || (want.k != 's' && want.k != 'S' && want.k != 'L'))
+			return;
+		const Ty got = typeOf(e);
+		// What was chosen in a conversation is a string, and the game's own scripts take it this way.
+		if (e->kind == Expr::Cast && e->k.size() == 1 && e->k[0]->kind == Expr::Var && e->k[0]->s == QLatin1String("result"))
+			return;
+		if (got.k == want.k || (got.k == 'L' && want.k == 'S') || e->kind == Expr::Call || untold(e)
+			|| (e->kind == Expr::Var && got.k == 'i' && e->s == QLatin1String("temp")))
+			return;
+		// numToStr(n) + " " says what it is on its other side.
+		if (e->kind == Expr::Bin && e->s == QLatin1String("+"))
+			for (const E &k : e->k)
+				if (typeOf(k).k == want.k)
+					return;
+		bad(QObject::tr("%1 is a %2, and %3 is not").arg(place, want.k == 's' ? QObject::tr("string") : QObject::tr("list"), fmt(e)));
+	}
+
 	// The routine a call or a spawn names is there, and gets the arguments its code reaches.
 	// extra: what may be of those bytes and not be given (a spawn's object pointer when it has none).
 	void checkCall(const QString &target, int bytes, int extra = 0) const
@@ -255,7 +291,11 @@ private:
 	{
 		if (s->lhs == QLatin1String("frame"))
 		{
-			frame_ = s->text.toInt();
+			bool ok = false;
+			frame_ = s->text.toInt(&ok);
+			// The game reads the size as a signed byte (u8/inter.cpp).
+			if (!ok || frame_ < 0 || frame_ > 127)
+				bad(QObject::tr("frame %1: a routine has 0 to 127 bytes of locals").arg(s->text));
 			return;
 		}
 		const bool own = s->lhs.startsWith(QLatin1String("own"));
@@ -434,6 +474,9 @@ private:
 			return t.k == 'b' ? ty('i') : t;
 		}
 		case Expr::Str:
+			// A % is shown as four spaces.
+			if (sigs_ && e->bytes.size() + 3 * e->bytes.count('%') > MaxText)
+				bad(QObject::tr("a text of %1 characters: the game takes %2 at once").arg(e->bytes.size()).arg(int(MaxText)));
 			byte(0x0d);
 			word(e->bytes.size());
 			out_.append(e->bytes);
@@ -445,6 +488,8 @@ private:
 		{
 			const Ty a = value(e->k[0]);
 			if (e->s == QLatin1String("~"))
+				fits(e->k[0], a, 2, QStringLiteral("'~'"));
+			if (e->s == QLatin1String("~"))
 				byte(0x3b);
 			else
 				byte(a.isLong() ? 0x31 : 0x30);
@@ -453,13 +498,14 @@ private:
 		case Expr::Cast:
 			if (e->s == QLatin1String("long"))
 			{
-				value(e->k[0]);
+				fits(e->k[0], value(e->k[0]), 2, QStringLiteral("(long)"));
 				byte(0x60);
 				return ty('l');
 			}
 			if (e->s == QLatin1String("int"))
 			{
-				value(e->k[0], ty('l'));
+				if (const Ty t = value(e->k[0], ty('l')); sigs_ && t.size() != 4)
+					bad(QObject::tr("%1 is a word already: leave out the (int)").arg(fmt(e->k[0])));
 				byte(0x61);
 				return ty('i');
 			}
@@ -471,11 +517,13 @@ private:
 				byte(int(offsetOf(e->k[0]->s)));
 				return ty('p');
 			}
-			value(e->k[0]);
+			if (sigs_ && e->k[0]->kind == Expr::Const)
+				bad(QObject::tr("(ptr) is for strings; write (long)%1").arg(fmt(e->k[0])));
+			fits(e->k[0], value(e->k[0]), 2, QStringLiteral("(ptr)"));
 			byte(0x6b);
 			return ty('p');
 		case Expr::Deref:
-			value(e->k[0], ty('p'));
+			fits(e->k[0], value(e->k[0], ty('p')), 4, QStringLiteral("'*'"));
 			byte(0x4c);
 			byte(want.size() == 4 ? 4 : 2);
 			return want.size() == 4 ? ty('l') : ty('i');
@@ -492,6 +540,7 @@ private:
 		case Expr::Ref:
 			bad(QObject::tr("&(...) outside a call's arguments"));
 		case Expr::Flag:
+			flagFits(e->v, e->w);
 			byte(0x4e);
 			word(int(e->v));
 			byte(e->w);
@@ -516,8 +565,8 @@ private:
 		const Ty ta = typeOf(e->k[0]), tb = typeOf(e->k[1]);
 		if (op == QLatin1String("<<") || op == QLatin1String(">>"))
 		{
-			value(e->k[1]);
-			value(e->k[0]);
+			fits(e->k[1], value(e->k[1]), 2, QStringLiteral("'%1'").arg(op));
+			fits(e->k[0], value(e->k[0]), 2, QStringLiteral("'%1'").arg(op));
 			byte(op == QLatin1String("<<") ? 0x3c : 0x3d);
 			return ty('i');
 		}
@@ -525,6 +574,9 @@ private:
 		{
 			const Ty el = value(e->k[0]);
 			const Ty l = value(e->k[1]);
+			if (sigs_ && l.k != 'L' && l.k != 'S' && !untold(e->k[1]))
+				bad(QObject::tr("%1 is not a list").arg(fmt(e->k[1])));
+			fits(e->k[0], el, l.k == 'S' ? 2 : l.n ? l.n : 2, fmt(e->k[1]));
 			byte(0x38);
 			byte(el.size());
 			byte(l.k == 'S' ? 1 : 0);
@@ -535,6 +587,8 @@ private:
 		{
 			const bool strs = ta.k == 'S' || tb.k == 'S';
 			const Ty lt = ta.k == 'L' ? ta : tb.k == 'L' ? tb : ty('S');
+			for (const E &k : e->k)
+				holds(k, lt, QObject::tr("what '%1' takes here").arg(op));
 			value(e->k[0]);
 			value(e->k[1]);
 			if (op == QLatin1String("+"))
@@ -549,6 +603,8 @@ private:
 		}
 		if (ta.k == 's' || tb.k == 's')
 		{
+			for (const E &k : e->k)
+				holds(k, ty('s'), QObject::tr("what '%1' takes here").arg(op));
 			value(e->k[0]);
 			value(e->k[1]);
 			if (op == QLatin1String("+"))
@@ -596,7 +652,11 @@ private:
 		if (cands.isEmpty())
 		{
 			if (e->s.startsWith(QLatin1String("intrinsic_")))
-				return e->s.mid(10).toInt();
+			{
+				bool ok = false;
+				const int n = e->s.mid(10).toInt(&ok);
+				return ok && Ucode::intrinsic(n) ? n : -1;
+			}
 			return -1;
 		}
 		int fallback = -1;
@@ -685,9 +745,19 @@ private:
 	{
 		if (e->s == QLatin1String("list"))
 		{
+			if (sigs_ && e->k.size() > 127)
+				bad(QObject::tr("a list is written with at most 127 things; this one has %1. Join two with +").arg(e->k.size()));
 			int size = 2;
+			const Ty first = e->k.empty() ? ty('i') : typeOf(e->k[0]);
 			for (size_t k = e->k.size(); k-- > 0;)
-				size = value(e->k[k]).size();
+			{
+				const Ty t = value(e->k[k], first);
+				if (k + 1 < e->k.size() || first.isLong())
+					fits(e->k[k], t, first.size(), QObject::tr("a list whose first thing is %1").arg(fmt(e->k[0])));
+				if (sigs_ && (t.k == 's') != (first.k == 's'))
+					bad(QObject::tr("a list is all strings or all numbers: %1 is not as %2").arg(fmt(e->k[k]), fmt(e->k[0])));
+				size = t.size();
+			}
 			byte(0x0e);
 			byte(size);
 			byte(int(e->k.size()));
@@ -696,8 +766,10 @@ private:
 		if (e->s == QLatin1String("element"))
 		{
 			const Ty l = typeOf(e->k[0]);
+			if (sigs_ && l.k != 'L' && l.k != 'S' && !untold(e->k[0]))
+				bad(QObject::tr("%1 is not a list").arg(fmt(e->k[0])));
 			value(e->k[0], ty('h'));
-			value(e->k[1]);
+			fits(e->k[1], value(e->k[1]), 2, QObject::tr("an element's number"));
 			byte(0x44);
 			byte(l.k == 'S' ? 2 : l.n ? l.n : 2);
 			byte(l.k == 'S' ? 1 : 0);
@@ -878,12 +950,46 @@ private:
 		byte(0x50);
 	}
 
+	// The instruction before leaves its value on the stack. Once is no harm; at every turn of a loop it is.
+	void dropLeft(int size)
+	{
+		if (loops_.isEmpty())
+			return;
+		byte(0x6e);
+		byte(-size);
+	}
+
+	// Jumps to a place of the nth loop out. What the loops it leaves keep on the stack goes first, unless the
+	// jump ends in no loop: there it stays till the routine returns, as in the game's own code.
+	void leave(int n, bool past)
+	{
+		const LoopLabels &to = loops_[loops_.size() - n];
+		if (loops_.size() > n || !past)
+			for (int k = 1; k < n + (past ? 1 : 0); k++)
+			{
+				const LoopLabels &l = loops_[loops_.size() - k];
+				if (l.list)
+				{
+					byte(l.list);
+					byte(2);
+					byte(0x6e);
+					byte(-4);
+				}
+				else if (l.finder && k < n)	// at its own exit the search does it
+				{
+					byte(0x6e);
+					byte(-l.finder);
+				}
+			}
+		jump(0x52, past ? to.exit : to.start);
+	}
+
 	void assign(const S &s)
 	{
 		const QString &lhs = s->lhs;
 		if (lhs == QLatin1String("result"))
 		{
-			value(s->expr, ty('l'));
+			fits(s->expr, value(s->expr, ty('l')), 4, lhs);
 			byte(0x08);
 			return;
 		}
@@ -897,7 +1003,8 @@ private:
 		const QRegularExpressionMatch fm = flagRe.match(lhs);
 		if (fm.hasMatch())
 		{
-			value(s->expr);
+			flagFits(fm.captured(1).toLongLong(), fm.captured(2).isEmpty() ? 1 : fm.captured(2).toInt());
+			fits(s->expr, value(s->expr), 2, lhs);
 			byte(0x4f);
 			word(fm.captured(1).toInt());
 			byte(fm.captured(2).isEmpty() ? 1 : fm.captured(2).toInt());
@@ -906,7 +1013,8 @@ private:
 		if (lhs.startsWith(QChar('*')))
 		{
 			const Ty t = value(s->expr);
-			value(s->lhsE ? s->lhsE : Ucast::var(lhs.mid(1)), ty('p'));
+			const E p = s->lhsE ? s->lhsE : Ucast::var(lhs.mid(1));
+			fits(p, value(p, ty('p')), 4, QStringLiteral("'*'"));
 			byte(0x4d);
 			byte(t.size());
 			return;
@@ -927,6 +1035,7 @@ private:
 			byte(int(offsetOf(list->s)));
 			byte(size);
 			byte(l.k == 'S' ? 1 : 0);
+			dropLeft(size);
 			return;
 		}
 		known(lhs);
@@ -935,6 +1044,7 @@ private:
 		// A word or long put in the first part of a block of bytes.
 		if (t.k == 'B' && typeOf(s->expr).size() != t.n && typeOf(s->expr).k != 'B')
 			t = typeOf(s->expr).isLong() ? ty('l') : ty('i');
+		holds(s->expr, t, lhs);
 		const Ty got = value(s->expr, t.k == 'b' ? ty('i') : t);
 		fits(s->expr, got, t.k == 'b' ? 2 : t.size(), lhs);
 		if (sigs_ && s->expr->kind == Expr::Str && t.k != 's')
@@ -948,7 +1058,7 @@ private:
 		{
 		case 'b': byte(0x00); byte(off); break;
 		case 'l': byte(0x02); byte(off); break;
-		case 'B': byte(0x03); byte(off); byte(t.n); break;
+		case 'B': byte(0x03); byte(off); byte(t.n); dropLeft(t.n); break;
 		default: byte(0x01); byte(off); break;
 		}
 	}
@@ -988,14 +1098,13 @@ private:
 			{
 				if (loops_.size() < n)
 					bad(QObject::tr("%1: there are not that many loops around it").arg(s->text));
-				const LoopLabels &l = loops_[loops_.size() - n];
-				jump(0x52, s->text.startsWith(QLatin1String("break")) ? l.exit : l.start);
+				leave(n, s->text.startsWith(QLatin1String("break")));
 			}
 			else if (s->text == QLatin1String("break"))
 			{
 				if (loops_.isEmpty())
 					bad(QObject::tr("break outside a loop"));
-				jump(0x52, loops_.last().exit);
+				leave(1, true);
 			}
 			else if (s->text == QLatin1String("continue"))
 			{
@@ -1009,7 +1118,17 @@ private:
 				if (loops_.isEmpty())
 					bad(QObject::tr("break outside a loop"));
 				test(s->cond);
-				jump(0x51, loops_.last().exit);
+				if (loops_.last().list && loops_.size() > 1)
+				{
+					const int go = newLabel(), stay = newLabel();
+					jump(0x51, go);
+					jump(0x52, stay);
+					place(go);
+					leave(1, true);
+					place(stay);
+				}
+				else
+					jump(0x51, loops_.last().exit);
 			}
 			else
 				bad(QObject::tr("cannot compile '%1'").arg(s->text));
@@ -1091,6 +1210,9 @@ private:
 		{
 			known(s->lhs);
 			const Ty lt = value(s->cond);
+			if (sigs_ && lt.k != 'L' && lt.k != 'S' && !untold(s->cond))
+				bad(QObject::tr("foreach goes over a list, and %1 is not one").arg(fmt(s->cond)));
+			l.list = lt.k == 'S' ? 0x67 : 0x66;
 			byte(0x0b);
 			word(0xffff);
 			place(l.start);
@@ -1127,19 +1249,24 @@ private:
 			byte(kinds.value(c->s, c->s.mid(7).toInt()));
 			place(l.start);
 			jump(0x51, l.exit);
-			loops_.append(l);
+			// `continue` goes on with the search, so it goes to search_next, which leaves the word the
+			// jump at the start takes.
+			// What the search left: the engine's finder (its size by kind, the tokens copied into
+			// it) and the variable's place.
+			static const QHash<int, int> left{{2, 52}, {3, 52}, {4, 40}, {5, 42}, {6, 61}};
+			l.finder = left.value(kinds.value(c->s, c->s.mid(7).toInt()), tokens + 4);
+			LoopLabels inside = l;
+			inside.start = newLabel();
+			loops_.append(inside);
 			block(s->a);
 			loops_.removeLast();
+			place(inside.start);
 			byte(0x73);
 			place(l.back);
 			jump(0x52, l.start);
 			place(l.exit);
-			// What the search left: the engine's finder (its size by kind, the tokens copied into
-			// it) and the variable's place.
-			static const QHash<int, int> left{{2, 52}, {3, 52}, {4, 40}, {5, 42}, {6, 61}};
-			const int kind = kinds.value(c->s, c->s.mid(7).toInt());
 			byte(0x6e);
-			byte(-left.value(kind, tokens + 4));
+			byte(-l.finder);
 			return;
 		}
 		place(l.start);

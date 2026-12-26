@@ -1,4 +1,4 @@
-// Game > Check the Mod: the list of what would go wrong in the game (data/check), without what the
+// Mod > Check the Mod: the list of what would go wrong in the game (data/check), without what the
 // game had before it was changed. Double-click a line to go there.
 #pragma once
 

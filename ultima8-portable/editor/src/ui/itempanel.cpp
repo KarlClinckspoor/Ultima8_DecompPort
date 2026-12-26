@@ -6,6 +6,10 @@
 #include <QGridLayout>
 #include <QLineEdit>
 #include <QMenu>
+#include <QToolButton>
+#include <QIcon>
+#include <QEvent>
+#include <QSet>
 #include <QSettings>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -127,6 +131,18 @@ QTreeWidgetItem *ItemPanel::section(const QString &title)
 	s->setFirstColumnSpanned(true);
 	s->setExpanded(true);
 	return s;
+}
+
+// MonsterEgg::hatch's table.
+static QString chanceText(int k)
+{
+	static const int percent[8] = {5, 10, 20, 35, 50, 65, 80, 100};
+	return k >= 0 && k < 8 ? QObject::tr("%1 percent").arg(percent[k]) : QString::number(k);
+}
+
+static QString activityText(int k)
+{
+	return k == 0 ? QObject::tr("loiter") : k == 1 ? QObject::tr("fight") : k == 2 ? QObject::tr("stand") : QString::number(k);
 }
 
 // What a field of the Details tab means, for its tooltip.
@@ -386,7 +402,7 @@ void ItemPanel::fillDetails()
 	add(t.fixed, "fixed"); add(t.solid, "solid"); add(t.sea, "sea"); add(t.land, "land");
 	add(t.occl, "occludes"); add(t.bag, "bag"); add(t.damaging, "damaging"); add(t.noisy, "noisy");
 	add(t.draw, "always drawn"); add(t.ignore, "ignore"); add(t.roof, "roof"); add(t.trans, "translucent");
-	add(t.editor, "editor only"); add(t.explode, "explodes"); add(t.unknown1, "unknown1"); add(t.unknown2, "unknown2");
+	add(t.editor, "editor only"); add(t.explode, "explodes"); add(t.unknown1, "on top"); add(t.unknown2, "unknown2");
 	row(s, tr("Flags"), bits.isEmpty() ? tr("none") : bits.join(", "));
 	row(s, tr("Weight, volume"), QStringLiteral("%1, %2").arg(t.weight).arg(t.volume));
 	if (t.equipType)
@@ -440,8 +456,8 @@ void ItemPanel::fillDetails()
 			monster->setToolTip(1, tr("Double-click for the monster's usecode"));
 		}
 		row(s, tr("Count"), QString::number(EggInfo::monsterCount(it)));
-		row(s, tr("Probability"), QString::number(EggInfo::monsterProb(it)));
-		row(s, tr("Activity"), QString::number(EggInfo::monsterActivity(it)));
+		row(s, tr("Chance"), chanceText(EggInfo::monsterProb(it)));
+		row(s, tr("Activity"), activityText(EggInfo::monsterActivity(it)));
 		row(s, tr("Monster id"), QString::number(EggInfo::monsterId(it)));
 		break;
 	}
@@ -613,328 +629,36 @@ static void clearLayout(QLayout *layout)
 	}
 }
 
-void ItemPanel::buildEditor()
+QString ItemPanel::monsterName(int shape) const
 {
-	readOnly_->setParent(nullptr);
-	clearLayout(editLayout_);
-	fields_.clear();
-	npcFields_.clear();
-	shapeName_ = nullptr;
-	nudgeStep_ = nullptr;
-	inside_ = nullptr;
-	load_ = nullptr;
-	if (!world_ || item_ < 0)
-	{
-		auto *hint = new QLabel(tr("Click an item on the map to change it, or pick a shape in the Shapes panel to place one."));
-		hint->setWordWrap(true);
-		editLayout_->addWidget(hint);
-		editLayout_->addStretch();
-		return;
-	}
-	const MapItem &it = world_->map(map_).items[item_];
-	const TypeInfo &t = world_->shapes().type(it.shape);
-	const QString why = world_->readOnlyReason(map_, item_);
-	const bool editable = why.isEmpty();
-	if (!editable)
-	{
-		readOnly_->setText(why);
-		editLayout_->addWidget(readOnly_);
-		readOnly_->show();
-	}
+	QString name = Names::shapeName(shape);
+	if (name.isEmpty())
+		name = world_->usecode().className(shape).toLower().replace('_', ' ');
+	return name.isEmpty() ? tr("shape %1").arg(shape) : tr("%1 (%2)").arg(name).arg(shape);
+}
 
-	auto add = [&](std::vector<Field> &into, const QString &label, std::function<int(const MapItem &)> get,
-		std::function<void(MapItem &, int)> set, int min, int max, const QString &tip = QString()) {
-		Field f{label, get, set, min, max, tip};
-		into.push_back(f);
-	};
-	std::vector<Field> item, special;
-	const bool contained = it.contained();
-	if (!contained)
-	{
-		add(item, tr("X"), [](const MapItem &i) { return int(i.x); }, [](MapItem &i, int v) { i.x = uint16_t(v); }, 0, 0x7fff,
-			tr("World x: grows down and to the right"));
-		add(item, tr("Y"), [](const MapItem &i) { return int(i.y); }, [](MapItem &i, int v) { i.y = uint16_t(v); }, 0, 0x7fff,
-			tr("World y: grows down and to the left"));
-		add(item, tr("Z"), [](const MapItem &i) { return int(i.z); }, [](MapItem &i, int v) { i.z = uint8_t(v); }, 0, 0xfa,
-			tr("Height; 251 and up take an item out of play"));
-	}
-	add(item, tr("Shape"), [](const MapItem &i) { return int(i.shape); }, [](MapItem &i, int v) { i.shape = uint16_t(v); }, 1, 2047,
-		tr("The shape: its picture, type flags and usecode class. Changing it may move the item between FIXED.DAT and NONFIXED.DAT"));
-	add(item, tr("Frame"), [](const MapItem &i) { return int(i.frame); }, [](MapItem &i, int v) { i.frame = uint8_t(v); }, 0, -1,
-		tr("Which of the shape's pictures it shows ([ and ] on the map); usecode often keeps states in it"));
-	if (it.source != MapItem::Npc || !world_->holds(it))	// else the game keeps its first item there
-		add(item, tr("Quality"), [](const MapItem &i) { return int(i.quality); }, [](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
-		tr("Its meaning depends on the shape: a key's lock, a quantity, an egg's settings..."));
-	add(item, tr("npcNum"), [](const MapItem &i) { return int(i.npcNum); }, [](MapItem &i, int v) { i.npcNum = uint8_t(v); }, 0, 254,
-		tr("The NPC it belongs to; for eggs, the hatch ranges"));
-	if (it.source == MapItem::Npc && it.parent < 0)
-		add(item, tr("Map"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
-			tr("The map they are on. Type another to move them there, with all they carry, to the same x, y and z"));
-	else
-		add(item, tr("mapNum"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
-		tr("For eggs, the egg id (a teleport egg's destination map)"));
-	auto flag = [&](const QString &label, uint16_t bit, const QString &tip) {
-		Field f{label, [bit](const MapItem &i) { return (i.flags & bit) ? 1 : 0; },
-			[bit](MapItem &i, int v) { i.flags = uint16_t(v ? (i.flags | bit) : (i.flags & ~bit)); }, 0, 1, tip};
-		item.push_back(f);
-	};
-	flag(tr("Flipped"), FlagFlipped, tr("Mirrored left to right, its footpad's x and y swapped (F on the map)"));
-	flag(tr("Invisible"), FlagInvisible, tr("Not drawn in the game"));
-	flag(tr("Owned"), FlagOwned, tr("Taking it is stealing"));
+void ItemPanel::addChoice(Field &f, int value, const QString &text)
+{
+	QIcon icon;
+	if (f.pictures)
+		if (const Frame *p = world_->shapes().frame(value, 0); p && !p->image.isNull())
+			icon = QIcon(QPixmap::fromImage(p->image));
+	f.choice->addItem(icon, text, value);
+}
 
-	QString specialTitle;
-	auto ranges = [&]() {
-		add(special, tr("X range"), [](const MapItem &i) { return EggInfo::xRange(i); },
-			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0x0f) | v << 4); }, 0, 15,
-			tr("It hatches when the avatar is within this many 32-unit steps either side in x"));
-		add(special, tr("Y range"), [](const MapItem &i) { return EggInfo::yRange(i); },
-			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0xf0) | v); }, 0, 15);
-	};
-	switch (t.family)
+bool ItemPanel::eventFilter(QObject *o, QEvent *e)
+{
+	if (e->type() == QEvent::Wheel && qobject_cast<QComboBox *>(o) && !static_cast<QComboBox *>(o)->hasFocus())
 	{
-	case FamilyTeleportEgg:
-		specialTitle = tr("Teleport egg");
-		add(special, tr("Sends"), [](const MapItem &i) { return i.frame == 0 ? 1 : 0; },
-			[](MapItem &i, int v) { i.frame = v ? 0 : 1; }, 0, 1, tr("Frame 0 sends the avatar; frame 1 is where it arrives"));
-		add(special, tr("Teleport id"), [](const MapItem &i) { return EggInfo::teleportId(i); },
-			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff00) | v); }, 0, 255,
-			tr("A sender goes to the receiving egg with the same id on its destination map"));
-		if (EggInfo::sends(it))
-		{
-			add(special, tr("Destination map"), [](const MapItem &i) { return EggInfo::destMap(i); },
-				[](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255);
-			add(special, tr("Fade"), [](const MapItem &i) { return (i.quality >> 8) ? 1 : 0; },
-				[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff) | (v ? 0x100 : 0)); }, 0, 1,
-				tr("Fade the screen out and in"));
-			ranges();
-		}
-		break;
-	case FamilyMonsterEgg:
-		specialTitle = tr("Monster egg");
-		add(special, tr("Monster shape"), [](const MapItem &i) { return EggInfo::monsterShape(i); },
-			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xf800) | v); }, 0, 2047);
-		add(special, tr("Count"), [](const MapItem &i) { return EggInfo::monsterCount(i); },
-			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0xf8) | v); }, 0, 7,
-			tr("Shares its bits with the y range"));
-		add(special, tr("Probability"), [](const MapItem &i) { return EggInfo::monsterProb(i); },
-			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0x7ff) | v << 11); }, 0, 7,
-			tr("The chance it hatches when its usecode egg asks: 5, 10, 20, 35, 50, 65, 80 or 100 percent "
-				"(MonsterEgg::hatch; higher numbers read past the game's table)"));
-		add(special, tr("Activity"), [](const MapItem &i) { return EggInfo::monsterActivity(i); },
-			[](MapItem &i, int v) { i.mapNum = uint8_t((i.mapNum & 0xf8) | v); }, 0, 2,
-			tr("What the monsters do: 0 loiter, 1 fight, 2 stand (Npc::cSetActivity halts the game on any other value)"));
-		add(special, tr("Monster id"), [](const MapItem &i) { return EggInfo::monsterId(i); },
-			[](MapItem &i, int v) { i.mapNum = uint8_t((i.mapNum & 7) | v << 3); }, 0, 31);
-		ranges();
-		break;
-	case FamilyUsecodeEgg:
-		specialTitle = tr("Usecode egg");
-		add(special, tr("Egg type"), [](const MapItem &i) { return int(i.quality); },
-			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
-			tr("Hatching runs usecode class 1151 + this"));
-		add(special, tr("Egg id"), [](const MapItem &i) { return int(i.mapNum); },
-			[](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255);
-		ranges();
-		break;
-	case FamilyGlobEgg:
-		specialTitle = tr("Glob egg");
-		add(special, tr("Glob"), [](const MapItem &i) { return int(i.quality); },
-			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 3071,
-			tr("The group of items in GLOB.FLX it puts down, placed from the corner of its 512-unit region"));
-		break;
+		e->ignore();
+		return true;
 	}
-	if (DoorInfo::isDoor(it.shape))
-	{
-		specialTitle = tr("Door");
-		add(special, tr("Key number"), [](const MapItem &i) { return DoorInfo::keyOf(i); },
-			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff00) | v); }, 0, 255,
-			tr("The key whose quality is this number opens it (the quality's low byte)"));
-		add(special, tr("Locked"), [](const MapItem &i) { return DoorInfo::locked(i) ? 1 : 0; },
-			[](MapItem &i, int v) { i.quality = uint16_t(v ? (i.quality | DoorInfo::Locked) : (i.quality & ~DoorInfo::Locked)); },
-			0, 1, tr("Quality bit 0x400"));
-		add(special, tr("Open"), [](const MapItem &i) { return DoorInfo::open(i) ? 1 : 0; },
-			[](MapItem &i, int v) { i.quality = uint16_t(v ? (i.quality | DoorInfo::Open) : (i.quality & ~DoorInfo::Open)); },
-			0, 1, tr("Quality bit 0x100; the frame shows it open or shut"));
-	}
-	else if (DoorInfo::isKey(it.shape))
-	{
-		specialTitle = tr("Key");
-		add(special, tr("Key number"), [](const MapItem &i) { return int(i.quality); },
-			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 255,
-			tr("It opens the doors whose quality's low byte is this number; 0 is a blank"));
-	}
+	return QWidget::eventFilter(o, e);
+}
 
-	// A name for the shape, for items that have none of their own.
-	{
-		auto *box = new QGroupBox(tr("Name"));
-		auto *form = new QFormLayout(box);
-		const QString look = world_->itemName(map_, it, Names::fullNames());
-		auto *game = new QLabel(look.isEmpty() ? tr("(none: it has no look routine, or it needs more than the editor knows)")
-			: look);
-		game->setWordWrap(true);
-		game->setTextInteractionFlags(Qt::TextSelectableByMouse);
-		form->addRow(tr("In the game"), game);
-		const QString now = world_->itemName(map_, it, false);
-		if (Names::fullNames() && now != look)
-			form->addRow(tr("In this save"), new QLabel(now.isEmpty() ? tr("(none)") : now));
-		shapeName_ = new QLineEdit(Names::shapeName(it.shape));
-		shapeName_->setPlaceholderText(tr("a name for every item of shape %1").arg(it.shape));
-		shapeName_->setToolTip(tr("Saved beside the game, in u8edit-names.json"));
-		form->addRow(tr("Shape name"), shapeName_);
-		const int shape = it.shape;
-		connect(shapeName_, &QLineEdit::editingFinished, this, [this, shape] {
-			if (!shapeName_ || shapeName_->text().trimmed() == Names::shapeName(shape))
-				return;
-			emit shapeNamed(shape, shapeName_->text());
-		});
-		editLayout_->addWidget(box);
-	}
-
-	auto makeGroup = [&](const QString &title, std::vector<Field> &list) {
-		auto *box = new QGroupBox(title);
-		auto *form = new QFormLayout(box);
-		form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-		for (Field &f : list)
-		{
-			QWidget *w;
-			if (f.max == 1 && f.min == 0)
-			{
-				f.check = new QCheckBox;
-				w = f.check;
-			}
-			else
-			{
-				f.box = new QSpinBox;
-				f.box->setRange(f.min, f.max < 0 ? 255 : f.max);
-				f.box->setKeyboardTracking(false);
-				f.box->setAccelerated(true);
-				w = f.box;
-			}
-			w->setEnabled(editable);
-			w->setToolTip(f.tip);
-			form->addRow(f.label, w);
-			if (QWidget *label = form->labelForField(w))
-				label->setToolTip(f.tip);
-		}
-		editLayout_->addWidget(box);
-		for (Field &f : list)
-			fields_.push_back(f);
-	};
-	if (it.source == MapItem::Npc && it.parent >= 0 && world_->map(map_).items[it.parent].parent < 0
-		&& (World::worn(it) || world_->wornPlace(it.shape) >= 0))
-	{
-		const int place = World::worn(it) ? it.z : world_->wornPlace(it.shape);
-		add(item, tr("Worn"), [](const MapItem &i) { return World::worn(i) ? 1 : 0; }, [place](MapItem &i, int v) {
-			i.flags = uint16_t(v ? i.flags | FlagEquipped : i.flags & ~FlagEquipped);
-			i.z = uint8_t(v ? place : 0);
-		}, 0, 1, tr("The character wears or wields it, instead of only carrying it"));
-	}
-	if (!special.empty())
-		makeGroup(specialTitle, special);
-	if (t.family == FamilyGlobEgg && it.source != MapItem::Glob)
-	{
-		auto *pick = new QPushButton(tr("Choose the Glob from Pictures..."));
-		pick->setEnabled(editable);
-		connect(pick, &QPushButton::clicked, this, [this] { emit pickGlob(map_, item_); });
-		editLayout_->addWidget(pick);
-	}
-	if (t.family == FamilyGlobEgg || it.source == MapItem::Glob)
-	{
-		auto *edit = new QPushButton(tr("Edit the Glob..."));
-		edit->setToolTip(tr("Change the items the glob egg puts down, in the Glob Editor"));
-		connect(edit, &QPushButton::clicked, this, [this] { emit editGlob(map_, item_); });
-		editLayout_->addWidget(edit);
-	}
-
-	// What it holds.
-	if (world_->holds(it) && it.source != MapItem::Glob)
-	{
-		const bool character = it.source == MapItem::Npc && it.parent < 0;
-		auto *box = new QGroupBox(character ? tr("Carries") : tr("Holds"));
-		auto *v = new QVBoxLayout(box);
-		inside_ = new QTreeWidget;
-		inside_->setColumnCount(2);
-		inside_->setHeaderLabels({tr("Item"), tr("Worn")});
-		inside_->header()->setStretchLastSection(false);
-		inside_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-		inside_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-		inside_->setMinimumHeight(110);
-		inside_->setToolTip(tr("Double-click an item to change it"));
-		load_ = new QLabel;
-		auto *add = new QPushButton(tr("Add the Picked Shape"));
-		add->setToolTip(character ? tr("Give the character the shape picked in Shapes: worn when its place is free, else in the "
-			"backpack when there is one") : tr("Put the shape picked in Shapes in it"));
-		auto *open = new QPushButton(tr("Change"));
-		auto *remove = new QPushButton(tr("Remove"));
-		auto *bar = new QHBoxLayout;
-		bar->addWidget(add);
-		bar->addWidget(open);
-		bar->addWidget(remove);
-		v->addWidget(inside_);
-		v->addWidget(load_);
-		v->addLayout(bar);
-		add->setEnabled(editable);
-		auto chosen = [this] {
-			QTreeWidgetItem *row = inside_ ? inside_->currentItem() : nullptr;
-			return row ? row->data(0, Qt::UserRole).toInt() : -1;
-		};
-		auto enable = [=] {
-			open->setEnabled(chosen() >= 0);
-			remove->setEnabled(editable && chosen() >= 0);
-		};
-		enable();
-		connect(inside_, &QTreeWidget::currentItemChanged, this, enable);
-		auto show = [this, chosen] {
-			if (chosen() >= 0)
-				emit goToItem(map_, chosen());
-		};
-		connect(inside_, &QTreeWidget::itemDoubleClicked, this, show, Qt::QueuedConnection);
-		connect(open, &QPushButton::clicked, this, show);
-		connect(add, &QPushButton::clicked, this, [this] { emit putInside(map_, item_); });
-		connect(remove, &QPushButton::clicked, this, [this, chosen] {
-			if (chosen() >= 0)
-				emit removeInside(map_, chosen());
-		});
-		editLayout_->addWidget(box);
-	}
-	makeGroup(tr("Item"), item);
-
-	// Small moves along x, y and z, for this item and those selected with it.
-	if (!contained)
-	{
-		auto *box = new QGroupBox(tr("Nudge"));
-		auto *grid = new QGridLayout(box);
-		nudgeStep_ = new QComboBox;
-		for (int s : {1, 2, 4, 8, 16, 32, 64})
-			nudgeStep_->addItem(QString::number(s), s);
-		nudgeStep_->setCurrentIndex(std::max(0, nudgeStep_->findData(QSettings().value("nudgeStep", 1).toInt())));
-		nudgeStep_->setToolTip(tr("World units a press moves (Alt+arrows on the map move by 1)"));
-		connect(nudgeStep_, &QComboBox::currentIndexChanged, this, [this] {
-			QSettings().setValue("nudgeStep", nudgeStep_->currentData().toInt());
-		});
-		grid->addWidget(new QLabel(tr("Step")), 0, 0);
-		grid->addWidget(nudgeStep_, 0, 1, 1, 2);
-		const char *axes[3] = {"X", "Y", "Z"};
-		for (int a = 0; a < 3; a++)
-		{
-			grid->addWidget(new QLabel(QString::fromLatin1(axes[a])), a + 1, 0);
-			for (int sign : {-1, 1})
-			{
-				auto *b = new QPushButton(sign < 0 ? QStringLiteral("\u2212") : QStringLiteral("+"));
-				b->setAutoRepeat(true);
-				b->setEnabled(editable);
-				b->setToolTip(sign < 0 ? tr("Move it back along %1").arg(QString::fromLatin1(axes[a]))
-					: tr("Move it on along %1").arg(QString::fromLatin1(axes[a])));
-				connect(b, &QPushButton::clicked, this, [this, a, sign] {
-					const int s = sign * (nudgeStep_ ? nudgeStep_->currentData().toInt() : 1);
-					emit nudge(a == 0 ? s : 0, a == 1 ? s : 0, a == 2 ? s : 0);
-				});
-				grid->addWidget(b, a + 1, sign < 0 ? 1 : 2);
-			}
-		}
-		editLayout_->addWidget(box);
-	}
-
+// A character's statistics (NPCDATA.DAT).
+void ItemPanel::buildStats(const MapItem &it)
+{
 	if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && it.record < 256 && world_->hasNpcData())
 	{
 		auto *box = new QGroupBox(tr("NPC %1").arg(it.record));
@@ -984,6 +708,395 @@ void ItemPanel::buildEditor()
 		}
 		editLayout_->addWidget(box);
 	}
+}
+
+void ItemPanel::buildEditor()
+{
+	readOnly_->setParent(nullptr);
+	clearLayout(editLayout_);
+	fields_.clear();
+	npcFields_.clear();
+	shapeName_ = nullptr;
+	nudgeStep_ = nullptr;
+	inside_ = nullptr;
+	load_ = nullptr;
+	if (!world_ || item_ < 0)
+	{
+		auto *hint = new QLabel(tr("Click an item on the map to change it, or pick a shape in the Shapes panel to place one."));
+		hint->setWordWrap(true);
+		editLayout_->addWidget(hint);
+		editLayout_->addStretch();
+		return;
+	}
+	const MapItem &it = world_->map(map_).items[item_];
+	const TypeInfo &t = world_->shapes().type(it.shape);
+	const QString why = world_->readOnlyReason(map_, item_);
+	const bool editable = why.isEmpty();
+	if (!editable)
+	{
+		readOnly_->setText(why);
+		editLayout_->addWidget(readOnly_);
+		readOnly_->show();
+	}
+
+	auto add = [&](std::vector<Field> &into, const QString &label, std::function<int(const MapItem &)> get,
+		std::function<void(MapItem &, int)> set, int min, int max, const QString &tip = QString()) {
+		Field f{label, get, set, min, max, tip};
+		into.push_back(f);
+	};
+	std::vector<Field> item, special, raw;	// raw: numbers whose meaning the fields above give, when it is known
+	const bool contained = it.contained();
+	if (!contained)
+	{
+		add(item, tr("X"), [](const MapItem &i) { return int(i.x); }, [](MapItem &i, int v) { i.x = uint16_t(v); }, 0, 0x7fff,
+			tr("World x: grows down and to the right"));
+		add(item, tr("Y"), [](const MapItem &i) { return int(i.y); }, [](MapItem &i, int v) { i.y = uint16_t(v); }, 0, 0x7fff,
+			tr("World y: grows down and to the left"));
+		add(item, tr("Z"), [](const MapItem &i) { return int(i.z); }, [](MapItem &i, int v) { i.z = uint8_t(v); }, 0, 0xfa,
+			tr("Height; 251 and up take an item out of play"));
+	}
+	add(item, tr("Shape"), [](const MapItem &i) { return int(i.shape); }, [](MapItem &i, int v) { i.shape = uint16_t(v); }, 1, 2047,
+		tr("The shape: its picture, type flags and usecode class. Changing it may move the item between FIXED.DAT and NONFIXED.DAT"));
+	add(item, tr("Frame"), [](const MapItem &i) { return int(i.frame); }, [](MapItem &i, int v) { i.frame = uint8_t(v); }, 0, -1,
+		tr("Which of the shape's pictures it shows ([ and ] on the map); usecode often keeps states in it"));
+	if (it.source != MapItem::Npc || !world_->holds(it))	// else the game keeps its first item there
+		add(raw, tr("Quality"), [](const MapItem &i) { return int(i.quality); }, [](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
+		tr("Its meaning depends on the shape: a key's lock, a quantity, an egg's settings..."));
+	add(raw, tr("npcNum"), [](const MapItem &i) { return int(i.npcNum); }, [](MapItem &i, int v) { i.npcNum = uint8_t(v); }, 0, 254,
+		tr("The NPC it belongs to; for eggs, the hatch ranges"));
+	if (it.source == MapItem::Npc && it.parent < 0)
+		add(item, tr("Map"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
+			tr("The map they are on. Type another to move them there, with all they carry, to the same x, y and z"));
+	else
+		add(raw, tr("mapNum"), [](const MapItem &i) { return int(i.mapNum); }, [](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255,
+		tr("For eggs, the egg id (a teleport egg's destination map)"));
+	auto flag = [&](const QString &label, uint16_t bit, const QString &tip) {
+		Field f{label, [bit](const MapItem &i) { return (i.flags & bit) ? 1 : 0; },
+			[bit](MapItem &i, int v) { i.flags = uint16_t(v ? (i.flags | bit) : (i.flags & ~bit)); }, 0, 1, tip};
+		item.push_back(f);
+	};
+	flag(tr("Flipped"), FlagFlipped, tr("Mirrored left to right, its footpad's x and y swapped (F on the map)"));
+	flag(tr("Invisible"), FlagInvisible, tr("Not drawn in the game"));
+	flag(tr("Owned"), FlagOwned, tr("Taking it is stealing"));
+
+	QString specialTitle;
+	auto ranges = [&]() {
+		add(special, tr("X range"), [](const MapItem &i) { return EggInfo::xRange(i); },
+			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0x0f) | v << 4); }, 0, 15,
+			tr("It hatches when the avatar is within this many 32-unit steps either side in x"));
+		add(special, tr("Y range"), [](const MapItem &i) { return EggInfo::yRange(i); },
+			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0xf0) | v); }, 0, 15);
+	};
+	switch (t.family)
+	{
+	case FamilyTeleportEgg:
+		specialTitle = tr("Teleport egg");
+		add(special, tr("Sends"), [](const MapItem &i) { return i.frame == 0 ? 1 : 0; },
+			[](MapItem &i, int v) { i.frame = v ? 0 : 1; }, 0, 1, tr("Frame 0 sends the avatar; frame 1 is where it arrives"));
+		add(special, tr("Teleport id"), [](const MapItem &i) { return EggInfo::teleportId(i); },
+			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff00) | v); }, 0, 255,
+			tr("A sender goes to the receiving egg with the same id on its destination map"));
+		if (EggInfo::sends(it))
+		{
+			add(special, tr("Destination map"), [](const MapItem &i) { return EggInfo::destMap(i); },
+				[](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255);
+			add(special, tr("Fade"), [](const MapItem &i) { return (i.quality >> 8) ? 1 : 0; },
+				[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff) | (v ? 0x100 : 0)); }, 0, 1,
+				tr("Fade the screen out and in"));
+			ranges();
+		}
+		break;
+	case FamilyMonsterEgg:
+		specialTitle = tr("Monster egg");
+		add(special, tr("Monster"), [](const MapItem &i) { return EggInfo::monsterShape(i); },
+			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xf800) | v); }, 0, 2047,
+			tr("What hatches. The list has the monsters with statistics; another can be given by its shape in Quality, under Advanced"));
+		// the shape of each monster there are statistics for, by name
+		{
+			QSet<int> had;
+			for (const MonsterStats &m : world_->exeTables().monsters)
+				if (m.shape && !had.contains(m.shape))
+				{
+					had << m.shape;
+					special.back().names << qMakePair(m.shape, monsterName(m.shape));
+				}
+			std::sort(special.back().names.begin(), special.back().names.end(), [](const auto &a, const auto &b) {
+				return a.second.compare(b.second, Qt::CaseInsensitive) < 0; });
+			special.back().pictures = true;
+		}
+		add(special, tr("Count"), [](const MapItem &i) { return EggInfo::monsterCount(i); },
+			[](MapItem &i, int v) { i.npcNum = uint8_t((i.npcNum & 0xf8) | v); }, 0, 7,
+			tr("Shares its bits with the y range"));
+		add(special, tr("Chance"), [](const MapItem &i) { return EggInfo::monsterProb(i); },
+			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0x7ff) | v << 11); }, 0, 7,
+			tr("The chance it hatches when its usecode egg asks (MonsterEgg::hatch)"));
+		for (int k = 0; k < 8; k++)
+			special.back().names << qMakePair(k, chanceText(k));
+		add(special, tr("Activity"), [](const MapItem &i) { return EggInfo::monsterActivity(i); },
+			[](MapItem &i, int v) { i.mapNum = uint8_t((i.mapNum & 0xf8) | v); }, 0, 2,
+			tr("What the monsters do (Npc::cSetActivity halts the game on any other value)"));
+		for (int k = 0; k < 3; k++)
+			special.back().names << qMakePair(k, activityText(k));
+		add(special, tr("Monster id"), [](const MapItem &i) { return EggInfo::monsterId(i); },
+			[](MapItem &i, int v) { i.mapNum = uint8_t((i.mapNum & 7) | v << 3); }, 0, 31);
+		ranges();
+		break;
+	case FamilyUsecodeEgg:
+		specialTitle = tr("Usecode egg");
+		add(special, tr("Egg type"), [](const MapItem &i) { return int(i.quality); },
+			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
+			tr("Hatching runs usecode class 1151 + this"));
+		add(special, tr("Egg id"), [](const MapItem &i) { return int(i.mapNum); },
+			[](MapItem &i, int v) { i.mapNum = uint8_t(v); }, 0, 255);
+		ranges();
+		break;
+	case FamilyGlobEgg:
+		specialTitle = tr("Glob egg");
+		add(special, tr("Glob"), [](const MapItem &i) { return int(i.quality); },
+			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 3071,
+			tr("The group of items in GLOB.FLX it puts down, placed from the corner of its 512-unit region"));
+		break;
+	}
+	if (DoorInfo::isDoor(it.shape))
+	{
+		specialTitle = tr("Door");
+		add(special, tr("Key number"), [](const MapItem &i) { return DoorInfo::keyOf(i); },
+			[](MapItem &i, int v) { i.quality = uint16_t((i.quality & 0xff00) | v); }, 0, 255,
+			tr("The key whose quality is this number opens it (the quality's low byte)"));
+		add(special, tr("Locked"), [](const MapItem &i) { return DoorInfo::locked(i) ? 1 : 0; },
+			[](MapItem &i, int v) { i.quality = uint16_t(v ? (i.quality | DoorInfo::Locked) : (i.quality & ~DoorInfo::Locked)); },
+			0, 1, tr("Quality bit 0x400"));
+		add(special, tr("Open"), [](const MapItem &i) { return DoorInfo::open(i) ? 1 : 0; },
+			[](MapItem &i, int v) { i.quality = uint16_t(v ? (i.quality | DoorInfo::Open) : (i.quality & ~DoorInfo::Open)); },
+			0, 1, tr("Quality bit 0x100; the frame shows it open or shut"));
+	}
+	else if (DoorInfo::isKey(it.shape))
+	{
+		specialTitle = tr("Key");
+		add(special, tr("Key number"), [](const MapItem &i) { return int(i.quality); },
+			[](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 255,
+			tr("It opens the doors whose quality's low byte is this number; 0 is a blank"));
+	}
+
+	if ((t.family == FamilyQuantity || t.family == FamilyReagent) && special.empty())
+	{
+		specialTitle = tr("Amount");
+		add(special, tr("How many"), [](const MapItem &i) { return int(i.quality); }, [](MapItem &i, int v) { i.quality = uint16_t(v); }, 0, 0xffff,
+			tr("How many of them this one item stands for (its quality)"));
+	}
+
+	// A name for the shape, for items that have none of their own.
+	{
+		auto *box = new QGroupBox(tr("Name"));
+		auto *form = new QFormLayout(box);
+		const QString look = world_->itemName(map_, it, Names::fullNames());
+		auto *game = new QLabel(look.isEmpty() ? tr("(none: it has no look routine, or it needs more than the editor knows)")
+			: look);
+		game->setWordWrap(true);
+		game->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		form->addRow(tr("In the game"), game);
+		const QString now = world_->itemName(map_, it, false);
+		if (Names::fullNames() && now != look)
+			form->addRow(tr("In this save"), new QLabel(now.isEmpty() ? tr("(none)") : now));
+		shapeName_ = new QLineEdit(Names::shapeName(it.shape));
+		shapeName_->setPlaceholderText(tr("a name for every item of shape %1").arg(it.shape));
+		shapeName_->setToolTip(tr("Saved beside the game, in u8edit-names.json"));
+		form->addRow(tr("Shape name"), shapeName_);
+		const int shape = it.shape;
+		connect(shapeName_, &QLineEdit::editingFinished, this, [this, shape] {
+			if (!shapeName_ || shapeName_->text().trimmed() == Names::shapeName(shape))
+				return;
+			emit shapeNamed(shape, shapeName_->text());
+		});
+		editLayout_->addWidget(box);
+	}
+
+	auto makeGroup = [&](const QString &title, std::vector<Field> &list, QLayout *into = nullptr) {
+		auto *box = new QGroupBox(title);
+		auto *form = new QFormLayout(box);
+		form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+		for (Field &f : list)
+		{
+			QWidget *w;
+			if (f.max == 1 && f.min == 0)
+			{
+				f.check = new QCheckBox;
+				w = f.check;
+			}
+			else if (!f.names.isEmpty())
+			{
+				f.choice = new QComboBox;
+				f.choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+				f.choice->setMinimumContentsLength(12);
+				if (f.pictures)
+					f.choice->setIconSize(QSize(36, 36));
+				for (const auto &n : f.names)
+					addChoice(f, n.first, n.second);
+				f.choice->installEventFilter(this);	// the wheel scrolls the panel
+				f.choice->setFocusPolicy(Qt::StrongFocus);
+				w = f.choice;
+			}
+			else
+			{
+				f.box = new QSpinBox;
+				f.box->setRange(f.min, f.max < 0 ? 255 : f.max);
+				f.box->setKeyboardTracking(false);
+				f.box->setAccelerated(true);
+				w = f.box;
+			}
+			w->setEnabled(editable);
+			w->setToolTip(f.tip);
+			form->addRow(f.label, w);
+			if (QWidget *label = form->labelForField(w))
+				label->setToolTip(f.tip);
+		}
+		(into ? into : editLayout_)->addWidget(box);
+		for (Field &f : list)
+			fields_.push_back(f);
+	};
+	if (it.source == MapItem::Npc && it.parent >= 0 && world_->map(map_).items[it.parent].parent < 0
+		&& (World::worn(it) || world_->wornPlace(it.shape) >= 0))
+	{
+		const int place = World::worn(it) ? it.z : world_->wornPlace(it.shape);
+		add(item, tr("Worn"), [](const MapItem &i) { return World::worn(i) ? 1 : 0; }, [place](MapItem &i, int v) {
+			i.flags = uint16_t(v ? i.flags | FlagEquipped : i.flags & ~FlagEquipped);
+			i.z = uint8_t(v ? place : 0);
+		}, 0, 1, tr("The character wears or wields it, instead of only carrying it"));
+	}
+	if (!special.empty())
+		makeGroup(specialTitle, special);
+	if (t.family == FamilyGlobEgg && it.source != MapItem::Glob)
+	{
+		auto *pick = new QPushButton(tr("Choose the Glob from Pictures..."));
+		pick->setEnabled(editable);
+		connect(pick, &QPushButton::clicked, this, [this] { emit pickGlob(map_, item_); });
+		editLayout_->addWidget(pick);
+	}
+	if (t.family == FamilyGlobEgg || it.source == MapItem::Glob)
+	{
+		auto *edit = new QPushButton(tr("Edit the Glob..."));
+		edit->setToolTip(tr("Change the items the glob egg puts down, in the Globs tab"));
+		connect(edit, &QPushButton::clicked, this, [this] { emit editGlob(map_, item_); });
+		editLayout_->addWidget(edit);
+	}
+
+	buildStats(it);
+
+	// What it holds.
+	if (world_->holds(it) && it.source != MapItem::Glob)
+	{
+		const bool character = it.source == MapItem::Npc && it.parent < 0;
+		auto *box = new QGroupBox(character ? tr("Carries") : tr("Holds"));
+		auto *v = new QVBoxLayout(box);
+		inside_ = new QTreeWidget;
+		inside_->setColumnCount(2);
+		inside_->setHeaderLabels({tr("Item"), tr("Worn")});
+		inside_->header()->setStretchLastSection(false);
+		inside_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+		inside_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+		inside_->setMinimumHeight(110);
+		inside_->setToolTip(tr("Double-click an item to change it"));
+		load_ = new QLabel;
+		load_->setWordWrap(true);
+		auto *add = new QPushButton(tr("Add the Picked Shape"));
+		add->setToolTip(character ? tr("Give the character the shape picked in Shapes: worn when its place is free, else in the "
+			"backpack when there is one") : tr("Put the shape picked in Shapes in it"));
+		auto *open = new QPushButton(tr("Change"));
+		auto *remove = new QPushButton(tr("Remove"));
+		auto *bar = new FlowLayout;
+		bar->addWidget(add);
+		bar->addWidget(open);
+		bar->addWidget(remove);
+		v->addWidget(inside_);
+		v->addWidget(load_);
+		v->addLayout(bar);
+		add->setEnabled(editable);
+		auto chosen = [this] {
+			QTreeWidgetItem *row = inside_ ? inside_->currentItem() : nullptr;
+			return row ? row->data(0, Qt::UserRole).toInt() : -1;
+		};
+		auto enable = [=] {
+			open->setEnabled(chosen() >= 0);
+			remove->setEnabled(editable && chosen() >= 0);
+		};
+		enable();
+		connect(inside_, &QTreeWidget::currentItemChanged, this, enable);
+		auto show = [this, chosen] {
+			if (chosen() >= 0)
+				emit goToItem(map_, chosen());
+		};
+		connect(inside_, &QTreeWidget::itemDoubleClicked, this, show, Qt::QueuedConnection);
+		connect(open, &QPushButton::clicked, this, show);
+		connect(add, &QPushButton::clicked, this, [this] { emit putInside(map_, item_); });
+		connect(remove, &QPushButton::clicked, this, [this, chosen] {
+			if (chosen() >= 0)
+				emit removeInside(map_, chosen());
+		});
+		editLayout_->addWidget(box);
+	}
+	makeGroup(tr("Item"), item);
+
+	// The rest is seldom needed: folded away, and left as it was.
+	auto *more = new QToolButton;
+	more->setText(tr("Advanced"));
+	more->setToolTip(tr("The numbers as the file has them, and small moves"));
+	more->setCheckable(true);
+	more->setAutoRaise(true);
+	more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	auto *advanced = new QWidget;
+	auto *advancedLayout = new QVBoxLayout(advanced);
+	advancedLayout->setContentsMargins(0, 0, 0, 0);
+	auto unfold = [more, advanced](bool on) {
+		more->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+		advanced->setVisible(on);
+	};
+	editLayout_->addWidget(more);
+	editLayout_->addWidget(advanced);
+	const bool open = QSettings().value("item/advanced", false).toBool();
+	more->setChecked(open);
+	unfold(open);
+	connect(more, &QToolButton::toggled, this, [unfold](bool on) {
+		QSettings().setValue("item/advanced", on);
+		unfold(on);
+	});
+	makeGroup(tr("As in the File"), raw, advancedLayout);
+
+	// Small moves along x, y and z, for this item and those selected with it.
+	if (!contained)
+	{
+		auto *box = new QGroupBox(tr("Nudge"));
+		auto *grid = new QGridLayout(box);
+		nudgeStep_ = new QComboBox;
+		for (int s : {1, 2, 4, 8, 16, 32, 64})
+			nudgeStep_->addItem(QString::number(s), s);
+		nudgeStep_->setCurrentIndex(std::max(0, nudgeStep_->findData(QSettings().value("nudgeStep", 1).toInt())));
+		nudgeStep_->setToolTip(tr("World units a press moves (Alt+arrows on the map move by 1)"));
+		connect(nudgeStep_, &QComboBox::currentIndexChanged, this, [this] {
+			QSettings().setValue("nudgeStep", nudgeStep_->currentData().toInt());
+		});
+		grid->addWidget(new QLabel(tr("Step")), 0, 0);
+		grid->addWidget(nudgeStep_, 0, 1, 1, 2);
+		const char *axes[3] = {"X", "Y", "Z"};
+		for (int a = 0; a < 3; a++)
+		{
+			grid->addWidget(new QLabel(QString::fromLatin1(axes[a])), a + 1, 0);
+			for (int sign : {-1, 1})
+			{
+				auto *b = new QPushButton(sign < 0 ? QStringLiteral("\u2212") : QStringLiteral("+"));
+				b->setAutoRepeat(true);
+				b->setEnabled(editable);
+				b->setToolTip(sign < 0 ? tr("Move it back along %1").arg(QString::fromLatin1(axes[a]))
+					: tr("Move it on along %1").arg(QString::fromLatin1(axes[a])));
+				connect(b, &QPushButton::clicked, this, [this, a, sign] {
+					const int s = sign * (nudgeStep_ ? nudgeStep_->currentData().toInt() : 1);
+					emit nudge(a == 0 ? s : 0, a == 1 ? s : 0, a == 2 ? s : 0);
+				});
+				grid->addWidget(b, a + 1, sign < 0 ? 1 : 2);
+			}
+		}
+		advancedLayout->addWidget(box);
+	}
+
 	editLayout_->addStretch();
 
 	// Connected once all are made, so the lists no longer move.
@@ -991,6 +1104,10 @@ void ItemPanel::buildEditor()
 	{
 		if (fields_[i].box)
 			connect(fields_[i].box, &QSpinBox::valueChanged, this, [this, i](int v) { fieldChanged(fields_[i], v); });
+		else if (fields_[i].choice)
+			connect(fields_[i].choice, &QComboBox::activated, this, [this, i](int row) {
+				fieldChanged(fields_[i], fields_[i].choice->itemData(row).toInt());
+			});
 		else
 			connect(fields_[i].check, &QCheckBox::toggled, this, [this, i](bool v) { fieldChanged(fields_[i], v ? 1 : 0); });
 	}
@@ -1081,6 +1198,13 @@ void ItemPanel::updateEditor()
 			if (f.max < 0)
 				f.box->setMaximum(std::max(0, world_->shapes().frameCount(it.shape) - 1));
 			f.box->setValue(v);
+		}
+		else if (f.choice)
+		{
+			// A value the list has no name for is shown all the same, and is not changed.
+			if (f.choice->findData(v) < 0)
+				addChoice(f, v, f.pictures ? monsterName(v) : tr("%1 (the game stops)").arg(v));
+			f.choice->setCurrentIndex(f.choice->findData(v));
 		}
 		else
 		{

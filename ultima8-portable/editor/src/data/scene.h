@@ -88,9 +88,15 @@ QVector<QPair<int, int>> eggs(const World &w, int classId);
 // What would go wrong in the game, in plain words.
 QStringList warnings(const World &w, const Scene &scene);
 // Usecode egg classes with no code: those a scene can have.
-QVector<int> freeClasses(const Usecode &u);
-// A global flag no usecode reads or writes and no scene has, or -1.
-int freeFlag(const Usecode &u, const UcNotes &notes);
+// notes: those it has a scene for are taken, though the usecode has nothing (it was put back as it was).
+QVector<int> freeClasses(const Usecode &u, const UcNotes &notes = UcNotes());
+// A global flag no usecode reads or writes, no scene has and that is off in flags (FLAG.DAT), or -1.
+int freeFlag(const Usecode &u, const UcNotes &notes, const QByteArray &flags = QByteArray());
+// The letters the open game's fonts have (Language::letters), for what is said; until told, all of CP437.
+void setLetters(const QHash<QChar, uint8_t> &letters);
+const QHash<QChar, uint8_t> &knownLetters();
+// Why the game cannot show text said by a character, or empty.
+QString whyNotSaid(const QString &text);
 // Why name cannot be a scene's, or empty.
 QString whyNotName(const Usecode &u, int classId, const QString &name);
 

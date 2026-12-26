@@ -1,4 +1,4 @@
-// File > Apply a Translation: makes a translated copy of the English game folder from a
+// Mod > Apply a Translation: makes a translated copy of the English game folder from a
 // translation table (data/language.h).
 #pragma once
 
@@ -20,6 +20,8 @@ public:
 	QString made() const { return made_; }
 	// The translation tables that come with the editor (languages/ beside it).
 	static QStringList bundledTables();
+	// The font patches beside them.
+	static QStringList bundledFonts();
 
 private:
 	void tableChanged();

@@ -13,7 +13,7 @@ folder:
 | Test | What it checks |
 | --- | --- |
 | `roundTrip` | every map's FIXED.DAT and NONFIXED.DAT records written back byte for byte |
-| `translation` | File > Apply a Translation with the Portuguese table: strings, fonts, voices |
+| `translation` | Mod > Apply a Translation with the Portuguese table: strings, fonts, voices |
 | `editInWindow` | the main window driven with the mouse: select, drag, undo, place, delete, a weapon, save |
 | `itemNames` | look routines: a key by its quality, Devon by the flags, full names |
 | `flags` | FLAG.DAT written and read back |
@@ -86,6 +86,11 @@ Gaps: no test runs without the game data; the drawing is never compared with wha
 like; the right-click menu, the rubber band, the keys, the Item window's fields and Nudge, the
 Search dock and the manual are not driven; nothing checks that what the editor saves plays in the
 game; nothing measures speed; there is no continuous integration for the editor.
+
+`tests/rules.cpp` is a second program, `u8edit-rules`: one test for each finding of the review of 2026-12-26 (what the game
+cannot take and the editor must not write), and the round trips of the files added then: animations, texts, credits,
+interface, colours, the Avatar, copied characters. `U8_SAVES=<folder of saved games>` gives `inProgress` real ones, and
+`U8_SHOTS=<folder>` saves pictures of the views.
 
 ## The suite
 

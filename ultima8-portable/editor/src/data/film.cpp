@@ -240,3 +240,122 @@ QByteArray Film::caption(int ms) const
 	}
 	return out;
 }
+
+static void put16(QByteArray *b, int v)
+{
+	b->append(char(v & 0xff)).append(char(v >> 8 & 0xff));
+}
+
+QByteArray Film::nothing(const QByteArray &original)
+{
+	QByteArray end;
+	for (int v : {-1, 0, 0})
+		put16(&end, v);
+	return buildFlex(original, {end, QByteArray(2, 0), QByteArray(2, 0)}, false);
+}
+
+// SkipDraw's picture, the screen's size: every row its runs of one colour and of others.
+static QByteArray picture(const QImage &image)
+{
+	QByteArray out, rows;
+	for (int v : {2, 1, int(Film::Width), int(Film::Height), 0, 0})
+		put16(&out, v);
+	for (int y = 0; y < Film::Height; y++)
+	{
+		const uchar *p = image.constScanLine(y);
+		put16(&out, 2 * (Film::Height - y) + int(rows.size()));
+		for (int x = 0; x < Film::Width;)
+		{
+			auto same = [&](int from) {
+				int n = 1;
+				while (from + n < Film::Width && n < 127 && p[from + n] == p[from])
+					n++;
+				return n;
+			};
+			rows.append('\0');
+			if (const int n = same(x); n > 3)
+			{
+				rows.append(char(n << 1 | 1)).append(char(p[x]));
+				x += n;
+				continue;
+			}
+			int n = 1;
+			while (x + n < Film::Width && n < 127 && same(x + n) <= 3)
+				n++;
+			rows.append(char(n << 1)).append(reinterpret_cast<const char *>(p + x), n);
+			x += n;
+		}
+	}
+	return out + rows;
+}
+
+QByteArray Film::slides(const QByteArray &original, const QVector<QImage> &pictures, int seconds, int tune, QString *error)
+{
+	enum { FadeOutEvent = 8, FadeInEvent = 9, WaitEvent = 12, MusicEvent = 3, StopMusicEvent = 4, WaitsASecond = 15 };
+	if (pictures.isEmpty() || pictures.size() > MostPictures)
+	{
+		*error = QObject::tr("A film can have 1 to %1 pictures.").arg(int(MostPictures));
+		return QByteArray();
+	}
+	QByteArray events;
+	auto event = [&](int frame, int what, int value) {
+		for (int v : {frame, what, value})
+			put16(&events, v);
+	};
+	QVector<QByteArray> records{QByteArray()};
+	if (tune > 0)
+		event(0, MusicEvent, tune);
+	event(0, FadeOutEvent, 0);
+	for (int i = 0; i < pictures.size(); i++)
+	{
+		QImage screen(Width, Height, QImage::Format_RGB32);
+		screen.fill(Qt::black);
+		const QImage fit = pictures[i].convertToFormat(QImage::Format_RGB32).scaled(Width, Height, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		const int left = (Width - fit.width()) / 2, top = (Height - fit.height()) / 2;
+		for (int y = 0; y < fit.height(); y++)
+			for (int x = 0; x < fit.width(); x++)
+				screen.setPixel(left + x, top + y, fit.pixel(x, y));
+		// Colour 0 is black: a new palette clears the screen to it.
+		const QImage few = screen.convertToFormat(QImage::Format_Indexed8, Qt::DiffuseDither);
+		QVector<QRgb> colours = few.colorTable();
+		QImage image = few.copy();
+		if (colours.size() > 255)
+		{
+			// Room for it: the two nearest colours become one.
+			int a = 0, b = 1, best = INT_MAX;
+			for (int i = 0; i < colours.size(); i++)
+				for (int j = i + 1; j < colours.size(); j++)
+				{
+					const int r = qRed(colours[i]) - qRed(colours[j]), g = qGreen(colours[i]) - qGreen(colours[j]), l = qBlue(colours[i]) - qBlue(colours[j]);
+					if (const int d = r * r + g * g + l * l; d < best)
+						best = d, a = i, b = j;
+				}
+			for (int y = 0; y < Height; y++)
+				for (uchar *p = image.scanLine(y), *end = p + Width; p < end; p++)
+					*p = uchar(*p == b ? a : *p > b ? *p - 1 : *p);
+			colours.remove(b);
+		}
+		for (int y = 0; y < Height; y++)
+			for (uchar *p = image.scanLine(y), *end = p + Width; p < end; p++)
+				++*p;
+		QByteArray palette;
+		put16(&palette, PaletteRecord);
+		palette.append(3, '\0');
+		for (QRgb c : colours)
+			for (int v : {qRed(c), qGreen(c), qBlue(c)})
+				palette.append(char((v * 63 + 127) / 255));
+		palette.resize(2 + PaletteBytes, '\0');
+		records << palette << picture(image);
+		event(i + 1, FadeInEvent, 0);
+		event(i + 1, WaitEvent, std::clamp(seconds, 1, 600) * WaitsASecond);
+		event(i + 1, FadeOutEvent, 0);
+		event(i + 1, WaitEvent, WaitsASecond + 3);
+	}
+	if (tune > 0)
+		event(int(pictures.size()), StopMusicEvent, 0);
+	event(-1, 0, 0);
+	records[0] = events;
+	// The film ends at once when the last record is read: these leave time for the events after the last picture.
+	records << QByteArray(2, 0) << QByteArray(2, 0);
+	return buildFlex(original, records, false);
+}

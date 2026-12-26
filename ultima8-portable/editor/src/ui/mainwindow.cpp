@@ -1,7 +1,10 @@
 #include "ui/mainwindow.h"
 
 #include <QAction>
+#include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
+#include <QPointer>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -29,6 +32,10 @@
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QMenu>
+#include <QProgressDialog>
+#include <QSplitter>
+#include <QFileInfo>
+#include <QMap>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -69,8 +76,20 @@
 #include "ui/shapebrowser.h"
 #include "ui/translatedialog.h"
 #include "ui/usecodesource.h"
+#include "data/adventure.h"
+#include "data/language.h"
+#include "data/scene.h"
+#include "data/workcopy.h"
+#include "data/talk.h"
+#include "ui/soundsview.h"
+#include "ui/animview.h"
+#include "ui/artview.h"
+#include "ui/textsview.h"
+#include "ui/staymenu.h"
+#include "ui/talkdialog.h"
 #include "ui/usecodeview.h"
 #include "ui/voicesview.h"
+#include "ui/workspaces.h"
 
 enum { MapColumn, NameColumn, ItemsColumn, ExitsColumn, PeopleColumn };
 
@@ -109,24 +128,88 @@ MainWindow::MainWindow()
 	view_ = new MapView;
 	graph_ = new TransitionGraph;
 	gameData_ = new GameDataView(editor_);
-	tabs_ = new QTabWidget;
-	tabs_->addTab(view_, tr("Map"));
-	tabs_->addTab(graph_, tr("Transitions"));
-	tabs_->addTab(gameData_, tr("Game Data"));
-	flags_ = new FlagsView(editor_);
-	tabs_->addTab(flags_, tr("Flags"));
+	tabs_ = new Workspaces;
+	const QString world = tr("World"), story = tr("Story"), art = tr("Art"), sound = tr("Sound");
+	tabs_->add(world, tr("Map"), view_);
+	tabs_->add(world, tr("Map Links"), graph_);
 	usecodeView_ = new UsecodeView;
-	tabs_->addTab(usecodeView_, tr("Usecode"));
+	tabs_->add(story, tr("Usecode"), usecodeView_);
 	scenes_ = new ScenesView(editor_);
-	tabs_->addTab(scenes_, tr("Scenes"));
-	voices_ = new VoicesView(editor_);
-	tabs_->addTab(voices_, tr("Voices"));
-	films_ = new FilmView;
-	tabs_->addTab(films_, tr("Films"));
-	connect(films_, &FilmView::refused, editor_, &Editor::refused);
+	tabs_->add(story, tr("Scenes"), scenes_);
+	flags_ = new FlagsView(editor_);
+	tabs_->add(story, tr("Flags"), flags_);
+	texts_ = new TextsView(editor_);
+	tabs_->add(story, tr("Texts"), texts_);
+	rolls_ = new RollsView;
+	tabs_->add(story, tr("Credits"), rolls_);
+	// The shapes and the globs as pictures are one widget each: here, or in the map's right panel.
+	shapesPage_ = new QWidget;
+	(new QVBoxLayout(shapesPage_))->setContentsMargins(0, 0, 0, 0);
+	tabs_->add(art, tr("Shapes"), shapesPage_);
 	globEditor_ = new GlobEditor(editor_);
-	tabs_->addTab(globEditor_, tr("Glob Editor"));
-	tabs_->setDocumentMode(true);
+	globPage_ = new QSplitter;
+	auto *globList = new QWidget;
+	(new QVBoxLayout(globList))->setContentsMargins(0, 0, 0, 0);
+	globPage_->addWidget(globList);
+	globPage_->addWidget(globEditor_);
+	globPage_->setSizes({400, 600});
+	globPage_->setStretchFactor(1, 1);
+	tabs_->add(art, tr("Globs"), globPage_);
+	anims_ = new AnimView;
+	tabs_->add(art, tr("Animations"), anims_);
+	art_ = new ArtView;
+	tabs_->add(art, tr("Interface"), art_);
+	colours_ = new ColoursView;
+	tabs_->add(art, tr("Colours"), colours_);
+	voices_ = new VoicesView(editor_);
+	tabs_->add(sound, tr("Voices"), voices_);
+	films_ = new FilmView;
+	tabs_->add(sound, tr("Films"), films_);
+	connect(films_, &FilmView::refused, editor_, &Editor::refused);
+	connect(films_, &FilmView::changeAsked, editor_, &Editor::editMedia);
+	tunes_ = new SoundsView(SoundsView::Tunes_);
+	effects_ = new SoundsView(SoundsView::Effects_);
+	tabs_->add(sound, tr("Tunes"), tunes_);
+	tabs_->add(sound, tr("Effects"), effects_);
+	for (SoundsView *s : {tunes_, effects_})
+	{
+		connect(s, &SoundsView::refused, editor_, &Editor::refused);
+		connect(s, &SoundsView::changeAsked, editor_, &Editor::editMedia);
+		connect(s, &SoundsView::told, this, [this](const QString &what) { statusBar()->showMessage(what, 15000); });
+	}
+	for (FileView *v : fileViews())
+	{
+		connect(v, &FileView::refused, editor_, &Editor::refused);
+		connect(v, &FileView::changeAsked, editor_, &Editor::editMedia);
+		connect(v, &FileView::told, this, [this](const QString &what) { statusBar()->showMessage(what, 15000); });
+	}
+	connect(texts_, &TextsView::showClass, this, [this](int classId) {
+		tabs_->setCurrentWidget(usecodeView_);
+		usecodeView_->showClass(classId);
+	});
+	connect(art_, &ArtView::editAsked, this, [this](const QString &path, int record) {
+		auto *dialog = new SpriteEditor(*world_, editor_, path, record, 0, this);
+		dialog->setAttribute(Qt::WA_DeleteOnClose);
+		dialog->show();
+	});
+	connect(editor_, &Editor::mediaChanged, this, [this](const QString &path) {
+		for (FileView *v : fileViews())
+			v->reload(path);
+		// Everything is drawn in the game's colours.
+		if (path == QLatin1String("STATIC/U8PAL.PAL"))
+		{
+			view_->refresh();
+			shapes_->setWorld(world_.get());
+			globPicker_->shapesChanged();
+			globEditor_->reload();
+			anims_->setWorld(world_.get());
+		}
+		films_->reload(path);
+		tunes_->reload(path);
+		effects_->reload(path);
+		updateTitle();
+	});
+	tabs_->add(tr("Statistics"), tr("Statistics"), gameData_);
 	buildNotice();
 
 	panel_ = new ItemPanel;
@@ -285,11 +368,6 @@ MainWindow::MainWindow()
 		editGlob(-1);
 	});
 	connect(globEditor_, &GlobEditor::placeRequested, globPicker_, &GlobPicker::placeRequested);
-	connect(globEditor_, &GlobEditor::pickRequested, this, [this] {
-		showGlobs();
-		if (globEditor_->glob() > 0)
-			globPicker_->showGlob(globEditor_->glob());
-	});
 	connect(globEditor_, &GlobEditor::copyForEggRequested, this, [this] {
 		const int egg = selectedGlobEgg();
 		if (egg < 0)
@@ -330,8 +408,8 @@ MainWindow::MainWindow()
 		const int egg = world_ ? world_->globEggShape() : -1;
 		if (on && view_->mapNumber() >= 0 && egg >= 0)
 		{
-			activateWindow();
 			tabs_->setCurrentWidget(view_);
+			showPanel(globsDock_);
 			// On another map, begin at the height its globs have here: too low or high, they leave gaps.
 			if (const int usual = view_->usualGlobHeight(); usual >= 0 && paintMap_ != view_->mapNumber())
 				globPicker_->setPaintHeight(usual);
@@ -350,10 +428,8 @@ MainWindow::MainWindow()
 	view_->setFit(&fit_);
 	globPicker_->setFit(&fit_);
 	connect(view_, &MapView::fitsRequested, this, [this](int square) {
+		showPanel(globsDock_);
 		globPicker_->showFits(view_->mapNumber(), square);
-		globWindow_->show();
-		globWindow_->raise();
-		globWindow_->activateWindow();
 	});
 	connect(view_, &MapView::paintHeightChanged, globPicker_, &GlobPicker::setPaintHeight);
 	connect(view_, &MapView::paintPicked, this, [this](int glob, int height) {
@@ -432,7 +508,17 @@ MainWindow::MainWindow()
 				}
 		}
 	});
-	connect(tabs_, &QTabWidget::currentChanged, this, [this] {
+	connect(tabs_, &Workspaces::currentChanged, this, &MainWindow::showPanels);
+	connect(globPicker_, &GlobPicker::paintChanged, this, [this] {
+		// Beside the globs' page a glob picked in the list is the one open there.
+		if (tabs_->currentWidget() == globPage_ && globPicker_->globs().size() == 1 && globPicker_->globs().first() != globEditor_->glob())
+			globEditor_->openGlob(globPicker_->globs().first());
+	});
+	connect(globEditor_, &GlobEditor::opened, this, [this](int glob) {
+		if (tabs_->currentWidget() == globPage_ && !globPicker_->globs().contains(glob))
+			globPicker_->showGlob(glob);
+	});
+	connect(tabs_, &Workspaces::currentChanged, this, [this] {
 		if (tabs_->currentWidget() == graph_ && graphStale_)
 		{
 			graphStale_ = false;
@@ -468,6 +554,7 @@ MainWindow::MainWindow()
 		usecodeView_->usecodeChanged();
 		scenes_->reload();
 		voices_->reload();
+		texts_->usecodeChanged();
 		graphStale_ = true;
 		flags_->reload();
 		panel_->refresh();
@@ -502,7 +589,13 @@ MainWindow::MainWindow()
 
 	QSettings s;
 	restoreGeometry(s.value("window/geometry").toByteArray());
-	restoreState(s.value("window/state").toByteArray());
+	// "window/state" was for an earlier layout, with Item and Shapes side by side on every tab.
+	if (!restoreState(s.value("window/layout").toByteArray()))
+		resetLayout();
+	globsDock_->hide();
+	panelsShown_ = true;
+	tabs_->setCurrentWidget(view_);
+	showPanels();
 }
 
 MainWindow::~MainWindow()
@@ -522,6 +615,11 @@ MainWindow::~MainWindow()
 	globEditor_->setWorld(nullptr);
 	scenes_->leave();
 	voices_->reload();
+	films_->setGame(nullptr);
+	tunes_->setWorld(nullptr);
+	for (FileView *v : fileViews())
+		v->setWorld(nullptr);
+	effects_->setWorld(nullptr);
 }
 
 void MainWindow::editShapeProperties(int shape, int frame)
@@ -597,7 +695,7 @@ int MainWindow::selectedGlobEgg() const
 
 void MainWindow::placeShape(int shape, int frame)
 {
-	if (tabs_->currentWidget() == globEditor_ && globEditor_->glob() > 0)
+	if (tabs_->currentWidget() == globPage_ && globEditor_->glob() > 0)
 	{
 		globEditor_->canvas()->startPlacing(shape, frame);
 		return;
@@ -623,9 +721,11 @@ void MainWindow::showGlobs()
 {
 	const int egg = selectedGlobEgg();
 	globPicker_->setEgg(view_->mapNumber(), egg);
-	globWindow_->show();
-	globWindow_->raise();
-	globWindow_->activateWindow();
+	if (tabs_->currentWidget() != globPage_)
+	{
+		tabs_->setCurrentWidget(view_);
+		showPanel(globsDock_);
+	}
 	if (egg >= 0)
 		globPicker_->showGlob(world_->map(view_->mapNumber()).items[egg].quality);
 }
@@ -720,6 +820,10 @@ bool MainWindow::exportMod(const QString &path, const Mod::Info &info)
 		return false;
 	}
 	statusBar()->showMessage(tr("Wrote the mod to %1 (%2).").arg(path, QLocale().formattedDataSize(mod.size())), 8000);
+	if (const QStringList other = Mod::withoutOriginal(*world_); !other.isEmpty())
+		QMessageBox::information(this, tr("Export the Mod"), tr("The mod is written, without the changes in these files:\n\n%1\n\nThey are not "
+			"as the game is sold, and there is no .orig beside them to compare with. Put the original beside each, named .orig, and export again.")
+			.arg(other.join(QLatin1Char('\n'))));
 	return true;
 }
 
@@ -735,7 +839,7 @@ void MainWindow::askExportMod()
 	auto *about = new QPlainTextEdit(s.value("mod/about").toString());
 	about->setTabChangesFocus(true);
 	auto *said = new QLabel(tr("The file holds what differs from the original game (the .orig files), and whole only what the original "
-		"has nothing of, as the names. Put it on another copy with Game > Apply a Mod."));
+		"has nothing of, as the names. Put it on another copy with Mod > Apply a Mod."));
 	said->setWordWrap(true);
 	auto *form = new QFormLayout;
 	form->addRow(tr("&Name:"), name);
@@ -879,6 +983,11 @@ void MainWindow::showSearch(const QString &query)
 
 bool MainWindow::askToSave(const QString &before)
 {
+	takeInField();
+	// An open Sprite window asks about its own frames.
+	for (SpriteEditor *s : findChildren<SpriteEditor *>())
+		if (s->isVisible() && !s->close())
+			return false;
 	if (world_ && usecodeView_->sourceChanged())
 	{
 		const auto typed = QMessageBox::question(this, tr("U8 Editor"),
@@ -924,7 +1033,8 @@ void MainWindow::closeEvent(QCloseEvent *e)
 	}
 	QSettings s;
 	s.setValue("window/geometry", saveGeometry());
-	s.setValue("window/state", saveState());
+	tabs_->setCurrentWidget(view_);	// the layout kept is the map's
+	s.setValue("window/layout", saveState());
 	s.setValue("searchWindow/geometry", searchWindow_->saveGeometry());
 	keepSoon_->stop();
 	recovery_.clear();
@@ -970,19 +1080,15 @@ void MainWindow::buildDocks()
 	addDockWidget(Qt::LeftDockWidgetArea, miniDock);
 
 	shapes_ = new ShapeBrowser;
-	auto *shapeDock = new QDockWidget(tr("Shapes"), this);
-	shapeDock->setObjectName("shapes");
-	shapeDock->setWidget(shapes_);
-	addDockWidget(Qt::RightDockWidgetArea, shapeDock);
+	shapesDock_ = new QDockWidget(tr("Shapes"), this);
+	shapesDock_->setObjectName("shapes");
+	shapesDock_->setWidget(shapes_);
 
 	// The open map's items, as a list to filter, beside Shapes.
 	itemList_ = new ItemList;
 	itemsDock_ = new QDockWidget(tr("Items"), this);
 	itemsDock_->setObjectName("items");
 	itemsDock_->setWidget(itemList_);
-	addDockWidget(Qt::RightDockWidgetArea, itemsDock_);
-	tabifyDockWidget(shapeDock, itemsDock_);
-	shapeDock->raise();
 	connect(itemList_, &ItemList::itemChosen, this, [this](int item) {
 		if (item >= 0)
 			goToItem(view_->mapNumber(), item, true);
@@ -1072,26 +1178,118 @@ void MainWindow::buildDocks()
 			tabs_->setCurrentWidget(gameData_);
 	});
 
-	// The globs as pictures, too.
+	// The globs as pictures, too: beside the map while one is picked or painted with.
 	globPicker_ = new GlobPicker;
-	globWindow_ = new QWidget(this, Qt::Window);
-	globWindow_->setWindowTitle(tr("Globs"));
-	auto *globLayout = new QVBoxLayout(globWindow_);
-	globLayout->setContentsMargins(0, 0, 0, 0);
-	globLayout->addWidget(globPicker_);
-	globWindow_->resize(780, 640);
+	globsDock_ = new QDockWidget(tr("Globs"), this);
+	globsDock_->setObjectName("globs");
+	globsDock_->setWidget(globPicker_);
+	connect(globsDock_, &QDockWidget::visibilityChanged, this, [this] {
+		if (globsDock_->isHidden() && view_->painting() && tabs_->currentWidget() == view_)
+			view_->stopPlacing();
+	});
 
-	// The Item window: a dock beside Shapes and Search, or floating where it was left (the
-	// window's state, docks included, is kept when the editor closes).
 	details_ = new QDockWidget(tr("Item"), this);
 	details_->setObjectName("item");
 	details_->setWidget(panel_);
-	details_->setMinimumWidth(320);
-	addDockWidget(Qt::RightDockWidgetArea, details_, Qt::Horizontal);
-	splitDockWidget(details_, shapeDock, Qt::Horizontal);
-	// the split took Shapes out of its tabs with Items
-	tabifyDockWidget(shapeDock, itemsDock_);
-	shapeDock->raise();
+	resetLayout();
+}
+
+// Maps and the minimap at the left; at the right one panel, with the item, the shapes and the items as tabs.
+// Puts a panel in front of those it shares its place with. raise() alone does nothing for one that is the last of the
+// window's children already, whichever tab is shown.
+void MainWindow::toFront(QDockWidget *dock)
+{
+	for (QDockWidget *d : tabifiedDockWidgets(dock))
+		d->raise();
+	dock->raise();
+	front_ = dock;
+}
+
+void MainWindow::resetLayout()
+{
+	QDockWidget *maps = findChild<QDockWidget *>("maps"), *mini = findChild<QDockWidget *>("minimap");
+	const QList<QDockWidget *> right = {details_, shapesDock_, itemsDock_, globsDock_};
+	for (QDockWidget *d : QList<QDockWidget *>{maps, mini} + right)
+	{
+		d->setFloating(false);
+		removeDockWidget(d);
+	}
+	addDockWidget(Qt::LeftDockWidgetArea, maps);
+	addDockWidget(Qt::LeftDockWidgetArea, mini);
+	for (QDockWidget *d : right)
+	{
+		addDockWidget(Qt::RightDockWidgetArea, d);
+		if (d != details_)
+			tabifyDockWidget(details_, d);
+	}
+	setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
+	for (QDockWidget *d : QList<QDockWidget *>{maps, mini} + right)
+		d->setVisible(d != globsDock_);
+	toFront(shapesDock_);
+	// Before the window is shown its tabs are not there yet, and the first would be in front.
+	QTimer::singleShot(0, this, [this] {
+		if (front_ && !front_->isHidden())
+			toFront(front_);
+	});
+	resizeDocks({maps, details_}, {250, 330}, Qt::Horizontal);
+}
+
+// A panel of the map, shown and in front of those it shares its place with.
+void MainWindow::showPanel(QDockWidget *panel)
+{
+	panel->show();
+	toFront(panel);
+}
+
+// The side panels belong to the map; the globs' page has the shapes beside it, to put them down.
+void MainWindow::showPanels()
+{
+	const QList<QDockWidget *> all = findChildren<QDockWidget *>();
+	QWidget *now = tabs_->currentWidget();
+	if (panelsShown_ && now != view_)
+	{
+		mapPanels_.clear();
+		mapFront_ = nullptr;
+		for (QDockWidget *d : all)
+			if (!d->isHidden())
+			{
+				mapPanels_ << d;
+				if (d->parentWidget() == this && !d->isFloating() && !d->visibleRegion().isEmpty() && dockWidgetArea(d) == Qt::RightDockWidgetArea)
+					mapFront_ = d;
+			}
+		panelsShown_ = false;
+	}
+	// Where the shapes and the globs' pictures are.
+	auto put = [](QWidget *w, QWidget *page, QDockWidget *dock, bool onPage) {
+		if (onPage && w->parentWidget() != page)
+		{
+			page->layout()->addWidget(w);
+			w->show();
+		}
+		else if (!onPage && dock->widget() != w)
+		{
+			dock->setWidget(w);
+			w->show();
+		}
+	};
+	put(shapes_, shapesPage_, shapesDock_, now == shapesPage_);
+	put(globPicker_, globPage_->widget(0), globsDock_, now == globPage_);
+	if (now == view_)
+	{
+		if (!panelsShown_)
+		{
+			for (QDockWidget *d : all)
+				d->setVisible(mapPanels_.contains(d));
+			if (mapFront_)
+				toFront(mapFront_);
+		}
+		panelsShown_ = true;
+		return;
+	}
+	for (QDockWidget *d : all)
+		d->setVisible(d == shapesDock_ && now == globPage_);
+	if (now == globPage_ && globEditor_->glob() > 0)
+		globPicker_->showGlob(globEditor_->glob());
 }
 
 // A menu entry; QMenu::addAction's own overloads for this changed between Qt 6 versions.
@@ -1108,6 +1306,7 @@ void MainWindow::buildMenus()
 {
 	QMenu *file = menuBar()->addMenu(tr("&File"));
 	entry(file, tr("Open &Game Folder..."), this, [this] { chooseDataDir(); }, QKeySequence::Open);
+	entry(file, tr("Make a &Working Copy..."), this, [this] { askWorkingCopy(); });
 	entry(file, tr("Open Saved &Game..."), this, [this] { chooseSave(); });
 	entry(file, tr("Open the Game in &Progress (GAMEDAT)"), this, [this] {
 		if (!world_ || !askToSave(tr("loading another game")))
@@ -1128,54 +1327,12 @@ void MainWindow::buildMenus()
 	});
 	file->addSeparator();
 	QAction *saveAction = entry(file, tr("&Save"), this, [this] { save(); }, QKeySequence::Save);
-	entry(file, tr("&Test in the Port"), this, [this] { testInPort(); }, QKeySequence(Qt::Key_F5));
-	entry(file, tr("Choose the Port &Program..."), this, [this] {
-		const QString path = QFileDialog::getOpenFileName(this, tr("The port (Ultima8)"),
-			QSettings().value("portProgram").toString());
-		if (!path.isEmpty())
-			QSettings().setValue("portProgram", path);
-	});
 	file->addSeparator();
 	entry(file, tr("E&xport Names..."), this, [this] { exportNames(); });
 	entry(file, tr("I&mport Names..."), this, [this] { importNames(); });
-	entry(file, tr("&Apply a Translation..."), this, [this] { applyTranslation(); });
-	entry(file, tr("&Export View as Image..."), this, [this] { exportView(); });
+	entry(file, tr("Export View as Image..."), this, [this] { exportView(); });
 	file->addSeparator();
 	entry(file, tr("&Quit"), this, [this] { close(); }, QKeySequence::Quit);
-
-	QMenu *game = menuBar()->addMenu(tr("&Game"));
-	entry(game, tr("&Check the Mod..."), this, [this] { checkMod(); }, QKeySequence(Qt::CTRL | Qt::Key_K));
-	entry(game, tr("&What Changed..."), this, [this] { showChanges(); });
-	entry(game, tr("&Export the Mod..."), this, [this] { askExportMod(); });
-	entry(game, tr("&Apply a Mod..."), this, [this] { askApplyMod(); });
-	game->addSeparator();
-	entry(game, tr("&Start, or Start Again, with What Was Saved (F5)"), this, [this] { testInPort(); });
-	entry(game, tr("&Play from Here"), this, [this] {
-		int x, y, z;
-		if (view_->standingAt(x, y, z))
-			playFrom(view_->mapNumber(), x, y, std::min(z, 249));
-		else
-			statusBar()->showMessage(tr("Select an item, or point at a place on the map: the Avatar is put there."), 8000);
-	}, QKeySequence(Qt::SHIFT | Qt::Key_F5));
-	game->addSeparator();
-	auto check = [&](const QString &text, const QString &setting) {
-		QAction *a = game->addAction(text);
-		a->setCheckable(true);
-		a->setChecked(QSettings().value(setting, true).toBool());
-		connect(a, &QAction::toggled, this, [setting](bool on) { QSettings().setValue(setting, on); });
-		return a;
-	};
-	follow_ = check(tr("&Follow the Avatar"), "live/follow");
-	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-	connect(follow_, &QAction::toggled, this, [this] {
-		followed_ = QPoint(-1, -1);
-		liveMoved();
-	});
-	showState_ = check(tr("Show What &Changed in the Game"), "live/state");
-	live_->wantState(showState_->isChecked());
-	connect(showState_, &QAction::toggled, live_, &LiveLink::wantState);
-	game->addSeparator();
-	entry(game, tr("Open the Running Game's &Last Save"), this, [this] { openLastSave(); });
 
 	QMenu *edit = menuBar()->addMenu(tr("&Edit"));
 	QAction *undo = editor_->undo()->createUndoAction(this, tr("&Undo"));
@@ -1197,7 +1354,7 @@ void MainWindow::buildMenus()
 		for (QAction *a : clipActions_)
 			a->setEnabled(tabs_->currentWidget() == view_);
 	};
-	connect(tabs_, &QTabWidget::currentChanged, this, front);
+	connect(tabs_, &Workspaces::currentChanged, this, front);
 	front();
 	edit->addSeparator();
 	entry(edit, tr("Place the Shape"), this, [this] {
@@ -1205,7 +1362,7 @@ void MainWindow::buildMenus()
 			placeShape(shapes_->shape(), shapes_->frame());
 	}, QKeySequence(Qt::Key_P));
 	entry(edit, tr("Pick the Selected Item's Shape"), this, [this] {
-		if (tabs_->currentWidget() == globEditor_)
+		if (tabs_->currentWidget() == globPage_)
 		{
 			if (const GlobCanvas *c = globEditor_->canvas(); !c->selection().isEmpty())
 				shapes_->showShape(c->items()[c->selection().last()].shape, c->items()[c->selection().last()].frame);
@@ -1217,7 +1374,32 @@ void MainWindow::buildMenus()
 			shapes_->showShape(it.shape, it.frame);
 		}
 	}, QKeySequence(Qt::Key_I));
-	entry(edit, tr("Shape &Properties..."), this, [this] {
+	edit->addSeparator();
+	entry(edit, tr("&Find on This Map..."), this, [this] {
+		itemsDock_->show();
+		toFront(itemsDock_);
+		itemList_->focusFilter();
+	}, QKeySequence::Find);
+	entry(edit, tr("&Search the Game..."), this, [this] { showSearch(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+
+	QMenu *mapMenu = menuBar()->addMenu(tr("&Map"));
+	entry(mapMenu, tr("&New Map..."), this, [this] { askNewMap(); });
+	entry(mapMenu, tr("I&mport a Map..."), this, [this] { askImportMap(); });
+	mapMenu->addSeparator();
+	entry(mapMenu, tr("&Globs..."), this, [this] { showGlobs(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+	entry(mapMenu, tr("New G&lob..."), this, [this] { editGlob(-1); });
+	entry(mapMenu, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
+	entry(mapMenu, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
+	mapMenu->addSeparator();
+	entry(mapMenu, tr("Add a &Character..."), this, [this] { askCharacter(); });
+	entry(mapMenu, tr("&Copy a Character..."), this, [this] { copyCharacter(); });
+	entry(mapMenu, tr("C&onversation..."), this, [this] { editTalk(); });
+	entry(mapMenu, tr("&Take the Character Away"), this, [this] { takeCharacterAway(); });
+	entry(mapMenu, tr("The A&vatar..."), this, [this] { editAvatar(); });
+	entry(mapMenu, tr("&Start the Game Here"), this, [this] { askStartHere(); });
+	entry(mapMenu, tr("&Empty the World..."), this, [this] { askEmptyWorld(); });
+	mapMenu->addSeparator();
+	entry(mapMenu, tr("Shape &Properties..."), this, [this] {
 		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
 		{
 			const MapItem &it = world_->map(view_->mapNumber()).items[view_->selected()];
@@ -1226,13 +1408,7 @@ void MainWindow::buildMenus()
 		else if (shapes_->shape() >= 0)
 			editShapeProperties(shapes_->shape(), shapes_->frame());
 	});
-	entry(edit, tr("&New Map..."), this, [this] { askNewMap(); });
-	entry(edit, tr("I&mport a Map..."), this, [this] { askImportMap(); });
-	entry(edit, tr("&Globs..."), this, [this] { showGlobs(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
-	entry(edit, tr("New G&lob..."), this, [this] { editGlob(-1); });
-	entry(edit, tr("&Break Apart the Glob Egg..."), this, [this] { breakApartGlob(); });
-	entry(edit, tr("&Make Globs from the Selection..."), this, [this] { makeGlobs(); });
-	entry(edit, tr("Shape &Sprite..."), this, [this] {
+	entry(mapMenu, tr("Shape &Sprite..."), this, [this] {
 		if (view_->selected() >= 0 && view_->mapNumber() >= 0)
 		{
 			const MapItem &it = world_->map(view_->mapNumber()).items[view_->selected()];
@@ -1241,30 +1417,62 @@ void MainWindow::buildMenus()
 		else if (shapes_->shape() >= 0)
 			editSprite(shapes_->shape(), shapes_->frame());
 	});
-	entry(edit, tr("&Find on This Map..."), this, [this] {
-		itemsDock_->show();
-		itemsDock_->raise();
-		itemList_->focusFilter();
-	}, QKeySequence::Find);
-	entry(edit, tr("&Search the Game..."), this, [this] { showSearch(); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
-	edit->addSeparator();
-	QMenu *keys = edit->addMenu(tr("On the Map"));
-	keys->addAction(tr("Click: select; Ctrl+click: add or take away; Ctrl+drag: select what a box holds; Ctrl+A: all in view"))->setEnabled(false);
-	keys->addAction(tr("Right-click: list everything at and around the pointer, to pick from"))->setEnabled(false);
-	keys->addAction(tr("Drag the selection to move it; Shift+drag: up and down; Alt+drag: without the snap"))->setEnabled(false);
-	keys->addAction(tr("Ctrl+arrows: move along x and y by the snap; Alt+arrows: by 1"))->setEnabled(false);
-	keys->addAction(tr("Page Up/Down: up and down by 8 (Shift or Alt: by 1)"))->setEnabled(false);
-	keys->addAction(tr("Delete: delete; Ctrl+D: copy; F: flip; [ and ]: frame"))->setEnabled(false);
-	keys->addAction(tr("P: place the shape picked in Shapes; I: pick the selected item's shape"))->setEnabled(false);
-	keys->addAction(tr("H: heights; X: see through around the pointer; C: collision boxes; G: glob borders; V: the player's view"))->setEnabled(false);
 
-	QToolBar *bar = addToolBar(tr("Layers"));
+	QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
+	QMenu *mod = menuBar()->addMenu(tr("M&od"));
+	entry(mod, tr("&Check the Mod..."), this, [this] { checkMod(); }, QKeySequence(Qt::CTRL | Qt::Key_K));
+	entry(mod, tr("&What Changed..."), this, [this] { showChanges(); });
+	entry(mod, tr("&Export the Mod..."), this, [this] { askExportMod(); });
+	entry(mod, tr("&Apply a Mod..."), this, [this] { askApplyMod(); });
+	entry(mod, tr("Apply a &Translation..."), this, [this] { applyTranslation(); });
+
+	QMenu *play = menuBar()->addMenu(tr("&Play"));
+	QAction *playAction = entry(play, tr("&Start, or Start Again, with What Was Saved"), this, [this] { testInPort(); }, QKeySequence(Qt::Key_F5));
+	entry(play, tr("&Play from Here"), this, [this] {
+		int x, y, z;
+		if (view_->standingAt(x, y, z))
+			playFrom(view_->mapNumber(), x, y, std::min(z, 249));
+		else
+			statusBar()->showMessage(tr("Select an item, or point at a place on the map: the Avatar is put there."), 8000);
+	}, QKeySequence(Qt::SHIFT | Qt::Key_F5));
+	play->addSeparator();
+	auto check = [&](const QString &text, const QString &setting) {
+		QAction *a = play->addAction(text);
+		a->setCheckable(true);
+		a->setChecked(QSettings().value(setting, true).toBool());
+		connect(a, &QAction::toggled, this, [setting](bool on) { QSettings().setValue(setting, on); });
+		return a;
+	};
+	follow_ = check(tr("&Follow the Avatar"), "live/follow");
+	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+	connect(follow_, &QAction::toggled, this, [this] {
+		followed_ = QPoint(-1, -1);
+		liveMoved();
+	});
+	showState_ = check(tr("Show What &Changed in the Game"), "live/state");
+	live_->wantState(showState_->isChecked());
+	connect(showState_, &QAction::toggled, live_, &LiveLink::wantState);
+	play->addSeparator();
+	entry(play, tr("Open the Running Game's &Last Save"), this, [this] { openLastSave(); });
+
+	entry(play, tr("Choose the Port &Program..."), this, [this] {
+		const QString path = QFileDialog::getOpenFileName(this, tr("The port (Ultima8)"),
+			QSettings().value("portProgram").toString());
+		if (!path.isEmpty())
+			QSettings().setValue("portProgram", path);
+	});
+
+	QToolBar *bar = addToolBar(tr("Tools"));
 	bar->setObjectName("layers");
 	bar->addAction(saveAction);
 	bar->addAction(undo);
 	bar->addAction(redo);
+	playAction->setIconText(tr("Play"));
+	bar->addAction(playAction);
 	bar->addSeparator();
-	QMenu *layers = menuBar()->addMenu(tr("&Layers"));
+	// What the map shows: a button here, and a menu of View.
+	auto *layers = new StayMenu(tr("Sho&w"), this);
+	layers->setToolTipsVisible(true);
 	auto toggle = [&](const QString &text, bool on, const QString &tip) {
 		QAction *a = new QAction(text, this);
 		a->setCheckable(true);
@@ -1272,7 +1480,6 @@ void MainWindow::buildMenus()
 		a->setToolTip(tip);
 		connect(a, &QAction::toggled, this, &MainWindow::applyOptions);
 		layers->addAction(a);
-		bar->addAction(a);
 		return a;
 	};
 	const LayerOptions d;
@@ -1280,7 +1487,6 @@ void MainWindow::buildMenus()
 	globs_ = toggle(tr("Globs"), d.globs, tr("Items that glob eggs stand for (GLOB.FLX): floors and scenery"));
 	nonFixed_ = toggle(tr("Movable"), d.nonFixed, tr("Items from the saved game's NONFIXED.DAT"));
 	npcs_ = toggle(tr("NPCs"), d.npcs, tr("Characters and what they carry"));
-	bar->addSeparator();
 	layers->addSeparator();
 	eggs_ = toggle(tr("Eggs"), true, tr("Eggs and the other shapes only the game's editor shows"));
 	ranges_ = toggle(tr("Egg Ranges"), d.eggRanges, tr("Where each egg hatches"));
@@ -1300,7 +1506,6 @@ void MainWindow::buildMenus()
 		"at the pointer when nothing is selected: the screen in white, and in orange the area the game runs around it, "
 		"where glob eggs are put down and items move (V)"));
 	playerView_->setShortcut(QKeySequence(Qt::Key_V));
-	bar->addSeparator();
 	bar->addWidget(new QLabel(tr(" Roof below ")));
 	roof_ = new QSpinBox;
 	roof_->setRange(0, 255);
@@ -1325,9 +1530,17 @@ void MainWindow::buildMenus()
 	globEditor_->canvas()->setSnap(snap_->currentData().toInt());
 	bar->addWidget(snap_);
 
+	auto *show = new QToolButton;
+	show->setText(tr("Show"));
+	show->setToolTip(tr("What the map shows and how: layers, eggs, boxes, opacity and the X-ray"));
+	show->setMenu(layers);
+	show->setPopupMode(QToolButton::InstantPopup);
+	bar->addSeparator();
+	bar->addWidget(show);
+
 	// A menu of one slider for each layer (fixed, movable, globs, NPCs), as a toolbar button; the
 	// values are kept in the settings under key.
-	auto layerSliders = [this](const QString &title, const QString &button, const QString &tip, QSlider **out,
+	auto layerSliders = [this](const QString &title, const QString &tip, QSlider **out,
 		const QString &key, int initial, const QString &resetText, int resetValue) {
 		auto *menu = new QMenu(title, this);
 		auto *box = new QWidget;
@@ -1351,56 +1564,46 @@ void MainWindow::buildMenus()
 		auto *action = new QWidgetAction(this);
 		action->setDefaultWidget(box);
 		menu->addAction(action);
-		auto *b = new QToolButton;
-		b->setText(button);
-		b->setToolTip(tip);
-		b->setMenu(menu);
-		b->setPopupMode(QToolButton::InstantPopup);
-		return std::make_pair(menu, b);
+		menu->menuAction()->setToolTip(tip);
+		return menu;
 	};
 
 	// How opaque each layer is drawn.
 	layers->addSeparator();
-	auto [opacityMenu, opacityButton] = layerSliders(tr("Layer &Opacity"), tr("Opacity"),
-		tr("How opaque each layer is drawn, to see through walls and roofs"), opacity_, QString(), 100,
-		tr("All Opaque"), 100);
-	layers->addMenu(opacityMenu);
-	bar->addSeparator();
-	bar->addWidget(opacityButton);
+	layers->addMenu(layerSliders(tr("Layer &Opacity"), tr("How opaque each layer is drawn, to see through walls and roofs"),
+		opacity_, QString(), 100, tr("All Opaque"), 100));
 
 	// Seeing through around the pointer.
-	QToolBar *xbar = addToolBar(tr("X-ray"));
-	xbar->setObjectName("xray");
 	xray_ = new QAction(tr("X-ray"), this);
 	xray_->setCheckable(true);
 	xray_->setShortcut(QKeySequence(Qt::Key_X));
 	xray_->setToolTip(tr("See through around the pointer: what is at or above the height is faded (X)"));
 	connect(xray_, &QAction::toggled, this, &MainWindow::applyOptions);
 	layers->addAction(xray_);
-	xbar->addAction(xray_);
-	xbar->addWidget(new QLabel(tr(" above ")));
 	xrayHeight_ = new QSpinBox;
 	xrayHeight_->setRange(0, 255);
 	xrayHeight_->setValue(QSettings().value("xray/height", 24).toInt());
 	xrayHeight_->setToolTip(tr("Items at or above this height are faded inside the circle (a storey is about 40)"));
 	connect(xrayHeight_, &QSpinBox::valueChanged, this, &MainWindow::applyOptions);
-	xbar->addWidget(xrayHeight_);
-	xbar->addWidget(new QLabel(tr(" radius ")));
 	xrayRadius_ = new QSpinBox;
 	xrayRadius_->setRange(16, 1024);
 	xrayRadius_->setSingleStep(16);
 	xrayRadius_->setValue(QSettings().value("xray/radius", 128).toInt());
 	xrayRadius_->setToolTip(tr("The circle's radius, in screen pixels of the map"));
 	connect(xrayRadius_, &QSpinBox::valueChanged, this, &MainWindow::applyOptions);
-	xbar->addWidget(xrayRadius_);
+	auto *circle = new QWidget;
+	auto *circleForm = new QFormLayout(circle);
+	circleForm->addRow(tr("From this height up"), xrayHeight_);
+	circleForm->addRow(tr("Radius"), xrayRadius_);
+	auto *circleAction = new QWidgetAction(this);
+	circleAction->setDefaultWidget(circle);
 	// How much of each layer still shows inside the circle.
-	auto [fadeMenu, fadeButton] = layerSliders(tr("X-ray &Fade"), tr("Fade"),
+	QMenu *fade = layerSliders(tr("X-ray &Settings"),
 		tr("How much of each layer still shows inside the circle, above the height; at the left it is left out"),
 		xrayOpacity_, QStringLiteral("xray/opacity"), 15, tr("All Left Out"), 0);
-	layers->addMenu(fadeMenu);
-	xbar->addWidget(fadeButton);
+	fade->insertAction(fade->actions().first(), circleAction);
+	layers->addMenu(fade);
 
-	QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 	entry(viewMenu, tr("Zoom &In"), this, [this] { view_->zoomBy(1.25); }, QKeySequence::ZoomIn);
 	entry(viewMenu, tr("Zoom &Out"), this, [this] { view_->zoomBy(0.8); }, QKeySequence::ZoomOut);
 	entry(viewMenu, tr("&Actual Size"), this, [this] { view_->setZoom(1); }, QKeySequence(Qt::CTRL | Qt::Key_1));
@@ -1408,36 +1611,32 @@ void MainWindow::buildMenus()
 	viewMenu->addSeparator();
 	entry(viewMenu, tr("Item &Details"), this, [this] {
 		details_->show();
-		details_->raise();
+		toFront(details_);
 	}, QKeySequence(Qt::CTRL | Qt::Key_I));
 	entry(viewMenu, tr("&Reset the Layout"), this, [this] {
-		// The docks back where they start: Maps and Minimap left, Item, then Shapes and Search right.
-		for (QDockWidget *d : findChildren<QDockWidget *>())
-		{
-			d->setFloating(false);
-			d->show();
-		}
-		QDockWidget *maps = findChild<QDockWidget *>("maps"), *mini = findChild<QDockWidget *>("minimap");
-		QDockWidget *shapes = findChild<QDockWidget *>("shapes");
-		addDockWidget(Qt::LeftDockWidgetArea, maps);
-		addDockWidget(Qt::LeftDockWidgetArea, mini);
-		addDockWidget(Qt::RightDockWidgetArea, details_);
-		addDockWidget(Qt::RightDockWidgetArea, shapes);
-		splitDockWidget(details_, shapes, Qt::Horizontal);
-		tabifyDockWidget(shapes, itemsDock_);
-		shapes->raise();
+		tabs_->setCurrentWidget(view_);
+		resetLayout();
 	});
-	entry(viewMenu, tr("&Transitions"), this, [this] { tabs_->setCurrentWidget(graph_); }, QKeySequence(Qt::CTRL | Qt::Key_T));
-	entry(viewMenu, tr("&Game Data"), this, [this] { tabs_->setCurrentWidget(gameData_); }, QKeySequence(Qt::CTRL | Qt::Key_G));
+	viewMenu->addMenu(layers);
+	viewMenu->addSeparator();
+	entry(viewMenu, tr("Map &Links"), this, [this] { tabs_->setCurrentWidget(graph_); }, QKeySequence(Qt::CTRL | Qt::Key_T));
+	entry(viewMenu, tr("S&tatistics"), this, [this] { tabs_->setCurrentWidget(gameData_); }, QKeySequence(Qt::CTRL | Qt::Key_G));
 	entry(viewMenu, tr("&Flags"), this, [this] { tabs_->setCurrentWidget(flags_); }, QKeySequence(Qt::CTRL | Qt::Key_L));
 	entry(viewMenu, tr("&Scenes"), this, [this] { tabs_->setCurrentWidget(scenes_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
 	entry(viewMenu, tr("&Voices"), this, [this] { tabs_->setCurrentWidget(voices_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
 	entry(viewMenu, tr("Fil&ms"), this, [this] { tabs_->setCurrentWidget(films_); }, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
-	entry(viewMenu, tr("Glob &Editor"), this, [this] {
+	entry(viewMenu, tr("Te&xts"), this, [this] { tabs_->setCurrentWidget(texts_); });
+	entry(viewMenu, tr("C&redits and Quotes"), this, [this] { tabs_->setCurrentWidget(rolls_); });
+	entry(viewMenu, tr("Animatio&ns"), this, [this] { tabs_->setCurrentWidget(anims_); });
+	entry(viewMenu, tr("Interface &Pictures"), this, [this] { tabs_->setCurrentWidget(art_); });
+	entry(viewMenu, tr("Colou&rs"), this, [this] { tabs_->setCurrentWidget(colours_); });
+	entry(viewMenu, tr("T&unes"), this, [this] { tabs_->setCurrentWidget(tunes_); });
+	entry(viewMenu, tr("Sound &Effects"), this, [this] { tabs_->setCurrentWidget(effects_); });
+	entry(viewMenu, tr("Open Glo&b"), this, [this] {
 		if (const int egg = selectedGlobEgg(); egg >= 0)
 			editGlob(world_->map(view_->mapNumber()).items[egg].quality);
 		else
-			tabs_->setCurrentWidget(globEditor_);
+			tabs_->setCurrentWidget(globPage_);
 	}, QKeySequence(Qt::CTRL | Qt::Key_E));
 	entry(viewMenu, tr("&Usecode"), this, [this] { tabs_->setCurrentWidget(usecodeView_); }, QKeySequence(Qt::CTRL | Qt::Key_U));
 	viewMenu->addSeparator();
@@ -1452,7 +1651,8 @@ void MainWindow::buildMenus()
 	});
 	viewMenu->addSeparator();
 	for (QDockWidget *d : findChildren<QDockWidget *>())
-		viewMenu->addAction(d->toggleViewAction());
+		if (d != globsDock_)
+			viewMenu->addAction(d->toggleViewAction());
 
 	QMenu *help = menuBar()->addMenu(tr("&Help"));
 	entry(help, tr("&Manual"), this, [this] { showManual(QString()); }, QKeySequence::HelpContents);
@@ -1560,6 +1760,9 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 		else if (!recovered)
 			recovery_.open(dataDir, w->saveSource(), &inUse, true);
 	}
+	saidRunning_ = false;
+	// They show the world that goes.
+	qDeleteAll(findChildren<SpriteEditor *>());
 	const int previous = view_->mapNumber();
 	view_->clear();
 	panel_->showItem(nullptr, -1, -1);
@@ -1586,7 +1789,11 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	usecodeView_->setWorld(world_.get());
 	scenes_->reload();
 	voices_->reload();
-	films_->setGame(world_->dataDir());
+	films_->setGame(world_.get());
+	tunes_->setWorld(world_.get());
+	for (FileView *v : fileViews())
+		v->setWorld(world_.get());
+	effects_->setWorld(world_.get());
 	gameData_->reload();
 	flags_->reload();
 	if (!world_->notes().isEmpty())
@@ -2182,11 +2389,29 @@ void MainWindow::showDetails(int map, int item)
 {
 	panel_->showItem(world_.get(), map, item);
 	details_->show();
-	details_->raise();
+	toFront(details_);
+}
+
+// A number or a name typed and not followed by Enter counts: leaving the field takes it in.
+void MainWindow::takeInField()
+{
+	QPointer<QWidget> field = focusWidget();
+	if (QWidget *w = QApplication::focusWidget(); w && w->window()->parentWidget() && isAncestorOf(w->window()))
+		field = w;
+	if (!field)
+		return;
+	if (auto *spin = qobject_cast<QAbstractSpinBox *>(field.data()))
+		spin->interpretText();
+	else if (!qobject_cast<QLineEdit *>(field.data()) && !qobject_cast<QAbstractItemView *>(field->parentWidget() ? field->parentWidget()->parentWidget() : nullptr))
+		return;
+	field->clearFocus();
+	if (field && field->isVisible() && !qobject_cast<QAbstractItemView *>(field->parentWidget() ? field->parentWidget()->parentWidget() : nullptr))
+		field->setFocus();
 }
 
 bool MainWindow::finishTyping(const QString &what)
 {
+	takeInField();
 	if (world_ && usecodeView_->sourceChanged() && !usecodeView_->source()->apply())
 	{
 		tabs_->setCurrentWidget(usecodeView_);
@@ -2214,6 +2439,19 @@ bool MainWindow::save()
 	}
 	const QStringList files = world_->pendingFiles();
 	QString error;
+	// Its scripts that were running go on at the places they had, which are elsewhere in changed code.
+	if (world_->usecodeDirty() && world_->gameInProgress() && !saidRunning_)
+	{
+		QMessageBox box(QMessageBox::Warning, tr("U8 Editor"), tr("The open saved game was made while playing, and scripts were changed.\n\n"
+			"A script that was running when the game was saved goes on in the middle of the changed one, and can do anything. "
+			"Try changed scripts in a new game, or in a game saved where nothing was going on."), QMessageBox::Cancel, this);
+		QPushButton *on = box.addButton(tr("&Save"), QMessageBox::AcceptRole);
+		box.setDefaultButton(on);
+		box.exec();
+		if (box.clickedButton() != on)
+			return false;
+		saidRunning_ = true;
+	}
 	QApplication::setOverrideCursor(Qt::WaitCursor);
 	bool ok = world_->save(&error);
 	QApplication::restoreOverrideCursor();
@@ -2471,8 +2709,288 @@ void MainWindow::chooseDataDir()
 	QString dir = QFileDialog::getExistingDirectory(this, tr("The Ultima 8 folder (with STATIC and USECODE)"), start);
 	if (dir.isEmpty())
 		return;
+	dir = offerCopy(dir);
 	QString error;
 	if (!loadWorld(dir, QString(), &error))
+		QMessageBox::warning(this, tr("U8 Editor"), error);
+}
+
+// Asks where to, and copies; the copy's folder, or empty when nothing was made.
+static QString copyGame(QWidget *parent, const QString &from)
+{
+	const QString to = QFileDialog::getSaveFileName(parent, MainWindow::tr("A new folder for the working copy"),
+		WorkCopy::suggestion(from), QString(), nullptr, QFileDialog::ShowDirsOnly | QFileDialog::DontConfirmOverwrite);
+	if (to.isEmpty())
+		return QString();
+	QProgressDialog wait(MainWindow::tr("Copying the game..."), MainWindow::tr("Stop"), 0, 1000, parent);
+	wait.setWindowModality(Qt::WindowModal);
+	QString error;
+	const bool ok = WorkCopy::make(from, to, [&](qint64 done, qint64 total) {
+		wait.setValue(total ? int(done * 1000 / total) : 1000);
+		return !wait.wasCanceled();
+	}, &error);
+	wait.reset();
+	if (!ok)
+		QMessageBox::warning(parent, MainWindow::tr("U8 Editor"), error);
+	return ok ? to : QString();
+}
+
+QString MainWindow::offerCopy(const QString &dir)
+{
+	QSettings s;
+	QStringList known = s.value("folders").toStringList();
+	const QString path = QDir(dir).absolutePath();
+	// One with originals kept in it has been worked in before.
+	const QString last = s.value("dataDir").toString();
+	bool worked = known.contains(path) || (!last.isEmpty() && path == QDir(last).absolutePath());
+	for (const char *name : {"STATIC", "USECODE"})
+		worked = worked || !QDir(World::filePath(path, name)).entryList({"*.orig"}, QDir::Files).isEmpty();
+	QString open = dir;
+	while (!worked && open == dir && QFileInfo::exists(World::filePath(path, "STATIC/FIXED.DAT")))
+	{
+		QMessageBox ask(QMessageBox::Question, tr("U8 Editor"), tr("Work in a copy of the game?"), QMessageBox::NoButton, this);
+		ask.setInformativeText(tr("Saving changes the files of the folder that is open. With a working copy, %1 stays as it is.").arg(path));
+		QPushButton *copy = ask.addButton(tr("Make a Working Copy..."), QMessageBox::AcceptRole);
+		ask.addButton(tr("Open This Folder"), QMessageBox::RejectRole);
+		ask.setDefaultButton(copy);
+		ask.exec();
+		if (ask.clickedButton() != copy)
+			break;
+		// Without a copy after all it asks again: the game itself is not opened unasked.
+		if (const QString to = copyGame(this, path); !to.isEmpty())
+			open = to;
+	}
+	known << QDir(open).absolutePath();
+	known.removeDuplicates();
+	s.setValue("folders", known);
+	return open;
+}
+
+// A new game begins at the selected item, or where the pointer is.
+void MainWindow::askStartHere()
+{
+	int x, y, z;
+	if (!world_ || !view_->standingAt(x, y, z))
+	{
+		statusBar()->showMessage(tr("Select an item to stand on, or point at a place on the map: the game begins there."), 8000);
+		return;
+	}
+	const Adventure::Start was = Adventure::start(*world_);
+	const int map = view_->mapNumber();
+	const QString told = was.valid() ? tr("Now it begins at %1, %2, %3 on %4.").arg(was.x).arg(was.y).arg(was.z).arg(Names::mapLabel(was.map))
+		: tr("The original's opening, with Devon at the docks, is not played then: this rewrites the script FIRST that begins it.");
+	if (QMessageBox::question(this, tr("Start the Game Here"), tr("Begin every new game at %1, %2, %3 on %4?\n\n%5").arg(x).arg(y).arg(z)
+		.arg(Names::mapLabel(map), told)) != QMessageBox::Yes)
+		return;
+	if (editor_->startHere(map, x, y, std::min(z, 249)))
+		statusBar()->showMessage(tr("New games begin here once saved. F5 tries it."), 8000);
+}
+
+// Who, then a click on the map for where.
+void MainWindow::askCharacter()
+{
+	if (!world_ || view_->mapNumber() < 0)
+		return;
+	QDialog d(this);
+	d.setWindowTitle(tr("Add a Character"));
+	auto *form = new QFormLayout(&d);
+	auto *name = new QLineEdit;
+	name->setPlaceholderText(tr("what looking at them says"));
+	auto *look = new QComboBox;
+	look->setIconSize(QSize(48, 48));
+	// Those the game has people of, and the one picked in Shapes when it can be one.
+	QMap<int, QString> shapes;
+	for (int m : world_->mapNumbers())
+		for (const MapItem &it : world_->map(m).items)
+			if (it.source == MapItem::Npc && it.parent < 0 && !it.deleted && !shapes.contains(it.shape))
+				shapes.insert(it.shape, tr("as %1").arg(Names::itemName(*world_, m, it)));
+	for (const MonsterStats &m : world_->exeTables().monsters)
+		if (m.shape && !shapes.contains(m.shape))
+			shapes.insert(m.shape, world_->usecode().className(m.shape).toLower());
+	if (const int s = shapes_->shape(); s >= 0 && !shapes.contains(s) && !world_->animations(s).isEmpty())
+		shapes.insert(s, world_->usecode().className(s).toLower());
+	for (auto s = shapes.cbegin(); s != shapes.cend(); ++s)
+	{
+		const Frame *f = world_->shapes().frame(s.key(), 0);
+		look->addItem(f ? QIcon(QPixmap::fromImage(f->image)) : QIcon(), tr("%1 (shape %2)").arg(s.value()).arg(s.key()), s.key());
+	}
+	look->setCurrentIndex(std::max(0, look->findData(shapes_->shape())));
+	auto *note = new QLabel(tr("They get statistics like a townsman's, or the monster's, and a script of their own that says the "
+		"name; Map > Conversation or the Usecode tab give them more to say. Then click on the map for where they stand."));
+	note->setWordWrap(true);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	buttons->button(QDialogButtonBox::Ok)->setText(tr("Place"));
+	form->addRow(tr("Name"), name);
+	form->addRow(tr("Looks like"), look);
+	form->addRow(note);
+	form->addRow(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+	if (d.exec() != QDialog::Accepted || look->currentIndex() < 0)
+		return;
+	const int shape = look->currentData().toInt();
+	const QString who = name->text();
+	tabs_->setCurrentWidget(view_);
+	view_->startPlacing(shape, 0);
+	picked_ = [this, shape, who](const MapItem &at) {
+		const int item = editor_->addCharacter(view_->mapNumber(), at.x, at.y, at.z, shape, who);
+		if (item >= 0)
+			goToItem(view_->mapNumber(), item, true);
+	};
+}
+
+QVector<FileView *> MainWindow::fileViews() const { return {texts_, rolls_, anims_, art_, colours_}; }
+
+// Another one like the selected character, beside them.
+void MainWindow::copyCharacter()
+{
+	const int map = view_->mapNumber(), item = view_->selected();
+	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc || world_->map(map).items[item].parent >= 0
+		|| world_->map(map).items[item].record < World::FirstNpc)
+	{
+		statusBar()->showMessage(tr("Select a character on the map first, and not the Avatar."), 8000);
+		return;
+	}
+	if (!finishTyping(tr("The character was not copied.")))
+		return;
+	bool ok = false;
+	const QString name = QInputDialog::getText(this, tr("Copy a Character"),
+		tr("%1's looks, statistics and things, for someone new, whose script says only their name:").arg(Names::itemName(*world_, map, world_->map(map).items[item])),
+		QLineEdit::Normal, QString(), &ok);
+	if (!ok)
+		return;
+	if (const int added = editor_->copyCharacter(map, item, std::max(64, view_->snap()), 0, name); added >= 0)
+		goToItem(map, added, true);
+}
+
+// The Avatar's name and progress (AVATAR.DAT); the statistics themselves are in the Item panel.
+void MainWindow::editAvatar()
+{
+	if (!world_)
+		return;
+	QByteArray data = world_->avatarData();
+	if (data.size() != World::AvatarBytes)
+	{
+		QMessageBox::information(this, tr("The Avatar"), tr("The saved game has no AVATAR.DAT."));
+		return;
+	}
+	QDialog d(this);
+	d.setWindowTitle(tr("The Avatar"));
+	auto *form = new QFormLayout(&d);
+	auto *name = new QLineEdit(Language::fromCp437(QByteArray(data.constData() + World::AvatarName, qstrnlen(data.constData() + World::AvatarName, World::AvatarNameBytes))));
+	name->setMaxLength(World::AvatarNameBytes - 1);
+	name->setEnabled(!world_->startsNewGames());
+	form->addRow(tr("Name"), name);
+	QSpinBox *points[3];
+	const QString what[] = {tr("Strength"), tr("Intelligence"), tr("Dexterity")};
+	for (int i = 0; i < 3; i++)
+	{
+		points[i] = new QSpinBox;
+		points[i]->setRange(0, World::PointsForOneMore - 1);
+		points[i]->setValue(read16(data.constData() + i * 2));
+		points[i]->setSuffix(tr(" of %1").arg(int(World::PointsForOneMore)));
+		form->addRow(tr("%1, to the next").arg(what[i]), points[i]);
+	}
+	auto *note = new QLabel((world_->startsNewGames() ? tr("New games begin from this saved game, and the player gives the name then. ") : QString())
+		+ tr("Using a statistic counts towards one more of it. The statistics themselves are in the Item panel, with the Avatar selected."));
+	note->setWordWrap(true);
+	form->addRow(note);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	form->addRow(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+	if (d.exec() != QDialog::Accepted)
+		return;
+	for (int i = 0; i < 3; i++)
+	{
+		data[i * 2] = char(points[i]->value() & 0xff);
+		data[i * 2 + 1] = char(points[i]->value() >> 8);
+	}
+	if (name->isEnabled() && name->isModified())
+	{
+		QString error;
+		const QByteArray said = Language::encode(name->text().trimmed(), Scenes::knownLetters(), false, &error);
+		if (!error.isEmpty() || said.size() >= World::AvatarNameBytes)
+		{
+			QMessageBox::warning(this, tr("The Avatar"), error.isEmpty() ? tr("The name is too long.") : error);
+			return;
+		}
+		data.replace(World::AvatarName, World::AvatarNameBytes, said.leftJustified(World::AvatarNameBytes, '\0'));
+	}
+	editor_->editAvatar(data);
+}
+
+// The selected character's conversation, as a form.
+void MainWindow::editTalk()
+{
+	const int map = view_->mapNumber(), item = view_->selected();
+	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc || world_->map(map).items[item].parent >= 0
+		|| world_->map(map).items[item].record < World::FirstNpc)
+	{
+		statusBar()->showMessage(tr("Select a character on the map first, and not the Avatar."), 8000);
+		return;
+	}
+	const MapItem it = world_->map(map).items[item];
+	const int classId = world_->classOf(it);
+	const QString who = Names::itemName(*world_, map, it);
+	if (!finishTyping(tr("The conversation was not opened.")))
+		return;
+	if (!world_->usecode().hasClass(classId))
+	{
+		QMessageBox::information(this, tr("Conversation"), tr("%1 has no script yet. Make one with Usecode in the Item panel first.").arg(who));
+		return;
+	}
+	Talk talk;
+	if (!Talk::read(world_->usecode(), classId, &talk) && Talk::there(world_->usecode(), classId)
+		&& QMessageBox::warning(this, tr("Conversation"), tr("%1 has a conversation written as a script, which this form cannot show. "
+			"Write a new one in its place?").arg(who), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+		return;
+	TalkDialog d(*world_, who, talk, this);
+	if (d.exec() != QDialog::Accepted)
+		return;
+	QByteArray file;
+	UcNotes notes;
+	QString why;
+	if (!d.talk().write(world_->usecode(), world_->ucNotes(), classId, &file, &notes, &why))
+		QMessageBox::warning(this, tr("Conversation"), why);
+	else
+		editor_->editUsecode(classId, file, notes, tr("Change what %1 says").arg(who));
+}
+
+void MainWindow::takeCharacterAway()
+{
+	const int map = view_->mapNumber(), item = view_->selected();
+	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc)
+	{
+		statusBar()->showMessage(tr("Select a character on the map first."), 8000);
+		return;
+	}
+	if (editor_->removeCharacter(map, item))
+		panel_->showItem(world_.get(), map, -1);
+}
+
+void MainWindow::askEmptyWorld()
+{
+	if (!world_)
+		return;
+	if (QMessageBox::warning(this, tr("Empty the World"), tr("Take everything off every map, and every character but the Avatar?\n\n"
+		"What stays: the Avatar, the egg that begins the game, the shapes, globs, scripts and sounds. A new game then begins where the "
+		"Avatar stands, unless Start the Game Here chose a place. It is one step to undo, and nothing is written before you save."),
+		QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+		editor_->emptyWorld();
+}
+
+void MainWindow::askWorkingCopy()
+{
+	if (!world_ || !askToSave(tr("making the copy")))
+		return;
+	const QString to = copyGame(this, world_->dataDir());
+	if (to.isEmpty())
+		return;
+	QSettings s;
+	s.setValue("folders", s.value("folders").toStringList() << to);
+	QString error;
+	if (!loadWorld(to, QString(), &error))
 		QMessageBox::warning(this, tr("U8 Editor"), error);
 }
 

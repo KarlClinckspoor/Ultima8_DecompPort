@@ -1,4 +1,4 @@
-// The Glob Editor tab: what a glob egg puts down (a record of GLOB.FLX), drawn in its 512-unit
+// The Globs tab: what a glob egg puts down (a record of GLOB.FLX), drawn in its 512-unit
 // region, to change item by item; and new globs. Each change is one step to undo.
 #pragma once
 
@@ -99,7 +99,7 @@ public:
 
 signals:
 	void placeRequested(int glob);
-	void pickRequested();
+	void opened(int glob);
 	void copyForEggRequested();
 	void status(const QString &text);
 

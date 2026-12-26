@@ -7,7 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QSaveFile>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 
@@ -220,6 +220,7 @@ bool World::startMap(int m)
 QSet<int> World::animations(int shape) const
 {
 	QSet<int> out;
+	const QByteArray animFile_ = media_.value(QStringLiteral("STATIC/ANIM.DAT"));
 	auto at = [&](qint64 o) { return o >= 0 && o + 4 <= animFile_.size() ? read32(animFile_.constData() + o) : 0; };
 	if (const uint32_t header = at(qint64(shape) * 4))
 		for (int a = 0; a < 64; a++)
@@ -248,10 +249,12 @@ QHash<QString, QByteArray> World::originals(const QString &dataDir, const QStrin
 		paths << findEntry(statics, QString::fromLatin1(name));
 	for (const char *name : {"EUSECODE.FLX", "FUSECODE.FLX", "GUSECODE.FLX"})
 		paths << findEntry(usecode, QString::fromLatin1(name));
+	for (const QString &path : mediaPaths())
+		paths << filePath(dataDir, path);
 	QHash<QString, QByteArray> out;
 	if (!savePath.isEmpty() && QFileInfo(savePath).isDir())
 	{
-		for (const char *name : {"NONFIXED.DAT", "ITEMCACH.DAT", "NPCDATA.DAT", "FLAG.DAT"})
+		for (const char *name : {"NONFIXED.DAT", "ITEMCACH.DAT", "NPCDATA.DAT", "FLAG.DAT", "AVATAR.DAT"})
 			paths << findEntry(savePath, QString::fromLatin1(name));
 	}
 	else
@@ -321,7 +324,6 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 			.arg(namesPath(), why);
 	}
 	gameNamesSaved_ = *gameNames_;
-	animFile_ = readAll(findEntry(staticDir_, "ANIM.DAT"));
 	if (!globs_.load(findEntry(staticDir_, "GLOB.FLX"), error))
 		return false;
 	soundDir_ = findEntry(dataDir, "SOUND");
@@ -340,6 +342,11 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 					voices_.insert(name, bytes);
 	}
 	voicesSaved_ = voices_;
+	media_.clear();
+	for (const QString &path : mediaPaths())
+		if (const QByteArray bytes = readAll(filePath(dataDir, path)); !bytes.isEmpty())
+			media_.insert(path, bytes);
+	mediaSaved_ = media_;
 	Flex fixed;
 	fixedFile_ = readAll(findEntry(staticDir_, "FIXED.DAT"));
 	if (!fixed.setData(fixedFile_, "FIXED.DAT", error))
@@ -360,6 +367,7 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 		itemCache = readAll(findEntry(source, "ITEMCACH.DAT"));
 		npcData = readAll(findEntry(source, "NPCDATA.DAT"));
 		flags_ = readAll(findEntry(source, "FLAG.DAT"));
+		avatar_ = readAll(findEntry(source, "AVATAR.DAT"));
 	}
 	else if (!source.isEmpty())
 	{
@@ -371,10 +379,12 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 		itemCache = save.file("ITEMCACH.DAT");
 		npcData = save.file("NPCDATA.DAT");
 		flags_ = save.file("FLAG.DAT");
+		avatar_ = save.file("AVATAR.DAT");
 	}
 	flagsInSave_ = !flags_.isEmpty();
 	flags_ = flags_.leftJustified(FlagFileSize, '\0', true);	// GlobalFlag::load clears the rest
 	flagsDirty_ = false;
+	avatarSaved_ = avatar_;
 	Flex nonFixed;
 	if (!nonFixedFile_.isEmpty())
 	{
@@ -409,7 +419,10 @@ bool World::loadFiles(const QString &dataDir, const QString &savePath, QString *
 			loadRecords(map, nonFixed, m, MapItem::NonFixed);
 		const size_t original = map.items.size();
 		for (size_t e = 0; e < original; e++)
-			expandGlob(map, int(e));
+			if (shapes_.type(map.items[e].shape).family == FamilyGlobEgg)
+				expandGlob(map, int(e));
+		if (m == cachedMap)
+			matchSlots(map);
 	}
 	loadNpcs(nonFixed);
 	for (MapData &m : maps_)
@@ -482,6 +495,7 @@ void World::loadFromCache(MapData &map)
 		MapItem it = cache_.slot(slot);
 		it.source = MapItem::NonFixed;
 		it.record = slot;
+		it.slot = slot;
 		it.parent = parent;
 		map.items.push_back(it);
 		const int at = int(map.items.size()) - 1;
@@ -499,6 +513,231 @@ void World::loadFromCache(MapData &map)
 					continue;
 				addTree(r, -1);
 			}
+}
+
+// An item as it is on the ground or in what holds it, whatever the running game keeps in its status.
+static bool sameThere(const MapItem &a, const MapItem &b, bool holder)
+{
+	const uint16_t own = FlagInDisplayList | FlagContained | FlagInNpcList | FlagGumpOpen | FlagEthereal | FlagFastArea | FlagHasGump;
+	return (a.contained() || b.contained() || a.x == b.x) && a.y == b.y && a.z == b.z && a.shape == b.shape && a.frame == b.frame
+		&& ((a.flags ^ b.flags) & ~own) == 0 && (holder || a.quality == b.quality) && a.npcNum == b.npcNum && a.mapNum == b.mapNum;
+}
+
+void World::matchSlots(MapData &map)
+{
+	QMultiHash<quint64, int> there;		// by place and shape
+	auto key = [](const MapItem &i) { return quint64(i.x) << 40 | quint64(i.y) << 24 | quint64(i.z) << 16 | i.shape; };
+	for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+		for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+			for (int r : cache_.chain(rx, ry))
+				if (const MapItem it = cache_.slot(r); r >= MaxNpcs && !(it.flags & FlagDisposable))
+					there.insert(key(it), r);
+	std::function<void(int)> inside = [&](int i) {
+		std::vector<int> held = cache_.contents(map.items[i].slot, shapes_);
+		for (int c : map.items[i].contents)
+			for (size_t k = 0; k < held.size(); k++)
+				if (const MapItem it = cache_.slot(held[k]); it.shape == map.items[c].shape && it.y == map.items[c].y)
+				{
+					map.items[c].slot = held[k];
+					held.erase(held.begin() + long(k));
+					inside(c);
+					break;
+				}
+	};
+	// First the ones that are just as in the file, then the ones the game has changed since (a door open).
+	for (const bool exact : {true, false})
+		for (size_t i = 0; i < map.items.size(); i++)
+		{
+			MapItem &it = map.items[i];
+			if (it.source != MapItem::Fixed || it.parent >= 0 || it.slot)
+				continue;
+			for (auto r = there.find(key(it)); r != there.end() && r.key() == key(it); ++r)
+				if (!exact || sameThere(cache_.slot(*r), it, holds(it)))
+				{
+					it.slot = *r;
+					there.erase(r);
+					inside(int(i));
+					break;
+				}
+		}
+}
+
+QByteArray World::inSaveFile(const char *name) const
+{
+	if (saveIsDir_)
+		return readAll(findEntry(saveSource_, QString::fromLatin1(name)));
+	for (const auto &f : saveFiles_)
+		if (f.first.compare(QLatin1String(name), Qt::CaseInsensitive) == 0)
+			return f.second;
+	return {};
+}
+
+bool World::gameInProgress() const
+{
+	return !inSaveFile("KERNEL.DAT").isEmpty() || !inSaveFile("GUMPS.DAT").isEmpty();
+}
+
+bool World::changeInPlace(int m, Prepared *out, QString *error) const
+{
+	const MapData &d = maps_[m];
+	ItemCacheFile &cache = out->cache;
+	// KERNEL.DAT's record 4 has a bit for each item a process is about (Kernel::quickRefProcessArray).
+	Flex kernel;
+	kernel.setData(inSaveFile("KERNEL.DAT"), "KERNEL.DAT", nullptr);
+	const QByteArray refs = kernel.count() > 4 ? kernel.record(4) : QByteArray();
+	auto busy = [&](int r) {
+		return (r / 8 < refs.size() && (uint8_t(refs[r / 8]) >> (r & 7) & 1)) || (cache.slot(r).flags & (FlagGumpOpen | FlagHasGump));
+	};
+	auto refuse = [&](const QString &why) {
+		if (error)
+			*error = why;
+		return false;
+	};
+	Flex file;
+	file.setData(fixedFile_, "FIXED.DAT", nullptr);
+	const QByteArray before = file.record(m);
+	auto slotOf = [&](int i) { return out->cacheSlots.value(i, d.items[i].slot); };
+	auto isEgg = [&](const MapItem &i) { return !i.contained() && shapes_.type(i.shape).family == FamilyGlobEgg; };
+	QVector<MapItem> gone, come;		// glob eggs
+
+	// What was deleted, what it held first.
+	QVector<int> dead;
+	for (size_t i = 0; i < d.items.size(); i++)
+		if (const MapItem &it = d.items[i]; it.deleted && it.slot > 0 && (it.source == MapItem::Fixed || it.source == MapItem::NonFixed))
+			dead << int(i);
+	for (int i : dead)
+	{
+		const int r = d.items[i].slot;
+		if (busy(r))
+			return refuse(QStringLiteral("%1 was deleted from map %2, and the open saved game has a script running on it or its window open, "
+				"so the game would go on with an item that is gone. Undo that, or make the change in another saved game.")
+				.arg(itemName(m, d.items[i])).arg(m));
+		if (isEgg(cache.slot(r)))
+			gone << cache.slot(r);
+	}
+	for (int i : dead)
+	{
+		const int r = d.items[i].slot;
+		// What the game put in it since is not in the editor's list when the container is a fixed one.
+		for (int c : cache.contents(r, shapes_))
+			if (std::none_of(dead.cbegin(), dead.cend(), [&](int k) { return d.items[k].slot == c; }))
+			{
+				cache.detach(c);
+				cache.releaseSlot(c);
+			}
+	}
+	for (int i : dead)
+		cache.detach(d.items[i].slot);
+	for (int i : dead)
+	{
+		cache.releaseSlot(d.items[i].slot);
+		out->cacheSlots.insert(i, 0);
+	}
+
+	bool room = true;
+	std::function<void(int, int)> put = [&](int i, int holder) {
+		MapItem it = d.items[i];
+		int r = slotOf(i);
+		const int family = shapes_.type(it.shape).family;
+		if ((family == FamilyQuantity || family == FamilyReagent) && it.quality == 0)
+			it.quality = 1;
+		it.flags = holder ? it.flags | FlagContained : it.flags & ~FlagContained;
+		bool changed = true;
+		if (it.source == MapItem::Fixed && it.record >= 0 && (it.record + 1) * RecordBytes <= before.size())
+		{
+			MapItem was = readRecord(before.constData() + it.record * RecordBytes);
+			if ((family == FamilyQuantity || family == FamilyReagent) && was.quality == 0)
+				was.quality = 1;
+			changed = !sameThere(was, it, holds(it)) || was.contained() != it.contained();
+			// One the game took away itself stays away.
+			if (!changed && !r)
+				return;
+		}
+		else if (r)
+			changed = !sameThere(cache.slot(r), it, holds(it));
+		const bool fresh = !r;
+		if (fresh && !(r = cache.takeSlot()))
+		{
+			room = false;
+			return;
+		}
+		if (fresh)
+			out->cacheSlots.insert(i, r);
+		const MapItem old = cache.slot(r);
+		const bool elsewhere = fresh || old.contained() != (holder > 0) || (holder ? old.x != holder : changed && (old.x >> 9 != it.x >> 9 || old.y >> 9 != it.y >> 9));
+		if (!fresh && changed && isEgg(old))
+			gone << old;
+		if (elsewhere && !fresh)
+			cache.detach(r);
+		if (changed || fresh)
+			cache.setSlot(r, it, holds(it));
+		if (elsewhere)
+		{
+			if (holder)
+				cache.attachTo(r, holder);
+			else
+				cache.attach(r);
+		}
+		if (changed && isEgg(it))
+			come << it;
+		for (int c : it.contents)
+			if (!d.items[c].deleted)
+				put(c, r);
+	};
+	for (size_t i = 0; i < d.items.size() && room; i++)
+		if (const MapItem &it = d.items[i]; !it.deleted && it.parent < 0 && (it.source == MapItem::Fixed || it.source == MapItem::NonFixed))
+			put(int(i), 0);
+
+	// The globs of eggs in the regions the game had loaded are on the ground already.
+	for (const MapItem &egg : gone)
+		for (const MapItem &g : globItems(egg.quality, egg))
+			for (int r : cache.chain(g.x >> 9, g.y >> 9))
+				if (const MapItem is = cache.slot(r); r >= MaxNpcs && (is.flags & FlagDisposable) && is.x == g.x && is.y == g.y && is.z == g.z
+					&& is.shape == g.shape && !busy(r))
+				{
+					cache.detach(r);
+					cache.releaseSlot(r);
+					break;
+				}
+	for (const MapItem &egg : come)
+		if (cache.regionLoaded(egg.x >> 9, egg.y >> 9))
+			for (const MapItem &g : globItems(egg.quality, egg))
+			{
+				const int r = cache.takeSlot();
+				if (!r)
+				{
+					room = false;
+					break;
+				}
+				cache.setSlot(r, g, false);
+				cache.attach(r);
+			}
+	if (!room)
+		return refuse(QStringLiteral("The saved game has no room for more items on map %1, which it was saved on.").arg(m));
+
+	// The characters: in the list of the region they stand in, or in their own when they are on another map.
+	for (int n = 1; n < MaxNpcs; n++)
+	{
+		if (cache.slotFree(n))
+			continue;
+		const MapItem is = cache.slot(n), was = cache_.slot(n);
+		const bool here = is.mapNum == m && !is.contained() && is.z < ZGone;
+		const bool listed = cache_.regionOf(n) >= 0;
+		if (here == listed && (!here || (is.x >> 9 == was.x >> 9 && is.y >> 9 == was.y >> 9)))
+			continue;
+		if (listed)
+		{
+			// It is still in the list of where it stood.
+			cache.setSlot(n, was, true);
+			cache.detach(n);
+			cache.setSlot(n, is, true);
+		}
+		if (here)
+			cache.attach(n);
+		else
+			cache.toNpcList(n);
+	}
+	return true;
 }
 
 // A glob egg stands for a glob: a group of items placed relative to the 512 unit region the egg
@@ -768,6 +1007,15 @@ void World::findTransitions() const
 
 // ---- Changing it ----
 
+QString World::cannotBe(int m, const MapItem &item) const
+{
+	if (m <= 0)
+		return QStringLiteral("Map 0 is where the saved game keeps the characters: nothing else can stand there.");
+	if (item.npcNum == 0xff)
+		return QStringLiteral("The game throws away an item whose npcNum is 255 (for an egg: X range and Y range both 15).");
+	return QString();
+}
+
 QString World::readOnlyReason(int m, int item) const
 {
 	const MapData &d = map(m);
@@ -776,7 +1024,7 @@ QString World::readOnlyReason(int m, int item) const
 	const MapItem &it = d.items[item];
 	if (it.source == MapItem::Glob)
 		return QStringLiteral("This item is part of glob %1, which its glob egg places. Edit the Glob changes "
-			"it everywhere it is used; or change or move the egg, or break it apart (Edit > Break Apart the Glob Egg) to edit its items one by one.")
+			"it everywhere it is used; or change or move the egg, or break it apart (Map > Break Apart the Glob Egg) to edit its items one by one.")
 			.arg(it.parent >= 0 ? d.items[it.parent].quality : -1);
 	if (it.source == MapItem::Npc && !cache_.valid())
 		return QStringLiteral("NPCs can only be changed in a saved game that has ITEMCACH.DAT.");
@@ -832,6 +1080,7 @@ void World::setItem(int m, int item, const MapItem &fields)
 		{
 			std::function<void(int)> move = [&](int i) {
 				d.items[i].source = want;
+				d.items[i].record = -1;
 				for (int c : d.items[i].contents)
 					move(c);
 			};
@@ -871,6 +1120,7 @@ int World::moveNpc(int from, int item, int to, QHash<int, int> *there, QHash<int
 		b.items[there->value(i)] = it;
 		// What stays behind is no slot of the cache any more.
 		old.deleted = true;
+		old.slot = 0;
 		old.deletedWith = -1;
 		old.record = 0;
 	}
@@ -892,6 +1142,7 @@ int World::addItem(int m, MapItem item, int parent)
 	item.contents.clear();
 	item.parent = parent;
 	item.record = -1;
+	item.slot = 0;
 	if (parent >= 0)
 	{
 		item.source = d.items[parent].source;
@@ -912,6 +1163,118 @@ int World::addItem(int m, MapItem item, int parent)
 	expandGlob(d, at);
 	d.recount();
 	return at;
+}
+
+bool World::findNpc(int n, int *m, int *item) const
+{
+	for (const MapData &d : maps_)
+		for (size_t i = 0; i < d.items.size(); i++)
+			if (const MapItem &it = d.items[i]; !it.deleted && it.source == MapItem::Npc && it.parent < 0 && it.record == n)
+			{
+				*m = d.number;
+				*item = int(i);
+				return true;
+			}
+	return false;
+}
+
+int World::freeNpc() const
+{
+	int m, i;
+	if (cache_.valid() && npcData_.valid())
+		for (int n = FirstNpc; n <= LastNpc; n++)
+			// One taken away here is free although the file still has them; but some are there and on no map.
+			if (!findNpc(n, &m, &i) && (cache_.slotFree(n) || npcsDirty_.contains(n)))
+				return n;
+	return -1;
+}
+
+int World::freeNpcWithClass() const
+{
+	int m, i;
+	if (cache_.valid() && npcData_.valid())
+		for (int n = FirstNpc; n <= LastNpc; n++)
+			if (!findNpc(n, &m, &i) && (cache_.slotFree(n) || npcsDirty_.contains(n)) && !usecode_.hasClass(NpcClassBase + n))
+				return n;
+	return -1;
+}
+
+int World::addNpc(int m, MapItem item, int n)
+{
+	MapData &d = maps_[m];
+	item.deleted = false;
+	item.contents.clear();
+	item.parent = -1;
+	item.source = MapItem::Npc;
+	item.record = n;
+	item.slot = 0;
+	item.quality = 0;
+	item.npcNum = uint8_t(n);
+	item.mapNum = uint8_t(m);
+	item.flags &= ~(FlagContained | FlagFastOnly | FlagDisposable);
+	const int at = int(d.items.size());
+	d.items.push_back(item);
+	markDirty(m, at);
+	if (d.fromCache)
+		nonFixedDirty_.insert(m);
+	d.recount();
+	return at;
+}
+
+void World::setNpcGone(int m, int item, int n, bool gone)
+{
+	MapData &d = maps_[m];
+	d.items[item].record = n;	// a save may have taken it from one who was gone
+	setDeleted(m, item, gone);
+	if (d.fromCache)
+		nonFixedDirty_.insert(m);
+}
+
+QVector<int> World::clearMap(int m, int keep)
+{
+	MapData &d = maps_[m];
+	QVector<int> gone;
+	for (size_t i = 0; i < d.items.size(); i++)
+	{
+		MapItem &it = d.items[i];
+		if (it.deleted || it.source == MapItem::Npc || (keep >= 0 && d.root(int(i)) == keep))
+			continue;
+		(it.source == MapItem::Fixed ? fixedDirty_ : nonFixedDirty_).insert(m);
+		gone << int(i);
+	}
+	for (int i : gone)
+		d.items[i].deleted = true;
+	if (!gone.isEmpty() && d.fromCache)
+		nonFixedDirty_.insert(m);
+	transitionsStale_ = true;
+	d.recount();
+	return gone;
+}
+
+void World::unclearMap(int m, const QVector<int> &gone)
+{
+	MapData &d = maps_[m];
+	for (int i : gone)
+	{
+		d.items[i].deleted = false;
+		(d.items[i].source == MapItem::Fixed ? fixedDirty_ : nonFixedDirty_).insert(m);
+	}
+	if (d.fromCache)
+		nonFixedDirty_.insert(m);
+	transitionsStale_ = true;
+	d.recount();
+}
+
+void World::setNpcRecord(int n, const QByteArray &record)
+{
+	npcData_.setRecord(n, record);
+	npcDataDirty_ = true;
+}
+
+bool World::startsNewGames() const
+{
+	const QString first = filePath(dataDir_, QStringLiteral("SAVEGAME/U8SAVE.000"));
+	return !saveIsDir_ && QFileInfo(first).absoluteFilePath() == QFileInfo(saveSource_).absoluteFilePath();
 }
 
 void World::setDeleted(int m, int item, bool deleted)
@@ -982,14 +1345,14 @@ int World::capacity(int m, int item) const
 	return t.family == FamilyContainer ? (t.volume ? t.volume : 32) : 0;
 }
 
-bool World::writeInventory(int m, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error) const
+bool World::writeInventory(int m, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error, bool fresh) const
 {
 	const MapData &d = map(m);
 	// What was taken away first: its slots can be used again.
 	std::function<void(int)> release = [&](int i) {
 		for (int c : d.items[i].contents)
 			release(c);
-		if (d.items[i].deleted && d.items[i].record > 0)
+		if (d.items[i].deleted && d.items[i].record > 0 && !fresh)
 		{
 			cache.releaseSlot(d.items[i].record);
 			taken->insert(i, 0);
@@ -999,7 +1362,7 @@ bool World::writeInventory(int m, int npc, ItemCacheFile &cache, NpcDataFile &da
 	bool room = true;
 	std::function<int(int)> put = [&](int i) {
 		const MapItem &it = d.items[i];
-		int r = it.record;
+		int r = fresh && i != npc ? 0 : it.record;
 		if (r <= 0)
 		{
 			r = cache.takeSlot();
@@ -1069,9 +1432,9 @@ void World::setNpcStats(int npc, const NpcStats &s)
 
 bool World::dirty() const
 {
-	return !recovered_.isEmpty() || !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_
+	return !recovered_.isEmpty() || !fixedDirty_.isEmpty() || !nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_ || avatar_ != avatarSaved_
 		|| exe_.dirty() || typesDirty_ || shapesDirty_ || globsDirty_ || usecode_.file() != usecodeSaved_
-		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_ || voices_ != voicesSaved_;
+		|| ucNotes_ != ucNotesSaved_ || *gameNames_ != gameNamesSaved_ || voices_ != voicesSaved_ || media_ != mediaSaved_;
 }
 
 int World::flag(int bit, int width) const
@@ -1206,6 +1569,27 @@ int World::savedItemCount(int m) const
 	return count;
 }
 
+QString World::shapeUse(int shape) const
+{
+	// Items taken away count: undo brings them back.
+	for (const MapData &m : maps_)
+		for (const MapItem &it : m.items)
+			if (it.shape == shape)
+				return QObject::tr("map %1 has items of it").arg(m.number);
+			else if (it.source != MapItem::Glob && it.parent < 0 && shapes_.type(it.shape).family == FamilyMonsterEgg && EggInfo::monsterShape(it) == shape)
+				return QObject::tr("a monster egg on map %1 makes it").arg(m.number);
+	for (int g = 0; g < globs_.count(); g++)
+		for (int at = 2; at + 6 <= globs_.size(g); at += 6)
+			if (read16(globs_.data(g) + at + 3) == shape)
+				return QObject::tr("glob %1 has it").arg(g);
+	if (shape < NpcClassBase && usecode_.hasClass(shape))
+		return QObject::tr("it has a script");
+	for (const MonsterStats &m : exe_.monsters)
+		if (m.shape == shape)
+			return QObject::tr("it is a monster's");
+	return QString();
+}
+
 void World::setShapeType(int shape, const TypeInfo &type)
 {
 	shapes_.setType(shape, type);
@@ -1225,7 +1609,7 @@ QStringList World::pendingFiles() const
 	QStringList out;
 	if (!fixedDirty_.isEmpty())
 		out << QStringLiteral("STATIC/FIXED.DAT");
-	if (!nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_)
+	if (!nonFixedDirty_.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_ || avatar_ != avatarSaved_)
 		out << QDir(dataDir_).relativeFilePath(saveSource_);
 	if (exe_.dirty())
 		out << QStringLiteral("U8.EXE");
@@ -1237,6 +1621,9 @@ QStringList World::pendingFiles() const
 		out << QStringLiteral("STATIC/GLOB.FLX");
 	for (const QString &name : changedVoices())
 		out << Voices::fileName(name);
+	for (const QString &path : media_.keys())
+		if (media_[path] != mediaSaved_.value(path))
+			out << path;
 	if (usecode_.file() != usecodeSaved_)
 		out << QStringLiteral("USECODE/EUSECODE.FLX");
 	if (ucNotes_ != ucNotesSaved_)
@@ -1302,6 +1689,19 @@ QByteArray World::rebuildFlex(const QByteArray &original, const QVector<QByteArr
 bool World::backup(const QString &path, QString *error)
 {
 	const QString orig = path + QStringLiteral(".orig");
+	if (QFile::exists(orig) && savedGame(path) && writtenSince(path))
+	{
+		// The game has saved here since: what is kept is of another game than this one.
+		QString old = path + QStringLiteral(".orig.old");
+		for (int n = 2; QFile::exists(old); n++)
+			old = path + QStringLiteral(".orig.old%1").arg(n);
+		if (!QFile::rename(orig, old))
+		{
+			if (error)
+				*error = QStringLiteral("Cannot keep a copy of %1 as %2").arg(orig, old);
+			return false;
+		}
+	}
 	if (QFile::exists(orig) || (!QFile::exists(path) && Voices::nameOf(path).isEmpty()))
 		return true;
 	QFile none(orig);
@@ -1314,18 +1714,80 @@ bool World::backup(const QString &path, QString *error)
 	return true;
 }
 
-bool World::writeFile(const QString &path, const QByteArray &bytes, QString *error)
+// A file the game writes itself. Beside its .orig a small .sum has the hash of what the editor wrote last.
+bool World::savedGame(const QString &path)
 {
-	// Installed game files are often read-only.
-	if (QFile::exists(path))
-		QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner);
-	QSaveFile f(path);
-	if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
-	{
+	static const QRegularExpression name(QStringLiteral("^U8SAVE\\.\\d+$"), QRegularExpression::CaseInsensitiveOption);
+	const QFileInfo f(path);
+	return name.match(f.fileName()).hasMatch() || f.dir().dirName().compare(QLatin1String("GAMEDAT"), Qt::CaseInsensitive) == 0;
+}
+
+bool World::writtenSince(const QString &path)
+{
+	const QByteArray ours = readAll(path + QStringLiteral(".orig.sum")).trimmed(), now = GameFiles::hashOf(path).toHex();
+	return !ours.isEmpty() && ours != now && now != GameFiles::hashOf(path + QStringLiteral(".orig")).toHex();
+}
+
+bool World::writeAll(const QVector<QPair<QString, QByteArray>> &wanted, QString *error)
+{
+	QVector<QPair<QString, QByteArray>> files = wanted;
+	for (auto &f : files)
+		if (QFileInfo(f.first).isSymLink() && QFile::exists(f.first))
+			f.first = QFileInfo(f.first).canonicalFilePath();	// the file, not the link, is what changes
+	auto temp = [](const QString &path) { return path + QStringLiteral(".u8edit-new"); };
+	auto aside = [](const QString &path) { return path + QStringLiteral(".u8edit-old"); };
+	auto fail = [&](const QString &why) {
+		for (const auto &f : files)
+			QFile::remove(temp(f.first));
 		if (error)
-			*error = QStringLiteral("Cannot write %1: %2").arg(path, f.errorString());
+			*error = why;
 		return false;
+	};
+	for (const auto &[path, bytes] : files)
+	{
+		QFile::remove(temp(path));
+		QFile f(temp(path));
+		if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.flush())
+			return fail(QStringLiteral("Cannot write %1: %2. Nothing was saved.").arg(path, f.errorString()));
+		f.close();
+		if (f.error() != QFileDevice::NoError || QFileInfo(temp(path)).size() != bytes.size())
+			return fail(QStringLiteral("Cannot write %1: %2. Nothing was saved.").arg(path, f.errorString()));
 	}
+	// Now only names change. Should one fail, the ones before it get their old files back.
+	for (int i = 0; i < files.size(); i++)
+	{
+		const QString &path = files[i].first;
+		const bool was = QFile::exists(path);
+		QFileDevice::Permissions mode = was ? QFile::permissions(path) : QFileDevice::Permissions();
+		if (was)	// installed game files are often read-only
+			QFile::setPermissions(path, mode |= QFileDevice::WriteOwner);
+		QFile::remove(aside(path));
+		bool ok = !was || QFile::rename(path, aside(path));
+		if (ok && !QFile::rename(temp(path), path))
+		{
+			ok = false;
+			if (was)
+				QFile::rename(aside(path), path);
+		}
+		if (ok)
+		{
+			if (was)
+				QFile::setPermissions(path, mode);
+			continue;
+		}
+		QStringList left;
+		for (int k = i - 1; k >= 0; k--)
+		{
+			const QString &back = files[k].first;
+			const bool had = QFile::exists(aside(back));
+			if (!QFile::remove(back) || (had && !QFile::rename(aside(back), back)))
+				left << (had ? QStringLiteral("%1 (what it was is in %2)").arg(back, aside(back)) : back);
+		}
+		return fail(left.isEmpty() ? QStringLiteral("Cannot replace %1. Nothing was saved.").arg(path)
+			: QStringLiteral("Cannot replace %1, and these could not be put back as they were: %2").arg(path, left.join(QStringLiteral(", "))));
+	}
+	for (const auto &f : files)
+		QFile::remove(aside(f.first));
 	return true;
 }
 
@@ -1373,7 +1835,7 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 	out->cache = cache_;
 	out->npcs = npcData_;
 	out->save = saveFiles_;
-	if (!nonFixedDirty.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_)
+	if (!nonFixedDirty.isEmpty() || cacheDirty_ || npcDataDirty_ || flagsDirty_ || avatar_ != avatarSaved_)
 	{
 		Flex nonFixed;
 		nonFixed.setData(nonFixedFile_, "NONFIXED.DAT", nullptr);
@@ -1382,12 +1844,40 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 			records << (nonFixedDirty.contains(m) ? serialize(maps_[m], MapItem::NonFixed) : nonFixed.record(m));
 		if (!nonFixedDirty.isEmpty())
 			out->nonFixed = rebuildFlex(nonFixedFile_, records, false);
+		// Who was taken away goes first: another may have the number now.
+		if (out->cache.valid())
+			for (const MapData &d : maps_)
+				for (size_t i = 0; i < d.items.size(); i++)
+					if (const MapItem &it = d.items[i]; it.deleted && it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && npcsDirty_.contains(it.record))
+					{
+						out->cache.releaseNpc(it.record, shapes_);
+						std::function<void(int)> gone = [&](int k) {
+							out->given[d.number].insert(k, 0);
+							for (int c : d.items[k].contents)
+								gone(c);
+						};
+						gone(int(i));
+					}
 		if (out->cache.valid())
 			for (const MapData &d : maps_)
 				for (size_t i = 0; i < d.items.size(); i++)
 				{
 					const MapItem &it = d.items[i];
-					if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && npcsDirty_.contains(it.record)
+					if (it.source == MapItem::Npc && it.parent < 0 && !it.deleted && it.record > 0 && out->cache.slotFree(it.record))
+					{
+						if (!out->cache.takeNpc(it.record))
+						{
+							if (error)
+								*error = QStringLiteral("The saved game has no place for character %1.").arg(it.record);
+							return false;
+						}
+						// What they carried has no slots any more.
+						if (!writeInventory(d.number, int(i), out->cache, out->npcs, &out->given[d.number], error, true))
+							return false;
+						out->cache.toNpcList(it.record);
+						continue;
+					}
+					if (it.source == MapItem::Npc && it.parent < 0 && !it.deleted && it.record > 0 && npcsDirty_.contains(it.record)
 						&& !writeInventory(d.number, int(i), out->cache, out->npcs, &out->given[d.number], error))
 						return false;
 				}
@@ -1396,7 +1886,10 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 		{
 			Flex fixed;
 			fixed.setData(out->fixed, "FIXED.DAT", nullptr);
-			out->cache.reloadMap(cached, fixed.record(cached), records[cached], shapes_);
+			if (!gameInProgress())
+				out->cache.reloadMap(cached, fixed.record(cached), records[cached], shapes_);
+			else if (!changeInPlace(cached, out, error))
+				return false;
 			out->from.append(fixedPath);
 		}
 		const bool cacheChanged = reload || cacheDirty_;
@@ -1414,6 +1907,8 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 				const QString path = findEntry(saveSource_, "FLAG.DAT");
 				put(path.isEmpty() ? QDir(saveSource_).filePath("FLAG.DAT") : path, flags_);
 			}
+			if (avatar_ != avatarSaved_)
+				put(findEntry(saveSource_, "AVATAR.DAT"), avatar_);
 		}
 		else
 		{
@@ -1431,6 +1926,8 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 					f.second = flags_;
 					flagsIn = true;
 				}
+				else if (f.first.compare("AVATAR.DAT", Qt::CaseInsensitive) == 0 && avatar_ != avatarSaved_)
+					f.second = avatar_;
 			}
 			// A new game's saved game has no FLAG.DAT; the game reads one when it is there.
 			if (flagsDirty_ && !flagsIn)
@@ -1449,6 +1946,9 @@ bool World::prepare(Prepared *out, bool strict, QString *error) const
 		put(findEntry(staticDir_, "GLOB.FLX"), globs_.bytes());
 	for (const QString &name : changedVoices())
 		put(filePath(dataDir_, Voices::fileName(name)), voices_.contains(name) ? voices_[name] : Voices::build({}));
+	for (const QString &path : media_.keys())
+		if (media_[path] != mediaSaved_.value(path))
+			put(filePath(dataDir_, path), media_[path]);
 	const bool code = usecode_.file() != usecodeSaved_;
 	if (code)
 		put(usecodePath_, usecode_.file());
@@ -1522,9 +2022,17 @@ bool World::save(QString *error, bool overOthers)
 			return false;
 		if (((f.path == notesPath_ && notesUnread_) || (f.path == namesPath() && gameNamesUnread_)) && !putAside(f.path, error))
 			return false;
-		if (!writeFile(f.path, f.bytes, error))
-			return false;
-		// Should a later file fail, saving again writes this one again.
+	}
+	QVector<QPair<QString, QByteArray>> writes;
+	for (const Prepared::File &f : p.files)
+		writes.append({f.path, f.bytes});
+	for (const Prepared::File &f : p.files)
+		if (f.gameFile && savedGame(f.path))
+			writes.append({f.path + QStringLiteral(".orig.sum"), GameFiles::hash(f.bytes).toHex()});
+	if (!writeAll(writes, error))
+		return false;
+	for (const Prepared::File &f : p.files)
+	{
 		onDisk_.insert(f.path, GameFiles::hash(f.bytes));
 		if (f.path == notesPath_)
 			notesUnread_ = false;
@@ -1540,6 +2048,38 @@ bool World::save(QString *error, bool overOthers)
 	for (auto g = p.given.cbegin(); g != p.given.cend(); ++g)
 		for (auto s = g->cbegin(); s != g->cend(); ++s)
 			maps_[g.key()].items[s.key()].record = s.value() ? s.value() : -1;
+	// Every record's place as the files have them now.
+	for (int m : fixedDirty_ + nonFixedDirty_)
+		for (MapItem::Source source : {MapItem::Fixed, MapItem::NonFixed})
+		{
+			MapData &d = maps_[m];
+			if (source == MapItem::NonFixed && d.fromCache)
+				continue;
+			int n = 0;
+			for (MapItem &i : d.items)
+				if (i.source == source && i.deleted)
+					i.record = -1;
+			std::function<void(int)> number = [&](int i) {
+				d.items[i].record = n++;
+				for (int c : d.items[i].contents)
+					if (!d.items[c].deleted)
+						number(c);
+			};
+			for (size_t i = 0; i < d.items.size(); i++)
+				if (d.items[i].source == source && d.items[i].parent < 0 && !d.items[i].deleted)
+					number(int(i));
+		}
+	if (const int m = cache_.valid() ? cache_.mapIn() : -1; m > 0 && fixedDirty_.contains(m) | nonFixedDirty_.contains(m))
+	{
+		MapData &d = maps_[m];
+		if (gameInProgress())
+			for (auto s = p.cacheSlots.cbegin(); s != p.cacheSlots.cend(); ++s)
+			{
+				d.items[s.key()].slot = s.value();
+				if (d.items[s.key()].source == MapItem::NonFixed)
+					d.items[s.key()].record = s.value() ? s.value() : -1;
+			}
+	}
 	fixedDirty_.clear();
 	nonFixedDirty_.clear();
 	npcsDirty_.clear();
@@ -1547,12 +2087,14 @@ bool World::save(QString *error, bool overOthers)
 	if (flagsDirty_)
 		flagsInSave_ = true;
 	flagsDirty_ = false;
+	avatarSaved_ = avatar_;
 	exe_.saved();
 	typesDirty_ = shapesDirty_ = globsDirty_ = false;
 	for (const QString &name : changedVoices())
 		if (!voices_.contains(name))
 			voices_.insert(name, Voices::build({}));
 	voicesSaved_ = voices_;
+	mediaSaved_ = media_;
 	usecodeSaved_ = usecode_.file();
 	ucNotesSaved_ = ucNotes_;
 	gameNamesSaved_ = *gameNames_;
@@ -1592,6 +2134,21 @@ bool World::putAside(const QString &path, QString *error)
 	if (error)
 		*error = QStringLiteral("Cannot put %1 aside").arg(path);
 	return false;
+}
+
+QStringList World::mediaPaths()
+{
+	return {QStringLiteral("SOUND/MUSIC.FLX"), QStringLiteral("SOUND/SOUND.FLX"), QStringLiteral("STATIC/EINTRO.SKF"), QStringLiteral("STATIC/ENDGAME.SKF"),
+		QStringLiteral("STATIC/ANIM.DAT"), QStringLiteral("STATIC/U8GUMPS.FLX"), QStringLiteral("STATIC/GUMPAGE.DAT"), QStringLiteral("STATIC/U8MOUSE.SHP"),
+		QStringLiteral("STATIC/U8FONTS.FLX"), QStringLiteral("STATIC/U8PAL.PAL"), QStringLiteral("STATIC/XFORMPAL.DAT"), QStringLiteral("STATIC/WPNOVLAY.DAT"),
+		QStringLiteral("STATIC/ECREDITS.DAT"), QStringLiteral("STATIC/QUOTES.DAT")};
+}
+
+void World::setMedia(const QString &path, const QByteArray &bytes)
+{
+	media_.insert(path, bytes);
+	if (path == QLatin1String("STATIC/U8PAL.PAL"))
+		shapes_.setPalette(bytes);
 }
 
 void World::setVoiceFile(const QString &name, const QByteArray &bytes)

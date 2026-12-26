@@ -38,6 +38,9 @@ struct Info
 // than the one new games start from is not in it. Null with error when there is nothing, or it cannot
 // be made.
 QByteArray make(const World &w, const Info &info, QString *error);
+// The files that are not as the game is sold and have no .orig to compare with: their changes are not in the
+// mod. Empty for another edition of the game.
+QStringList withoutOriginal(const World &w);
 // What a mod says of itself; false with error when the bytes are no mod this editor knows.
 bool read(const QByteArray &mod, Info *info, QString *error);
 

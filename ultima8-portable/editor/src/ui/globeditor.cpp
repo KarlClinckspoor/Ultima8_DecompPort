@@ -491,7 +491,6 @@ GlobEditor::GlobEditor(Editor *editor, QWidget *parent) : QWidget(parent), edito
 		b->setToolTip(tip);
 		return b;
 	};
-	auto *all = button(tr("All Globs..."), tr("Every glob as a picture, to open one"));
 	auto *fresh = button(tr("New"), tr("An empty glob, in a number nothing uses"));
 	copy_ = button(tr("New as a Copy"), tr("A new glob with the same items, to change without changing this one"));
 	copyForEgg_ = button(tr("Copy for the Selected Egg"), tr("Gives the glob egg selected on the map a copy of its own, "
@@ -528,7 +527,6 @@ GlobEditor::GlobEditor(Editor *editor, QWidget *parent) : QWidget(parent), edito
 		if (!filling_)
 			openGlob(g);
 	});
-	connect(all, &QPushButton::clicked, this, &GlobEditor::pickRequested);
 	connect(fresh, &QPushButton::clicked, this, [this] { newGlob(false); });
 	connect(copy_, &QPushButton::clicked, this, [this] { newGlob(true); });
 	connect(copyForEgg_, &QPushButton::clicked, this, &GlobEditor::copyForEggRequested);
@@ -554,7 +552,7 @@ GlobEditor::GlobEditor(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	});
 
 	auto *top = new FlowLayout;
-	for (QWidget *w : std::initializer_list<QWidget *>{number_, all, fresh, copy_, copyForEgg_, place_})
+	for (QWidget *w : std::initializer_list<QWidget *>{number_, fresh, copy_, copyForEgg_, place_})
 		top->addWidget(w);
 	auto *buttons = new QHBoxLayout;
 	buttons->addWidget(duplicate_);
@@ -606,6 +604,8 @@ void GlobEditor::openGlob(int glob, int item)
 		canvas_->fit();
 	if (item >= 0)
 		canvas_->setSelection({item});
+	if (other)
+		emit opened(glob);
 }
 
 bool GlobEditor::newGlob(bool copy)
@@ -650,7 +650,7 @@ void GlobEditor::reload()
 	copy_->setEnabled(open && !canvas_->items().isEmpty());
 	place_->setEnabled(open);
 	setEgg(eggMap_, egg_);
-	QString text = tr("Open a glob from All Globs, or with Edit the Glob in a glob egg's Item window; or make a new one.");
+	QString text = tr("Pick a glob in the list, or open one with Edit the Glob in a glob egg's Item window; or make a new one.");
 	if (open)
 	{
 		const int uses = world_->globUses().value(glob_);

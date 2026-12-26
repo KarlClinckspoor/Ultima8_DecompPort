@@ -68,6 +68,7 @@ add_library(u8edit_core STATIC
 	src/data/uccomp.h
 	src/data/ucgen.cpp
 	src/data/uclink.cpp
+	src/data/ucstack.cpp
 	src/data/uclink.h
 	src/data/ucpatch.cpp
 	src/data/ucpatch.h
@@ -145,6 +146,36 @@ add_library(u8edit_core STATIC
 	src/ui/filmview.h
 	src/ui/voicesview.cpp
 	src/ui/voicesview.h
+	src/ui/workspaces.cpp
+	src/ui/workspaces.h
+	src/ui/staymenu.h
+	src/data/workcopy.cpp
+	src/data/adventure.cpp
+	src/data/anims.cpp
+	src/data/anims.h
+	src/data/rolls.cpp
+	src/data/rolls.h
+	src/data/texts.cpp
+	src/data/texts.h
+	src/data/talk.cpp
+	src/data/talk.h
+	src/data/tunes.cpp
+	src/data/tunes.h
+	src/data/effects.cpp
+	src/data/effects.h
+	src/ui/soundsview.cpp
+	src/ui/soundsview.h
+	src/ui/fileview.h
+	src/ui/animview.cpp
+	src/ui/animview.h
+	src/ui/artview.cpp
+	src/ui/artview.h
+	src/ui/textsview.cpp
+	src/ui/textsview.h
+	src/ui/talkdialog.cpp
+	src/ui/talkdialog.h
+	src/data/adventure.h
+	src/data/workcopy.h
 	src/ui/usecodegraph.cpp
 	src/ui/usecodegraph.h
 	src/ui/usecodesource.cpp
@@ -188,4 +219,10 @@ if(U8EDIT_TESTS)
 	target_link_libraries(u8edit-tests PRIVATE u8edit_core Qt6::Test)
 	target_compile_definitions(u8edit-tests PRIVATE U8EDIT_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/lang")
 	add_dependencies(u8edit-tests u8edit)
+	# What the game cannot take, with the port's own drawers for the pictures.
+	add_executable(u8edit-rules tests/rules.cpp tests/drawers/drawers.cpp tests/drawers/drawers.h
+		../../port/asm/skipdraw.cpp ../../port/asm/flipskip.cpp ../../port/asm/sdxf.cpp ../../port/asm/sdfxf.cpp
+		../../port/asm/sddxf.cpp ../../port/asm/sdfdxf.cpp)
+	target_include_directories(u8edit-rules PRIVATE tests/drawers)
+	target_link_libraries(u8edit-rules PRIVATE u8edit_core Qt6::Test)
 endif()

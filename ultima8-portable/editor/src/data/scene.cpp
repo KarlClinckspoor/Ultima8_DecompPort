@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <memory>
 
+#include "data/language.h"
 #include "data/ucasm.h"
+#include "data/uccomp.h"
 #include "data/ucdecomp.h"
 #include "data/uclink.h"
 #include "data/ucparse.h"
@@ -81,13 +83,35 @@ const char lookRoutine[] =
 	"}\n";
 
 // The speech font has the characters of code page 437 below 128, and what the text uses above.
-QString quoted(QString text)
+QHash<QChar, uint8_t> &letters()
 {
-	text.replace(QChar(0x2019), QLatin1Char('\'')).replace(QChar(0x2018), QLatin1Char('\''));
-	text.replace(QChar(0x201c), QLatin1Char('"')).replace(QChar(0x201d), QLatin1Char('"'));
-	text.replace(QStringLiteral("\u2026"), QStringLiteral("...")).replace(QChar(0x2014), QLatin1Char('-')).replace(QChar(0x2013), QLatin1Char('-'));
+	static QHash<QChar, uint8_t> table = [] {
+		QHash<QChar, uint8_t> t;
+		for (int b = 128; b < 256; b++)
+			t.insert(Language::fromCp437(QByteArray(1, char(b))).at(0), uint8_t(b));
+		return t;
+	}();
+	return table;
+}
+
+QByteArray saidBytes(QString text, QString *error)
+{
+	text = text.normalized(QString::NormalizationForm_C);
 	text.replace(QRegularExpression(QStringLiteral("\\s*\\n\\s*")), QStringLiteral(" "));
-	return Ucasm::quoted(text.trimmed().toLatin1());
+	return Language::encode(text.trimmed(), letters(), false, error);
+}
+
+QChar letterOf(uint8_t byte)
+{
+	for (auto it = letters().cbegin(); it != letters().cend(); ++it)
+		if (it.value() == byte)
+			return it.key();
+	return Language::fromCp437(QByteArray(1, char(byte))).at(0);
+}
+
+QString quoted(const QString &text)
+{
+	return Ucasm::quoted(saidBytes(text, nullptr));
 }
 
 // Where the class is called or spawned from other classes: the offsets in it.
@@ -409,6 +433,9 @@ QStringList warnings(const World &w, const Scene &scene)
 		}
 		if (s.kind == SceneStep::Animate && animationName(s.a).isEmpty())
 			say(QObject::tr("the game stops with an error when asked for animation %1.").arg(s.a));
+		static const QRegularExpression leaves(QStringLiteral("(^|[\\s{};])return\\s*;"));
+		if (s.kind == SceneStep::Code && !s.text.contains(QLatin1String("after (")) && leaves.match(s.text).hasMatch())
+			say(QObject::tr("`return;` ends the scene there: the Avatar can no longer move, and the steps after it are not played. Use if and else."));
 		if (s.kind == SceneStep::Say && s.text.trimmed().isEmpty())
 			say(QObject::tr("there is nothing to say."));
 		if (s.kind == SceneStep::FadeOut)
@@ -421,16 +448,34 @@ QStringList warnings(const World &w, const Scene &scene)
 	return out;
 }
 
-QVector<int> freeClasses(const Usecode &u)
+const QHash<QChar, uint8_t> &knownLetters() { return letters(); }
+
+void setLetters(const QHash<QChar, uint8_t> &l)
+{
+	letters() = l;
+}
+
+QString whyNotSaid(const QString &text)
+{
+	QString why;
+	const QByteArray bytes = saidBytes(text, &why);
+	if (!why.isEmpty())
+		return why;
+	if (const int most = Uccomp::MaxText; bytes.size() > most)
+		return QObject::tr("the text has %1 characters, and the game takes %2 at once. Say it in two steps").arg(bytes.size()).arg(most);
+	return QString();
+}
+
+QVector<int> freeClasses(const Usecode &u, const UcNotes &notes)
 {
 	QVector<int> out;
 	for (int k = UsecodeEggClassBase + 1; k < u.classCount(); k++)
-		if (!u.hasClass(k) && !u.events(k))
+		if (!u.hasClass(k) && !u.events(k) && !notes.scenes().contains(k))
 			out << k;
 	return out;
 }
 
-int freeFlag(const Usecode &u, const UcNotes &notes)
+int freeFlag(const Usecode &u, const UcNotes &notes, const QByteArray &flags)
 {
 	QSet<int> used;
 	int last = 0;
@@ -443,7 +488,7 @@ int freeFlag(const Usecode &u, const UcNotes &notes)
 	for (auto s = notes.scenes().cbegin(); s != notes.scenes().cend(); ++s)
 		used.insert(s->operator[]("onceFlag").toInt(-1));
 	for (int b = last + 1; b < 0x400 * 8; b++)
-		if (!used.contains(b))
+		if (!used.contains(b) && !(b / 8 < flags.size() && flags[b / 8] >> (b & 7) & 1))
 			return b;
 	return -1;
 }
@@ -466,6 +511,11 @@ bool build(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArra
 		{
 			*step = k;
 			return fail(error, QObject::tr("the game stops with an error when asked for animation %1").arg(scene.steps[k].a));
+		}
+		else if (const QString no = scene.steps[k].kind == SceneStep::Say ? whyNotSaid(scene.steps[k].text) : QString(); !no.isEmpty())
+		{
+			*step = k;
+			return fail(error, no);
 		}
 	// From nothing each time. Others can call only its hatch, which is always first and stays put.
 	for (int at : calledAt(u, scene.classId))
@@ -496,7 +546,8 @@ bool build(const Usecode &u, const UcNotes &notes, const Scene &scene, QByteArra
 	Usecode made;
 	if (!made.setData(r.file, error))
 		return false;
-	*after = plain.settle(blank, made, scene.classId, reading);
+	// What was named and written in its class before stays with the routines that are still there.
+	*after = plain.settle(blank, made, scene.classId, notes.carried(u, made, scene.classId, reading));
 	after->setScene(scene.classId, scene.toJson());
 	*file = r.file;
 	return true;
@@ -658,7 +709,7 @@ public:
 							s.text += got[at];
 						else
 						{
-							s.text += QChar(got.mid(at + 1, 2).toInt(nullptr, 16));
+							s.text += letterOf(uint8_t(got.mid(at + 1, 2).toInt(nullptr, 16)));
 							at += 2;
 						}
 					while (s.text.endsWith(QLatin1Char(' ')))
@@ -717,6 +768,11 @@ public:
 					case 't':
 						if (s.text != old.step.text)
 						{
+							if (const QString no = Scenes::whyNotSaid(s.text); !no.isEmpty())
+							{
+								*error = no;
+								return QString();
+							}
 							const QString said = quoted(s.text), had = code.mid(p.at, p.size);
 							int space = 0;
 							while (space < had.size() && had[had.size() - 1 - space] == QLatin1Char(' '))
@@ -758,6 +814,8 @@ private:
 
 	QString fresh(const SceneStep &s, QString *error) const
 	{
+		if (const QString no = s.kind == SceneStep::Say ? Scenes::whyNotSaid(s.text) : QString(); !no.isEmpty())
+			*error = no;
 		const QString who = someoneText(s), start = s.wait ? QStringLiteral("await ") : QStringLiteral("temp = ");
 		auto call = [&](const QString &routine, const QString &arguments) {
 			if (routine.isEmpty())

@@ -113,6 +113,7 @@ private:
 	QLabel *info_;
 	QPushButton *place_;
 	QPushButton *paint_;
+	QWidget *how_;		// height and rules: while painting
 	QSpinBox *height_;
 	QCheckBox *keep_;
 	QCheckBox *match_;

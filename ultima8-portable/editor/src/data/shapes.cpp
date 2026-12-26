@@ -98,12 +98,17 @@ bool Palette::load(const QString &path, QString *error)
 	QByteArray d;
 	if (!GameFiles::read(path, &d, error))
 		return false;
+	if (setData(d))
+		return true;
+	if (error)
+		*error = QStringLiteral("%1 is too short").arg(path);
+	return false;
+}
+
+bool Palette::setData(const QByteArray &d)
+{
 	if (d.size() < 4 + 768)
-	{
-		if (error)
-			*error = QStringLiteral("%1 is too short").arg(path);
 		return false;
-	}
 	for (int i = 0; i < 256; i++)
 	{
 		auto c = [&](int k) { return (uint8_t(d[4 + i * 3 + k]) & 63) * 255 / 63; };
@@ -155,6 +160,21 @@ QVector<Frame> Shapes::frames(int shape) const
 		out << (f ? *f : Frame());
 	}
 	return out;
+}
+
+bool Shapes::setPalette(const QByteArray &file)
+{
+	QMutexLocker hold(&lock_);
+	if (!palette_.setData(file))
+		return false;
+	for (auto &shape : frames_)
+		for (auto &f : shape)
+			if (f)
+				replaced_.push_back(std::move(f));
+	frames_.clear();
+	frames_.resize(size_t(flex_.count()));
+	tried_.assign(size_t(flex_.count()), false);
+	return true;
 }
 
 bool Shapes::setFrames(int shape, const QVector<Frame> &frames, QString *error)
@@ -241,7 +261,7 @@ const Frame *Shapes::frame(int shape, int frame) const
 		return nullptr;
 	if (!list[frame])
 	{
-		Frame f = decode(shape, frame);
+		Frame f = decode(flex_.data(shape), flex_.size(shape), frame, palette_);
 		if (f.width <= 0 || f.height <= 0)
 			return nullptr;
 		list[frame] = std::make_unique<Frame>(std::move(f));
@@ -254,11 +274,9 @@ const Frame *Shapes::frame(int shape, int frame) const
 // data as an offset from that word. A row is skip, run pairs until the width is used up; in a
 // compressed frame the run is count*2 + fill, and a fill run has one colour byte
 // (u8/skipdraw.h).
-Frame Shapes::decode(int shape, int frame) const
+Frame Shapes::decode(const char *s, int size, int frame, const Palette &palette)
 {
 	Frame f;
-	const char *s = flex_.data(shape);
-	const int size = flex_.size(shape);
 	if (!s || 6 + (frame + 1) * 6 > size)
 		return f;
 	const char *slot = s + 6 + frame * 6;
@@ -268,6 +286,7 @@ Frame Shapes::decode(int shape, int frame) const
 		return f;
 	const char *h = s + offset + 8;
 	const bool compressed = read16(h) & 1;
+	f.packed = compressed;
 	f.width = int16_t(read16(h + 2));
 	f.height = int16_t(read16(h + 4));
 	f.xoff = int16_t(read16(h + 6));
@@ -318,7 +337,7 @@ Frame Shapes::decode(int shape, int frame) const
 		for (int x = 0; x < f.width; x++)
 		{
 			size_t at = size_t(row) * f.width + x;
-			line[x] = f.opaque[at] ? palette_.color(f.pixels[at]) : 0;
+			line[x] = f.opaque[at] ? palette.color(f.pixels[at]) : 0;
 		}
 	}
 	f.flipped = f.image.mirrored(true, false);

@@ -422,6 +422,7 @@ private:
 			s->op = i.op;
 			s->opArgs = {a[0], a[1]};
 			addStmt(s);
+			skipDrop(int(a[1]));
 		}
 		else if (is("store_list_element"))
 		{
@@ -438,6 +439,7 @@ private:
 			s->op = i.op;
 			s->opArgs = {a[0], a[1], a[2]};
 			addStmt(s);
+			skipDrop(int(a[1]));
 		}
 		else if (is("store_ptr"))
 		{
@@ -821,6 +823,13 @@ private:
 			fail(QStringLiteral("op %1").arg(n));
 	}
 
+	// In a loop the compiler takes off what a store leaves on the stack.
+	void skipDrop(int size)
+	{
+		if (cur_ + 1 < ins_.size() && ins_[cur_ + 1].name == QLatin1String("add_sp") && ins_[cur_ + 1].args[0] == -size)
+			skip_ = 1;
+	}
+
 	void jumpStmt(const QString &text, bool toBack)
 	{
 		S s = plain(text);
@@ -880,7 +889,8 @@ private:
 						i = t;
 						continue;
 					}
-					if (loop.in && (x == loop.exit || x == loop.start))
+					// Or it leaves a loop: this one, or one around it.
+					if (loop.in && (x == loop.exit || x == loop.start || x > hi))
 					{
 					}
 					else if (x > t)
@@ -942,7 +952,7 @@ private:
 					jumpStmt(QStringLiteral("continue"), true);
 				else if (loop.in && t == loop.exit)
 					jumpStmt(QStringLiteral("break"), false);
-				else if (loop.in && t == loop.start)
+				else if (loop.in && (t == loop.start || t == onward(loop)))
 					jumpStmt(QStringLiteral("continue"), false);
 				else if (retStart_ <= t && t <= retEnd_)
 				{
@@ -966,6 +976,11 @@ private:
 			}
 			if (ins.name == QLatin1String("for_each") || ins.name == QLatin1String("for_each_string"))
 				fail(QStringLiteral("for_each"));
+			if (const int j = cleanedUp(i, hi, loop); j > i)
+			{
+				i = j;
+				continue;
+			}
 			step(ins);
 			i += 1 + skip_;
 			skip_ = 0;
@@ -1016,14 +1031,46 @@ private:
 			stack_ = keep;
 	}
 
+	// Where `continue` goes in a search: to the search_next before the jump back. -1 in other loops.
+	int onward(const Loop &l) const
+	{
+		return l.in && l.exit - 2 > l.start && ins_[l.exit - 2].name == QLatin1String("search_next") ? l.exit - 2 : -1;
+	}
+
+	// What the compiler puts before a break or continue that leaves loops with something on the stack: each
+	// list freed and taken off, each search taken off. Where the jump after them is; i when it is not that.
+	int cleanedUp(int i, int hi, const Loop &loop) const
+	{
+		if (!loop.in || !stack_.empty())
+			return i;
+		int j = i;
+		while (j + 1 < hi)
+		{
+			const bool list = ins_[j].name == QLatin1String("free_list_sp") || ins_[j].name == QLatin1String("free_string_list_sp");
+			if (list && ins_[j].args[0] == 2 && ins_[j + 1].name == QLatin1String("add_sp") && ins_[j + 1].args[0] == -4)
+				j += 2;
+			else if (ins_[j].name == QLatin1String("add_sp") && ins_[j].args[0] <= -40)
+				j++;
+			else
+				break;
+		}
+		if (j == i || j >= hi || ins_[j].name != QLatin1String("branch"))
+			return i;
+		const int t = target(ins_[j]);
+		for (const Loop *l = &loop; l && l->in; l = l->around)
+			if (t == l->exit || (l != &loop && (t == l->start || t == onward(*l))))
+				return j;
+		return i;
+	}
+
 	// A jump to the start or past the end of a loop further out: "continue 2", "break 2".
 	bool outOf(const Loop &loop, int t)
 	{
 		int n = 1;
 		for (const Loop *l = &loop; l && l->in; l = l->around, n++)
-			if (n > 1 && (t == l->start || t == l->exit))
+			if (n > 1 && (t == l->start || t == l->exit || t == onward(*l)))
 			{
-				jumpStmt((t == l->start ? QStringLiteral("continue %1") : QStringLiteral("break %1")).arg(n), false);
+				jumpStmt((t != l->exit ? QStringLiteral("continue %1") : QStringLiteral("break %1")).arg(n), false);
 				return true;
 			}
 		return false;
@@ -1208,7 +1255,7 @@ bool decompile(const QByteArray &record, int classId, QVector<Routine> *out, QSt
 	if (record.size() < 12 + 0x80)
 	{
 		if (error)
-			*error = QObject::tr("the record is too short");
+			*error = QObject::tr("there is no script here: this class has none");
 		return false;
 	}
 	const QByteArray code = record.mid(12);

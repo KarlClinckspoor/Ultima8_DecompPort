@@ -10,9 +10,12 @@
 #include <climits>
 #include <cmath>
 
+#include "data/anims.h"
 #include "data/ucdecomp.h"
 #include "data/ucode.h"
 #include "data/language.h"
+#include "data/effects.h"
+#include "data/tunes.h"
 #include "data/voices.h"
 #include "data/world.h"
 
@@ -290,7 +293,7 @@ static void shapes(const World &before, const World &now, QVector<Change> *out)
 			{"sea", &TypeInfo::sea}, {"land", &TypeInfo::land}, {"occl", &TypeInfo::occl}, {"bag", &TypeInfo::bag},
 			{"damaging", &TypeInfo::damaging}, {"noisy", &TypeInfo::noisy}, {"draw", &TypeInfo::draw}, {"ignore", &TypeInfo::ignore},
 			{"roof", &TypeInfo::roof}, {"trans", &TypeInfo::trans}, {"editor", &TypeInfo::editor}, {"explode", &TypeInfo::explode},
-			{"unknown1", &TypeInfo::unknown1}, {"unknown2", &TypeInfo::unknown2}};
+			{"on top", &TypeInfo::unknown1}, {"unknown2", &TypeInfo::unknown2}};
 		for (const auto &f : flags)
 			d.say(p.*f.flag != q.*f.flag, (q.*f.flag ? tr("%1 on") : tr("%1 off")).arg(QLatin1String(f.name)));
 		const bool drawn = pictures && x.record(s) != y.record(s), fresh = drawn && !x.size(s);
@@ -322,6 +325,18 @@ static void tables(const World &before, const World &now, QVector<Change> *out)
 		out->append(c);
 	};
 	const ExeTables &a = before.exeTables(), &b = now.exeTables();
+	if (a.loaded() && b.loaded() && !ExeTables::sameOutside(a.file(), b.file()))
+	{
+		int bytes = std::abs(int(a.file().size() - b.file().size()));
+		const QByteArray rest = ExeTables::withTablesOf(a.file(), b.file());
+		for (int i = 0; i < std::min(rest.size(), b.file().size()); i++)
+			bytes += rest[i] != b.file()[i];
+		Change c;
+		c.group = tr("U8.EXE");
+		c.what = tr("the program itself");
+		c.text = tr("%1 bytes that are not in its tables of statistics: not this editor's doing").arg(bytes);
+		out->append(c);
+	}
 	auto called = [&](const char *name, int shape) {
 		const QString s = QString::fromLatin1(name);
 		return s.isEmpty() ? now.usecode().className(shape) : s;
@@ -482,6 +497,100 @@ static void voices(const World &before, const World &now, QVector<Change> *out)
 	}
 }
 
+// Tunes, sound effects and films.
+static void media(const World &before, const World &now, QVector<Change> *out)
+{
+	for (const QString &path : World::mediaPaths())
+	{
+		const QByteArray was = before.media(path), is = now.media(path);
+		if (was == is)
+			continue;
+		auto add = [&](const QString &what, const QString &how) {
+			Change c;
+			c.kind = Change::Changed;
+			c.group = path.endsWith(QLatin1String(".SKF")) ? tr("Films") : path.startsWith(QLatin1String("SOUND")) ? tr("Tunes and sounds")
+				: path.endsWith(QLatin1String("ANIM.DAT")) || path.endsWith(QLatin1String("WPNOVLAY.DAT")) ? tr("Animations") : tr("Interface, letters and colours");
+			c.what = what;
+			c.text = how;
+			out->append(c);
+		};
+		if (path.endsWith(QLatin1String("ANIM.DAT")))
+		{
+			Anims::All a, b;
+			Anims::read(was, &a, nullptr);
+			Anims::read(is, &b, nullptr);
+			for (int k = 0; k < Anims::ShapeCount; k++)
+				for (int n = 0; n < Anims::SetCount && a.value(k) != b.value(k); n++)
+					if (const QByteArray x = a.value(k).value(n), y = b.value(k).value(n); x != y)
+						add(Anims::name(n).isEmpty() ? tr("shape %1, animation %2").arg(k).arg(n) : tr("shape %1, animation %2 (%3)").arg(k).arg(n).arg(Anims::name(n)),
+							x.isEmpty() ? tr("new") : y.isEmpty() ? tr("gone") : Anims::steps(x) != Anims::steps(y)
+								? tr("steps %1 → %2").arg(Anims::steps(x)).arg(Anims::steps(y)) : tr("another"));
+			continue;
+		}
+		static const QHash<QString, QString> wholes = {{"STATIC/GUMPAGE.DAT", tr("where the interface's pictures show things")},
+			{"STATIC/U8MOUSE.SHP", tr("the mouse pointer")}, {"STATIC/U8PAL.PAL", tr("the game's colours")}, {"STATIC/XFORMPAL.DAT", tr("the see-through colours")},
+			{"STATIC/ECREDITS.DAT", tr("the credits")}, {"STATIC/QUOTES.DAT", tr("the quotes")}};
+		if (wholes.contains(path))
+		{
+			int bytes = 0;
+			for (qsizetype i = 0; i < std::min(was.size(), is.size()); i++)
+				bytes += was[i] != is[i];
+			if (path.endsWith(QLatin1String(".PAL")))
+				bytes = 0;
+			for (int i = 0; path.endsWith(QLatin1String(".PAL")) && i < 256; i++)
+				bytes += was.mid(4 + i * 3, 3) != is.mid(4 + i * 3, 3);
+			add(wholes[path], path.endsWith(QLatin1String(".PAL")) ? (bytes == 1 ? tr("one colour") : tr("%1 colours").arg(bytes)) : tr("another"));
+			continue;
+		}
+		Flex a, b;
+		QString error;
+		if (path.endsWith(QLatin1String(".SKF")) || !a.setData(was, path, &error) || !b.setData(is, path, &error))
+		{
+			add(path, path.endsWith(QLatin1String(".SKF")) ? tr("another film") : tr("another file"));
+			continue;
+		}
+		static const QHash<QString, QString> parts = {{"STATIC/U8GUMPS.FLX", tr("the interface's picture %1")}, {"STATIC/U8FONTS.FLX", tr("font %1")},
+			{"STATIC/WPNOVLAY.DAT", tr("where the Avatar holds weapons in animation %1")}};
+		if (parts.contains(path))
+		{
+			for (int n = 0; n < std::max(a.count(), b.count()); n++)
+				if ((n < a.count() ? a.record(n) : QByteArray()) != (n < b.count() ? b.record(n) : QByteArray()))
+					add(parts[path].arg(n), tr("another"));
+			continue;
+		}
+		const bool tunes = path.endsWith(QLatin1String("MUSIC.FLX"));
+		const QStringList names = tunes ? Tunes::names(b.record(0)) : Effects::names(b.record(0));
+		for (int n = 0; n < std::max(a.count(), b.count()); n++)
+			if ((n < a.count() ? a.record(n) : QByteArray()) != (n < b.count() ? b.record(n) : QByteArray()))
+			{
+				const int number = tunes && n >= Tunes::AdLib && n < 2 * Tunes::AdLib ? n - Tunes::AdLib : n;
+				add(tunes ? tr("tune %1 %2").arg(number).arg(names.value(number)) : tr("sound %1 %2").arg(number).arg(names.value(number)),
+					number != n ? tr("another, for AdLib and Sound Blaster") : tunes ? tr("another, for the MT-32") : tr("another"));
+			}
+	}
+}
+
+// AVATAR.DAT. Its other bytes are the game's own.
+static void avatar(const World &before, const World &now, QVector<Change> *out)
+{
+	const QByteArray &a = before.avatarData(), &b = now.avatarData();
+	if (a == b)
+		return;
+	Change c;
+	c.group = tr("Characters");
+	c.what = tr("the Avatar's own data");
+	QStringList how;
+	auto name = [](const QByteArray &d) { return QString::fromLatin1(d.mid(World::AvatarName, World::AvatarNameBytes).split('\0').first()); };
+	if (name(a) != name(b))
+		how << tr("name %1 → %2").arg(name(a), name(b));
+	const char *points[] = {QT_TRANSLATE_NOOP("Changes", "points of strength"), QT_TRANSLATE_NOOP("Changes", "points of intelligence"), QT_TRANSLATE_NOOP("Changes", "points of dexterity")};
+	for (int i = 0; i < 3; i++)
+		if (a.size() > i * 2 + 1 && b.size() > i * 2 + 1 && read16(a.constData() + i * 2) != read16(b.constData() + i * 2))
+			how << tr("%1 %2 → %3").arg(tr(points[i])).arg(read16(a.constData() + i * 2)).arg(read16(b.constData() + i * 2));
+	c.text = how.isEmpty() ? tr("another") : how.join(QStringLiteral(", "));
+	out->append(c);
+}
+
 QVector<Change> between(const World &before, const World &now)
 {
 	QVector<Change> out;
@@ -508,6 +617,8 @@ QVector<Change> between(const World &before, const World &now)
 	tables(before, now, &out);
 	flags(before, now, &out);
 	voices(before, now, &out);
+	media(before, now, &out);
+	avatar(before, now, &out);
 	names(before, now, &out);
 	return out;
 }

@@ -18,6 +18,10 @@ class Usecode;
 namespace Uccomp
 {
 
+// The longest string the game can show: it copies one into 10,240 bytes, with a byte more for each line it
+// breaks it into, and stops with an error past that (source/U8/FORMAT.C).
+constexpr int MaxText = 9000;
+
 // What the text does not say about the routines it calls: the kind of result each gives
 // (push_temp_byte, push_temp or push_temp_long), as the shipped calls take it. Keys: "i:<n>" for
 // intrinsic n, "c:<class>::<offset>" for a routine.

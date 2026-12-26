@@ -19,7 +19,7 @@ installation). The English folder is not changed; the new one is a whole game fo
 with the port (`Ultima8 --data <PORTUGUESE>`) or in DOSBox like the English one. There are two
 ways, which give the same files, byte for byte.
 
-**With the editor** (nothing else to install): File > Apply a Translation. It offers the
+**With the editor** (nothing else to install): Mod > Apply a Translation. It offers the
 Portuguese table the editor comes with (`languages/` beside the program), the English folder
 open in the editor, and a `PORTUGUESE` folder beside it, and leaves out the English voices
 unless told not to. Apply makes the folder, and the editor can open it.

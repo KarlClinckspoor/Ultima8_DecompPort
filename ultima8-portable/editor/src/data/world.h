@@ -59,6 +59,7 @@ struct MapItem
 
 	Source source = Fixed;
 	int record = -1;	// its place in its file's map record, the slot it had in the item cache, or -1
+	int slot = 0;		// on the map the game was saved on, its slot in the item cache, or 0 (World::matchSlots)
 	int parent = -1;	// the container holding it, or the glob egg that made it
 	std::vector<int> contents;
 	bool deleted = false;	// kept in the list so other items' indices stay put
@@ -180,6 +181,30 @@ public:
 	// tables hold where each item is in the other map, and are filled as needed.
 	int moveNpc(int from, int item, int to, QHash<int, int> *there, QHash<int, int> *back);
 	void dropMap(int m) { started_.remove(m); }
+	// ---- Characters ----
+	// Those with a class of their own: the numbers from 128 up have usecode eggs' (NpcClassBase + n).
+	enum { FirstNpc = 2, LastNpc = 126 };
+	// A place for one more, of the numbers with a class of their own; -1 for none.
+	int freeNpc() const;
+	// The same, and the class has no script yet either.
+	int freeNpcWithClass() const;
+	// Where character n is; false when there is none.
+	bool findNpc(int n, int *map, int *item) const;
+	// A new one with this number, with nothing on them; their index on the map.
+	int addNpc(int map, MapItem item, int n);
+	// Takes one away with all they carry, or puts them back with the number they had.
+	void setNpcGone(int map, int item, int n, bool gone);
+	// Takes everything off a map but its characters and this item (-1: none); what went, for unclearMap.
+	QVector<int> clearMap(int map, int keep);
+	void unclearMap(int map, const QVector<int> &gone);
+	QByteArray npcRecord(int n) const { return npcData_.record(n); }
+	void setNpcRecord(int n, const QByteArray &record);
+	// The saved game has scripts running or bags open, which name items by their slots.
+	bool gameInProgress() const;
+	// The map the saved game was made on, which a new game opens; -1 without a cache.
+	int openMap() const { return cache_.valid() ? cache_.mapIn() : -1; }
+	// It is the one new games start from, SAVEGAME/U8SAVE.000.
+	bool startsNewGames() const;
 	// Puts bytes in glob's record (empty bytes empty it), and makes the items of every glob egg of
 	// that glob again.
 	void setGlobRecord(int glob, const QByteArray &bytes);
@@ -197,6 +222,8 @@ public:
 	static int squareOf(int x, int y) { return (y >> 9) << 6 | x >> 9; }
 	// The items a map would save (all but glob items and the deleted).
 	int savedItemCount(int map) const;
+	// What there is of a shape, so that its family and whether it is fixed must stay; empty when nothing is.
+	QString shapeUse(int shape) const;
 	// Changes a shape's TYPEFLAG.DAT record (its size and flags), for every item of the shape.
 	void setShapeType(int shape, const TypeInfo &type);
 	// Puts new frames in a shape (U8SHAPES.FLX); false, with error, when they cannot be written.
@@ -210,6 +237,16 @@ public:
 	QByteArray voiceFile(const QString &name) const { return voices_.value(name); }
 	// Null takes away one that is not on the disk; one that is stays there, with nothing in it.
 	void setVoiceFile(const QString &name, const QByteArray &bytes);
+	// ---- The Avatar's own data (item/npc.h, Avatar), AVATAR.DAT in the saved game; empty when it has none ----
+	enum { AvatarBytes = 77, AvatarName = 6, AvatarNameBytes = 32, PointsForOneMore = 650 };
+	const QByteArray &avatarData() const { return avatar_; }
+	void setAvatarData(const QByteArray &bytes) { avatar_ = bytes; }
+	// ---- Whole files of the game: tunes, sound effects, films, animations, the interface's pictures, letters, colours,
+	// where the Avatar holds weapons, and the credits and quotes: "SOUND/MUSIC.FLX", "STATIC/ANIM.DAT"... ----
+	static QStringList mediaPaths();
+	// Null when the game has none.
+	QByteArray media(const QString &path) const { return media_.value(path); }
+	void setMedia(const QString &path, const QByteArray &bytes);
 	// The game folder has a SOUND folder to put them in.
 	bool canHaveVoices() const { return !soundDir_.isEmpty(); }
 	// Puts another EUSECODE.FLX (Uclink's) in place of the one loaded.
@@ -248,6 +285,8 @@ public:
 	// ---- Changing it ----
 
 	// Why the item cannot be changed, or empty when it can.
+	// Why the game would not keep an item with these fields on map m; empty when it does.
+	QString cannotBe(int m, const MapItem &item) const;
 	QString readOnlyReason(int map, int item) const;
 	// Sets the item's record fields (not where it is in the lists).
 	void setItem(int map, int item, const MapItem &fields);
@@ -283,6 +322,7 @@ public:
 
 	// ---- Global flags: FLAG.DAT in the saved game, 0x400 bytes of bits (u8/flag.cpp) ----
 	enum { FlagFileSize = 0x400 };
+	enum { MaxGlobItems = 4095 };	// the game reads a glob into a buffer of this many
 	// The saved game has a FLAG.DAT; without one (a new game) every flag is 0.
 	bool flagsInSave() const { return flagsInSave_; }
 	// A flag's value, as GlobalFlag::get reads it: width bits from bit, in the 32-bit word at
@@ -294,6 +334,7 @@ public:
 	static int flagIn(const QByteArray &bytes, int bit, int width);
 
 	bool dirty() const;
+	bool usecodeDirty() const { return usecode_.file() != usecodeSaved_; }
 	// What a save would write, for asking the user.
 	QStringList pendingFiles() const;
 	// Writes everything changed. The first time a file is written, the original is kept beside
@@ -322,6 +363,7 @@ public:
 		NpcDataFile npcs;
 		QVector<QPair<QString, QByteArray>> save;
 		QHash<int, QHash<int, int>> given;	// by map, the slots items were given
+		QHash<int, int> cacheSlots;	// the same on the map the game was saved on, its characters aside
 	};
 	// What is not saved, as load takes it.
 	bool unsavedWork(Recovered *out, QString *error) const;
@@ -333,6 +375,12 @@ public:
 private:
 	void loadRecords(MapData &map, const Flex &file, int record, MapItem::Source source);
 	void loadFromCache(MapData &map);
+	// Finds the slots of the cached map's fixed items: the ones that stand where the file says.
+	void matchSlots(MapData &map);
+	// Makes the cached map's changes in the item cache with every other item left in its slot. false,
+	// with error, when something the game is busy with would have to go.
+	bool changeInPlace(int map, Prepared *out, QString *error) const;
+	QByteArray inSaveFile(const char *name) const;
 	void expandGlob(MapData &map, int egg);
 	void loadNpcs(const Flex &nonFixed);
 	void findTransitions() const;
@@ -341,18 +389,23 @@ private:
 	static QByteArray rebuildFlex(const QByteArray &original, const QVector<QByteArray> &records,
 		bool fileSizeField);
 	bool loadFiles(const QString &dataDir, const QString &savePath, QString *error);
-	static bool writeFile(const QString &path, const QByteArray &bytes, QString *error);
+	// Writes them all or, when one cannot be written, none: each beside its place first, then every name
+	// changed, and changed back when one cannot be.
+	static bool writeAll(const QVector<QPair<QString, QByteArray>> &files, QString *error);
+	static bool savedGame(const QString &path);
+	static bool writtenSince(const QString &path);
 	// Keeps a copy of what another program made of the file.
 	static bool keepOther(const QString &path, QString *error);
 	// One that was not in the game is marked by an empty .orig when it is a voice file (originals).
+	// For a saved game the running game has written since the editor did, a new one: the older stays as .orig.old.
 	bool backup(const QString &path, QString *error);
+	// fresh: what they carry has no slots yet, whatever the items say.
 	// Puts a character and all it holds in the item taken, and what it wears in its record. taken
 	// gets the slot each of the map's items is given (0: none any more).
-	bool writeInventory(int map, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error) const;
+	bool writeInventory(int map, int npc, ItemCacheFile &cache, NpcDataFile &data, QHash<int, int> *taken, QString *error, bool fresh = false) const;
 
 	QString dataDir_;
 	QString staticDir_;
-	QByteArray animFile_;
 	QString saveSource_;
 	bool saveIsDir_ = false;
 	QString notes_;
@@ -380,6 +433,7 @@ private:
 	QString soundDir_;
 	QStringList changedVoices() const;
 	QMap<QString, QByteArray> voices_, voicesSaved_;
+	QMap<QString, QByteArray> media_, mediaSaved_;
 	QByteArray fixedFile_;
 	QByteArray nonFixedFile_;
 	QVector<QPair<QString, QByteArray>> saveFiles_;	// a saved game's files, in its order
@@ -399,4 +453,5 @@ private:
 	QByteArray flags_ = QByteArray(FlagFileSize, '\0');
 	bool flagsInSave_ = false;
 	bool flagsDirty_ = false;
+	QByteArray avatar_, avatarSaved_;
 };

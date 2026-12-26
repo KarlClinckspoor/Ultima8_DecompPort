@@ -293,6 +293,7 @@ MapImport MapImport::plan(const World &here, const World &there, int from, int t
 	QHash<int, int> globNumbers;
 	const QSet<int> used = here.globsInUse();
 	int free1 = 1, fresh = 0;
+	QSet<int> bare;	// empty there and here, and to stay so
 	for (auto g = globs.begin(); g != globs.end(); ++g)
 	{
 		for (int i = 2; i + 6 <= g->size(); i += 6)
@@ -301,15 +302,22 @@ MapImport MapImport::plan(const World &here, const World &there, int from, int t
 			(*g)[i + 3] = char(s & 0xff);
 			(*g)[i + 4] = char(s >> 8);
 		}
-		if (g->isEmpty() || here.globRecord(g.key()) == g.value())
+		if (!g->isEmpty() && here.globRecord(g.key()) == g.value())
 			continue;
+		if (g->size() < 8 && here.globRecord(g.key()).size() < 8 && !out.globs.contains(g.key()))
+		{
+			bare.insert(g.key());
+			continue;
+		}
 		int n = here.findGlob(g.value());
 		for (auto o = out.globs.cbegin(); o != out.globs.cend() && n < 0; ++o)
 			if (o.value() == g.value())
 				n = o.key();
+		if (n >= 0 && g->size() < 8)
+			bare.insert(n);
 		if (n < 0)
 		{
-			auto isFree = [&](int k) { return k > 0 && k < here.globCount() && !used.contains(k) && !out.globs.contains(k) && here.globRecord(k).size() < 8; };
+			auto isFree = [&](int k) { return k > 0 && k < here.globCount() && !used.contains(k) && !bare.contains(k) && !out.globs.contains(k) && here.globRecord(k).size() < 8; };
 			if (isFree(g.key()))
 				n = g.key();
 			else
@@ -321,8 +329,13 @@ MapImport MapImport::plan(const World &here, const World &there, int from, int t
 					return fail(tr("There are not enough free globs here."));
 				n = free1;
 			}
-			out.globs.insert(n, g.value());
-			fresh++;
+			if (g->size() < 8)
+				bare.insert(n);	// the egg puts nothing down there: here too
+			else
+			{
+				out.globs.insert(n, g.value());
+				fresh++;
+			}
 		}
 		globNumbers.insert(g.key(), n);
 	}

@@ -1,4 +1,4 @@
-// Game > What Changed: the list of what the mod changes in the original game (data/changes), and the way
+// Mod > What Changed: the list of what the mod changes in the original game (data/changes), and the way
 // to make it a file. Double-click a line to go there.
 #pragma once
 

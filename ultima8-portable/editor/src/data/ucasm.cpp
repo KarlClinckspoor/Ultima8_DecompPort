@@ -57,7 +57,7 @@ const OpDef defs[] = {
 	{0x4b, "push_address", "b"}, {0x4c, "load_ptr", "b"}, {0x4d, "store_ptr", "b"}, {0x4e, "push_flag", "WB"},
 	{0x4f, "store_flag", "WB"}, {0x50, "return", ""}, {0x51, "branch_false", "r"}, {0x52, "branch", "r"},
 	{0x53, "suspend", ""}, {0x54, "implies", "BB"}, {0x55, "and_implies", ""}, {0x56, "or_implies", ""},
-	{0x57, "spawn", "BBco"}, {0x58, "spawn_inline", "cpdBB"}, {0x59, "push_pid", ""}, {0x5a, "locals", "B"},
+	{0x57, "spawn", "BBco"}, {0x58, "spawn_inline", "cpdBB"}, {0x59, "push_pid", ""}, {0x5a, "locals", "b"},
 	{0x5b, "line", "W"}, {0x5c, "unit", "U"}, {0x5d, "push_temp_byte", ""}, {0x5e, "push_temp", ""},
 	{0x5f, "push_temp_long", ""}, {0x60, "word_to_long", ""}, {0x61, "long_to_word", ""},
 	{0x62, "free_string_local", "b"}, {0x63, "free_string_list_local", "b"}, {0x64, "free_list_local", "b"},
@@ -179,7 +179,7 @@ static QString printImpl(const QByteArray &record, int classId, const Usecode *n
 	if (record.size() < 12 + 0x80)
 	{
 		if (error)
-			*error = QObject::tr("the record is too short");
+			*error = QObject::tr("there is no script here: this class has none");
 		return QString();
 	}
 	const QByteArray c = record.mid(12);

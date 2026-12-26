@@ -35,6 +35,17 @@ QStringList TranslateDialog::bundledTables()
 	return out;
 }
 
+QStringList TranslateDialog::bundledFonts()
+{
+	const QString app = QCoreApplication::applicationDirPath();
+	QStringList out;
+	for (const QString &d : {app + "/languages", app + "/../languages", app + "/../share/u8edit/languages"})
+		for (const QFileInfo &f : QDir(d).entryInfoList({"u8fonts*.json"}, QDir::Files, QDir::Name))
+			if (!out.contains(f.canonicalFilePath()))
+				out << f.canonicalFilePath();
+	return out;
+}
+
 QLineEdit *TranslateDialog::pathRow(const QString &label, bool folder, QFormLayout *form)
 {
 	auto *row = new QWidget;

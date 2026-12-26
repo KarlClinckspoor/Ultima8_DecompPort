@@ -1,5 +1,7 @@
 #include "ui/spriteeditor.h"
 
+#include <QCollator>
+
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDir>
@@ -248,12 +250,43 @@ void PaletteGrid::mousePressEvent(QMouseEvent *e)
 
 // ---- The dialog.
 
-SpriteEditor::SpriteEditor(const World &world, Editor *editor, int shape, int frame, QWidget *parent)
-	: QDialog(parent), world_(world), editor_(editor), shape_(shape)
+QString SpriteEditor::name() const
 {
-	setWindowTitle(tr("Shape %1 Sprite").arg(shape));
+	return file_.isEmpty() ? tr("Shape %1 Sprite").arg(shape_) : file_.endsWith(QLatin1String("U8MOUSE.SHP")) ? tr("Mouse Pointer")
+		: file_.endsWith(QLatin1String("U8FONTS.FLX")) ? tr("Font %1").arg(shape_) : tr("Interface Picture %1").arg(shape_);
+}
+
+// The box is a shape's.
+TypeInfo SpriteEditor::typeShown() const { return file_.isEmpty() ? world_.shapes().type(target_->value()) : TypeInfo(); }
+
+QByteArray SpriteEditor::recordIn(const QByteArray &file) const
+{
+	Flex f;
+	return !file_.endsWith(QLatin1String(".FLX")) ? file : f.setData(file, file_, nullptr) ? f.record(shape_) : QByteArray();
+}
+
+QByteArray SpriteEditor::encoded(QString *error) const
+{
+	// Its letters are drawn by code that knows no packed ones: each stays as it was, and a new one is as the first.
+	QVector<Frame> frames = frames_;
+	for (int i = 0; i < frames.size(); i++)
+		frames[i].packed = first_.isEmpty() || first_[i < first_.size() ? i : 0].packed;
+	if (frames.size() < first_.size())
+	{
+		*error = tr("There were %1 pictures, and the game asks for each by its number: none can go.").arg(first_.size());
+		return QByteArray();
+	}
+	return Sprites::encodeRecord(frames, error);
+}
+
+SpriteEditor::SpriteEditor(const World &world, Editor *editor, const QString &file, int shape, int frame, QWidget *parent)
+	: QDialog(parent), world_(world), editor_(editor), file_(file), shape_(shape)
+{
+	setWindowTitle(name());
 	setModal(false);
-	frames_ = world.shapes().frames(shape);
+	frames_ = file_.isEmpty() ? world.shapes().frames(shape) : Sprites::framesOf(recordIn(world.media(file_)), world.shapes().palette());
+	if (!file_.isEmpty())
+		first_ = frames_;
 	for (Frame &f : frames_)
 		if (f.width <= 0 || f.height <= 0)
 			f = Sprites::blank(1, 1, world.shapes().palette());
@@ -374,7 +407,7 @@ SpriteEditor::SpriteEditor(const World &world, Editor *editor, int shape, int fr
 		s->setToolTip(tip);
 		return s;
 	};
-	width_ = spin(1, Sprites::MaxWidth, tr("Width in pixels; growing or shrinking keeps the top left"));
+	width_ = spin(1, file_.isEmpty() ? int(Sprites::MaxWidth) : int(Sprites::ScreenWidth), tr("Width in pixels; growing or shrinking keeps the top left"));
 	height_ = spin(1, Sprites::MaxHeight, tr("Height in pixels; growing or shrinking keeps the top left"));
 	xoff_ = spin(-512, 512, tr("The hot spot, from the left: where the item's position is drawn"));
 	yoff_ = spin(-512, 512, tr("The hot spot, from the top"));
@@ -433,7 +466,7 @@ SpriteEditor::SpriteEditor(const World &world, Editor *editor, int shape, int fr
 			return;
 		QSettings().setValue("sprites/folder", dir);
 		QString error;
-		if (!exportImages(QDir(dir).filePath(QStringLiteral("shape_%1").arg(shape_)), &error))
+		if (!exportImages(QDir(dir).filePath(file_.isEmpty() ? QStringLiteral("shape_%1").arg(shape_) : name().toLower().replace(QLatin1Char(' '), QLatin1Char('_'))), &error))
 			QMessageBox::warning(this, windowTitle(), error);
 	});
 	apply_ = button(tr("Apply"), tr("Write the frames to the shape (saved to STATIC/U8SHAPES.FLX with File > Save)"), [this] {
@@ -452,9 +485,18 @@ SpriteEditor::SpriteEditor(const World &world, Editor *editor, int shape, int fr
 	right->addWidget(palette_);
 	right->addWidget(colorLabel_);
 	right->addWidget(sizeBox);
-	auto *targetRow = new QFormLayout;
-	targetRow->addRow(tr("Write to shape"), target_);
-	right->addLayout(targetRow);
+	if (file_.isEmpty())
+	{
+		auto *targetRow = new QFormLayout;
+		targetRow->addRow(tr("Write to shape"), target_);
+		right->addLayout(targetRow);
+	}
+	else
+	{
+		target_->setParent(this);
+		target_->hide();
+		box->hide();
+	}
 	right->addWidget(checks_, 1);
 	auto *top = new QHBoxLayout;
 	top->addLayout(left);
@@ -511,7 +553,7 @@ void SpriteEditor::showFrame(int index)
 	xoff_->setValue(f.xoff);
 	yoff_->setValue(f.yoff);
 	filling_ = false;
-	canvas_->setFrame(&f, world_.shapes().type(target_->value()));
+	canvas_->setFrame(&f, typeShown());
 	updateChecks();
 }
 
@@ -551,14 +593,22 @@ void SpriteEditor::resizeFrame(int width, int height)
 		}
 	Sprites::makeImages(n, world_.shapes().palette());
 	f = n;
-	canvas_->setFrame(&f, world_.shapes().type(target_->value()));
+	canvas_->setFrame(&f, typeShown());
 	frameEdited();
 }
 
 void SpriteEditor::updateChecks()
 {
 	const int target = target_->value();
-	const Sprites::Check c = Sprites::checkShape(target, frames_, world_.shapes().type(target));
+	Sprites::Check c;
+	if (!file_.isEmpty())
+	{
+		QString why;
+		if (encoded(&why).isEmpty())
+			c.errors << why;
+	}
+	else
+		c = Sprites::checkShape(target, frames_, world_.shapes().type(target));
 	QString html;
 	for (const QString &e : c.errors)
 		html += QStringLiteral("<p style='color:#ff7070'>%1</p>").arg(e.toHtmlEscaped());
@@ -567,7 +617,7 @@ void SpriteEditor::updateChecks()
 	if (html.isEmpty())
 		html = tr("<p style='color:#80d080'>The game can draw these frames.</p>");
 	html += tr("<p style='color:#9aa4b0'>%n frame(s).</p>", nullptr, int(frames_.size()));
-	if (target != shape_ && world_.shapes().frameCount(target) > 0)
+	if (file_.isEmpty() && target != shape_ && world_.shapes().frameCount(target) > 0)
 		html += tr("<p style='color:#e0c060'>Shape %1 has frames of its own, which these replace.</p>").arg(target);
 	checks_->setText(html);
 	apply_->setEnabled(c.errors.isEmpty());
@@ -576,7 +626,11 @@ void SpriteEditor::updateChecks()
 bool SpriteEditor::importImages(const QStringList &paths, QString *error)
 {
 	QStringList sorted = paths;
-	sorted.sort(Qt::CaseInsensitive);
+	// f101 comes before f1000.
+	QCollator order;
+	order.setNumericMode(true);
+	order.setCaseSensitivity(Qt::CaseInsensitive);
+	std::sort(sorted.begin(), sorted.end(), order);
 	// Hot spots from the text file export writes, when the images came from there.
 	QHash<QString, QPoint> spots;
 	for (const QString &path : sorted)
@@ -597,6 +651,7 @@ bool SpriteEditor::importImages(const QStringList &paths, QString *error)
 	}
 	QStringList notes;
 	int at = current_;
+	QVector<Frame> frames = frames_;	// all the images or none
 	for (const QString &path : sorted)
 	{
 		QImageReader reader(path);
@@ -607,11 +662,12 @@ bool SpriteEditor::importImages(const QStringList &paths, QString *error)
 				*error = tr("%1: %2").arg(QFileInfo(path).fileName(), reader.errorString());
 			return false;
 		}
-		if (image.width() > Sprites::MaxWidth || image.height() > Sprites::MaxHeight)
+		const int widest = file_.isEmpty() ? int(Sprites::MaxWidth) : int(Sprites::ScreenWidth), tallest = file_.isEmpty() ? int(Sprites::MaxHeight) : int(Sprites::ScreenHeight);
+		if (image.width() > widest || image.height() > tallest)
 		{
 			if (error)
 				*error = tr("%1 is %2 x %3 pixels; a frame can be at most %4 x %5.").arg(QFileInfo(path).fileName())
-					.arg(image.width()).arg(image.height()).arg(int(Sprites::MaxWidth)).arg(int(Sprites::MaxHeight));
+					.arg(image.width()).arg(image.height()).arg(widest).arg(tallest);
 			return false;
 		}
 		// The hot spot: from the image, from export's list, from the frame replaced when it is the
@@ -622,30 +678,31 @@ bool SpriteEditor::importImages(const QStringList &paths, QString *error)
 			spot = QPoint(text.section(QLatin1Char(','), 0, 0).toInt(), text.section(QLatin1Char(','), 1, 1).toInt());
 		else if (spots.contains(QDir::cleanPath(path)) || spots.contains(path))
 			spot = spots.value(spots.contains(path) ? path : QDir::cleanPath(path));
-		else if (at < frames_.size() && frames_[at].width == image.width() && frames_[at].height == image.height())
-			spot = QPoint(frames_[at].xoff, frames_[at].yoff);
+		else if (at < frames.size() && frames[at].width == image.width() && frames[at].height == image.height())
+			spot = QPoint(frames[at].xoff, frames[at].yoff);
 		int far = 0;
 		Frame f = Sprites::fromImage(image, spot.x(), spot.y(), world_.shapes().palette(), &far);
 		if (far > 0)
 			notes << tr("%1: %n pixel(s) had colours far from the game's palette.", nullptr, far).arg(QFileInfo(path).fileName());
-		if (at < frames_.size())
-			frames_[at] = f;
+		if (at < frames.size())
+			frames[at] = f;
 		else
-			frames_ << f;
+			frames << f;
 		at++;
 	}
-	if (frames_.size() > Sprites::MaxFrames)
+	if (frames.size() > Sprites::MaxFrames)
 	{
 		if (error)
-			*error = tr("That makes %1 frames; a shape can have at most %2.").arg(frames_.size()).arg(int(Sprites::MaxFrames));
-		frames_.resize(Sprites::MaxFrames);
+			*error = tr("That makes %1 frames; a shape can have at most %2.").arg(frames.size()).arg(int(Sprites::MaxFrames));
+		return false;
 	}
+	frames_ = frames;
 	dirty_ = true;
 	fillFrameList();
 	showFrame(current_);
 	if (!notes.isEmpty())
 		QMessageBox::information(this, windowTitle(), notes.join(QLatin1Char('\n')));
-	return frames_.size() <= Sprites::MaxFrames;
+	return true;
 }
 
 bool SpriteEditor::exportImages(const QString &basePath, QString *error) const
@@ -663,7 +720,7 @@ bool SpriteEditor::exportImages(const QString &basePath, QString *error) const
 	for (int i = 0; i < frames_.size(); i++)
 	{
 		const Frame &f = frames_[i];
-		QImage image = f.image.convertToFormat(QImage::Format_ARGB32);
+		QImage image = Sprites::toImage(f, world_.shapes().palette());
 		image.setText(QStringLiteral("u8.hotspot"), QStringLiteral("%1,%2").arg(f.xoff).arg(f.yoff));
 		const QString path = QStringLiteral("%1_f%2.png").arg(basePath).arg(i, 3, 10, QLatin1Char('0'));
 		if (!image.save(path, "PNG"))
@@ -679,6 +736,27 @@ bool SpriteEditor::exportImages(const QString &basePath, QString *error) const
 
 bool SpriteEditor::apply()
 {
+	if (!file_.isEmpty())
+	{
+		QString why;
+		QByteArray made = encoded(&why);
+		if (made.isEmpty())
+			return false;
+		if (file_.endsWith(QLatin1String(".FLX")))
+		{
+			Flex f;
+			if (!f.setData(world_.media(file_), file_, &why))
+				return false;
+			QVector<QByteArray> records;
+			for (int i = 0; i < f.count(); i++)
+				records << (i == shape_ ? made : f.record(i));
+			made = buildFlex(f.bytes(), records, f.bytes().size() >= 0x60 && read32(f.bytes().constData() + 0x5c) == uint32_t(f.bytes().size()));
+		}
+		editor_->editMedia(file_, made, tr("Change %1").arg(name()));
+		dirty_ = false;
+		showFrame(current_);
+		return true;
+	}
 	const int target = target_->value();
 	const Sprites::Check c = Sprites::checkShape(target, frames_, world_.shapes().type(target));
 	if (!c.errors.isEmpty())
@@ -688,7 +766,8 @@ bool SpriteEditor::apply()
 	shape_ = target;
 	setWindowTitle(tr("Shape %1 Sprite").arg(shape_));
 	dirty_ = false;
-	updateChecks();
+	// The step to undo has the frames now, and these are a copy: the canvas must paint on this one.
+	showFrame(current_);
 	return true;
 }
 

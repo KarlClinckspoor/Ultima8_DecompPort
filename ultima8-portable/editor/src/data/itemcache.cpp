@@ -3,6 +3,8 @@
 #include "data/shapes.h"
 #include "data/world.h"
 
+#include <algorithm>
+
 // Record 0: the arrays one after another, at these multiples of the slot count: x, y (16 bits),
 // z (8), shape (16), frame (8), status, quality (16), npcNum, mapNum (8), next (16).
 enum { ArrX = 0, ArrY = 2, ArrZ = 4, ArrShape = 5, ArrFrame = 7, ArrStatus = 8, ArrQuality = 10,
@@ -111,7 +113,8 @@ void ItemCacheFile::setSlot(int r, const MapItem &it, bool holder)
 	s8(ArrZ, r, it.z);
 	s16(ArrShape, r, it.shape);
 	s8(ArrFrame, r, it.frame);
-	s16(ArrStatus, r, it.flags);
+	const uint16_t own = FlagInDisplayList | FlagInNpcList | FlagGumpOpen | FlagEthereal | FlagFastArea | FlagHasGump;
+	s16(ArrStatus, r, (it.flags & ~own) | (w16(ArrStatus, r) & own));
 	if (!holder)
 		s16(ArrQuality, r, it.quality);
 	s8(ArrNpcNum, r, it.npcNum);
@@ -187,6 +190,41 @@ void ItemCacheFile::releaseSlot(int r)
 	s8(ArrZ, r, ZFree);
 }
 
+bool ItemCacheFile::takeNpc(int n)
+{
+	if (n < 2 || n >= Npcs || !slotFree(n))
+		return false;
+	int before = 0, at = head(ListFirstFreeNpc);
+	for (int steps = 0; at && at != n && at < Npcs && steps < Npcs; steps++)
+	{
+		before = at;
+		at = w16(ArrNext, at);
+	}
+	if (at != n)
+		return false;
+	if (n == head(ListLastFreeNpc))
+		setHead(ListLastFreeNpc, 0);
+	if (before)
+		s16(ArrNext, before, w16(ArrNext, n));
+	else
+		setHead(ListFirstFreeNpc, w16(ArrNext, n));
+	setHead(ListFreeNpcCount, uint16_t(head(ListFreeNpcCount) - 1));
+	for (int a : {int(ArrX), int(ArrY), int(ArrShape), int(ArrStatus), int(ArrQuality), int(ArrNext)})
+		s16(a, n, 0);
+	for (int a : {int(ArrZ), int(ArrFrame), int(ArrNpcNum), int(ArrMapNum)})
+		s8(a, n, 0);
+	return true;
+}
+
+void ItemCacheFile::releaseNpc(int n, const Shapes &shapes)
+{
+	if (n < 2 || n >= Npcs || slotFree(n))
+		return;
+	if (regionOf(n) >= 0)
+		detach(n);
+	freeTree(n, shapes);
+}
+
 void ItemCacheFile::setContents(int holder, const std::vector<int> &taken)
 {
 	s16(ArrQuality, holder, taken.empty() ? 0 : uint16_t(taken.front()));
@@ -196,6 +234,86 @@ void ItemCacheFile::setContents(int holder, const std::vector<int> &taken)
 		s16(ArrStatus, taken[i], w16(ArrStatus, taken[i]) | FlagContained);
 		s16(ArrNext, taken[i], i + 1 < taken.size() ? uint16_t(taken[i + 1]) : 0);
 	}
+}
+
+int ItemCacheFile::regionOf(int r) const
+{
+	const int at = (w16(ArrX, r) >> 9) * Regions + (w16(ArrY, r) >> 9);
+	if ((w16(ArrStatus, r) & FlagContained) || at >= Regions * Regions)
+		return -1;
+	const std::vector<int> all = chain(at / Regions, at % Regions);
+	return std::find(all.begin(), all.end(), r) != all.end() ? at : -1;
+}
+
+bool ItemCacheFile::regionLoaded(int rx, int ry) const
+{
+	const int sum = rx + ry, diff = rx - ry;
+	const int minSum = int16_t(head(2)), maxSum = int16_t(head(4)), minDiff = int16_t(head(6)), maxDiff = int16_t(head(8));
+	if ((sum == minSum || sum == maxSum) && (diff == minDiff || diff == maxDiff))
+		return false;
+	return minSum <= sum && sum <= maxSum && minDiff <= diff && diff <= maxDiff;
+}
+
+void ItemCacheFile::detach(int r)
+{
+	const uint16_t next = w16(ArrNext, r);
+	if (w16(ArrStatus, r) & FlagContained)
+	{
+		const int holder = w16(ArrX, r);
+		if (w16(ArrQuality, holder) == r)
+			s16(ArrQuality, holder, next);
+		else
+			for (int c = w16(ArrQuality, holder), n = 0; c > 0 && c < Slots && n < Slots; c = w16(ArrNext, c), n++)
+				if (w16(ArrNext, c) == r)
+				{
+					s16(ArrNext, c, next);
+					break;
+				}
+		s16(ArrStatus, r, w16(ArrStatus, r) & ~FlagContained);
+	}
+	else if (const int at = regionOf(r); at >= 0)
+	{
+		if (head(ListStarts + at * 2) == r)
+			setHead(ListStarts + at * 2, next);
+		else
+			for (int c : chain(at / Regions, at % Regions))
+				if (w16(ArrNext, c) == r)
+				{
+					s16(ArrNext, c, next);
+					break;
+				}
+		setHead(ListCounts + at * 2, uint16_t(head(ListCounts + at * 2) - 1));
+	}
+	s16(ArrNext, r, 0);
+}
+
+void ItemCacheFile::attach(int r)
+{
+	const int at = ((w16(ArrX, r) >> 9) * Regions + (w16(ArrY, r) >> 9)) * 2;
+	s16(ArrStatus, r, w16(ArrStatus, r) & ~(FlagContained | FlagInNpcList | FlagEthereal));
+	s16(ArrNext, r, head(ListStarts + at));
+	setHead(ListStarts + at, uint16_t(r));
+	setHead(ListCounts + at, uint16_t(head(ListCounts + at) + 1));
+}
+
+void ItemCacheFile::attachTo(int r, int holder)
+{
+	int last = 0;
+	for (int c = w16(ArrQuality, holder), n = 0; c > 0 && c < Slots && n < Slots; c = w16(ArrNext, c), n++)
+		last = c;
+	if (last)
+		s16(ArrNext, last, uint16_t(r));
+	else
+		s16(ArrQuality, holder, uint16_t(r));
+	s16(ArrNext, r, 0);
+	s16(ArrX, r, uint16_t(holder));
+	s16(ArrStatus, r, (w16(ArrStatus, r) & ~(FlagInDisplayList | FlagFastArea | FlagEthereal)) | FlagContained);
+}
+
+void ItemCacheFile::toNpcList(int r)
+{
+	s16(ArrStatus, r, (w16(ArrStatus, r) & ~(FlagInDisplayList | FlagFastArea | FlagEthereal)) | FlagInNpcList);
+	s16(ArrNext, r, 0);
 }
 
 // ItemCache::destroy: the contents go first, then the item.

@@ -75,6 +75,8 @@ private:
 	// Makes the scene's usecode; false with what is wrong shown.
 	bool commit(const QString &what);
 	void fillScenes();
+	void fold();
+	bool folded_ = true;
 	void fillSteps(int row);
 	void buildForm();
 	void showState();
@@ -93,6 +95,7 @@ private:
 	Scene scene_;
 	bool made_ = true;	// the scene shown is what the usecode has
 	bool committing_ = false;
+	QByteArray fontsOf_;		// the game folder whose letters Scenes has
 	bool filling_ = false;
 	bool byHand_ = false;	// its class was changed in Source
 	int badStep_ = -1;

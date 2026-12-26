@@ -76,8 +76,11 @@ static int findOnly(const QByteArray &hay, const QByteArray &needle, std::functi
 bool ExeTables::load(const QString &path, QString *error)
 {
 	QByteArray bytes;
-	if (!GameFiles::read(path, &bytes, error))
-		return false;
+	return GameFiles::read(path, &bytes, error) && parse(bytes, path, error);
+}
+
+bool ExeTables::parse(const QByteArray &bytes, const QString &path, QString *error)
+{
 	path_ = path;
 	exe_ = bytes;
 	weapons.clear();
@@ -196,6 +199,20 @@ bool ExeTables::load(const QString &path, QString *error)
 	return true;
 }
 
+QByteArray ExeTables::withTablesOf(const QByteArray &one, const QByteArray &other)
+{
+	ExeTables a, b;
+	if (one == other || !a.parse(one, QString(), nullptr) || !b.parse(other, QString(), nullptr))
+		return one;
+	// The tables are in the same places, or it is another program.
+	if (a.weaponAt_ != b.weaponAt_ || a.armourAt_ != b.armourAt_ || a.monsterAt_ != b.monsterAt_)
+		return one;
+	a.weapons = b.weapons;
+	a.armour = b.armour;
+	a.monsters = b.monsters;
+	return a.encode();
+}
+
 // The exe with the tables as they are now.
 QByteArray ExeTables::encode() const
 {
@@ -263,6 +280,17 @@ NpcStats NpcDataFile::get(int npc) const
 	s.mana = int16_t(read16(r + 45));
 	s.flags2 = read16(r + 47);
 	return s;
+}
+
+QByteArray NpcDataFile::record(int npc) const
+{
+	return valid() && npc >= 0 && npc < Count ? file_.mid(at_ + npc * RecordSize, RecordSize) : QByteArray();
+}
+
+void NpcDataFile::setRecord(int npc, const QByteArray &record)
+{
+	if (valid() && npc >= 0 && npc < Count && record.size() == RecordSize)
+		file_.replace(at_ + npc * RecordSize, RecordSize, record);
 }
 
 int NpcDataFile::worn(int npc, int place) const

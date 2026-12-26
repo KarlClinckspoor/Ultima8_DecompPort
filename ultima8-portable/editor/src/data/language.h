@@ -94,6 +94,9 @@ QByteArray rebuildUsecode(const QByteArray &usecode, const QHash<int, QVector<QB
 QByteArray replaceUsecodeClasses(const QByteArray &usecode, const QHash<int, QByteArray> &records, QString *error);
 // The usecode's text as the game's fonts draw it: CP437.
 QString fromCp437(const QByteArray &bytes);
+// The letters the game's speech fonts have beyond ASCII, and their bytes: those of CP437 that are drawn, and
+// those a font patch (patches: their files) put there.
+QHash<QChar, uint8_t> letters(const QByteArray &fonts, const QStringList &patches);
 // A translated string as bytes for the fonts: ASCII, and the characters of the font patch.
 // Carved text (graves, plaques) loses its accents. Empty, with *error set, if a character has
 // no glyph.

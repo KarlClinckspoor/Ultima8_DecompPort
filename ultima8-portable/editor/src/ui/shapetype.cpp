@@ -1,6 +1,7 @@
 #include "ui/shapetype.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -33,6 +34,12 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 	z_ = spin(t.zSize, 15, tr("The height, in steps of 8 units; an item stands on another at its bottom plus this"), tr(" x 8"));
 	weight_ = spin(t.weight, 255, tr("Weight (what the Avatar can carry; scaled by the family for quantities)"));
 	volume_ = spin(t.volume, 255, tr("Volume (what a container can hold)"));
+	if (t.family == FamilyQuantity || t.family == FamilyReagent)
+		for (QSpinBox *s : {weight_, volume_})
+		{
+			s->setMinimum(1);
+			s->setToolTip(s->toolTip() + tr(". At least 1: the game divides by it when some of several are picked up"));
+		}
 	equip_ = spin(t.equipType, 15, tr("Where it is worn: the equipment slot + 1, or 0"));
 	animType_ = spin(t.animType, 15, tr("Animation: 0 none, 1 driven by the clock, 2 random"));
 	animData_ = spin(t.animData, 15, tr("Animation data (how many frames, or the chance)"));
@@ -56,6 +63,23 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 	damaging_ = check(tr("Damaging"), t.damaging, tr("Hurts what touches it"));
 	bag_ = check(tr("Bag"), t.bag, tr("A bag (drawn as one in containers)"));
 
+	editor_ = check(tr("Editor only"), t.editor, tr("Not shown in the window of a container that holds it"));
+	explode_ = check(tr("Explodes"), t.explode, tr("Explodes when it is hit, unless its script does something else"));
+	top_ = check(tr("On top"), t.unknown1, tr("Drawn over an item it shares its place with, where the boxes do not say which is in front"));
+	fixed_ = check(tr("Fixed"), t.fixed, tr("Part of the map, kept in FIXED.DAT; else it can be moved, and is kept in the saved game"));
+	family_ = new QComboBox;
+	for (int f = 0; f < 16; f++)
+		family_->addItem(familyName(f));
+	family_->setCurrentIndex(t.family);
+	connect(family_, &QComboBox::currentIndexChanged, this, [this](int f) {
+		for (QSpinBox *s : {weight_, volume_})
+			s->setMinimum(f == FamilyQuantity || f == FamilyReagent ? 1 : 0);
+		updatePreview();
+	});
+	const QString use = world.shapeUse(shape);
+	fixed_->setEnabled(use.isEmpty());
+	family_->setEnabled(use.isEmpty());
+
 	preview_ = new QLabel;
 	preview_->setMinimumSize(260, 220);
 	preview_->setAlignment(Qt::AlignCenter);
@@ -71,12 +95,13 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 
 	auto *flags = new QGroupBox(tr("Flags"));
 	auto *grid = new QGridLayout(flags);
-	const QList<QCheckBox *> boxes = {solid_, land_, sea_, roof_, draw_, trans_, occl_, noisy_, damaging_, bag_};
+	const QList<QCheckBox *> boxes = {solid_, land_, sea_, roof_, draw_, trans_, occl_, noisy_, damaging_, bag_, editor_, explode_, top_, fixed_};
 	for (int i = 0; i < boxes.size(); i++)
 		grid->addWidget(boxes[i], i / 2, i % 2);
 
 	auto *more = new QGroupBox(tr("Other"));
 	auto *moreForm = new QFormLayout(more);
+	moreForm->addRow(tr("Family"), family_);
 	moreForm->addRow(tr("Weight"), weight_);
 	moreForm->addRow(tr("Volume"), volume_);
 	moreForm->addRow(tr("Equip slot"), equip_);
@@ -103,10 +128,11 @@ ShapeTypeDialog::ShapeTypeDialog(const World &world, int shape, int frame, QWidg
 	top->addLayout(right);
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(top, 1);
-	auto *note = new QLabel(tr("Family: %1; %2. The family and the fixed flag are not changed here: items are kept in "
-		"FIXED.DAT or NONFIXED.DAT by the fixed flag, and the game would lose or copy items left in the wrong one. "
-		"The rest is written to STATIC/TYPEFLAG.DAT and holds for every item of this shape, in every map; the original "
-		"is kept as TYPEFLAG.DAT.orig.").arg(familyName(t.family), t.fixed ? tr("fixed") : tr("movable")));
+	auto *note = new QLabel((use.isEmpty() ? tr("Nothing in this game is of this shape yet, so its family and Fixed can be chosen; "
+		"other saved games may have some. ") : tr("The family and Fixed stay, for %1: items are kept in FIXED.DAT or in the saved game by it, "
+		"and the game would lose or double those in the wrong one. ").arg(use))
+		+ tr("What is set here is written to STATIC/TYPEFLAG.DAT and holds for every item of this shape, in every map; the original "
+		"is kept as TYPEFLAG.DAT.orig."));
 	note->setWordWrap(true);
 	v->addWidget(note);
 	v->addWidget(buttons);
@@ -135,6 +161,11 @@ TypeInfo ShapeTypeDialog::type() const
 	t.noisy = noisy_->isChecked();
 	t.damaging = damaging_->isChecked();
 	t.bag = bag_->isChecked();
+	t.editor = editor_->isChecked();
+	t.explode = explode_->isChecked();
+	t.unknown1 = top_->isChecked();
+	t.fixed = fixed_->isChecked();
+	t.family = uint8_t(family_->currentIndex());
 	return t;
 }
 

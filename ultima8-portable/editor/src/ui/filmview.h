@@ -15,6 +15,7 @@ class QSlider;
 class QTreeWidget;
 class FilmScreen;
 class Player;
+class World;
 
 class FilmView : public QWidget
 {
@@ -23,7 +24,8 @@ class FilmView : public QWidget
 public:
 	explicit FilmView(QWidget *parent = nullptr);
 	// The films of a game's folder.
-	void setGame(const QString &dataDir);
+	void setGame(const World *world);
+	void reload(const QString &path);	// World::media changed
 	// The files there are: "EINTRO.SKF".
 	QStringList films() const;
 	bool showFilm(const QString &name);
@@ -41,6 +43,7 @@ public:
 	QString problem() const { return problem_; }
 
 signals:
+	void changeAsked(const QString &path, const QByteArray &file, const QString &what);
 	void refused(const QString &why);
 
 protected:
@@ -53,7 +56,13 @@ private:
 	int speechAt(int ms) const;
 	QString describe(const FilmMoment &m) const;
 
-	QString dir_;
+	void skip();
+	void replace();
+	void makeSlides();
+	QString path() const;
+
+	const World *world_ = nullptr;
+	QPushButton *skip_, *replace_, *slides_;
 	Film film_;
 	int ms_ = 0;
 	int from_ = 0;		// where playing began

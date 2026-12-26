@@ -35,6 +35,9 @@ public:
 	// How many items the map has selected with this one; moves and the buttons apply to all.
 	void setSelectionCount(int n);
 
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+
 signals:
 	// Show this item on the map view (opening its map if need be).
 	void goToItem(int map, int item);
@@ -72,6 +75,9 @@ private:
 		QString tip;
 		QSpinBox *box = nullptr;
 		QCheckBox *check = nullptr;	// a field that is 0 or 1
+		QComboBox *choice = nullptr;	// one with names for its values
+		QVector<QPair<int, QString>> names;
+		bool pictures = false;		// the names are of shapes: with their pictures
 	};
 	struct NpcField
 	{
@@ -83,6 +89,9 @@ private:
 		QCheckBox *check = nullptr;
 	};
 
+	void buildStats(const MapItem &it);
+	QString monsterName(int shape) const;
+	void addChoice(Field &f, int value, const QString &text);
 	void fillDetails();
 	// The doors a key opens, the keys that open a door, anywhere in the game.
 	void fillLocks(const MapItem &it);

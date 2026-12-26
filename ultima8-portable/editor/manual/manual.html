@@ -47,6 +47,10 @@ a brown passage for why it is not certain.</p>
 <li><a href="#limits">New maps and other new content: the limits</a></li>
 <li><a href="#voices">Voices</a></li>
 <li><a href="#films">Films</a></li>
+<li><a href="#tunes">Tunes and sound effects</a></li>
+<li><a href="#texts">Texts</a></li>
+<li><a href="#art">Animations, interface and colours</a></li>
+<li><a href="#people">Characters, conversations, and a new adventure</a></li>
 </ol>
 
 <a name="start"></a>
@@ -59,15 +63,15 @@ first time a file is written, its original is kept beside it as <code>name.orig<
 opens another, and File &gt; Open the Game in Progress opens <code>GAMEDAT</code>, the game the
 DOS version continues.</p>
 <p>Pick a map in the Maps list. File &gt; Save (Ctrl+S) writes what changed, Edit &gt; Undo and
-Redo take changes back, and File &gt; Test in the Port (F5) saves and starts the port on a new
+Redo take changes back, and Play &gt; Start (F5) saves and starts the port on a new
 game made from what was saved. The port is <code>u8port</code>, the one built from <code>source/</code>; the editor
 asks where it is once, unless it is beside the editor or in the folder above. What the port says goes to <code>port.log</code> in the
 test game's folder, and is shown when it does not start.</p>
-<p>While the game runs, the map goes along with the Avatar (Game &gt; Follow the Avatar), with the screen the
+<p>While the game runs, the map goes along with the Avatar (Play &gt; Follow the Avatar), with the screen the
 player sees in green, and in green boxes the characters and the items that are not where the map has them. The
-Flags tab gets a column with the game's own values. None of this changes what is edited. Game &gt; Play from Here
+Flags tab gets a column with the game's own values. None of this changes what is edited. Play &gt; Play from Here
 (Shift+F5, or a right-click on the map) puts the Avatar there as soon as the player has control, starting the game
-if need be. F5 with a game running starts it again, where the Avatar is if wanted. Game &gt; Open the Running
+if need be. F5 with a game running starts it again, where the Avatar is if wanted. Play &gt; Open the Running
 Game's Last Save opens what was last saved in it, to edit and start from.</p>
 
 <a name="window"></a>
@@ -78,23 +82,25 @@ the named people standing on it. Double-click a name, or press F2, to name a map
 <li><b>Minimap</b> (left): the whole map with the part the view shows; teleport eggs in orange
 (sending) and green (receiving). Click or drag to move there.</li>
 <li><b>Map</b> (middle): the map drawn as the game draws it.</li>
-<li><b>Transitions</b>: the maps as a graph of the ways between them.</li>
-<li><b>Game Data</b>: weapons, armour, monsters and the characters' numbers.</li>
-<li><b>Flags</b>: the story's global flags.</li>
-<li><b>Shapes</b> and <b>Search</b> (right): every shape, to place; and the search.</li>
-<li><b>Item</b> (Ctrl+I): everything about the selected item; its Edit tab changes it. It is a
-dock like the others: drag its title bar to put it elsewhere, or out of the window; double-click
-the title bar to float it or dock it again.</li>
-<li><b>Usecode</b> (Ctrl+U): the game's scripts, class by class (<a href="#usecode">The usecode</a>).</li>
-<li><b>Scenes</b> (Ctrl+Shift+S): cutscenes made as lists of steps (<a href="#usecode">The usecode</a>).</li>
-<li><b>Voices</b> (Ctrl+Shift+O): what is said, and its recordings (<a href="#voices">Voices</a>).</li>
-<li><b>Films</b> (Ctrl+Shift+I): the game's opening and ending (<a href="#films">Films</a>).</li>
 </ul>
+<p>Along the top of the middle are five workspaces, and beside them the views of the one chosen:</p>
+<ul>
+<li><b>World</b>: the Map, and Map Links (Ctrl+T), the maps as a graph of the ways between them.</li>
+<li><b>Story</b>: Usecode (Ctrl+U), the game's scripts, and Scenes (Ctrl+Shift+S), cutscenes made as lists of steps
+(both in <a href="#usecode">The usecode</a>); Flags (Ctrl+L), what the story remembers; Texts and Credits
+(<a href="#texts">Texts</a>).</li>
+<li><b>Art</b>: Shapes; Globs (Ctrl+E); Animations, Interface and Colours (<a href="#art">Animations, interface and colours</a>).</li>
+<li><b>Sound</b>: Voices (Ctrl+Shift+O, <a href="#voices">Voices</a>), Films (Ctrl+Shift+I, <a href="#films">Films</a>), and
+Tunes and Effects (<a href="#tunes">Tunes and sound effects</a>).</li>
+<li><b>Statistics</b> (Ctrl+G): weapons, armour, monsters and the characters' numbers.</li>
+</ul>
+<p>The panels at the sides belong to the map: <b>Shapes</b>, to place; <b>Items</b>, those of the map; and <b>Item</b> (Ctrl+I),
+everything about the selected one, with an Edit tab that changes it. Drag a panel's title bar to put it elsewhere, or out of the
+window; double-click it to float it or dock it again.</p>
 <p>Where the docks are, and whether they float, is kept when the editor closes. View &gt; Reset the
 Layout puts them back where they start.</p>
-<p>The toolbars: Save, Undo and Redo; the layers (Fixed, Globs, Movable, NPCs, Eggs, Egg Ranges,
-Labels, Invisible, Heights); Roof below; Snap; Opacity; and X-ray with its height, radius and
-Fade.</p>
+<p>The toolbar: Save, Undo, Redo and Play; Roof below; Snap; and <b>Show</b>, a menu with the layers (Fixed, Globs, Movable,
+NPCs, Eggs, Egg Ranges, Labels, Invisible, Heights and others), how opaque each is, and X-ray with its settings.</p>
 
 <a name="keys"></a>
 <h2>3. Keys and mouse on the map</h2>
@@ -133,7 +139,7 @@ Fade.</p>
 <tr><td>Ctrl+Shift+F</td><td>search the whole game</td></tr>
 <tr><td>Ctrl+Shift+A</td><td>follow the Avatar of the running game, or not</td></tr>
 <tr><td>Ctrl+Shift+G</td><td>the globs, as pictures</td></tr>
-<tr><td>Ctrl+E</td><td>the Glob Editor tab, with the selected egg's glob</td></tr>
+<tr><td>Ctrl+E</td><td>the Globs tab, with the selected egg's glob</td></tr>
 <tr><td>G, V</td><td>glob borders; the player's view</td></tr>
 <tr><td>Ctrl+I</td><td>the Item window</td></tr>
 <tr><td>F1</td><td>this manual</td></tr>
@@ -256,7 +262,7 @@ teleport egg, or selecting it, draws an orange arrow to where it leads on the sa
 the eggs that lead to it; the same holds for usecode that teleports to an egg with constant
 arguments.</p>
 <p>In the Item window a sending egg has <i>Go to destination</i>; a receiving egg has <i>Go to
-sender</i>, a menu when several eggs or scripts lead to it. The Transitions tab draws all the ways
+sender</i>, a menu when several eggs or scripts lead to it. The Map Links tab draws all the ways
 between maps.</p>
 
 <a name="doors"></a>
@@ -365,7 +371,7 @@ many); 4 bubble (rests on frame 0, now and then plays round); 5 the shape's usec
 first frame of each group is "off"). animSpeed sets how many 30 Hz ticks a step takes.</td></tr>
 <tr><td>editor</td><td>Shown only in editors: hidden on the map and in containers in the game.</td></tr>
 <tr><td>explode</td><td>Explodes when hit, if its usecode has nothing for being hit.</td></tr>
-<tr><td>unknown1</td><td>Breaks ties in the drawing order: drawn over an item it cannot otherwise be told from.</td></tr>
+<tr><td>on top (unknown1)</td><td>Breaks ties in the drawing order: drawn over an item it cannot otherwise be told from.</td></tr>
 <tr><td>unknown2</td><td>Destroying such an item stops the game from being saved.
 <span style="color:#b0702c" title="Inferred: the mechanism is certain (itemcach.cpp sets a flag the save menu checks); the reason is a guess.">Probably items the story needs, so that a
 game that cannot be won is not saved.</span></td></tr>
@@ -459,7 +465,7 @@ list is there for any bag or chest. The editor says when the weight or the room 
 would let anyone put in, but does not stop you.</p>
 <p>Usecode can also give a character things during the game. For a new game, change
 <code>U8SAVE.000</code>; other saved games keep what they have.</p>
-<p>NPCDATA.DAT in the saved game holds 49 bytes for each of 256 characters; the Item window and Game Data
+<p>NPCDATA.DAT in the saved game holds 49 bytes for each of 256 characters; the Item window and Statistics
 show them.</p>
 <ul>
 <li><b>Strength, dexterity, intelligence</b>, <b>hit points</b> and <b>mana</b>. Most hit points are 2 &times; strength and
@@ -509,6 +515,13 @@ between its least and most. Record 0 is for shapes not in the table.</li>
 <tr><td><code>STATIC/GLOB.FLX</code></td><td>what glob eggs put down</td></tr>
 <tr><td><code>STATIC/TYPEFLAG.DAT</code></td><td>the shapes' type flags</td></tr>
 <tr><td><code>U8.EXE</code></td><td>weapon, armour and monster tables</td></tr>
+<tr><td><code>AVATAR.DAT</code> (in the save)</td><td>the Avatar's name, and progress towards better statistics</td></tr>
+<tr><td><code>STATIC/ANIM.DAT</code>, <code>WPNOVLAY.DAT</code></td><td>animations, and where weapons are held in them</td></tr>
+<tr><td><code>STATIC/U8GUMPS.FLX</code>, <code>GUMPAGE.DAT</code>, <code>U8MOUSE.SHP</code>, <code>U8FONTS.FLX</code></td><td>the interface</td></tr>
+<tr><td><code>STATIC/U8PAL.PAL</code>, <code>XFORMPAL.DAT</code></td><td>the colours, and how the see-through ones mix</td></tr>
+<tr><td><code>STATIC/ECREDITS.DAT</code>, <code>QUOTES.DAT</code></td><td>credits and quotes</td></tr>
+<tr><td><code>STATIC/*.SKF</code></td><td>films</td></tr>
+<tr><td><code>SOUND/MUSIC.FLX</code>, <code>SOUND.FLX</code></td><td>tunes and sound effects</td></tr>
 <tr><td><code>SOUND/E80.FLX</code> and others</td><td>what the characters of shape 80 say, recorded; <code>E666</code> is the Guardian</td></tr>
 </table>
 <p>The starting save, <code>U8SAVE.000</code>, has map 3 in its item cache, and the game takes a map from the
@@ -709,21 +722,21 @@ height, in steps of 8. The item's position is the corner of that box nearest the
 bottom; the box reaches back along -x (up and left on screen) and -y (up and right). The game moves,
 collides, stands items on each other and sorts the drawing by these boxes, never by the
 pictures.</p>
-<p><b>Shapes &gt; Properties</b> (or Edit &gt; Shape Properties for the selected item's shape) shows
+<p><b>Shapes &gt; Properties</b> (or Map &gt; Shape Properties for the selected item's shape) shows
 the box over the shape's picture and changes the size, the flags (solid, land, roof and the rest),
 weight, volume and animation. A change holds for every item of the shape in every map, is undone
 like any other, and is saved to <code>TYPEFLAG.DAT</code> (the original kept as
-<code>TYPEFLAG.DAT.orig</code>). The family and the <i>fixed</i> flag are not changed there: the
-fixed flag decides whether an item lives in FIXED.DAT or the saved game, and the game loses or copies
+<code>TYPEFLAG.DAT.orig</code>). The family and the <i>fixed</i> flag can be chosen only while no
+item, glob, monster egg or script is of the shape: the fixed flag decides whether an item lives in FIXED.DAT or the saved game, and the game loses or copies
 items left in the wrong file.</p>
-<p><b>Layers &gt; Collision</b> (C) draws every item as its box instead of its picture: solid items
+<p><b>Show &gt; Collision</b> (C) draws every item as its box instead of its picture: solid items
 (which nothing can move into) orange, the rest faint blue, and what can be stood on (land) with a
 green top. Clicking picks by the box. It shows at a glance where the Avatar can walk, where a wall
 really ends, and which pictures overhang their boxes.</p>
 
 <a name="sprites"></a>
 <h2>23. Sprites</h2>
-<p><b>Shapes &gt; Sprite</b> (or Edit &gt; Shape Sprite) opens a shape's frames in a window of its
+<p><b>Shapes &gt; Sprite</b> (or Map &gt; Shape Sprite) opens a shape's frames in a window of its
 own. Paint with the game's palette (Pencil, Eraser, Fill, Pick), set each frame's size and its
 <i>hot spot</i> (the pixel drawn at the item's position) against the shape's box, and add, copy,
 delete and reorder frames. <b>Apply</b> writes them, as a step to undo, to the shape named in
@@ -754,20 +767,20 @@ all loaded at once. One glob is reused in many places (glob 1757 over 5,600 time
 <p>So a glob item cannot be edited on the map: changing it changes every place that glob is
 used. The ways to change one are:</p>
 <ul>
-<li>The <b>Glob Editor</b> tab (Ctrl+E, or <b>Edit the Glob</b> in the Item window of a glob egg or of one of its
+<li>The <b>Globs</b> tab (Art) (Ctrl+E, or <b>Edit the Glob</b> in the Item window of a glob egg or of one of its
 items) shows a glob alone in its 512-unit region. Double-click a shape in Shapes and click to put it
 down (flat floors go as a block); drag, the arrow keys and Page Up/Down move what is selected, [ and ]
 change the frame, Ctrl+D copies and Delete deletes, or type in the boxes at the right. A line above says
 how many eggs put the glob down: a change shows at all of them. <b>Copy for the Selected Egg</b> gives
 the egg selected on the map a glob of its own first. Eggs and containers cannot go in.</li>
-<li><b>New</b> there (or <b>Edit &gt; New Glob</b>) begins an empty glob in a number nothing uses, and <b>New as a
+<li><b>New</b> there (or <b>Map &gt; New Glob</b>) begins an empty glob in a number nothing uses, and <b>New as a
 Copy</b> one with the same items. <b>Place on the Map</b> then puts a glob egg with it where you click. A glob
 that is empty and has no egg counts as free, so fill it or place it before making another. GLOB.FLX has
 3,072 numbers and no more, about half of them free.</li>
 <li>Move, copy or delete the <b>egg</b> (the items move with its region, not exactly with it: each
 item goes at the region's corner + 1 + 2 &times; its x and y, and at its z + the egg's z), or give it
 another glob number in the Item window.</li>
-<li><b>Edit &gt; Globs</b> (Ctrl+Shift+G) shows every glob as a picture. Find one by number, by a shape in it
+<li><b>Map &gt; Globs</b> (Ctrl+Shift+G) shows every glob as a picture. Find one by number, by a shape in it
 (<code>shape:82</code>) or by a shape's name, then <b>Place on the Map</b>, or <b>Give to the Selected Egg</b>.
 The Item window's <b>Choose the Glob from Pictures</b> opens it too. While placing, the map shows where the items
 will go: always from the corner of the 512-unit region, wherever in it the egg is.</li>
@@ -803,13 +816,13 @@ drag, because squares that do not meet are chosen again.</li>
 saved map and the game has been opened again. Where nothing is known to fit on every side, what fits the most is
 used, so look over what it made.</li>
 </ul></li>
-<li><b>Edit &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
+<li><b>Map &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
 egg and puts its items on the map as items of their own, where they were, to change one by one.
 One undo puts the egg back. They then stay loaded the whole time the map is, counting against the
 items it can hold (the editor refuses past about 7,000); and a few usecode routines treat glob items
 differently: GLOBSWAP and REGWIPER destroy or copy items that did not come from a glob, and
 mushrooms from a glob never hurt. Break apart a few, not a whole map.</li>
-<li><b>Edit &gt; Make Globs from the Selection</b> does the opposite: the selected fixed items become
+<li><b>Map &gt; Make Globs from the Selection</b> does the opposite: the selected fixed items become
 glob eggs, one for each 512-unit region they are in, each with a glob of <code>GLOB.FLX</code> holding
 them. A glob that already holds exactly the same items is used again (two regions laid out alike share
 one); otherwise a free one is taken (empty, and named by no egg on any map). The egg stands where the
@@ -830,7 +843,7 @@ while the Avatar is in it.</p>
 
 <a name="check"></a>
 <h2>25. Check the Mod</h2>
-<p>Game &gt; Check the Mod (Ctrl+K) reads the world as it is being edited, saved or not, and lists what
+<p>Mod &gt; Check the Mod (Ctrl+K) reads the world as it is being edited, saved or not, and lists what
 would go wrong in the game. Double-click a line to go to the item, the scene, the glob or the usecode.</p>
 <ul>
 <li><b>Errors</b>: the game stops, or loses something. More items on a map than it can load; an item off the
@@ -849,15 +862,15 @@ nothing is played, and usecode is not followed.</p>
 
 <a name="mods"></a>
 <h2>26. What changed, and mods as files</h2>
-<p>Game &gt; What Changed compares the game being edited, saved or not, with the original (the
+<p>Mod &gt; What Changed compares the game being edited, saved or not, with the original (the
 <code>.orig</code> files), and lists the differences: items new, changed and gone on each map, characters, globs,
 usecode routines, shapes, weapons, armour and monsters, flags, recordings, and names. Double-click a line to go there. An item
 that moved more than about 2,000 units is listed as one gone and one new.</p>
-<p>Game &gt; Export the Mod writes those differences to one file, <code>.u8mod</code>, to give to others or to put
+<p>Mod &gt; Export the Mod writes those differences to one file, <code>.u8mod</code>, to give to others or to put
 on a clean copy. It has the changes only, not the game's files; what the original has nothing of, such as names and
 comments, is in it whole. Of the saved games it has the one new games start from (U8SAVE.000): what is changed in
 another saved game is not part of a mod.</p>
-<p>Game &gt; Apply a Mod puts one on the open game. Its changes are then work not saved yet: look at them, check them
+<p>Mod &gt; Apply a Mod puts one on the open game. Its changes are then work not saved yet: look at them, check them
 (Ctrl+K), and save. Several can be chosen at once and go on one after another. Undo does not go back past it; to take it back, open the game again without saving.</p>
 <ul>
 <li>Several mods can go on one copy, in any order, when they change different things: other items of the same map, other
@@ -874,7 +887,7 @@ of the question say so. The editor itself changes the English usecode only.</li>
 
 <a name="limits"></a>
 <h2>27. New maps and other new content: the limits</h2>
-<p><b>A map from another game folder.</b> Edit &gt; Import a Map asks for another copy of the game (a mod's, say), then which of
+<p><b>A map from another game folder.</b> Map &gt; Import a Map asks for another copy of the game (a mod's, say), then which of
 its maps, and the number it gets here. The window lists what comes along before anything is done: the items, and the
 globs, shapes and usecode classes this game does not have. When both have something new under one number, the other
 game's gets a free one, and the items, globs and code that use it are changed to match. When one of the games only changed
@@ -890,7 +903,7 @@ A teleport egg (frame 0) leads to a map by its mapNum byte and to the receiving 
 whose teleport id matches; with no such egg, the Avatar is sent back. Nothing in the program is
 kept per map except two map numbers (54 and 43) it treats specially, and usecode that checks for
 particular maps never matches a new one. Music is an item: a MUSIC item (shape 562) plays its quality
-as the track when the map loads. Edit &gt; New Map (or a right-click on the map list) begins one: pick a free number, then put
+as the track when the map loads. Map &gt; New Map (or a right-click on the map list) begins one: pick a free number, then put
 shapes down as on any map. It is written once something is on it. The game does not clear the screen
 where a map has nothing, so what was there before stays or smears: floor, or something black, has to
 fill all the Avatar can get to see.</li>
@@ -944,7 +957,56 @@ everything that happens: speech, music, sounds, fades and waits. The speech is h
 under the picture are those the game shows when its sound is off. <b>Save the Picture</b> writes a PNG of 320 by 200, <b>Save
 the Speech</b> a WAV of what is being said.</p>
 <p>The times are those the game's own player works out. <span style="color:#b0702c" title="Inferred: a fade takes one step each time the game goes round, so its length depends on the computer; the editor takes one second.">How
-long a fade lasts is a guess.</span> Films cannot be changed here, and are not in mods.</p>
+long a fade lasts is a guess.</span></p>
+<p><b>Skip This Film</b> puts one there that ends at once, so the game goes on where it would play it. <b>Replace</b> takes
+another SKF file. <b>Make from Pictures</b> makes a film of images shown one after the other, each for so many seconds, with one
+of the game's tunes. Each is a step to undo, and goes in a mod.</p>
+
+<a name="tunes"></a>
+<h2>30. Tunes and sound effects</h2>
+<p>The <b>Tunes</b> tab has the game's music, and saves a tune as a MIDI file or takes one in its place. It is played here with
+plain sounds; the game uses the sound card it is set up for. The game knows the 128 instruments of General MIDI and some of its
+own, and stops at any other, so a tune with one is refused. Drums it has no sound for are left out, and the editor says how many.
+A MUSIC item on a map or a script starts a tune by its number.</p>
+<p>The <b>Effects</b> tab does the same for the sound effects, with WAV files, which are kept as the voices are
+(<a href="#voices">Voices</a>). Scripts start them by number, and so do the steps of animations.</p>
+
+<a name="texts"></a>
+<h2>31. Texts</h2>
+<p>The <b>Texts</b> tab lists every text of the scripts: what is said and asked, books, signs, names. Type in the box at the top
+to find some, or a class's number or name to see all of its own. Change one below the list, or replace a word in all that are
+shown; each is one step to undo. A script tells the questions of a conversation apart by their text, so a text changes
+everywhere in its class at once, and two questions cannot be made the same. A scene's texts are changed in Scenes.</p>
+<p>A recording is found by its text (<a href="#voices">Voices</a>): change a line that is recorded, and it is shown and not
+heard. Letters the game's fonts do not have are refused.</p>
+<p>The <b>Credits</b> tab has the credits and the quotes, with the signs that say how a line is shown.</p>
+
+<a name="art"></a>
+<h2>32. Animations, interface and colours</h2>
+<p><b>Animations</b> (<code>STATIC/ANIM.DAT</code>) lists the shapes that move by themselves, with what the game uses each
+animation for. Each step shows a picture of the shape, moves so far on or up, and may make a sound, strike, or tell the shape's
+script. A change is for the direction shown. <b>Add</b> gives the shape another animation, and <b>Copy All to a Shape</b> gives
+another shape all of them, once it has the pictures. The Avatar's hands hold a weapon in some (<code>WPNOVLAY.DAT</code>): pick one to see and
+change where it is. Those animations keep their number of steps.</p>
+<p><b>Interface</b> has the pictures of windows, buttons and bars, the mouse pointer, and the fonts, where a letter's number is
+its byte in the texts. Edit opens one in the window for sprites. The game asks for each picture by its number, so they can be
+changed and added to, but none taken away. The yellow frame is where a container's window shows what is in it.</p>
+<p><b>Colours</b> has the 256 colours of everything, each part from 0 to 63 as the game keeps it. Colours 8 to 14 of a translucent shape
+mix with what is under them; the list on the right shows how, the colours above and what they become below. After other colours
+are put in, the mixes stay as they were: make them again where they look wrong.</p>
+
+<a name="people"></a>
+<h2>33. Characters, conversations, and a new adventure</h2>
+<p><b>Map &gt; Add a Character</b> puts someone new on the map, with statistics and a script that says their name.
+<b>Copy a Character</b> does it from the one selected, with the same looks, statistics and things. <b>Conversation</b> is a form:
+a greeting, the questions the Avatar can ask with their answers, which question brings up which, and the flags they need or set.
+Conversations of the original game are scripts, and the form cannot show them. <b>Take the Character Away</b> removes one, in the
+game's starting state only. Characters with a script have the numbers 2 to 126.</p>
+<p><b>Map &gt; The Avatar</b> has the name, and how far each statistic is from going up by one. In the starting save the name stays
+empty: with one there, the game would take the story as begun and skip its start.</p>
+<p>For a game of your own: <b>File &gt; Make a Working Copy</b> first; then <b>Map &gt; Empty the World</b> takes everything off
+every map but the Avatar, and <b>Start the Game Here</b> makes new games begin at a place you click. The Avatar lies there, as on the original's beach, until the player
+moves.</p>
 
 </body>
 </html>

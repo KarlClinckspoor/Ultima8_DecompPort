@@ -1,6 +1,8 @@
+#include "data/anims.h"
 #include "data/modfile.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -14,6 +16,7 @@
 #include <functional>
 
 #include "data/gamefiles.h"
+#include "data/gametables.h"
 #include "data/itemcache.h"
 #include "data/language.h"
 #include "data/uclink.h"
@@ -39,6 +42,8 @@ enum class Kind
 	Usecode,	// the same, and its calls must still lead to the same routines
 	Bytes,		// bytes that keep their places
 	Program,	// the same, but only in the one file they are known for
+	Anims,		// ANIM.DAT: a shape's animations are one mod's or the other's
+	Film,		// one mod's or the other's: its records are one after the other
 	Types,		// TYPEFLAG.DAT: a flag or a number at a time
 	Cache,		// ITEMCACH.DAT: made again from the maps, or one mod's
 	Save,		// a saved game, of files
@@ -55,6 +60,10 @@ struct Place
 static const Place places[] = {
 	{"STATIC/FIXED.DAT", Kind::Items}, {"STATIC/GLOB.FLX", Kind::Records}, {"STATIC/TYPEFLAG.DAT", Kind::Types},
 	{"STATIC/U8SHAPES.FLX", Kind::Records}, {"USECODE/EUSECODE.FLX", Kind::Usecode}, {"USECODE/FUSECODE.FLX", Kind::Usecode},
+	{"SOUND/MUSIC.FLX", Kind::Records}, {"SOUND/SOUND.FLX", Kind::Records}, {"STATIC/EINTRO.SKF", Kind::Film}, {"STATIC/ENDGAME.SKF", Kind::Film},
+	{"STATIC/ANIM.DAT", Kind::Anims}, {"STATIC/U8GUMPS.FLX", Kind::Records}, {"STATIC/GUMPAGE.DAT", Kind::Bytes}, {"STATIC/U8MOUSE.SHP", Kind::Film},
+	{"STATIC/U8FONTS.FLX", Kind::Records}, {"STATIC/U8PAL.PAL", Kind::Bytes}, {"STATIC/XFORMPAL.DAT", Kind::Bytes}, {"STATIC/WPNOVLAY.DAT", Kind::Records},
+	{"STATIC/ECREDITS.DAT", Kind::Film}, {"STATIC/QUOTES.DAT", Kind::Film},
 	{"USECODE/GUSECODE.FLX", Kind::Usecode}, {"U8.EXE", Kind::Program},
 	{"SAVEGAME/U8SAVE.000", Kind::Save}, {"USECODE/EUSECODE.notes.json", Kind::Notes}, {"u8edit-names.json", Kind::Names},
 };
@@ -243,6 +252,18 @@ static QVector<Edit> itemDifference(const QByteArray &from, const QByteArray &to
 
 // ---- Two changes in one ----
 
+// Items on the map, each with all it holds, one after another.
+static QVector<QByteArray> standing(const QByteArray &items)
+{
+	QVector<QByteArray> out;
+	for (int at = 0; at < items.size(); at += ItemBytes)
+		if (out.isEmpty() || !(read16(items.constData() + at + 8) & FlagContained))
+			out << items.mid(at, ItemBytes);
+		else
+			out.last() += items.mid(at, ItemBytes);
+	return out;
+}
+
 QByteArray mergeItems(const QByteArray &base, const QByteArray &one, const QByteArray &other)
 {
 	if (base.size() % ItemBytes || one.size() % ItemBytes || other.size() % ItemBytes)
@@ -284,7 +305,24 @@ QByteArray mergeItems(const QByteArray &base, const QByteArray &one, const QByte
 			// Both put items in at one place. What goes in the container before comes first.
 			if (!whole(x) && !whole(y))
 				return QByteArray();
-			all.append(whole(x) && !whole(y) ? Edit{x.at, 0, y.put + x.put} : Edit{x.at, 0, x.put + y.put});
+			if (whole(x) && whole(y))
+			{
+				// What both put there is one thing: an older version of the same mod, or the mod itself, is on already.
+				QVector<QByteArray> there = standing(x.put);
+				QByteArray more;
+				int shared = 0;
+				for (const QByteArray &item : standing(y.put))
+					if (there.removeOne(item))
+						shared++;
+					else
+						more += item;
+				// Two worlds of their own on a map that had nothing.
+				if (base.isEmpty() && !shared)
+					return QByteArray();
+				all.append(Edit{x.at, 0, x.put + more});
+			}
+			else
+				all.append(whole(x) ? Edit{x.at, 0, y.put + x.put} : Edit{x.at, 0, x.put + y.put});
 			i++, j++;
 			continue;
 		}
@@ -546,6 +584,11 @@ static QString recordName(const QString &path, int n, const World &w)
 		return tr("glob %1").arg(n);
 	if (path.endsWith(QLatin1String("U8SHAPES.FLX")))
 		return tr("shape %1's pictures").arg(n);
+	static const QHash<QString, QString> records = {{"SOUND/MUSIC.FLX", tr("tune %1")}, {"SOUND/SOUND.FLX", tr("sound %1")},
+		{"STATIC/ANIM.DAT", tr("shape %1's animations")}, {"STATIC/U8GUMPS.FLX", tr("the interface's picture %1")},
+		{"STATIC/U8FONTS.FLX", tr("font %1")}, {"STATIC/WPNOVLAY.DAT", tr("where the Avatar holds weapons in animation %1")}};
+	if (records.contains(path))
+		return records[path].arg(path == QLatin1String("SOUND/MUSIC.FLX") && n >= 128 && n < 256 ? n - 128 : n);
 	if (n < 2)
 		return tr("the list of usecode classes");
 	const QString name = w.usecode().className(n - 2);
@@ -557,6 +600,9 @@ static QString fileName(const QString &path)
 	static const QHash<QString, QString> names = {
 		{"STATIC/TYPEFLAG.DAT", tr("shapes' sizes and flags")}, {"U8.EXE", tr("weapon, armour and monster statistics")},
 		{"NPCDATA.DAT", tr("characters' statistics")}, {"ITEMCACH.DAT", tr("characters and what they carry")},
+		{"STATIC/GUMPAGE.DAT", tr("where the interface's pictures show things")}, {"STATIC/U8MOUSE.SHP", tr("the mouse pointer")},
+		{"STATIC/U8PAL.PAL", tr("the game's colours")}, {"STATIC/XFORMPAL.DAT", tr("the see-through colours")},
+		{"STATIC/ECREDITS.DAT", tr("the credits")}, {"STATIC/QUOTES.DAT", tr("the quotes")},
 		{"FLAG.DAT", tr("global flags")}, {"AVATAR.DAT", tr("the Avatar's own data")},
 		{"USECODE/EUSECODE.notes.json", tr("names and comments given to the usecode, and scenes")},
 		{"u8edit-names.json", tr("names of maps, shapes and flags")}};
@@ -770,6 +816,11 @@ static QJsonObject fileChanges(const QString &path, Kind kind, const QByteArray 
 	QJsonObject o{{"path", path}};
 	if (was == is)
 		return {};
+	if (kind == Kind::Anims)
+	{
+		const QByteArray a = Anims::asFlex(was, error), b = Anims::asFlex(is, error);
+		return a.isEmpty() || b.isEmpty() ? QJsonObject() : fileChanges(path, Kind::Records, a, b, error);
+	}
 	if (!flexKind(kind))
 	{
 		o["change"] = changeToJson(was, is, kind);
@@ -935,6 +986,39 @@ static QJsonObject voiceChanges(const QString &path, const QByteArray &was, cons
 	return list.isEmpty() ? QJsonObject() : QJsonObject{{"path", path}, {"voices", list}};
 }
 
+// Ultima VIII 2.13, English, as it is sold: what tells a file apart that something else than this editor changed.
+static const QHash<QString, QByteArray> &sold()
+{
+	static const QHash<QString, QByteArray> table = {
+		{"STATIC/FIXED.DAT", "2ef821057eab275042818f984ff83e0d5e7680b5c035fd88bb837ead13f22705"},
+		{"STATIC/GLOB.FLX", "5b627dad8863519fb9a1c1b45a8ee116b3b85d3642d5794a09fbd063b5370cfc"},
+		{"STATIC/TYPEFLAG.DAT", "2b07f4a6acc5504d9d07c47d3686f74107cac7b594ccb18251e01249fadebc62"},
+		{"STATIC/U8SHAPES.FLX", "9f2a2dc9076c5d06d1a7023822466273ed6291ef0243a4283a5b5f551e36dbda"},
+		{"USECODE/EUSECODE.FLX", "5eceb14286f06f6bb07c35d0c83c0670d500474cd9a7390ad533c0f0f93f4e38"},
+		{"U8.EXE", "1b1f470832e699a1eb4521f485acba8f1e62b641492a61de5c8d2561b01f3f6f"},
+		{"SAVEGAME/U8SAVE.000", "2475bc036a09729098fd57b0a787b2591a4e91069c6891b3c7befee44a7e8507"}};
+	return table;
+}
+
+QStringList withoutOriginal(const World &w)
+{
+	Game g(w);
+	QStringList other;
+	int as = 0;	// how many are as sold: with none, it is another edition of the game
+	if (!g.look(false, nullptr))
+		return other;
+	for (auto s = sold().cbegin(); s != sold().cend(); ++s)
+	{
+		const QByteArray was = g.original(g.path(s.key()));
+		if (QCryptographicHash::hash(was, QCryptographicHash::Sha256).toHex() == s.value())
+			as++;
+		else if (!was.isNull() && !QFile::exists(g.path(s.key()) + QStringLiteral(".orig")))
+			other << s.key();
+	}
+	std::sort(other.begin(), other.end());
+	return as > other.size() ? other : QStringList();
+}
+
 QByteArray make(const World &w, const Info &info, QString *error)
 {
 	QString why;
@@ -992,7 +1076,7 @@ QByteArray make(const World &w, const Info &info, QString *error)
 				o = {{"path", name}, {"files", inside}};
 		}
 		else
-			o = fileChanges(name, p.kind, g.original(path), is, error);
+			o = fileChanges(name, p.kind, g.original(path), p.kind == Kind::Program ? ExeTables::withTablesOf(g.original(path), is) : is, error);
 		if (name == QLatin1String("USECODE/EUSECODE.FLX"))
 			english = o;
 		else if (p.kind == Kind::Usecode && !o.isEmpty())
@@ -1069,7 +1153,29 @@ static QByteArray changed(const QJsonObject &o, Kind kind, const QByteArray &now
 		out->clashes << tr("%1: this copy has no %2").arg(fileName(path), path);
 		return QByteArray();
 	}
+	if (kind == Kind::Anims)
+	{
+		QString why;
+		const QByteArray a = Anims::asFlex(now, &why);
+		if (a.isEmpty())
+		{
+			out->clashes << QStringLiteral("%1: %2").arg(path, why);
+			return QByteArray();
+		}
+		const QByteArray b = changed(o, Kind::Records, a, original.isNull() ? original : Anims::asFlex(original, nullptr), w, out, touched);
+		return b.isNull() ? b : Anims::fromFlex(b, nullptr);
+	}
 	QByteArray made;
+	if (kind == Kind::Program)
+	{
+		const Outcome r = change(o["change"].toObject(), now, original, kind, &made);
+		if (r == Outcome::Done && !ExeTables::sameOutside(now, made))
+		{
+			out->clashes << tr("%1: the mod changes the program itself, not only the statistics in it; that is not put on").arg(path);
+			return QByteArray();
+		}
+		return tell(r, fileName(path)) ? made : QByteArray();
+	}
 	if (!flexKind(kind))
 		return tell(change(o["change"].toObject(), now, original, kind, &made), fileName(path)) ? made : QByteArray();
 
@@ -1326,7 +1432,7 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 		files.insert(path, v.toObject());
 	}
 
-	QSet<int> maps, classes;
+	QSet<int> maps, classes, globs;
 	QByteArray fixed = g.now(g.path(QStringLiteral("STATIC/FIXED.DAT")));
 	for (const Place &p : places)		// in this order: the save's cache is made from FIXED.DAT
 	{
@@ -1335,7 +1441,7 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 		// What the English usecode gets the other languages' beside it get too.
 		const QJsonObject english = p.kind == Kind::Usecode && name != QLatin1String("USECODE/EUSECODE.FLX")
 			? files.value(QStringLiteral("USECODE/EUSECODE.FLX")) : QJsonObject();
-		if (o.isEmpty() && english.isEmpty() && (p.kind != Kind::Save || maps.isEmpty()))
+		if (o.isEmpty() && english.isEmpty() && (p.kind != Kind::Save || (maps.isEmpty() && globs.isEmpty())))
 			continue;
 		const QByteArray now = g.now(path), original = g.original(path);
 		QByteArray made;
@@ -1442,6 +1548,12 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 			// The game does not read again the map it was saved on: that one is in the cache too.
 			ItemCacheFile cache;
 			Flex f, n;
+			// So are the items its eggs put down from globs that are others now.
+			if (!globs.isEmpty() && cache.parse(inSave(parts, QStringLiteral("ITEMCACH.DAT"))) && cache.mapIn() > 0)
+				for (const MapItem &i : w.map(cache.mapIn()).items)
+					if (!i.deleted && i.source != MapItem::Glob && i.onMap() && globs.contains(i.quality)
+						&& w.shapes().type(i.shape).family == FamilyGlobEgg)
+						maps.insert(cache.mapIn());
 			if (cache.parse(inSave(parts, QStringLiteral("ITEMCACH.DAT"))) && cache.mapIn() > 0 && maps.contains(cache.mapIn())
 				&& f.setData(fixed, QString(), nullptr) && n.setData(inSave(parts, QStringLiteral("NONFIXED.DAT")), QString(), nullptr)
 				&& cache.mapIn() < f.count() && cache.mapIn() < n.count())
@@ -1460,7 +1572,8 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 		}
 		else
 		{
-			made = changed(o, p.kind, now, original, w, out, p.kind == Kind::Items ? &maps : p.kind == Kind::Usecode ? &classes : nullptr);
+			made = changed(o, p.kind, now, original, w, out, p.kind == Kind::Items ? &maps : p.kind == Kind::Usecode ? &classes
+				: name == QLatin1String("STATIC/GLOB.FLX") ? &globs : nullptr);
 			if (p.kind == Kind::Items && !made.isNull())
 				fixed = made;
 			if (p.kind == Kind::Usecode)
