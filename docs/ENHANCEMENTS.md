@@ -27,3 +27,24 @@ In the settings screen it is a percentage, 100 to 300, and applies at once.
 
 It is `port/reach.c`. The game's code asks it in `Item::canReach` (`source/ITEM/ITEM.C`) and twice in
 `source/U8/WORLD.C`, outside `__TURBOC__`, so the DOS build is the same.
+
+## The leap of faith on the move
+
+At Windy Point, once Stellos has allowed it, the Avatar walks on air when he jumps off the ledge. In the original that is
+only so when he jumps from standing: both buttons do nothing while he walks, and make the ordinary running leap while he
+runs. With this setting they are the leap of faith then too, and it starts at once. It is **on unless you change it**.
+
+```
+u8port --moving-leap off    # the original's; kept for the next start
+u8port --moving-leap on
+```
+
+In the settings screen it is "Leap of faith on the move", and applies at once.
+
+- It is only so where the game has let him walk on air, which is that ledge. Every other jump is as it was.
+- The leap is as long as before (976 units), which crosses from anywhere on the ledge.
+- Pressed in the last step before the edge, or with the pointer close to him, it does not help.
+
+As with the reach, a hidden run, a recording and a replay have the original's, and `--moving-leap on` is refused with
+`--record` and `--replay`. It is `port/moveleap.c`, asked in `leapOnTheMove` (`source/U8/WORLD.C`), outside
+`__TURBOC__`, so the DOS build is the same.

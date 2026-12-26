@@ -66,6 +66,7 @@
 #else
 #include "reach.h"
 #define REACH	reach_of(0x80)
+#include "moveleap.h"
 #endif
 #include "WORLD.H"
 
@@ -1144,6 +1145,22 @@ void World::commandMouseMovement(Event &event)
 	dragItem(event);
 }
 
+#ifndef __TURBOC__
+// A setting: where the Avatar can walk on air, both buttons while he walks or runs are the leap of faith too,
+// at once. After a running leap it waits for him to land. With the pointer close he does not jump forward.
+static Boolean leapOnTheMove(void)
+{
+	int16 last = avatar.getLastAnimSet();
+	if (!moving_leap() || !avatar.getAirWalkEnabled() || mouseErection() == 1)
+		return 0;
+	if (last != 0 && last != 1 && last != 10 && last != 12)
+		return 0;
+	avatar.doAnim((AnimSet)18, 8, 1, last != 10);
+	avatar.doAnim((AnimSet)2, 8, 10000, 0);
+	return 1;
+}
+#endif
+
 void World::commandMouseLeft(Event &event)
 {
 	static Item clicked;
@@ -1258,6 +1275,10 @@ void World::commandMouseLeft(Event &event)
 				jumpAvatar(mouseDir(), mouseErection(), &p);
 				return;
 			}
+#ifndef __TURBOC__
+			if (leapOnTheMove())
+				return;
+#endif
 			int16 last = avatar.getLastAnimSet();
 			if (last == 1 || last == 10)
 				avatar.doAnim((AnimSet)10, 8, 1, 0);
@@ -1358,6 +1379,10 @@ void World::commandMouseRight(Event &event)
 			jumpAvatar(mouseDir(), mouseErection(), 0);
 			return;
 		}
+#ifndef __TURBOC__
+		if (leapOnTheMove())
+			return;
+#endif
 		if (avatar.getLastAnimSet() == 1)
 			avatar.doAnim((AnimSet)10, 8, 1, 0);
 		return;

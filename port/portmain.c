@@ -27,6 +27,7 @@ int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
 #include "sys/enhance.h"
 #include "ui/settings.h"
 #include "reach.h"
+#include "moveleap.h"
 #include "fixes.h"
 extern const struct enhance_flag fix_table[];      /* fixtab.c */
 void borland_init(void);
@@ -262,6 +263,8 @@ static const char help_text[] =
     "  --reach N              how many times as far as the original the Avatar reaches, 1 to 3; kept for\n"
     "                         the next start. 2 in a window; 1 when hidden, recorded or replayed\n"
     "                         (F11, Enhancements, while playing; docs/ENHANCEMENTS.md)\n"
+    "  --moving-leap on|off   the leap of faith while walking or running too, not only from standing; kept for\n"
+    "                         the next start. On in a window; off when hidden, recorded or replayed\n"
     "  --link PORT            tell an editor listening at 127.0.0.1:PORT where the game is\n"
     "                         (docs/LIVE-VIEW.md; u8edit starts the port with it)\n"
     "  -v                     trace (also U8PORT_TRACE=1)\n"
@@ -313,12 +316,40 @@ static void reach_row(int percent)
 {
     if (!rp_request) reach_set(percent);        /* a recording and its replay keep the original's */
 }
+static void moving_leap_row(int on)
+{
+    if (!rp_request) moving_leap_set(on);
+}
+enum { ROW_REACH, ROW_MOVING_LEAP };
 static const struct setting setting_rows[] = {
     { .tab = SET_TAB_ENHANCE, .label = "Reach, % of original", .kind = SET_SLIDER, .key = REACH_KEY,
       .lo = REACH_MIN, .hi = REACH_MAX, .step = REACH_STEP, .def = REACH_DEFAULT, .apply = reach_row },
+    { .tab = SET_TAB_ENHANCE, .label = "Leap of faith on the move", .kind = SET_BOOL, .key = MOVELEAP_KEY,
+      .def = MOVELEAP_DEFAULT, .apply = moving_leap_row },
 };
 
-/* How far the Avatar reaches: TEXT, --reach's (NULL: not given), else in a window what the settings say. */
+/* The leap of faith on the move: TEXT, --moving-leap's (NULL: not given). A window keeps it. */
+static int leap_option(const char *home, const char *text, int window)
+{
+    int on = text && !strcmp(text, "on");
+
+    if (text && !on && strcmp(text, "off")) {
+        fprintf(stderr, "u8port: --moving-leap takes on or off\n");
+        return 1;
+    }
+    if (rp_request) {
+        if (on) {
+            fprintf(stderr, "u8port: a recording and its replay have the original's jumps\n");
+            return 1;
+        }
+    } else if (text) {
+        moving_leap_set(on);
+        if (window) port_config_set(home, MOVELEAP_KEY, on ? "1" : "0");
+    }
+    return 0;
+}
+
+/* How far the Avatar reaches: TEXT, --reach's (NULL: not given). A window keeps it. */
 static int reach(const char *home, const char *text, int window)
 {
     char *end, v[16];
@@ -338,12 +369,19 @@ static int reach(const char *home, const char *text, int window)
         snprintf(v, sizeof v, "%d", reach_percent());
         if (window) port_config_set(home, REACH_KEY, v);
     }
+    return 0;
+}
+
+/* The settings screen, and in a window what it kept of the two above. */
+static void comforts(const char *home, int window)
+{
     if (window) {
         settings_init(home, setting_rows, sizeof setting_rows / sizeof *setting_rows, "Ultima 8");
-        if (!rp_request) reach_set(settings_value(0));
+        reach_row(settings_value(ROW_REACH));
+        moving_leap_row(settings_value(ROW_MOVING_LEAP));
     }
     if (reach_percent() != REACH_MIN) fprintf(stderr, "u8port: reach %d%% of the original's\n", reach_percent());
-    return 0;
+    if (moving_leap()) fprintf(stderr, "u8port: the leap of faith works on the move\n");
 }
 
 int main(int argc, char *argv[])
@@ -351,7 +389,7 @@ int main(int argc, char *argv[])
     static char home_buf[1024], data_buf[1024];
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
-    const char *journey = NULL, *inscript = NULL, *reach_text = NULL;
+    const char *journey = NULL, *inscript = NULL, *reach_text = NULL, *leap_text = NULL;
     const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
     int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
@@ -394,6 +432,7 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--enhance") && i + 1 < argc && fixes_on < 16) fix_on[fixes_on++] = argv[++i];
         else if (!strcmp(a, "--no-enhance") && i + 1 < argc && fixes_off < 16) fix_off[fixes_off++] = argv[++i];
         else if (!strcmp(a, "--reach") && i + 1 < argc) reach_text = argv[++i];
+        else if (!strcmp(a, "--moving-leap") && i + 1 < argc) leap_text = argv[++i];
         else if (!strcmp(a, "-v")) port_trace = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
         else if (a[0] == '-' && a[1] == '-') usage(0);
@@ -439,7 +478,8 @@ int main(int argc, char *argv[])
 #endif
     }
     if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
-    if (reach(home, reach_text, !cfg.hidden)) return 1;
+    if (reach(home, reach_text, !cfg.hidden) || leap_option(home, leap_text, !cfg.hidden)) return 1;
+    comforts(home, !cfg.hidden);
     if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
