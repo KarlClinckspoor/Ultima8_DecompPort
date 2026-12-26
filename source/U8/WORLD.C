@@ -61,6 +61,12 @@
 #include "URANDOM.H"
 #include "WAIT.H"
 #include "YAMM.H"
+#ifdef __TURBOC__
+#define REACH	0x80
+#else
+#include "reach.h"
+#define REACH	reach_of(0x80)
+#endif
 #include "WORLD.H"
 
 // Inline in the shared headers when this file was built.
@@ -1659,7 +1665,7 @@ void World::postDragItem(Event &)
 			editorItem.dragged = item;
 			dragged.setQ(0);
 			dragged.destroy();
-			if (!(item.getStatus() & CONTAINED) && avatar.getRange(item.referent) > 0x80)
+			if (!(item.getStatus() & CONTAINED) && avatar.getRange(item.referent) > REACH)
 			{
 				dx = abs((int16)(dragStart.x - dragLast.x));
 				dy = abs((int16)(dragStart.y - dragLast.y));
@@ -1830,7 +1836,7 @@ void World::dragItem(Event &event)
 			editorItem.dragged.push();
 			editorItem.calculateLocation(event.x, event.y, dragLast);
 			editorItem.dragged.pop();
-			if (avatar.getRange(editorItem.dragged.getType(), dragLast.x, dragLast.y) > 0x80)
+			if (avatar.getRange(editorItem.dragged.getType(), dragLast.x, dragLast.y) > REACH)
 			{
 				Item dragged = editorItem.dragged;
 				int16 dx, dy, ax, ay, az, ix, iy, iz;

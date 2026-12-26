@@ -18,7 +18,8 @@ A run with a window remembers the choice for the next one. A hidden run has only
 ## What belongs here
 
 Only bugs of the engine, the program's own code. Faults in the game's data (maps, shape flags, usecode, texts)
-and changes of balance belong in a mod (`.u8mod`, made with u8edit), which works in DOS too.
+and changes of balance belong in a mod (`.u8mod`, made with u8edit; examples in `ultima8-portable/editor/mods`), which
+works in DOS too. Comforts that are not fixes, such as a longer reach, are in `docs/ENHANCEMENTS.md`.
 `docs/SCUMMVM_DEVIATIONS.md` lists the faults of both kinds that ScummVM mends.
 
 ## How it works

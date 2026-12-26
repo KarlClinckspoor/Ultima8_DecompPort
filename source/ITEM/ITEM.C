@@ -43,6 +43,7 @@
 #ifndef __TURBOC__
 #include "journey.h"
 #include "fixes.h"
+#include "reach.h"
 #endif
 
 #define CONTAINER_GUMP	0x43
@@ -2131,6 +2132,10 @@ Boolean Item::canReach(Referent other, short range, const WorldPoint *otherPoint
 	int16 xs, ys, zs;
 	int16 oxs, oys, ozs;
 
+#ifndef __TURBOC__
+	if (referent == 1)	// the Avatar's, a setting
+		range = (short)reach_of(range);
+#endif
 	while (target.getStatus() & CONTAINED)
 	{
 		other = target.getContainer();

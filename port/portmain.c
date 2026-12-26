@@ -25,6 +25,8 @@
 int u8_main(int argc, char *argv[]);    /* port/u8main.cpp: PORT_GAME_MAIN */
 #include "u8io.h"
 #include "sys/enhance.h"
+#include "ui/settings.h"
+#include "reach.h"
 #include "fixes.h"
 extern const struct enhance_flag fix_table[];      /* fixtab.c */
 void borland_init(void);
@@ -257,6 +259,9 @@ static const char help_text[] =
     "  --enhance NAME[,NAME]  put right bugs of the original engine, off unless asked for; kept for the\n"
     "                         next start. fixes: all of them; list: what there is (docs/FIXES.md)\n"
     "  --no-enhance NAME[,NAME]  turn them off again (fixes: all)\n"
+    "  --reach N              how many times as far as the original the Avatar reaches, 1 to 3; kept for\n"
+    "                         the next start. 2 in a window; 1 when hidden, recorded or replayed\n"
+    "                         (F11, Enhancements, while playing; docs/ENHANCEMENTS.md)\n"
     "  --link PORT            tell an editor listening at 127.0.0.1:PORT where the game is\n"
     "                         (docs/LIVE-VIEW.md; u8edit starts the port with it)\n"
     "  -v                     trace (also U8PORT_TRACE=1)\n"
@@ -303,12 +308,50 @@ static int fixes(const char *home, const char *replay, int request, int window, 
     return 0;
 }
 
+/* The settings screen's rows (F11); the fixes' it adds itself. */
+static void reach_row(int percent)
+{
+    if (!rp_request) reach_set(percent);        /* a recording and its replay keep the original's */
+}
+static const struct setting setting_rows[] = {
+    { .tab = SET_TAB_ENHANCE, .label = "Reach, % of original", .kind = SET_SLIDER, .key = REACH_KEY,
+      .lo = REACH_MIN, .hi = REACH_MAX, .step = REACH_STEP, .def = REACH_DEFAULT, .apply = reach_row },
+};
+
+/* How far the Avatar reaches: TEXT, --reach's (NULL: not given), else in a window what the settings say. */
+static int reach(const char *home, const char *text, int window)
+{
+    char *end, v[16];
+    double times = text ? strtod(text, &end) : 0;
+
+    if (text && (end == text || *end || !(times >= 1 && times <= 3))) {
+        fprintf(stderr, "u8port: --reach takes a number from 1 to 3\n");
+        return 1;
+    }
+    if (rp_request) {
+        if (text && times != 1) {
+            fprintf(stderr, "u8port: a recording and its replay have the original's reach\n");
+            return 1;
+        }
+    } else if (text) {
+        reach_set((int)(times * 100 + 0.5));
+        snprintf(v, sizeof v, "%d", reach_percent());
+        if (window) port_config_set(home, REACH_KEY, v);
+    }
+    if (window) {
+        settings_init(home, setting_rows, sizeof setting_rows / sizeof *setting_rows, "Ultima 8");
+        if (!rp_request) reach_set(settings_value(0));
+    }
+    if (reach_percent() != REACH_MIN) fprintf(stderr, "u8port: reach %d%% of the original's\n", reach_percent());
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     static char home_buf[1024], data_buf[1024];
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
-    const char *journey = NULL, *inscript = NULL;
+    const char *journey = NULL, *inscript = NULL, *reach_text = NULL;
     const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
     int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
@@ -350,6 +393,7 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--no-journey")) journey_wanted = 0;
         else if (!strcmp(a, "--enhance") && i + 1 < argc && fixes_on < 16) fix_on[fixes_on++] = argv[++i];
         else if (!strcmp(a, "--no-enhance") && i + 1 < argc && fixes_off < 16) fix_off[fixes_off++] = argv[++i];
+        else if (!strcmp(a, "--reach") && i + 1 < argc) reach_text = argv[++i];
         else if (!strcmp(a, "-v")) port_trace = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) usage(1);
         else if (a[0] == '-' && a[1] == '-') usage(0);
@@ -395,6 +439,7 @@ int main(int argc, char *argv[])
 #endif
     }
     if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
+    if (reach(home, reach_text, !cfg.hidden)) return 1;
     if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
