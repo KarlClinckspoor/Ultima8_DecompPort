@@ -213,9 +213,8 @@ and so does one at 40000 cycles against the recording's own dump, but for the in
   typed into the cheat menu are a RECORDED value (`RV_TYPED_INT`), read only when recording. Its
   flag names and the F-key debug screens (`scanf`, `waitForKey`) are still not recorded.
 
-**Next:** more scripted sessions (combat, items moved by dragging, a map change),
-the upstream PR for Exhume's two bindings (Karl opens it), and step 4 below, the native Phar Lap
-layer, which has not been started anywhere.
+**Since then:** the sessions asked for here exist, and the native port (step 4, not started when this was
+written) plays the whole game: `docs/PORT-EXHUME.md`. Open: the upstream PR for Exhume's two bindings.
 
 **Open:** `portmeasure.py` needs
 `clang++`, which Karl's machine does not have, so the host compile was not rechecked after 481c6de.

@@ -19,7 +19,7 @@ the digests. What this adds: the second run's other speed, the sessions that sta
 (tests/replay/sessions.toml), dumps that all hold the screen, and the digests of the files a session starts from.
 A golden holds no game data.
 """
-import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, time, tomllib
+import argparse, hashlib, json, os, re, shlex, shutil, struct, subprocess, sys, time, tomllib
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -102,7 +102,8 @@ def make_stage(name, base_run):
         shutil.rmtree(made, ignore_errors=True); os.makedirs(made)
         src = os.path.join(made, 'run'); os.makedirs(src)            # the scripts read RUN/G
         os.symlink(base_run, os.path.join(src, 'G'))
-        subprocess.run([sys.executable, os.path.join(ROOT, MADE[name]['make']), src, os.path.join(made, 'out')], check=True)
+        script, *kit = shlex.split(MADE[name]['make'])
+        subprocess.run([sys.executable, os.path.join(ROOT, script), src, os.path.join(made, 'out'), *kit], check=True)
         for s in RC.saves: shutil.copytree(os.path.join(made, 'out', 'G', s), os.path.join(stage, s))
     return stage
 

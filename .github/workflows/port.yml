@@ -1,0 +1,37 @@
+# The port's checks that need neither the game's files nor the DOS toolchain (tools/test.py --no-game):
+# every source compiles for the host, the generated tables are current, the port's own tests pass, plain
+# and with the address and undefined-behaviour sanitizers, and the program links.
+name: port
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  port:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang ninja-build pkg-config binutils
+      - id: libs
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/libs
+            build/nuked-opl3
+          key: port-libs-${{ runner.os }}-${{ hashFiles('exhume/tools/setup-libs.sh', 'exhume/tools/setup-sound.sh') }}
+      - if: steps.libs.outputs.cache-hit != 'true'
+        run: |
+          sh exhume/tools/setup-libs.sh build/libs
+          sh exhume/tools/setup-sound.sh build/nuked-opl3
+      - run: python3 tools/test.py --no-game --full
+      - if: failure()
+        run: tail -n 60 build/test/*.log

@@ -92,8 +92,11 @@ def resolve(base, parts):
 
 
 def host_flags(incs, prelude):
-    """How every source, and the port's own C++ that includes game headers, is compiled for the host."""
-    return ['-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L',
+    """How every source, and the port's own C++ that includes game headers, is compiled for the host.
+    With no optimisation, and it depends on that: names that only -O0 emits, shifts wider than the value.
+    The two -f options promise the code what Borland gave it, integers that wrap and pointers that may
+    alias; -O1 needs more than them."""
+    return ['-x', 'c++', '-std=gnu++98', '-fsigned-char', '-w', '-fwrapv', '-fno-strict-aliasing', '-D_POSIX_C_SOURCE=200809L',
            '-include', str(COMPAT), '-include', str(prelude),
            '-I', str(PORT), '-I', str(PORT / 'include'), '-I', str(EXTENDER), '-I', str(EXTENDER / 'include'), '-I', str(RUNTIME.parent / 'include'), '-I', str(RUNTIME), '-I', str(STAND_INS), '-I', str(incs[0])] + [
            x for d in incs for x in ('-iquote', str(d))]

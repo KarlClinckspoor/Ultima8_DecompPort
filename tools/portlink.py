@@ -130,7 +130,7 @@ def link(args, pkg, built):
     libs = pkg['libs']
     if args.rpath:      # a package's, in place of the libraries' folder here, which pkg-config gives
         libs = [f for f in libs if not f.startswith('-Wl,-rpath')] + [f'-Wl,-rpath,{args.rpath}']
-    r = run([args.cxx, '-o', args.link] + [str(o) for o in objs] + libs + ['-pthread', '-lm'])
+    r = run([args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs + ['-pthread', '-lm'])
     if r.returncode == 0:
         print(f'linked {args.link} ({os.path.getsize(args.link)} bytes)')
         return 0
@@ -141,6 +141,15 @@ def link(args, pkg, built):
     if not und:
         print(r.stderr[-3000:])
     return 1
+
+
+def sanitizers(args):
+    """--sanitize's flags. The game reads words at odd addresses, as a 286 may, and shifts negative numbers."""
+    if not args.sanitize:
+        return []
+    return ['-g', '-fno-omit-frame-pointer', f'-fsanitize={args.sanitize}', '-fno-sanitize=alignment,shift',
+            '-fno-sanitize-recover=' + ','.join(s for s in args.sanitize.split(',') if s != 'address') if args.sanitize != 'address'
+            else '-fno-omit-frame-pointer']
 
 
 @contextlib.contextmanager
@@ -175,6 +184,7 @@ def main():
     ap.add_argument('--who', metavar='NAME', help='the objects that use a name')
     ap.add_argument('--link', metavar='EXE', help='link a program, and list what the linker finds undefined')
     ap.add_argument('--keep', metavar='DIR', help='keep the objects in DIR, and compile only what has changed since')
+    ap.add_argument('--sanitize', metavar='LIST', help='build with these sanitizers, e.g. address,undefined (give it a --keep of its own)')
     ap.add_argument('--rpath', metavar='DIR', help='where the linked program looks for its libraries ($ORIGIN: its own folder)')
     ap.add_argument('--libs', default=str(ROOT / 'build/libs'), help='SDL3 and libmt32emu (exhume/tools/setup-libs.sh)')
     ap.add_argument('--opl', default=str(ROOT / 'build/nuked-opl3'), help='Nuked OPL3 (exhume/tools/setup-sound.sh)')
@@ -227,6 +237,8 @@ def main():
                 cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:
                 cmd = [args.cxx, '-c'] + flags + [str(src), '-o', str(obj)]
+            if kind != 'vendor':
+                cmd += sanitizers(args)
             if args.keep:
                 cmd += ['-MD', '-MF', str(obj.with_suffix('.d'))]
                 if current(obj, cmd):

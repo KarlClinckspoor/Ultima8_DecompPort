@@ -48,8 +48,13 @@ MissileTracker::MissileTracker(WorldPoint from, WorldPoint to, short speed, shor
 		speedX = speedY = 0;
 		speedZ = dz >= 0 ? speed >> 2 : -(speed >> 2);
 	}
-	// BCC compiles this compare against the BP register instead of its speed >> 2 temp.
+	// BCC compiles this compare against the BP register instead of its speed >> 2 temp. BP is an address
+	// in the 32K stack, above any speed: DOS never finds a throw too steep.
+#ifdef __TURBOC__
 	inRange = speedZ <= speed >> 2 && range <= maxRange;
+#else
+	inRange = range <= maxRange;
+#endif
 }
 
 void MissileTracker::fire(unsigned short item)

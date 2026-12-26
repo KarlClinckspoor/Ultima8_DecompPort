@@ -10,6 +10,10 @@
 #include "CDESC.H"
 #include "CEXIT.H"
 #include "SYSTEM.H"
+#ifndef __TURBOC__
+// A flex file is opened again under its own name: C++ has no copy onto itself.
+#define strcpy(to, from)	((to) == (from) ? (to) : strcpy(to, from))
+#endif
 
 // Inline in the shared headers when this file was built.
 inline SimpleVirtualString::SimpleVirtualString(void) { string = 0; size = 0; }

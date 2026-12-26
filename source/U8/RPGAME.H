@@ -47,7 +47,8 @@ extern int u8RpJoy[4];
 #define RP_JOYB_0       (u8RpJoy[2])
 #define RP_JOYB_1       (u8RpJoy[3])
 
-/* the random state: RANDINT.ASM's seed (the game's only generator; Borland's rand is not used) */
+/* the random state: RANDINT.ASM's seed, urandom's. random(n) is Borland's rand, whose seed is
+   RPDUMP.C's section BRND */
 long GetRandomSeed(void);
 #define RP_RAND_SEED()  ((uint32)GetRandomSeed())
 
@@ -73,7 +74,7 @@ unsigned u8RpVga(void);
 #define RP_IVT_PTR()    u8RpIvt()
 #define RP_VGA_SEG      u8RpVga()
 
-/* ---- The dump: the game's sections (RPDUMP.C: TIME, ITEM, NPC, FLAG), then RAND, NULL, CNTS,
+/* ---- The dump: the game's sections (RPDUMP.C: TIME, ITEM, NPC, FLAG, BRND), then RAND, NULL, CNTS,
    and in a full dump PAL (the DAC, 768 six-bit values) and SCRN (the 320x200 frame, mode 13h's
    64000 bytes at A000:0000, one a pixel, as the game draws it). */
 int u8RpLevel(void);

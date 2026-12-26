@@ -192,6 +192,7 @@ static void rpMouse(void)
 
 	MOUSE();
 	buttons = MBUTTONS();
+	u8RpButtons = buttons;	// a replay's too, for GRAVITY.C
 	if (u8RpMouseX != rpLastX || u8RpMouseY != rpLastY)
 		events |= 1;
 	if ((buttons & ~rpLastButtons) & 1)
@@ -393,6 +394,12 @@ void Dispatcher::process(void)
 	getBase()->check(__FILE__, 475);	// __LINE__
 	do
 	{
+#ifdef HOOKED
+		// A book, a menu or a slider keeps the program in this loop, where DOS's timer goes on
+		// interrupting: the double click that turns a page runs out, and the music plays.
+		if (exclusive)
+			Kernel::rpPump();
+#endif
 		poll();
 		while (read())
 		{
