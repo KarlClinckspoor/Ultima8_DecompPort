@@ -17,6 +17,7 @@
 #include "data/itemcache.h"
 #include "data/language.h"
 #include "data/uclink.h"
+#include "data/ucpatch.h"
 #include "data/world.h"
 
 namespace Mod
@@ -27,7 +28,7 @@ static QString tr(const char *text)
 	return QCoreApplication::translate("Mod", text);
 }
 
-enum { ItemBytes = 16, Version = 1 };
+enum { ItemBytes = 16, Version = 2, ItemHash = 8 };
 
 // What a file is made of, which says how two changes of it can be put together.
 enum class Kind
@@ -36,6 +37,8 @@ enum class Kind
 	Records,	// a flex file: a record is one mod's or the other's
 	Usecode,	// the same, and its calls must still lead to the same routines
 	Bytes,		// bytes that keep their places
+	Program,	// the same, but only in the one file they are known for
+	Types,		// TYPEFLAG.DAT: a flag or a number at a time
 	Cache,		// ITEMCACH.DAT: made again from the maps, or one mod's
 	Save,		// a saved game, of files
 	Notes, Names	// the editor's own
@@ -49,8 +52,9 @@ struct Place
 
 // Every file a mod can have. A mod naming any other is refused: it could write anywhere.
 static const Place places[] = {
-	{"STATIC/FIXED.DAT", Kind::Items}, {"STATIC/GLOB.FLX", Kind::Records}, {"STATIC/TYPEFLAG.DAT", Kind::Bytes},
-	{"STATIC/U8SHAPES.FLX", Kind::Records}, {"USECODE/EUSECODE.FLX", Kind::Usecode}, {"U8.EXE", Kind::Bytes},
+	{"STATIC/FIXED.DAT", Kind::Items}, {"STATIC/GLOB.FLX", Kind::Records}, {"STATIC/TYPEFLAG.DAT", Kind::Types},
+	{"STATIC/U8SHAPES.FLX", Kind::Records}, {"USECODE/EUSECODE.FLX", Kind::Usecode}, {"USECODE/FUSECODE.FLX", Kind::Usecode},
+	{"USECODE/GUSECODE.FLX", Kind::Usecode}, {"U8.EXE", Kind::Program},
 	{"SAVEGAME/U8SAVE.000", Kind::Save}, {"USECODE/EUSECODE.notes.json", Kind::Notes}, {"u8edit-names.json", Kind::Names},
 };
 static const Place savePlaces[] = {
@@ -306,18 +310,147 @@ static QByteArray mergeBytes(const QByteArray &base, const QByteArray &one, cons
 	return out;
 }
 
+// TYPEFLAG.DAT, 8 bytes a shape: 12 flags, 8 numbers of 4 bits, 4 flags, and two bytes (item/type.h).
+static QByteArray mergeTypes(const QByteArray &base, const QByteArray &one, const QByteArray &other)
+{
+	if (base.size() != one.size() || base.size() != other.size())
+		return QByteArray();
+	static const uint8_t numbers[8] = {0, 0xf0, 0xff, 0xff, 0xff, 0x0f, 0xff, 0xff};	// the bits that are not flags
+	QByteArray out = one;
+	for (int i = 0; i < base.size(); i++)
+	{
+		const uint8_t b = uint8_t(base[i]), x = uint8_t(one[i]), y = uint8_t(other[i]);
+		uint8_t mine = 0;	// the bits to take from other
+		for (int bit = 0; bit < 8; bit++)
+		{
+			const uint8_t unit = !(numbers[i % 8] >> bit & 1) ? uint8_t(1 << bit) : i % 8 >= 6 ? 0xff : bit < 4 ? 0x0f : 0xf0;
+			if (!((b ^ y) & unit))
+				continue;
+			if (((b ^ x) & unit) && ((x ^ y) & unit))
+				return QByteArray();
+			mine |= unit;
+		}
+		out[i] = char((x & ~mine) | (y & mine));
+	}
+	return out;
+}
+
 // ---- A change in the file ----
+
+static QByteArray itemHashes(const QByteArray &items)
+{
+	QByteArray out;
+	for (int i = 0; i + ItemBytes <= items.size(); i += ItemBytes)
+		out += GameFiles::hash(items.mid(i, ItemBytes)).left(ItemHash);
+	return out;
+}
 
 static QJsonObject changeToJson(const QByteArray &was, const QByteArray &is, Kind kind)
 {
 	const QVector<Edit> edits = kind == Kind::Items ? itemDifference(was, is) : was.size() == is.size() ? inPlace(was, is) : difference(was, is);
 	QJsonArray list;
 	for (const Edit &e : edits)
-		list.append(QJsonArray{e.at, e.take, QString::fromLatin1(e.put.toBase64())});
+	{
+		QJsonArray one{e.at, e.take, QString::fromLatin1(e.put.toBase64())};
+		if (kind == Kind::Items && e.at % ItemBytes == 0 && e.take % ItemBytes == 0)
+			one.append(QString::fromLatin1(itemHashes(was.mid(e.at, e.take)).toBase64()));
+		else if ((kind == Kind::Bytes || kind == Kind::Types) && was.size() == is.size())
+			one.append(QString::fromLatin1(was.mid(e.at, e.take).toBase64()));
+		list.append(one);
+	}
 	return {{"was", hex(was)}, {"is", hex(is)}, {"edits", list}};
 }
 
 enum class Outcome { Done, There, Clash, OtherGame, Damaged };
+
+// A change made where the original is not known, by what the mod says was there: each item taken out is
+// looked for, wherever it is now, and bytes that keep their places must be as they were.
+static Outcome byContent(const QJsonObject &o, const QByteArray &now, Kind kind, QByteArray *out)
+{
+	const QJsonArray edits = o["edits"].toArray();
+	for (const QJsonValue &v : edits)
+		if (v.toArray().size() < 4)
+			return Outcome::OtherGame;
+	*out = now;
+	bool any = false;
+	auto part = [](const QJsonValue &e, int n) { return QByteArray::fromBase64(e.toArray()[n].toString().toLatin1()); };
+	if (kind == Kind::Bytes || kind == Kind::Types)
+	{
+		QByteArray base = now, made = now;
+		for (const QJsonValue &v : edits)
+		{
+			const int at = v.toArray()[0].toInt(-1);
+			const QByteArray put = part(v, 2), had = part(v, 3);
+			if (at < 0 || put.size() != had.size() || qint64(at) + put.size() > now.size())
+				return Outcome::OtherGame;
+			if (now.mid(at, int(put.size())) == put)
+				continue;
+			base.replace(at, had.size(), had);
+			made.replace(at, put.size(), put);
+			any = true;
+		}
+		if (!any)
+			return Outcome::There;
+		*out = kind == Kind::Types ? mergeTypes(base, now, made) : mergeBytes(base, now, made);
+		return out->isNull() ? Outcome::Clash : *out == now ? Outcome::There : Outcome::Done;
+	}
+	if (kind != Kind::Items || now.size() % ItemBytes)
+		return Outcome::OtherGame;
+	auto contained = [](const QByteArray &b, int at) { return at < b.size() && (read16(b.constData() + at + 8) & FlagContained); };
+	for (const QJsonValue &v : edits)
+	{
+		const QByteArray put = part(v, 2), had = part(v, 3);
+		if (put.size() % ItemBytes || had.size() % ItemHash)
+			return Outcome::Damaged;
+		QByteArray hashes = itemHashes(*out);
+		auto find = [&](const QByteArray &hash) {
+			for (int at = 0; at < hashes.size(); at += ItemHash)
+				if (hashes.mid(at, ItemHash) == hash)
+					return at / ItemHash * ItemBytes;
+			return -1;
+		};
+		QVector<int> at;
+		for (int i = 0; i < had.size(); i += ItemHash)
+			at << find(had.mid(i, ItemHash));
+		if (at.contains(-1) || had.isEmpty())
+		{
+			bool there = !put.isEmpty() || !had.isEmpty();
+			const QByteArray wanted = itemHashes(put);
+			for (int i = 0; i < wanted.size(); i += ItemHash)
+				there = there && find(wanted.mid(i, ItemHash)) >= 0;
+			if (there && std::all_of(at.begin(), at.end(), [](int a) { return a < 0; }))
+				continue;
+			if (!had.isEmpty())
+				return Outcome::Clash;
+		}
+		any = true;
+		if (had.isEmpty())
+		{
+			if (contained(put, 0))	// it went in a container, which one is not known
+				return Outcome::OtherGame;
+			*out += put;
+			continue;
+		}
+		// Items that hold others, or are held, only where they stay in their places.
+		if (put.size() / ItemBytes != at.size())
+			for (int a : at)
+				if (contained(*out, a) || contained(*out, a + ItemBytes))
+					return Outcome::OtherGame;
+		if (put.size() / ItemBytes > at.size() && contained(put, int(at.size()) * ItemBytes))
+			return Outcome::OtherGame;
+		QVector<int> gone;
+		for (int i = 0; i < at.size(); i++)
+			if ((i + 1) * ItemBytes <= put.size())
+				out->replace(at[i], ItemBytes, put.mid(i * ItemBytes, ItemBytes));
+			else
+				gone << at[i];
+		*out += put.mid(int(at.size()) * ItemBytes);
+		std::sort(gone.begin(), gone.end(), std::greater<int>());
+		for (int a : gone)
+			out->remove(a, ItemBytes);
+	}
+	return any ? Outcome::Done : Outcome::There;
+}
 
 // The bytes there now with the change made. original: as the game was sold, when it is known.
 static Outcome change(const QJsonObject &o, const QByteArray &now, const QByteArray &original, Kind kind, QByteArray *out)
@@ -328,7 +461,7 @@ static Outcome change(const QJsonObject &o, const QByteArray &now, const QByteAr
 	const bool straight = hex(now) == was;
 	const QByteArray base = straight ? now : original;
 	if (!straight && hex(original) != was)
-		return Outcome::OtherGame;
+		return byContent(o, now, kind, out);
 	QVector<Edit> edits;
 	for (const QJsonValue &v : o["edits"].toArray())
 	{
@@ -343,7 +476,8 @@ static Outcome change(const QJsonObject &o, const QByteArray &now, const QByteAr
 		*out = made;
 	else
 	{
-		*out = kind == Kind::Items ? mergeItems(base, now, made) : kind == Kind::Bytes ? mergeBytes(base, now, made) : QByteArray();
+		*out = kind == Kind::Items ? mergeItems(base, now, made) : kind == Kind::Types ? mergeTypes(base, now, made)
+			: kind == Kind::Bytes || kind == Kind::Program ? mergeBytes(base, now, made) : QByteArray();
 		if (out->isNull())
 			return Outcome::Clash;
 	}
@@ -647,6 +781,26 @@ static QJsonObject fileChanges(const QString &path, Kind kind, const QByteArray 
 		return {};
 	}
 	QJsonArray records;
+	if (kind == Kind::Usecode)
+	{
+		// The classes the game had: what changed in their routines. That one's calls moved is no change.
+		QJsonObject classes;
+		const QVector<QByteArray> was = a;
+		for (int n = 2; n < a.size(); n++)
+		{
+			if (a[n] == b[n] || a[n].isEmpty() || b[n].isEmpty())
+				continue;
+			const QJsonObject patch = Ucpatch::make(n - 2, was, b);
+			if (patch.isEmpty())
+				continue;
+			if (!patch["patches"].toArray().isEmpty() || patch.contains("added"))
+				classes[QString::number(n - 2)] = patch;
+			a[1].replace((n - 2) * 13, 13, Ucpatch::row(patch, a[1].mid((n - 2) * 13, 13)));
+			a[n] = b[n];
+		}
+		if (!classes.isEmpty())
+			o["classes"] = classes;
+	}
 	for (int n = 0; n < b.size(); n++)
 	{
 		if (a.value(n) == b[n])
@@ -670,11 +824,61 @@ static QJsonObject fileChanges(const QString &path, Kind kind, const QByteArray 
 		}
 		records.append(r);
 	}
-	if (records.isEmpty())
+	if (records.isEmpty() && !o.contains("classes"))
 		return {};
-	o["records"] = records;
+	if (!records.isEmpty())
+		o["records"] = records;
 	o["count"] = int(b.size());
 	return o;
+}
+
+// The changes of another language's usecode that are not the English one's too.
+static QJsonObject without(QJsonObject o, const QJsonObject &english)
+{
+	// The texts around a change are not part of it.
+	auto plain = [](QJsonObject patch) {
+		QJsonArray routines;
+		for (const QJsonValue &v : patch["patches"].toArray())
+		{
+			QJsonObject r = v.toObject();
+			r.remove("texts");
+			r.remove("code");
+			routines.append(r);
+		}
+		patch["patches"] = routines;
+		return patch;
+	};
+	QJsonObject classes = o["classes"].toObject();
+	const QJsonObject other = english["classes"].toObject();
+	for (const QString &c : classes.keys())
+	{
+		if (!other.contains(c))
+			continue;
+		QJsonObject patch = classes[c].toObject();
+		const QJsonArray theirs = plain(other[c].toObject())["patches"].toArray();
+		if (patch["added"] == other[c].toObject()["added"])
+			patch.remove("added");
+		QJsonArray routines;
+		for (const QJsonValue &v : patch["patches"].toArray())
+			if (!theirs.contains(plain({{"patches", QJsonArray{v}}})["patches"].toArray()[0]))
+				routines.append(v);
+		patch["patches"] = routines;
+		if (routines.isEmpty() && !patch.contains("added"))
+			classes.remove(c);
+		else
+			classes[c] = patch;
+	}
+	o.remove("classes");
+	if (!classes.isEmpty())
+		o["classes"] = classes;
+	QJsonArray records;
+	for (const QJsonValue &r : o["records"].toArray())
+		if (!english["records"].toArray().contains(r))
+			records.append(r);
+	o.remove("records");
+	if (!records.isEmpty())
+		o["records"] = records;
+	return classes.isEmpty() && records.isEmpty() ? QJsonObject() : o;
 }
 
 QByteArray make(const World &w, const Info &info, QString *error)
@@ -687,6 +891,7 @@ QByteArray make(const World &w, const Info &info, QString *error)
 	if (!g.look(true, error))
 		return QByteArray();
 	QJsonArray files;
+	QJsonObject english;
 	for (const Place &p : places)
 	{
 		const QString name = QString::fromLatin1(p.path), path = g.path(name);
@@ -734,6 +939,10 @@ QByteArray make(const World &w, const Info &info, QString *error)
 		}
 		else
 			o = fileChanges(name, p.kind, g.original(path), is, error);
+		if (name == QLatin1String("USECODE/EUSECODE.FLX"))
+			english = o;
+		else if (p.kind == Kind::Usecode && !o.isEmpty())
+			o = without(o, english);
 		if (!error->isEmpty())
 			return QByteArray();
 		if (!o.isEmpty())
@@ -755,7 +964,7 @@ static bool parse(const QByteArray &mod, QJsonObject *out, QString *error)
 	QJsonParseError e;
 	*out = QJsonDocument::fromJson(mod, &e).object();
 	const int version = (*out)["u8mod"].toInt();
-	if (version == Version)
+	if (version >= 1 && version <= Version)
 		return true;
 	if (error)
 		*error = version > Version ? tr("This mod was made by a newer editor.")
@@ -773,8 +982,9 @@ bool read(const QByteArray &mod, Info *info, QString *error)
 }
 
 // Puts one file's changes on now. Null when nothing changed or something is in the way (told in out).
+// translated: now is another language's usecode than the one the changes were made in.
 static QByteArray changed(const QJsonObject &o, Kind kind, const QByteArray &now, const QByteArray &original, const World &w,
-	Applied *out, QSet<int> *touched = nullptr, const Loaded &loaded = Loaded())
+	Applied *out, QSet<int> *touched = nullptr, const Loaded &loaded = Loaded(), bool translated = false)
 {
 	const QString path = o["path"].toString();
 	auto tell = [&](Outcome r, const QString &what) {
@@ -821,6 +1031,11 @@ static QByteArray changed(const QJsonObject &o, Kind kind, const QByteArray &now
 			records << QByteArray();
 		// The list of usecode classes keeps its places; everything else in a record moves with its size.
 		const Kind how = kind == Kind::Usecode && n < 2 ? Kind::Bytes : kind;
+		if (translated && n >= 2 && !records[n].isEmpty() && hex(records[n]) != r["is"].toString())
+		{
+			out->left << tr("%1 in %2: the mod has it whole, in English").arg(recordName(path, n, w), path);
+			continue;
+		}
 		of.insert(n, r);
 		const bool in = n == loaded.map;
 		if (tell(change(r, in ? inOrder(loaded, records[n]) : records[n], in ? loaded.sold : first.value(n), how, &made), recordName(path, n, w)))
@@ -831,41 +1046,128 @@ static QByteArray changed(const QJsonObject &o, Kind kind, const QByteArray &now
 				touched->insert(n);
 		}
 	}
-	if (!any)
+	const QJsonObject classes = o["classes"].toObject();
+	if (!any && classes.isEmpty())
 		return QByteArray();
-	if (kind == Kind::Usecode)
-	{
-		// A call goes to a routine's offset. Where one of the two copies moved the routines of a class, the
-		// calls the other has to it must still be to the same ones.
-		QHash<int, QVector<int>> now2, then;
-		auto starts = [&](QHash<int, QVector<int>> &known, const QVector<QByteArray> &in, int c) {
-			if (!known.contains(c))
-				known.insert(c, Uclink::routines(in.value(c + 2)));
-			return known.value(c);
-		};
-		QMap<QPair<int, int>, bool> bad;
-		for (int n = 2; n < records.size(); n++)
-		{
-			const QJsonObject want = of.value(n)["calls"].toObject();
-			const auto made = calls(records[n], n - 2);
-			for (auto c = made.cbegin(); c != made.cend(); ++c)
-				for (int offset : c.value())
-				{
-					const int is = int(starts(now2, records, c.key()).indexOf(offset));
-					const int was = of.contains(n) ? want[QString::number(c.key())].toObject()[QString::number(offset)].toInt(-1)
-						: int(starts(then, before, c.key()).indexOf(offset));
-					if (is != was)
-						bad[{n, c.key()}] = true;
-				}
-		}
-		for (auto b = bad.cbegin(); b != bad.cend(); ++b)
-			out->clashes << tr("%1 calls %2, whose routines are at other places in the two").arg(recordName(path, b.key().first, w),
-				recordName(path, b.key().second + 2, w));
-	}
 	QString error;
-	const QByteArray file = rebuilt(now, records, kind, &error);
-	if (file.isEmpty())
+	auto fail = [&] {
 		out->clashes << QStringLiteral("%1: %2").arg(path, error);
+		return QByteArray();
+	};
+	if (kind != Kind::Usecode)
+	{
+		const QByteArray file = rebuilt(now, records, kind, &error);
+		return file.isEmpty() ? fail() : file;
+	}
+
+	QHash<int, QJsonObject> patches;
+	for (auto c = classes.begin(); c != classes.end(); ++c)
+	{
+		bool number = false;
+		const int id = c.key().toInt(&number);
+		if (!number || id < 0 || id + 2 >= records.size() || of.contains(id + 2))
+		{
+			tell(Outcome::Damaged, path);
+			return QByteArray();
+		}
+		patches.insert(id, c.value().toObject());
+	}
+	// A call goes to a routine's offset. Those of a class the mod has whole are to where it had the
+	// routines: they are pointed at the same ones here, as another mod may have moved them.
+	QHash<int, QVector<int>> now2, then;
+	auto starts = [&](QHash<int, QVector<int>> &known, const QVector<QByteArray> &in, int c) {
+		if (!known.contains(c))
+			known.insert(c, Uclink::routines(in.value(c + 2)));
+		return known.value(c);
+	};
+	struct Later		// a call of a routine that a patch below adds
+	{
+		int n, at, cls, which;
+	};
+	QVector<Later> later;
+	QMap<QPair<int, int>, bool> bad;
+	for (int n = 2; n < records.size(); n++)
+	{
+		const bool ours = of.contains(n);
+		const QJsonObject want = of.value(n)["calls"].toObject();
+		QByteArray record = records[n];
+		for (const Uclink::Reference &r : ours && records[n] == before[n] ? QVector<Uclink::Reference>() : Uclink::references(record))
+		{
+			if (r.classId == n - 2)
+				continue;
+			const QVector<int> here = starts(now2, records, r.classId);
+			const int which = ours ? want[QString::number(r.classId)].toObject()[QString::number(r.offset)].toInt(-1)
+				: int(starts(then, before, r.classId).indexOf(r.offset));
+			const int had = patches.contains(r.classId) ? patches[r.classId]["routines"].toInt() : int(here.size());
+			int to = r.offset;
+			if (ours && which >= had && patches.contains(r.classId))
+			{
+				later.append({n, r.at, r.classId, which - had});
+				to = 0x80;
+			}
+			else if (ours && which >= 0 && which < here.size())
+				to = here[which];
+			else if (which != here.indexOf(r.offset))
+				bad[{n, r.classId}] = true;
+			record[r.at + 2] = char(to & 0xff);
+			record[r.at + 3] = char(to >> 8);
+		}
+		if (ours)
+			records[n] = record;
+	}
+	for (auto b = bad.cbegin(); b != bad.cend(); ++b)
+		out->clashes << tr("%1 calls %2, whose routines are at other places in the two").arg(recordName(path, b.key().first, w),
+			recordName(path, b.key().second + 2, w));
+	QByteArray file = any ? rebuilt(now, records, kind, &error) : now;
+	if (file.isEmpty())
+		return fail();
+	if (patches.isEmpty())
+		return file;
+
+	QHash<int, Ucpatch::Outcome> outcomes;
+	const QByteArray with = Ucpatch::apply(file, patches, first, &outcomes, &error);
+	if (!error.isEmpty())
+		return fail();
+	QList<int> ids = outcomes.keys();
+	std::sort(ids.begin(), ids.end());
+	for (int id : ids)
+	{
+		const Ucpatch::Outcome &r = outcomes[id];
+		const QString what = path == QLatin1String("USECODE/EUSECODE.FLX") ? recordName(path, id + 2, w)
+			: tr("%1 in %2").arg(recordName(path, id + 2, w), path);
+		if (r.left)
+			out->left << tr("%1: another text here, left as it is").arg(what);
+		if (r.result == Ucpatch::Result::Clash)
+			out->clashes << tr("%1: %2").arg(what, r.why);
+		else if (r.result != Ucpatch::Result::Left)
+			tell(r.result == Ucpatch::Result::Done ? Outcome::Done : r.result == Ucpatch::Result::There ? Outcome::There : Outcome::Damaged, what);
+		if (r.result == Ucpatch::Result::Done && touched)
+			touched->insert(id + 2);
+	}
+	if (!with.isEmpty())
+		file = with;
+	else if (!any)
+		return QByteArray();
+	if (!later.isEmpty())
+	{
+		QVector<QByteArray> made = recordsOf(file, &ok);
+		QHash<int, QByteArray> fixed;
+		for (const Later &l : later)
+		{
+			const int at = Uclink::routines(made.value(l.cls + 2)).value(outcomes[l.cls].added.value(l.which, -1), -1);
+			if (at < 0)
+			{
+				tell(Outcome::Damaged, recordName(path, l.n, w));
+				return QByteArray();
+			}
+			made[l.n][l.at + 2] = char(at & 0xff);
+			made[l.n][l.at + 3] = char(at >> 8);
+			fixed.insert(l.n - 2, made[l.n]);
+		}
+		file = Language::replaceUsecodeClasses(file, fixed, &error);
+		if (file.isEmpty())
+			return fail();
+	}
 	return file;
 }
 
@@ -921,10 +1223,32 @@ bool apply(const World &w, const QByteArray &mod, Applied *out, QString *error)
 	{
 		const QString name = QString::fromLatin1(p.path), path = g.path(name);
 		const QJsonObject o = files.value(name);
-		if (o.isEmpty() && (p.kind != Kind::Save || maps.isEmpty()))
+		// What the English usecode gets the other languages' beside it get too.
+		const QJsonObject english = p.kind == Kind::Usecode && name != QLatin1String("USECODE/EUSECODE.FLX")
+			? files.value(QStringLiteral("USECODE/EUSECODE.FLX")) : QJsonObject();
+		if (o.isEmpty() && english.isEmpty() && (p.kind != Kind::Save || maps.isEmpty()))
 			continue;
 		const QByteArray now = g.now(path), original = g.original(path);
 		QByteArray made;
+		if (p.kind == Kind::Usecode && name != QLatin1String("USECODE/EUSECODE.FLX"))
+		{
+			if (now.isNull())
+			{
+				if (!o.isEmpty())
+					out->left << tr("%1: this copy has no such language").arg(name);
+				continue;
+			}
+			QJsonObject first = english;
+			first["path"] = name;
+			if (!english.isEmpty())
+				made = changed(first, p.kind, now, original, w, out, nullptr, Loaded(), true);
+			if (!o.isEmpty())
+				if (const QByteArray more = changed(o, p.kind, made.isNull() ? now : made, original, w, out); !more.isNull())
+					made = more;
+			if (!made.isNull() && made != now)
+				out->files.insert(path, made);
+			continue;
+		}
 		if (p.kind == Kind::Notes || p.kind == Kind::Names)
 		{
 			const QJsonObject whole = o["whole"].toObject(), here = QJsonDocument::fromJson(now).object();

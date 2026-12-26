@@ -718,12 +718,14 @@ void MainWindow::askApplyMod()
 {
 	if (!world_)
 		return;
-	const QString path = QFileDialog::getOpenFileName(this, tr("Apply a Mod"), QSettings().value("mod/folder", QDir::homePath()).toString(),
+	const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Apply a Mod"), QSettings().value("mod/folder", QDir::homePath()).toString(),
 		tr("Mods (*.u8mod);;All files (*)"));
-	if (path.isEmpty())
+	if (paths.isEmpty())
 		return;
-	QSettings().setValue("mod/folder", QFileInfo(path).path());
-	applyMod(path);
+	QSettings().setValue("mod/folder", QFileInfo(paths.first()).path());
+	for (const QString &path : paths)
+		if (!applyMod(path))
+			return;
 }
 
 bool MainWindow::applyMod(const QString &path, bool ask)
@@ -780,7 +782,8 @@ bool MainWindow::applyMod(const QString &path, bool ask)
 		box.setInformativeText((info.about.isEmpty() ? QString() : info.about + QStringLiteral("\n\n")) + tr("It changes %n thing(s) in "
 			"%1. They are written when you save; to take them back, open the game "
 			"again without saving. Undo does not go back past this.", nullptr, int(made.done.size())).arg(files.join(QStringLiteral(", "))));
-		box.setDetailedText(made.done.join(QLatin1Char('\n')));
+		box.setDetailedText((made.done + (made.left.isEmpty() ? QStringList() : QStringList{QString(), tr("Left as it is:")} + made.left))
+			.join(QLatin1Char('\n')));
 		QPushButton *yes = box.addButton(tr("&Apply"), QMessageBox::AcceptRole);
 		box.setDefaultButton(yes);
 		box.exec();

@@ -40,7 +40,9 @@ folder:
 | `modDifferences` | what differs between two files, made again from it; two changes of a map's items in one, or refused |
 | `modFile` | a change of every kind listed, made into a mod, put on a clean copy: the same game; a second time nothing; damaged and foreign mods refused |
 | `modsTogether` | two mods on one copy in either order give the same game; the same thing changed twice is refused |
-| `modUsecode` | usecode of two mods together, and refused where one moved a routine the other calls |
+| `modUsecode` | usecode of two mods together, one calling a routine the other moved |
+| `modFollows` | usecode changes that follow the code: three in one routine in every order, a translation, the German file, routines two mods add; the same place changed otherwise is refused |
+| `modByContent` | a map's change made with no `.orig` to go by, and two mods that change a flag each of one shape |
 | `modWindow` | the list leads to its places; a mod exported, applied over unsaved work and with a player's saved game open, refused |
 | `importMap` | a map from another copy of the game with its shapes, glob and usecode, undone, saved and loaded; the same where a mod took the numbers: new ones, and every call still goes to its routine; the window (`U8_IMPORT_SHOT=<file.png>` keeps a picture) |
 | `copyPaste` | items with what they hold to another map, by keys and mouse, cut, undone, saved and loaded; globs keep their places, and come along to another game; characters stay; bad clipboards refused |

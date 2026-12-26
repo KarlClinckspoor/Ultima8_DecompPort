@@ -341,15 +341,34 @@ Applying one checks that each record is as the mod expects it, by its SHA-1:
 
 - as in the original: the change is made;
 - as the mod leaves it: nothing to do, so applying a mod twice does no harm;
-- changed by something else: the two changes are put together when the `.orig` file is there to compare with and
-  they are apart: other items of a map, other bytes of `TYPEFLAG.DAT`, `U8.EXE`, `NPCDATA.DAT` and `FLAG.DAT`. A
-  glob, a shape's pictures and a usecode class are one mod's or the other's.
+- changed by something else: the two changes are put together when they are apart: other items of a map, other
+  flags or numbers of a shape in `TYPEFLAG.DAT`, other bytes of `U8.EXE`, `NPCDATA.DAT` and `FLAG.DAT`. This goes by
+  the `.orig` file; without one, by what the mod says was there: an item is looked for wherever it is now in
+  the map, and bytes must be as they were. A glob or a shape's pictures are one mod's or the other's.
 
-Anything in the way is listed and then nothing at all is changed. Also in the way: usecode that calls a class
-whose routines the other mod moved, a map with more items than the game can load, and two mods that both change
-characters' places or what they carry. Nothing is renumbered: two mods that each made a new glob, map, shape
-or usecode class often took the same free number, and then they clash. Names this copy already has are kept. A mod can only change the files listed in
-`src/data/modfile.cpp`. It is JSON, described in `src/data/modfile.h`.
+**Usecode follows the code.** Of a class the game had, a mod has the instructions that changed in each routine, with
+the routine's other instructions, a hash each, as the context (`src/data/ucpatch.h`). Texts, offsets and line
+numbers are not part of the context. So a change finds its place:
+
+- in a translation: code goes in, and only a text the mod itself changes is left as it is there, which is said;
+- in a class, or a routine, that another mod changed elsewhere. All that it takes out, and the instruction on
+  each side, must still be there and together; if not, it is in the way. Two mods can each add routines to a class;
+- where another mod moved the routine that is called: calls are to the first, second.. routine of a class;
+- in `FUSECODE.FLX` and `GUSECODE.FLX` beside `EUSECODE.FLX`, which get what the English one gets. A mod exported
+  from a folder that has them, with their `.orig` files, has what differs only there too. (The editor itself edits
+  the English one.)
+
+A class the original has not goes in whole.
+
+Anything in the way is listed and then nothing at all is changed. Also in the way: a map with more items than the
+game can load, and two mods that both change characters' places or what they carry. Nothing is renumbered: two mods that each made a
+new glob, map, shape or usecode class often took the same free number, and then they clash. Names this copy already
+has are kept. A mod can only change the files listed in `src/data/modfile.cpp`. It is JSON, described in
+`src/data/modfile.h`. Mods of version 1, from before usecode followed the code, can still be applied; editors of then
+refuse those of version 2.
+
+`--apply-mod` can be given more than once, and Game > Apply a Mod takes several files: they go on one after
+another. On the command line it is all of them or none.
 
 ## How the data is read
 

@@ -72,6 +72,9 @@ struct Piece
 	QByteArray code;
 	bool added = false;
 	int event = -1;		// of a new routine
+	// Of a changed one: where its instructions, by their places in the old code, are in the new. Without
+	// it nothing may refer to its inside.
+	QHash<int, int> moved;
 };
 // The file with the class emptied of routines and named so, to be filled by apply; with no name, with
 // no class there at all. Empty with *error when it cannot.

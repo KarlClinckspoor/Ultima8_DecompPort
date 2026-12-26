@@ -196,7 +196,7 @@ QVector<int> routines(const QByteArray &record)
 		return out;
 	out << 0x80;
 	for (const Ucode::Instruction &i : ins)
-		if (i.op == 0x79)
+		if (i.op == 0x79 && i.at + i.size + 12 < record.size())
 			out << i.at + i.size;
 	return out;
 }
@@ -225,6 +225,7 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 	{
 		int start, end, at;
 		bool changed;
+		QHash<int, int> moved;
 	};
 	struct Class
 	{
@@ -248,13 +249,14 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 			if (i.op != 0x79 && &i != &ins.back())
 				continue;
 			const int end = i.at + i.size;
-			Span s{start, end, int(c.code.size()), false};
+			Span s{start, end, int(c.code.size()), false, {}};
 			QByteArray code = old.mid(start, end - start);
 			for (const Piece &piece : p.value())
 				if (!piece.added && piece.start == start)
 				{
 					code = piece.code;
 					s.changed = true;
+					s.moved = piece.moved;
 					placed.insert(start);
 				}
 			c.code += code;
@@ -289,7 +291,11 @@ QByteArray relink(const Usecode &u, const QHash<int, QVector<Piece>> &pieces, in
 			if (offset >= s.start && offset < s.end)
 			{
 				if (s.changed && offset != s.start)
+				{
+					if (const auto m = s.moved.constFind(offset - s.start); m != s.moved.constEnd())
+						return s.at + *m;
 					break;
+				}
 				return s.at + (offset - s.start);
 			}
 		// A class made from nothing (blankClass) begins with its first routine, where it always did.

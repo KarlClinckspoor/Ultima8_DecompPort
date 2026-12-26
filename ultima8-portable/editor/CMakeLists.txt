@@ -65,6 +65,8 @@ add_library(u8edit_core STATIC
 	src/data/ucgen.cpp
 	src/data/uclink.cpp
 	src/data/uclink.h
+	src/data/ucpatch.cpp
+	src/data/ucpatch.h
 	src/data/ucgen.h
 	src/data/ucnotes.cpp
 	src/data/ucnotes.h

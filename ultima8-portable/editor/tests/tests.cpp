@@ -202,6 +202,8 @@ private slots:
 	void modFile();
 	void modsTogether();
 	void modUsecode();
+	void modFollows();
+	void modByContent();
 	void modWindow();
 	void liveLink();
 	void liveGame();
@@ -4767,7 +4769,7 @@ void Tests::modFile()
 	// Damaged, foreign, or meant for somewhere else.
 	QVERIFY(!Mod::apply(again, "{}", &made, &error));
 	QVERIFY(!Mod::apply(again, "PK", &made, &error));
-	QVERIFY(!Mod::apply(again, R"({"u8mod": 2, "files": []})", &made, &error) && error.contains("newer"));
+	QVERIFY(!Mod::apply(again, R"({"u8mod": 3, "files": []})", &made, &error) && error.contains("newer"));
 	QVERIFY(!Mod::apply(again, R"({"u8mod": 1, "files": [{"path": "../../etc/x", "whole": {"a": 1}}]})", &made, &error));
 	QVERIFY(error.contains("does not know"));
 	const QString third = temp_.filePath("third");
@@ -4861,10 +4863,11 @@ void Tests::modsTogether()
 	QCOMPARE(made.clashes.size(), 2);
 	QVERIFY(made.clashes[0].contains("map 3's fixed items"));
 	QVERIFY(made.files.isEmpty());
-	// Without the original to go by, a changed record is not touched.
+	// Without the original to go by the item is looked for, and it is not there as it was.
 	QVERIFY(QFile::remove(World::filePath(one, "STATIC/FIXED.DAT") + ".orig"));
 	QVERIFY(Mod::apply(x, c, &made, &error));
-	QVERIFY(made.clashes[0].contains("no original here"));
+	QVERIFY(made.clashes[0].contains("map 3's fixed items"));
+	QVERIFY(made.files.isEmpty());
 }
 
 // Usecode of two mods: apart, in one class, and where one moved a routine the other calls.
@@ -4928,9 +4931,23 @@ void Tests::modUsecode()
 	World on;
 	QVERIFY(on.load(data_, QString(), &error));
 	Mod::Applied made;
-	QVERIFY(Mod::apply(on, b, &made, &error));
-	QVERIFY2(!made.clashes.isEmpty(), "a caller of a moved routine was let in");
-	qInfo("%d and its caller %d: %s", called, caller, qPrintable(made.clashes.join('\n')));
+	auto put = [&](const World &at, const QByteArray &mod) {
+		Usecode out;
+		const bool good = Mod::apply(at, mod, &made, &error) && made.clashes.isEmpty() && made.done.size() == 1
+			&& out.setData(made.files.value(World::filePath(data_, "USECODE/EUSECODE.FLX")), &error);
+		if (!good)
+			qWarning("%s", qPrintable(error + made.clashes.join('\n')));
+		return good ? out : Usecode();
+	};
+	// The caller follows the routine that was moved: as if the one had been edited after the other.
+	const QByteArray inTurn = [&] {
+		Usecode x;
+		return x.setData(first, &error) ? longerString(x, caller, " as well") : QByteArray();
+	}();
+	Usecode wanted;
+	QVERIFY(wanted.setData(inTurn, &error));
+	qInfo("%d and its caller %d", called, caller);
+	QVERIFY(put(on, b).file() == wanted.file());
 	QVERIFY(Mod::apply(on, c, &made, &error));
 	QVERIFY2(made.clashes.isEmpty(), qPrintable(made.clashes.join('\n')));
 	Usecode both, x, y;
@@ -4938,6 +4955,209 @@ void Tests::modUsecode()
 	QVERIFY(x.setData(first, &error) && y.setData(third, &error));
 	QCOMPARE(both.record(called), x.record(called));
 	QCOMPARE(both.record(apart), y.record(apart));
+}
+
+namespace
+{
+
+// The class's text with the first of these parts for the second, compiled; empty when it cannot be.
+QByteArray withText(const QByteArray &file, int k, const QVector<QPair<QString, QString>> &parts)
+{
+	Usecode u;
+	QString error;
+	if (!u.setData(file, &error))
+		return QByteArray();
+	QString text = Ucdecomp::classText(u.record(k), k, &u, &error);
+	for (const auto &p : parts)
+	{
+		if (text.count(p.first) != 1)
+		{
+			qWarning("%d times: %s", int(text.count(p.first)), qPrintable(p.first));
+			return QByteArray();
+		}
+		text.replace(p.first, p.second);
+	}
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	if (Uclink::apply(u, k, text, &r, &problems))
+		return r.file;
+	for (const Uclink::Problem &p : problems)
+		qWarning("%d: %s", p.line, qPrintable(p.text));
+	return QByteArray();
+}
+
+}
+
+// A mod's usecode follows the code: into a translation, a class and a routine another mod changed, and the
+// other languages' files. Where both change the same, neither is lost in silence.
+void Tests::modFollows()
+{
+	enum { Stalegg = 1181, Spitter = 795 };
+	QString error;
+	World sold;
+	QVERIFY2(sold.load(data_, QString(), &error), qPrintable(error));
+	const QByteArray original = sold.usecode().file();
+	const QString path = World::filePath(data_, "USECODE/EUSECODE.FLX");
+	auto modOf = [&](const QByteArray &file) {
+		World m;
+		return !file.isEmpty() && m.load(data_, QString(), &error) && m.setUsecodeFile(file, &error) ? Mod::make(m, {}, &error) : QByteArray();
+	};
+	Mod::Applied made;
+	// The usecode with the mod on, or nothing when it cannot be put on (made says why).
+	auto on = [&](const QByteArray &file, const QByteArray &mod) {
+		World w;
+		World::Recovered work;
+		if (file != original)
+			work.files.insert(path, file);
+		if (!w.load(data_, QString(), &error, work) || !Mod::apply(w, mod, &made, &error) || !made.clashes.isEmpty())
+			return QByteArray();
+		return made.files.value(path, file);
+	};
+	const QString quake = "    Camera::startQuake(1);\n", stop = "    Camera::stopQuake();\n", fire = "    temp = spawn 795::00de(arg_6);\n",
+		bark = "(ptr)\"spitter \"";
+	const QVector<QPair<QString, QString>> noQuake = {{quake, ""}}, longer = {{"spawn 1409::1c19(0, 60)", "spawn 1409::1c19(0, 90)"}},
+		branch = {{stop, stop + "    if (Item::getQuality(arg_6) == 7) {\n        return;\n    }\n"}};
+	const QByteArray a = modOf(withText(original, Stalegg, noQuake)), b = modOf(withText(original, Stalegg, longer)),
+		c = modOf(withText(original, Stalegg, branch));
+	QVERIFY2(!a.isEmpty() && !b.isEmpty() && !c.isEmpty(), qPrintable(error));
+	QVERIFY(!a.contains("\"records\""));
+
+	// Three changes of one routine, in any order, are the three made by hand.
+	const QByteArray all = withText(original, Stalegg, noQuake + longer + branch);
+	QVERIFY(!all.isEmpty());
+	QVector<QByteArray> mods = {a, b, c};
+	std::sort(mods.begin(), mods.end());
+	do
+	{
+		QByteArray file = original;
+		for (const QByteArray &m : mods)
+			file = on(file, m);
+		QVERIFY2(file == all, qPrintable(made.clashes.join('\n')));
+		for (const QByteArray &m : mods)
+			QVERIFY(on(file, m) == file && made.done.isEmpty() && made.there.size() == 1);
+	} while (std::next_permutation(mods.begin(), mods.end()));
+
+	// The same place changed otherwise.
+	const QByteArray other = withText(original, Stalegg, {{"spawn 1409::1c19(0, 60)", "spawn 1409::1c19(0, 10)"}});
+	QVERIFY(on(other, b).isEmpty());
+	QVERIFY2(made.clashes.size() == 1 && made.clashes[0].contains("same place") && made.files.isEmpty(), qPrintable(made.clashes.join('\n')));
+	QVERIFY(on(other, a) == withText(other, Stalegg, noQuake));
+
+	// A translation: code goes in, and a text that is another one there is left. (The .orig is the translation.)
+	QHash<int, QVector<QByteArray>> strings = Language::usecodeStrings(original, &error);
+	for (QVector<QByteArray> &of : strings)
+		for (QByteArray &s : of)
+			if (s.size() > 3)
+				s = "Zzz" + s;
+	const QByteArray translated = Language::rebuildUsecode(original, strings, &error);
+	QVERIFY2(!translated.isEmpty(), qPrintable(error));
+	const QByteArray fireOff = modOf(withText(original, Spitter, {{fire, ""}})), text = modOf(withText(original, Spitter, {{bark, "(ptr)\"fire spitter \""}})),
+		both = modOf(withText(original, Spitter, {{fire, ""}, {bark, "(ptr)\"fire spitter \""}}));
+	{
+		QFile f(path);
+		QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner);
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write(translated) == translated.size());
+	}
+	Usecode zzz;
+	QVERIFY(zzz.setData(translated, &error));
+	QString there = Ucdecomp::classText(zzz.record(Spitter), Spitter, &zzz, &error);
+	const QString moved = there.mid(there.indexOf("    temp = spawn 795::"), fire.size());
+	const QByteArray quiet = withText(translated, Spitter, {{moved, ""}});
+	QVERIFY(!quiet.isEmpty());
+	QVERIFY(on(translated, fireOff) == quiet && made.left.isEmpty());
+	QVERIFY(on(translated, both) == quiet);
+	QCOMPARE(made.left.size(), 1);
+	QVERIFY(on(translated, text) == translated && made.done.isEmpty());
+	QCOMPARE(made.left.size(), 1);
+	// But a text another mod changed is in the way, not left.
+	QFile f(path);
+	QVERIFY(f.open(QIODevice::WriteOnly) && f.write(original) == original.size());
+	f.close();
+	QVERIFY(on(withText(original, Spitter, {{bark, "(ptr)\"spitting thing \""}}), text).isEmpty());
+	QVERIFY(made.clashes.size() == 1);
+
+	// The French and German usecode beside it.
+	const QString german = QFileInfo(path).dir().filePath("GUSECODE.FLX");
+	QFile g(german);
+	QVERIFY(g.open(QIODevice::WriteOnly) && g.write(translated) == translated.size());
+	g.close();
+	QVERIFY(!on(original, both).isEmpty());
+	QVERIFY(made.files.value(german) == quiet);
+	QCOMPARE(made.left.size(), 1);
+	QVERIFY(QFile::remove(german));
+
+	// Routines two mods add to one class, one of them for an event, and one called from another class.
+	const QByteArray one = withText(original, Stalegg, {{"class 1181 STALEGG\n", "class 1181 STALEGG\n\nroutine use {\n    long arg_6;\n    Item::setQuality(arg_6, 3);\n}\n"}});
+	const QByteArray two = withText(original, Stalegg, {{"class 1181 STALEGG\n", "class 1181 STALEGG\n\nroutine calm {\n    long arg_6;\n    Item::setQuality(arg_6, 5);\n}\n"},
+		{quake, "    1181::calm(arg_6);\n"}});
+	QVERIFY(!one.isEmpty() && !two.isEmpty());
+	const QByteArray m1 = modOf(one), m2 = modOf(two);
+	const QByteArray x = on(on(original, m1), m2), y = on(on(original, m2), m1);
+	QVERIFY2(!x.isEmpty() && !y.isEmpty(), qPrintable(error + made.clashes.join('\n')));
+	for (const QByteArray &file : {x, y})
+	{
+		Usecode u;
+		QVERIFY(u.setData(file, &error));
+		QCOMPARE(u.routineStarts(Stalegg).size() >= 4, true);
+		QVERIFY(u.events(Stalegg) & 1u << Ucode::EventUse);
+		const QString t = Ucdecomp::classText(u.record(Stalegg), Stalegg, &u, &error);
+		const int calm = int(t.indexOf("Item::setQuality(arg_6, 5)"));
+		const QString start = t.mid(t.lastIndexOf("{    // ", calm) + 8, 4);
+		QVERIFY2(calm > 0 && t.contains("1181::" + start + "(arg_6);"), qPrintable(t));
+		QVERIFY(on(file, m1) == file && on(file, m2) == file);
+	}
+}
+
+// Without the original to compare with, a map's change is made by what the items are; and two mods may each
+// change a flag of one shape.
+void Tests::modByContent()
+{
+	QString error;
+	const QString one = temp_.filePath("one"), fixed = "STATIC/FIXED.DAT";
+	QVERIFY(cleanCopy(data_, one));
+	auto makeMod = [&](const std::function<void(World &, Editor &)> &change) {
+		World w;
+		if (!w.load(data_, QString(), &error))
+			return QByteArray();
+		Editor e;
+		e.setWorld(&w);
+		change(w, e);
+		return Mod::make(w, {}, &error);
+	};
+	int item = -1;
+	auto type = [](World &w, bool solid) {
+		TypeInfo t = w.shapes().type(115);
+		(solid ? t.solid : t.sea) ^= 1;
+		w.setShapeType(115, t);
+	};
+	const QByteArray a = makeMod([&](World &w, Editor &e) {
+		item = plainItem(w, 5, MapItem::Fixed);
+		QVERIFY(e.moveItem(5, item, 64, 0, 0));
+		type(w, true);
+	});
+	const QByteArray b = makeMod([&](World &w, Editor &e) {
+		QVERIFY(e.deleteItem(5, plainItem(w, 5, MapItem::Fixed, item + 1)));
+		type(w, false);
+	});
+	QVERIFY(!a.isNull() && !b.isNull());
+	auto put = [&](const QByteArray &mod, Mod::Applied *made) {
+		World w;
+		return withMod(one, mod, &w, made, &error) && w.save(&error);
+	};
+	Mod::Applied made;
+	QVERIFY2(put(b, &made), qPrintable(error));
+	QVERIFY(QFile::remove(World::filePath(one, fixed) + ".orig") && QFile::remove(World::filePath(one, "STATIC/TYPEFLAG.DAT") + ".orig"));
+	QVERIFY2(put(a, &made), qPrintable(error + made.clashes.join('\n')));
+	QCOMPARE(made.done.size(), 2);
+	QVERIFY(QFile::remove(World::filePath(one, fixed) + ".orig"));
+	World sold, x;
+	QVERIFY(sold.load(data_, QString(), &error) && x.load(one, QString(), &error));
+	QCOMPARE(x.shapes().type(115).solid, !sold.shapes().type(115).solid);
+	QCOMPARE(x.shapes().type(115).sea, !sold.shapes().type(115).sea);
+	const QVector<Change> all = Changes::between(sold, x);
+	QVERIFY2(all.size() == 3, qPrintable(listed(all)));
+	QVERIFY(Mod::apply(x, a, &made, &error));
+	QVERIFY2(made.done.isEmpty() && made.clashes.isEmpty(), qPrintable((made.done + made.clashes).join('\n')));
 }
 
 // The window: the list leads to its places, the mod is written, and put on a copy as work to save.

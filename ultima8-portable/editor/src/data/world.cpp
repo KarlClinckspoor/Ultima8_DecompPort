@@ -245,7 +245,8 @@ QHash<QString, QByteArray> World::originals(const QString &dataDir, const QStrin
 	const QString statics = findEntry(dataDir, "STATIC"), usecode = findEntry(dataDir, "USECODE");
 	for (const char *name : {"FIXED.DAT", "GLOB.FLX", "TYPEFLAG.DAT", "U8SHAPES.FLX"})
 		paths << findEntry(statics, QString::fromLatin1(name));
-	paths << findEntry(usecode, "EUSECODE.FLX");
+	for (const char *name : {"EUSECODE.FLX", "FUSECODE.FLX", "GUSECODE.FLX"})
+		paths << findEntry(usecode, QString::fromLatin1(name));
 	QHash<QString, QByteArray> out;
 	if (!savePath.isEmpty() && QFileInfo(savePath).isDir())
 	{

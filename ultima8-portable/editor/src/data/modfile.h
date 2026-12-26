@@ -4,13 +4,19 @@
 // put on a copy that has another mod already, as long as the two did not change the same things.
 //
 // It is JSON:
-//   {"u8mod": 1, "name": .., "author": .., "about": .., "files": [FILE..]}
+//   {"u8mod": 2, "name": .., "author": .., "about": .., "files": [FILE..]}
 //   FILE    {"path": "STATIC/FIXED.DAT", "records": [CHANGE with "n"..], "count": how many the file has}
 //           {"path": "U8.EXE", "change": CHANGE}
 //           {"path": "SAVEGAME/U8SAVE.000", "files": [FILE..]}		what new games start from
 //           {"path": "u8edit-names.json", "whole": {..}}			the editor's own
 //   CHANGE  {"was": SHA-1, "is": SHA-1, "edits": [[at, bytes taken out, "put in, base64"]..]}
 //           and, of a usecode class, "calls": {class: {offset: which of its routines that is}}
+//           An edit has a fourth part, "what was there": each item's first 8 bytes of SHA-1, or the bytes.
+//           With it the change can be made where the original is not known.
+// A usecode file has "classes": {class: PATCH} (ucpatch.h) for the classes the game had, which follow the
+// code into a translation or another mod's class; only new classes are records. What EUSECODE.FLX has goes
+// in the French and German usecode beside it too; those have an entry of their own only for what is not in
+// the English one. Version 1 had every class as a record.
 #pragma once
 
 #include <QByteArray>
@@ -40,6 +46,7 @@ struct Applied
 	QHash<QString, QByteArray> files;	// by path, the game's files as they are with it
 	QStringList done;			// what it changed
 	QStringList there;			// what was so already
+	QStringList left;			// what it does not change here, and why: texts of another language
 	QStringList clashes;			// why it cannot be put on this copy; empty when it can
 };
 // Works out the open game with the mod put on it, changing nothing (World::load takes the files). False
