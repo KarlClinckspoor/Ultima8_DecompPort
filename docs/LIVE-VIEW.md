@@ -40,3 +40,5 @@ play as a person would and see what they would. Without it they are refused.
 
 Only `load` and `goto` do what a player's hands could not. While the game is busy in a loop of its own (a question,
 a window being dragged) `goto`, `save` and `load` are refused; the rest work there too.
+
+`tools/quest/run.py` plays through these lines, from a shell.

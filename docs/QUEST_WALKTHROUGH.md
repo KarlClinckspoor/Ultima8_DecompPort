@@ -9,6 +9,9 @@ What Ultima VIII needs done to finish it, and proof that it can be done.
 3. **Walked**: for each such teleport, `tools/questpath.cpp` looks for a way by the game's own rules of movement. Section 9
    has the result.
 
+The programs are in `tools/quest`: `run.py` starts a hidden game and sends it commands, `play.py` is what the commands can do,
+`items.py` lists where things lie, and `session.txt` is the record of every command that played the quest.
+
 Places are (x, y, z, map). **[H]** (hard): the game enforces it. **[S]** (story): only a clue. Numbers such as 442:1 are a
 shape and its frame. Answers in quotation marks are the game's own.
 

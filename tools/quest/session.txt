@@ -1,0 +1,2060 @@
+# Every command that played the quest from a new game to its ending, in the order sent (docs/QUEST_WALKTHROUGH.md), as a record.
+# It is not a program to run from top to bottom: some tries failed and were done again from a saved game, between runs, and the
+# items' numbers in it held only in their own run. Each block went to `tools/quest/run.py send`. What the game answered is not
+# here. Helpers made on the way (many, nested, spell and others) are defined where they were first needed.
+
+g.new(); g.say('Goodbye.'); g.calm(20)
+g.key('esc'); time.sleep(1); print([(x['kind'],x['r'],x['s'][:30]) for x in g.gumps()])
+
+g.new(); g.say('Goodbye.'); g.calm(20)
+g.key('esc'); time.sleep(1); print([(x['kind'],x['r'],x['s'][:30]) for x in g.gumps()])
+
+g.new(); g.say('Goodbye.'); g.calm(20)
+print(g.save(1,'after Devon')); print(g.shot())
+g.key('i'); time.sleep(.5); print([(x['kind'],x['r'],x['ref']) for x in g.gumps()]); g.key('i'); time.sleep(.3)
+print(g.load(1)); print(g.where(),g.calm(5))
+
+g.goto(3,11732,6100,48,'nec-02 to the docks')
+t=time.time()
+while time.time()-t<75:
+    try: a=g.calm(6)
+    except Stuck: a=None
+    if a: g.log('ASKED',[x['s'] for x in a]); break
+    if a==[] and g.state().flag('toranDead'): break
+s=g.state(); g.log(s.desc(1),{n:s.flag(n) for n in FLAG if s.flag(n)})
+
+print(g.chat('What just happened','I come in peace','The beach','I do not know'))
+s=g.state(); g.log(s.desc(1),{n:s.flag(n) for n in FLAG if s.flag(n)})
+print(g.save(2,'nec-02 done'))
+r=[r for r in range(1,N) if s.t[r]==633]; g.log('gates',[s.desc(q) for q in r])
+
+g.goto(6,5375,29823,8,'nec-03 cemetery'); s=g.state(); g.log(s.desc(21),s.mp[21],s.desc(1))
+g.meet(21,'nec-04 Vividos')
+print(g.chat('Learn about what','Traditions','What problems','Missing a tool','Power mad','You need her approval','Get the dagger back',"I'll get the dagger",'Yes.'))
+s=g.state(); g.log({n:s.flag(n) for n in FLAG if s.flag(n)}); print(g.shot())
+
+print(g.shot()); t=time.time()
+while time.time()-t<30:
+    w=g.where(); G=[(x['kind'],x['s'][:60]) for x in g.gumps() if x['kind']!='world']
+    if G or w[8]: print(w,G); 
+    if w[8]: break
+    time.sleep(1.5)
+s=g.state(); g.log({n:s.flag(n) for n in FLAG if s.flag(n)},s.desc(21),s.desc(1))
+
+print(g.load(1)); s=g.state(); print('getUp after Devon',s.flag('getUp'),g.where())
+g.goto(3,11516,1560,48,'TEST by the way to map 40'); print(g.where()); s=g.state(); print('getUp',s.flag('getUp'))
+g.mouse(160,195,2); time.sleep(1.5); g.mouse(160,195,0); print(g.where())
+g.mouse(160,5,2); time.sleep(2); g.mouse(160,5,0); print(g.where()); g.shot()
+for i in range(8): time.sleep(1); print(g.where())
+s=g.state(); print('getUp',s.flag('getUp'))
+
+for i in range(30):
+    if g.where() and g.where()[8]: break
+    g.key('esc'); time.sleep(.8)
+time.sleep(.5); print(g.where(), g.load(2))
+
+g.goto(6,5375,29823,8,'nec-03 cemetery')
+for i in range(5): time.sleep(1); print(g.where())
+s=g.state(); print(s.flag('getUp'),s.desc(1))
+
+for i in range(40):
+    a=g.ask("load 2",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+for i in range(40):
+    a=g.ask("load 2",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+for i in range(40):
+    a=g.ask("load 2",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(6,5375,29823,8,'nec-03 cemetery')
+for i in range(3): time.sleep(1); print(g.where())
+s=g.state(); print('getUp',s.flag('getUp'),s.desc(21),{n:s.flag(n) for n in FLAG if s.flag(n)})
+g.meet(21,'nec-04 Vividos')
+print(g.chat('Learn about what','Traditions','What problems','Missing a tool','Power mad','You need her approval','Get the dagger back',"I'll get the dagger",'Yes.'))
+s=g.state(); g.log({n:s.flag(n) for n in FLAG if s.flag(n) and not n.endswith('Schedule')})
+
+s=g.state(); print('getUp',s.flag('getUp'),s.desc(1),g.where())
+
+for i in range(40):
+    a=g.ask("load 2",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+def G(): s=g.state(); return s.flag('getUp'),s.desc(1),g.where()
+g.goto(3,11516,1560,48,'TEST real way to map 40')
+g.mouse(160,195,2); time.sleep(1.5); g.mouse(160,195,0)
+for i in range(9): print(G()); time.sleep(1)
+g.goto(6,5375,29823,8,'then teleport to 6')
+for i in range(6): print(G()); time.sleep(1)
+
+for i in range(40):
+    a=g.ask("load 2",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(6,5375,29823,8,'nec-03 cemetery'); print(g.where())
+g.meet(21,'nec-04 Vividos')
+print(g.chat('Learn about what','Traditions','What problems','Missing a tool','Power mad','You need her approval','Get the dagger back',"I'll get the dagger",'Yes.'))
+s=g.state(); g.log({n:s.flag(n) for n in FLAG if s.flag(n) and not n.endswith('Schedule')})
+
+print(g.save(3,'nec-04 done')); s=g.state(); print(g.where(),s.desc(13),s.mp[13])
+
+g.meet(13,'nec-05 Aramina at home')
+print(g.chat("I'm looking for a dagger","Are you certain","You won't get into trouble","It's in a chest","I promise"))
+s=g.state(); g.log([s.desc(r) for r in range(1,N) if s.t[r]==82 and s.st[r]&8],{n:s.flag(n) for n in FLAG if s.flag(n) and not n.endswith('Schedule')}); g.shot()
+
+print(g.save(4,'nec-05 done, key 48'))
+g.goto(40,12650,9080,48,'nec-06 key 33 in the palace bedroom'); s=g.state()
+k=ref_at(s,82,12622,9010,q=33); print([s.desc(r) for r in k],g.where()); print(g.find(k[0]) if k else None); g.shot()
+g.take(k[0]); print(g.calm(5))
+
+g.packgump(False); s=g.state(); 
+L=[r for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-12622)<160 and abs(s.y[r]-9010)<160]
+for r in L: print(s.desc(r), g.find(r))
+
+c=[x for x in g.gumps() if x['kind']=='container'][0]['r']; o=lambda: any(x['kind']=='container' for x in g.gumps())
+print(c,o()); g.key('esc'); time.sleep(.5); print('esc',o())
+if o(): g.click((c[0]+c[2])//2,c[1]+8,double=True); time.sleep(.6); print('double',o())
+if o(): g.click((c[0]+c[2])//2,c[1]+8,b=2); time.sleep(.6); print('right',o())
+if o(): g.click((c[0]+c[2])//2,c[1]+8,b=2,double=True); time.sleep(.6); print('right double',o())
+
+o=lambda: any(x['kind']=='container' for x in g.gumps())
+for x,y,gap in ((100,60,.12),(143,95,.12),(143,95,.06),(143,20,.2),(195,60,.12)):
+    if not o(): break
+    g.click(x,y,double=True,gap=gap); time.sleep(.8); print(x,y,gap,o())
+g.shot()
+
+o=lambda: [x['kind'] for x in g.gumps() if x['kind'] in('container','modal')]
+print(o()); 
+if 'modal' in o(): g.key('esc'); time.sleep(.8)
+print(o())
+g.click(143,8,double=True); time.sleep(.8); print(o()); g.shot()
+
+s=g.state(); print(g.where()); g.packgump(False)
+L=[r for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-12622)<200 and abs(s.y[r]-9010)<200]
+for r in L: print(s.desc(r), g.find(r))
+g.shot()
+
+g.take(1700); print(g.find(1481)); g.take(1481); print(g.calm(5)); s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r] and s.st[r]&8 and holder(s,r)==1])
+g.packgump(False)
+g.goto(40,12692,8600,48,'in front of the bedroom door, lock 33'); s=g.state(); print(g.where())
+D=ref_at(s,(68,69),12799,8447,rng=60); print([s.desc(r) for r in D],[g.find(r) for r in D]); g.shot()
+
+for i in range(40):
+    a=g.ask("load 4",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(40,12650,9080,48,'nec-06 key 33 in the palace bedroom')
+print(time.time()-g.t0); g.key('i'); time.sleep(.6); print([(x['kind'],x['r']) for x in g.gumps()])
+c=[x['r'] for x in g.gumps() if x['kind']=='container'][0]; t=time.time(); play.drag(g,c[0]+63,c[1]+8,63,106); print('drag took',time.time()-t); print([(x['kind'],x['r']) for x in g.gumps()]); g.shot()
+
+c=[x['r'] for x in g.gumps() if x['kind']=='container'][0]; t=time.time(); drag(g,c[0]+63,c[1]+8,63,106); print('drag took',time.time()-t); print([(x['kind'],x['r']) for x in g.gumps()]); g.shot()
+
+for i in range(40):
+    a=g.ask("load 4",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(40,12650,9080,48,'nec-06 key 33 in the palace bedroom')
+t=time.time(); print(g.packgump()); print('took',time.time()-t); g.take(1700); g.take(1481); print(g.calm(5))
+
+print(g.save(5,'key 33'))
+g.goto(40,12692,8600,48,'to the bedroom door, lock 33'); s=g.state()
+D=ref_at(s,(68,69),12799,8447,rng=70); print([s.desc(r) for r in D],[g.find(r) for r in D])
+k=g.carried(82,q=33)[0]; g.useon(k,D[0]); s=g.state(); print([s.desc(r) for r in D]); print(g.calm(5)); g.shot()
+g.goto(40,12860,8080,48,'to the closet door, lock 48'); s=g.state(); 
+C=ref_at(s,(68,69),12767,7999,rng=70); print([s.desc(r) for r in C],[g.find(r) for r in C])
+k=g.carried(82,q=48)[0]; g.useon(k,C[0]); s=g.state(); print([s.desc(r) for r in C]); print(g.calm(5)); g.shot('s2')
+
+G=lambda:[(x['kind'],x['r'],x['ref'],x['s'][:30]) for x in g.gumps()]
+print(G()); k=g.carried(82,q=33)[0]; p=g.find(k); print(p); g.click(*p,double=True)
+for i in range(12): time.sleep(.15); print(G()[-2:],g.where()[8])
+g.shot()
+
+for i in range(40):
+    a=g.ask("load 5",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(40,12692,8600,48,'to the bedroom door, lock 33'); s=g.state()
+D=ref_at(s,(68,69),12799,8447,rng=70)
+k=g.carried(82,q=33)[0]; g.useon(k,D[0]); s=g.state(); print([s.desc(r) for r in D]); print(g.calm(5)); g.shot()
+g.goto(40,12860,8080,48,'to the closet door, lock 48'); s=g.state(); 
+C=ref_at(s,(68,69),12767,7999,rng=70); print([s.desc(r) for r in C],[g.find(r) for r in C])
+k=g.carried(82,q=48)[0]; g.useon(k,C[0]); s=g.state(); print([s.desc(r) for r in C]); print(g.calm(5)); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 5",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+for i in range(40):
+    a=g.ask("load 4",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+for i in range(40):
+    a=g.ask("load 5",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+print([(x['kind'],x['r']) for x in g.gumps()])
+
+g.goto(40,12692,8600,48,'to the bedroom door, lock 33'); s=g.state()
+D=ref_at(s,(68,69),12799,8447,rng=70)
+k=g.carried(82,q=33)[0]; g.useon(k,D[0]); s=g.state(); print([s.desc(r) for r in D]); print(g.calm(5)); g.shot()
+g.goto(40,12860,8080,48,'to the closet door, lock 48'); s=g.state(); 
+C=ref_at(s,(68,69),12767,7999,rng=70); print([s.desc(r) for r in C],[g.find(r) for r in C])
+k=g.carried(82,q=48)[0]; g.useon(k,C[0]); s=g.state(); print([s.desc(r) for r in C]); print(g.calm(5)); g.shot('s2')
+
+g.packgump(False); g.use(507); time.sleep(1.5); s=g.state(); print(s.desc(507))
+g.goto(40,12700,7900,48,'through the closet door'); s=g.state(); print(g.where()); g.shot()
+L=[r for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-12692)<150 and abs(s.y[r]-7796)<170]
+for r in L: print(s.desc(r),g.find(r))
+print('dagger',[ (s.desc(r),holder(s,r),s.desc(holder(s,r))) for r in range(1,N) if s.t[r]==571])
+
+k=g.carried(82,q=48)[0]; g.useon(k,3946); s=g.state(); print(s.desc(3946),s.desc(3945)); print(g.calm(6))
+g.use(3946); time.sleep(1.2); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(3945)); g.shot()
+g.use(3945); time.sleep(1.2); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(3743)); g.shot('s2')
+g.take(3743); print(g.calm(6)); s=g.state(); print(s.desc(3743),holder(s,3743))
+
+g.closeall(); print(g.save(6,'nec-06 done, dagger'))
+g.goto(6,5350,29770,8,'nec-07 CEMHAT2 egg'); time.sleep(1.5); g.calm(8); s=g.state(); print('viv',s.desc(21))
+g.goto(6,7940,28228,8,'nec-07 CEMHAT egg'); time.sleep(1.5); g.calm(8); s=g.state(); print('viv',s.desc(21),[s.desc(r) for r in range(1,N) if s.t[r]==572]); print(g.flags())
+g.save(7,'nec-07 done')
+g.meet(21,'nec-08 the ceremony'); print(g.chat('I have the dagger'))
+
+a=g.calm(60); print(a)
+print(g.chat('You are the Necromancer','What is a Scion','You need an apprentice','Yes, I am honored','What must I do','What reagents do you need',secs=40)); print(g.flags())
+
+g.save(8,'nec-08 done, apprentice')
+g.goto(5,11530,13170,48,'nec-09 executioners hood'); s=g.state(); H=ref_at(s,395,11487,13119,f=10,rng=300); print([(s.desc(r),g.find(r)) for r in H],g.where())
+H=[r for r in H if g.find(r)]; g.take(H[0]); g.closeall(); print(g.calm(5))
+g.goto(39,15150,2710,48,'nec-10 deadmans elbow'); s=g.state(); H=ref_at(s,395,15103,2655,f=20,rng=300); print([(s.desc(r),g.find(r)) for r in H],g.where())
+H=[r for r in H if g.find(r)]; g.take(H[0]); g.closeall(); print(g.calm(5)); g.save(9,'nec-10 done')
+g.meet(21,'nec-11 reagents to Vividos'); print(g.chat('I have brought you the reagents')); s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r]==232])
+
+g.take(3138); g.closeall(); print(g.calm(5)); g.save(9,'nec-10 done')
+g.meet(21,'nec-11 reagents to Vividos'); print(g.chat('I have brought you the reagents')); s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r]==232]); g.save(10,'nec-11 done, Key of the Caretaker')
+
+g.goto(6,7300,24990,56,'nec-12 the library: reagents'); s=g.state(); print(g.where())
+for r in range(1,N):
+    if s.t[r] in(395,398,637) and s.z[r]<250 and not s.st[r]&8 and abs(s.x[r]-7500)<700 and abs(s.y[r]-25100)<700: print(s.desc(r),g.find(r))
+print('in bags',[(s.desc(r),holder(s,r)) for r in range(1,N) if s.t[r] in(395,398) and s.st[r]&8]); g.shot()
+
+g.take(3736); g.take(3733); g.closeall()
+g.goto(6,7800,25290,56,'nec-12 the other table: blackmoor'); print([(r,g.find(r)) for r in(4659,4691,4661)]); g.shot()
+for r in(4659,4691): g.take(r)
+print(g.bag(256)); g.use(3736); time.sleep(1.2); g.shot('s2'); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.bag(3736))
+
+g.put(1003,256); g.put(3733,3736); g.put(4659,3736); g.put(4691,3736); print(g.bag(3736)); g.shot(); g.save(11,'nec-12 bag ready')
+
+G=lambda:[(x['kind'],x['ref'],x['r']) for x in g.gumps()]
+s=g.state(); print([s.desc(i) for i in inside(s,256)]); print([s.desc(i) for i in inside(s,3736)],s.desc(3736)); print(G())
+p=seen(g,3736,256); print(p); g.click(*p,double=True); time.sleep(1); print(G()); g.shot()
+c=[x['r'] for x in g.gumps() if x['kind']=='container' and x['ref']==3736]
+if c: c=c[0]; drag(g,(c[0]+c[2])//2,c[3]-14,250,c[3]-c[1]-14); print(G()); g.shot('s2')
+
+G=lambda:[(x['kind'],x['ref'],x['r']) for x in g.gumps()]
+s=g.state(); print(s.desc(3733),s.desc(1)); 
+p=seen(g,3736,256); g.click(*p,double=True); time.sleep(1); print(G()); g.shot('a1')
+c=[x['r'] for x in g.gumps() if x['kind']=='container' and x['ref']==3736][0]
+drag(g,(c[0]+c[2])//2,c[3]-14,250,c[3]-c[1]-14); print(G()); g.shot('a2'); time.sleep(1); print(G()); g.shot('a3')
+
+g.save(12,'nec-12 bag half ready')
+
+for i in range(40):
+    a=g.ask("load 12",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+for r in (4661,4659,4691):
+    if holder(g.state(),r)!=1: g.take(r)
+    g.put(r,3736)
+print(g.bag(3736)); g.shot(); g.save(11,'nec-12 bag ready')
+
+for r in (4661,4659,4691):
+    if holder(g.state(),r)!=1: g.take(r)
+    g.put(r,3736)
+print(g.bag(3736)); g.shot(); g.save(11,'nec-12 bag ready')
+k=g.carried(232)[0]; g.useon(k,3736); print(g.calm(10)); print(g.bag(3736),g.bag(256)); g.save(13,'nec-12 talismans')
+
+s=g.state(); g.closeall()
+g.goto(6,7850,19700,8,'nec-13 the rock wall, map 6'); s=g.state(); print(g.where(),[ (s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==566],s.desc(1)); g.shot()
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1.2); g.shot('s2'); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(4659))
+
+s=g.state(); print('mana',s.desc(1)); g.click(*g.find(4659),double=True); time.sleep(1.5); print([(x['kind'],x['ref'],x['s'][:40]) for x in g.gumps()]); 
+g.calm(20); time.sleep(3); s=g.state(); print([s.desc(r) for r in range(1,N) if s.t[r]==566],g.bag(3736)); g.shot('s2'); g.closeall(); g.save(14,'nec-13 wall open')
+g.goto(6,7690,19340,8,'nec-13 through the opening'); time.sleep(2.5); print(g.where()); g.shot()
+
+g.save(15,'catacombs'); g.goto(50,22600,6310,48,'nec-14 to map 49'); time.sleep(2.5); print(g.where())
+g.goto(49,17590,24920,48,'nec-14 to Stone Cove'); time.sleep(2.5); print(g.where()); g.shot()
+g.goto(21,4420,2180,0,'nec-15 the Stone Cove door'); s=g.state(); D=ref_at(s,(342,68,69,340),4351,2047,rng=120); print(g.where(),[(s.desc(r),g.find(r)) for r in D]); g.shot('s2')
+k=g.carried(82,q=48)[0]; g.useon(k,D[0]); print(g.calm(6)); s=g.state(); print([s.desc(r) for r in D]); g.closeall(); g.use(D[0]); time.sleep(2); s=g.state(); print([s.desc(r) for r in D]); g.shot('s3')
+
+g.save(16,'nec-15 stone cove door open'); g.goto(21,4390,1890,0,'nec-15 through the door'); time.sleep(2.5); print(g.where())
+s=g.state(); print([(s.desc(r)) for r in range(1,N) if s.t[r] in(68,69,340,342) and not s.st[r]&8 and s.z[r]<250 and s.q[r]&1024]); print([s.desc(r) for r in range(1,N) if s.t[r]==672 and s.z[r]<250])
+g.goto(31,19184,7680,120,'nec-16 look at the chest with key 9'); print(g.where()); g.shot(); s=g.state(); print([(s.desc(r),holder(s,r)) for r in range(1,N) if s.t[r]==82 and s.z[r]<250 and s.q[r]&255==9],[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-19184)<150 and abs(s.y[r]-7584)<200 and s.t[r] in(116,117,115,78,618,619,673)])
+
+g.goto(31,27700,15540,128,'nec-16 the lever'); s=g.state(); print(s.desc(6980),g.find(6980)); g.use(6980); time.sleep(2.5); g.calm(10); s=g.state(); print(s.desc(6980)); g.shot(); g.save(17,'nec-16 lever')
+g.goto(31,19230,7640,120,'nec-16 the chest with key 9'); g.use(2011); time.sleep(1.5); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot('s2'); print(g.find(3398))
+if boxrect(g,2011): g.take(3398)
+print(g.where())
+
+g.take(3398); g.shot(); g.closeall(); print(g.where()); g.save(18,'nec-16 key 9')
+g.goto(31,17970,15870,120,'nec-16 the door, lock 9'); s=g.state(); k=g.carried(82,q=9)[0]; print(g.find(6991)); g.useon(k,6991); g.calm(5); g.closeall(); g.use(6991); time.sleep(2); s=g.state(); print(s.desc(6991)); g.shot('s2')
+
+print(g.where()); g.use(6991); time.sleep(2); s=g.state(); print(s.desc(6991)); 
+g.goto(31,18060,15700,120,'nec-16 the door again') ; g.use(6991); time.sleep(2); s=g.state(); print(s.desc(6991),g.where()); g.shot()
+
+g.save(19,'nec-16 door 9 open'); g.goto(31,1790,2000,0,'nec-17 before Lithos'); print(g.where()); g.shot()
+g.goto(31,1770,1780,0,'nec-17 Lithos'); time.sleep(2); g.shot('s2')
+try: print(g.calm(75))
+except Stuck as e: print(e)
+print({k:v for k,v in g.flags().items() if 'ith' in k or 'Key' in k}); g.shot('s3')
+
+try: print(g.calm(45))
+except Stuck as e: print(e); g.shot()
+f=g.flags(); print(f.get('lithosMet'),g.where())
+if f.get('lithosMet') and g.where()[8]:
+    g.save(20,'nec-17 Lithos met'); g.meet(21,'nec-18 Key of the Scion'); print(g.chat('I have met the Mountain King','You have something for me','Yes, he did','I must inter Lothian')); s=g.state(); print([s.desc(r) for r in carried(g,232)]); g.save(21,'nec-18 Key of the Scion')
+
+print(g.where()); g.calm(45); print(g.where())
+g.save(20,'nec-17 Lithos met'); g.meet(21,'nec-18 Key of the Scion'); print(g.chat('I have met the Mountain King','You have something for me','Yes, he did','I must inter Lothian')); s=g.state(); print([s.desc(r) for r in g.carried(232)]); g.save(21,'nec-18 Key of the Scion')
+
+g.goto(50,11380,9120,48,'nec-21 the lock-72 door'); s=g.state(); D=ref_at(s,(68,69,340,342),11295,9023,rng=80); print([(s.desc(r),g.find(r)) for r in D])
+k=g.carried(232,f=3)[0]; g.useon(k,D[0])
+if any(x['kind']=='target' for x in g.gumps()): g.click(*g.find(D[0])); time.sleep(1)
+print(g.calm(8)); s=g.state(); print([s.desc(r) for r in D]); g.closeall(); g.use(D[0]); time.sleep(2); s=g.state(); print([s.desc(r) for r in D]); g.shot()
+g.goto(50,11080,8920,48,'nec-21 through the door'); time.sleep(2.5); print(g.where())
+g.goto(51,11740,8740,0,'nec-22 to map 57'); time.sleep(2.5); print(g.where()); g.save(22,'nec-22 Pit of Death'); g.shot('s2')
+
+g.goto(57,14370,16290,16,'nec-23 Mariotas body'); s=g.state(); B=ref_at(s,219,14303,16223,rng=120); K=[r for r in range(1,N) if s.t[r]==82 and s.q[r]&255==59 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in B],[(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in K]); g.shot()
+g.use(B[0]); time.sleep(1.5); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot('s2')
+box=s.x[K[0]]
+if box!=B[0]: g.click(*g.find(box),double=True); time.sleep(1.5); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+g.take(K[0]); g.closeall(); g.save(23,'nec-23 key 59')
+g.goto(57,25450,30300,0,'nec-24 the doors, lock 59'); s=g.state(); D=[r for r in ref_at(s,(68,69,340,342),25343,30207,rng=150)]; print(g.where(),[(s.desc(r),g.find(r)) for r in D]); g.shot('s3')
+
+s=g.state(); L=[r for r in range(2,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-14370)<420 and abs(s.y[r]-16200)<420 and not s.st[r]&0x80 and s.t[r]>64]
+for r in L: print(s.desc(r),g.find(r))
+
+g.use(5099); time.sleep(3); s=g.state(); print(s.desc(5099),s.desc(964),s.desc(2550),s.desc(3582),g.where()); g.shot()
+g.goto(57,14330,16300,16,'nec-23 through the open bars'); g.use(3582); time.sleep(1.5); print(g.where(),[(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot('s2')
+
+print(g.where(),[x['kind'] for x in g.gumps()]); 
+for i in range(4):
+    a=g.ask('load 22',secs=10); print(a)
+    if a and 'done' in a: break
+    g.key('esc'); time.sleep(1)
+    g.key('enter'); time.sleep(1)
+time.sleep(1); g.heard=None; print(g.where()); g.shot()
+
+for i in range(40):
+    a=g.ask("load 22",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+import types
+g.goto(57,14440,16110,0,'nec-23 the switch by the crypt'); p=g.find(5099); print(p,g.where())
+g.click(*p,double=True)
+for i in range(8):
+    time.sleep(.4); s=g.state(); print(s.desc(964),s.desc(2550),s.desc(5099)[:22],[s.desc(r) for r in range(2,256) if s.t[r] and s.mp[r]==57 and abs(s.x[r]-14400)<400 and abs(s.y[r]-16150)<400])
+g.shot()
+
+for i in range(40):
+    a=g.ask("load 22",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(57,14420,16050,0,'nec-23 the switch by the crypt')
+for i in range(8):
+    p=g.find(5099)
+    if p: g.click(*p,double=True)
+    time.sleep(.5); s=g.state(); print(p,s.desc(5099),s.desc(964),g.where())
+    if s.f[5099]: break
+for i in range(10):
+    s=g.state()
+    if s.t[964]!=515: break
+    time.sleep(.3)
+print(s.desc(964),s.desc(2550)); g.shot()
+g.ask('goto 57 14330 16300 16'); time.sleep(.5); print(g.where()); 
+for i in range(4):
+    p=g.find(3582)
+    if p: g.click(*p,double=True); time.sleep(.8)
+    if any(x['kind']=='container' for x in g.gumps()): break
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where()); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 22",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(57,14420,16050,0,'nec-23 the switch by the crypt')
+for i in range(8):
+    p=g.find(5099)
+    if p: g.click(*p,double=True)
+    time.sleep(.5); s=g.state()
+    if s.f[5099]: break
+for i in range(12):
+    if g.state().t[964]!=515: break
+    time.sleep(.25)
+g.ask('goto 57 14330 16300 16'); g.notes.append('crypt'); time.sleep(.5)
+for i in range(5):
+    p=g.find(3582)
+    if p: g.click(*p,double=True); time.sleep(.6)
+    if boxrect(g,3582): break
+print(boxrect(g,3582))
+g.take(6230); print(g.where()); g.goto(57,9280,12024,0,'away from the ghost'); g.closeall(); g.packgump(); g.click(*seen(g,6230,256),double=True); time.sleep(1); g.take(1447); g.closeall(); print(g.where()); g.save(23,'nec-23 key 59')
+
+g.goto(57,25440,30310,0,'nec-24 the doors, lock 59'); s=g.state(); D=ref_at(s,(68,69,340,342),25343,30207,rng=160); print(g.where(),[(s.desc(r),g.find(r)) for r in D]); g.shot()
+D=[r for r in D if g.find(r)]
+k=g.carried(82,q=59)[0]; g.useon(k,D[0]); g.calm(6); s=g.state(); print([s.desc(r) for r in D]); g.closeall(); g.use(D[0]); time.sleep(2); s=g.state(); print([s.desc(r) for r in D]); g.shot('s2')
+H=[r for r in range(1,N) if s.t[r]==442 and s.z[r]<250]; print([s.desc(r) for r in H],[s.desc(r) for r in range(1,N) if s.t[r] in(521,644) and s.z[r]<250])
+
+g.save(24,'doors 59 open'); g.goto(57,25340,29420,0,'nec-24 to the pit'); s=g.state(); print(g.where(),g.find(3312),g.find(2246)); g.shot()
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1); g.click(*g.find(4661),double=True); time.sleep(2.5); g.calm(15); g.closeall(); s=g.state(); print([s.desc(r) for r in(3312,1557,2246)],g.find(2246),g.where()); g.shot('s2')
+g.take(2246); g.save(25,'nec-24 HEART OF EARTH'); s=g.state(); print(s.desc(2246),holder(s,2246))
+
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.bag(3736),g.where()); g.shot()
+
+for i in range(40):
+    a=g.ask("load 24",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1); print(a,i,g.where())
+
+g.goto(57,25420,30000,0,'nec-24 in the hall, by the pit'); print(g.where())
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1); p=g.find(4661); print(p); g.click(*p,double=True); time.sleep(2.5); g.calm(15); g.closeall(); s=g.state(); print([s.desc(r) for r in(3312,1557,2246)],g.where(),g.bag(3736)); g.shot()
+g.save(26,'pit open'); g.goto(57,25330,29180,0,'nec-24 to the Heart'); print(g.where(),g.find(2246)); g.shot('s2'); g.take(2246); s=g.state(); print(s.desc(2246),holder(s,2246),g.where())
+
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where(),g.state().desc(1)); g.shot()
+g.key('i'); time.sleep(1); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where()); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 24",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(57,25420,30000,0,'nec-24 in the hall, by the pit'); print(g.where())
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1); p=g.find(4661); print(p); g.click(*p,double=True); time.sleep(2.5); g.calm(15); g.closeall(); s=g.state(); print([s.desc(r) for r in(3312,1557,2246)],g.where(),g.bag(3736)); g.shot()
+g.save(26,'pit open'); g.goto(57,25330,29180,0,'nec-24 to the Heart'); print(g.where(),g.find(2246)); g.shot('s2'); g.take(2246); s=g.state(); print(s.desc(2246),holder(s,2246),g.where())
+
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where()); g.shot()
+
+for i in range(40):
+    a=g.ask("load 24",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(3,14600,5950,8,'to the camp for the bedroll'); s=g.state(); B=[r for r in range(1,N) if s.t[r] in(534,399) and s.z[r]<250 and not s.st[r]&8 and abs(s.x[r]-14600)<900]; print([(s.desc(r),g.find(r)) for r in B]); g.shot()
+
+g.goto(5,7230,28960,48,'for a bedroll'); s=g.state(); B=ref_at(s,534,7167,28895,rng=60); print([(s.desc(r),g.find(r)) for r in B])
+g.take([r for r in B if g.find(r)][0]); g.rest(2); print(g.where()); g.save(27,'rested, bedroll')
+
+g.goto(3,14600,5950,8,'a quiet place to sleep'); g.rest(2); print(g.where()); g.save(27,'rested, bedroll')
+g.goto(57,25420,30000,0,'nec-24 in the hall, by the pit'); print(g.where())
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1); p=g.find(4661); print(p); g.click(*p,double=True); time.sleep(2.5); g.calm(15); g.closeall(); s=g.state(); print([s.desc(r) for r in(3312,1557,2246)],g.where(),g.bag(3736)); g.shot()
+g.save(26,'pit open'); g.goto(57,25330,29180,0,'nec-24 to the Heart'); print(g.where(),g.find(2246)); g.shot('s2'); g.take(2246); s=g.state(); print(s.desc(2246),holder(s,2246),g.where())
+
+for i in range(40):
+    a=g.ask("load 27",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(57,25440,30330,0,'nec-24 in the doorway'); s=g.state(); print(g.where(),[(s.desc(r)) for r in range(2,256) if s.t[r] and s.mp[r]==57 and abs(s.x[r]-25400)<1500 and abs(s.y[r]-29700)<1500])
+g.packgump(); g.click(*seen(g,3736,256),double=True); time.sleep(1); p=g.find(4661); print(p); g.click(*p,double=True); time.sleep(2.5); g.calm(15); s=g.state(); print([s.desc(r) for r in(3312,1557,2246)],g.where(),g.bag(3736)); g.closeall(); g.shot(); g.save(26,'pit open')
+s=g.state(); print(g.where(),[(s.desc(r)) for r in range(2,256) if s.t[r] and s.mp[r]==57 and abs(s.x[r]-25400)<1500 and abs(s.y[r]-29700)<1500])
+
+s=g.state(); print([s.desc(r) for r in range(1,N) if s.t[r] in(442,521,644) and s.z[r]<250])
+g.goto(57,25330,29190,0,'nec-24 to the Heart'); s=g.state(); H=[r for r in range(1,N) if s.t[r]==442 and s.z[r]<250][0]; p=g.find(H); print(g.where(),p); g.shot('s2'); g.take(H); s=g.state(); print(s.desc(H),holder(s,H),g.where()); g.goto(3,14600,5950,8,'away'); g.save(28,'nec-24 HEART OF EARTH')
+
+s=g.state(); print(s.desc(33),'map',s.mp[33]); g.meet(33,'sor-01/tem-03 Mythran'); print(g.chat('May I ask your name','I do not wish to say','I have many questions','Tell me about Pagan','I meant the people','You sell scrolls','Yes.',end=())); print(g.flags())
+
+print(g.chat('Nay')); 
+g.goto(54,12800,7700,16,'money: the chest of 216 coins'); s=g.state(); M=[r for r in range(1,N) if s.t[r]==143 and s.z[r]<250 and holder(s,r)!=1]; print(g.where(),[(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in M if s.q[r]>=20]); C=ref_at(s,117,12760,7624,rng=60); print([(s.desc(r),g.find(r)) for r in C]); g.shot()
+g.use(C[0]); time.sleep(1.3); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); m=[r for r in M if s.st[r]&8 and s.x[r]==C[0]][0]; g.shot('s2'); g.take(m); print(g.where())
+
+print(g.chat('Enough about Pagan','No more questions','Farewell','Goodbye','Bye')); print(g.where()); g.calm(10)
+g.goto(54,12800,7700,16,'money: the chest of 216 coins'); s=g.state(); M=[r for r in range(1,N) if s.t[r]==143 and s.z[r]<250 and holder(s,r)!=1]; print(g.where(),[(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in M if s.q[r]>=20]); C=ref_at(s,117,12760,7624,rng=60); print([(s.desc(r),g.find(r)) for r in C]); g.shot()
+g.use(C[0]); time.sleep(1.3); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); m=[r for r in M if s.st[r]&8 and s.x[r]==C[0]][0]; g.shot('s2'); g.take(m); print(g.where())
+
+try: print(g.where(), g.state().desc(1))
+except Exception as e: print('ERR',e)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot()
+
+g.click(231,98); time.sleep(1); print([x['kind'] for x in g.gumps()],g.where()); s=g.state(); print([s.desc(r) for r in g.carried(143)],[s.desc(r) for r in g.carried((833,766))])
+g.closeall(); g.save(29,'216 coins, Mythran met')
+
+g.meet(33,'sor-01 the portal scroll'); print(g.chat('You sell scrolls','scroll','Yes','Aye','Enough','Goodbye','Bye',end=()))
+s=g.state(); print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in g.carried(833)])
+
+for k in range(2):
+    g.meet(33,'sor-01 a portal scroll'); print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough','Goodbye'))
+    s=g.state(); print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and holder(s,r)==1 and s.t[r] in(396,397,398,534,373,241,243)])
+
+g.meet(33,'sor-01 a portal scroll'); print(g.chat('zzz',end=())); print([x['s'] for x in g.gumps() if x['s']]); g.shot()
+
+print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough'))
+g.meet(33,'sor-01 a second scroll'); print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough'))
+s=g.state(); print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and s.st[r]&8 and s.x[r]==256])
+
+print(g.chat('I will pay','Yes','Aye','No, ','No more','Nay','Enough'))
+g.meet(33,'sor-01 a second scroll'); print(g.chat('I wish to buy scrolls','Yes','Aye','I will pay','No more','Nay','Enough'))
+s=g.state(); print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and s.st[r]&8 and s.x[r]==256 and s.t[r] in(396,397,398,399,430,460) or 'scroll' in s.desc(r)])
+print([r for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250].__len__())
+print(sorted({s.t[r] for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250}))
+g.save(30,'portal scrolls')
+
+g.goto(8,1160,1740,48,'sor the shield in Mythrans house'); s=g.state(); Q=[r for r in range(1,N) if s.t[r]==828 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in Q]); g.shot()
+try: g.take(Q[0]); g.save(31,'shield')
+except Stuck as e: print(e)
+g.closeall()
+g.goto(40,3615,5120,0,'tem the magic wall'); s=g.state(); print(g.where(),[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(732,733,607) and s.z[r]<250]); g.shot('s2')
+
+g.goto(40,3480,4960,0,'tem the well room'); print(g.where()); s=g.state(); S=[r for r in range(1,N) if s.t[r]==827 and holder(s,r)==1]; print([s.desc(r) for r in S])
+g.packgump(); p=g.find(S[0]); print(p); g.click(*p,double=True); time.sleep(2); g.calm(15); g.closeall(); g.shot()
+s=g.state(); print(g.where(),[(s.desc(r)) for r in range(1,N) if s.t[r] in(732,733,827) and s.z[r]<250]); g.save(32,'evidence chamber open')
+g.goto(40,3760,4830,0,'tem to the journal'); s=g.state(); J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in J]); g.shot('s2')
+
+S=[r for r in range(1,N) if g.state().t[r]==827 and holder(g.state(),r)==1] if 0 else [1952,6697]; print([g.find(r) for r in S],[seen(g,r,256) for r in S],[(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot()
+s=g.state(); print([(s.desc(r),g.find(r)) for r in inside(s,256)])
+
+g.packgump(); g.click(*seen(g,1952,256),double=True); time.sleep(2); g.calm(15); g.closeall(); g.shot()
+s=g.state(); print(g.where(),[(s.desc(r)) for r in range(1,N) if s.t[r] in(732,733,827) and s.z[r]<250]); g.save(32,'evidence chamber open')
+g.goto(40,3760,4830,0,'tem to the journal'); s=g.state(); J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in J]); g.shot('s2')
+g.use(J[0]); time.sleep(1); print(g.chat("I'll go quietly",'Yes',end=()),g.where())
+
+print([(x['kind'],x['r']) for x in g.gumps()]); g.shut(); print(g.where()); g.calm(10); g.closeall(); g.shot()
+s=g.state(); print(g.where(),[(s.desc(r)) for r in range(1,N) if s.t[r] in(732,733,827) and s.z[r]<250]); g.save(32,'evidence chamber open')
+g.goto(40,3760,4830,0,'tem to the journal'); s=g.state(); J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in J]); g.shot('s2')
+
+g.shut(); print(g.where(),g.gumps()); g.calm(10); g.closeall(); g.shot()
+s=g.state(); print(g.where(),[(s.desc(r)) for r in range(1,N) if s.t[r] in(732,733,827) and s.z[r]<250]); g.save(32,'evidence chamber open')
+g.goto(40,3760,4830,0,'tem to the journal'); s=g.state(); J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in J]); g.shot('s2')
+
+g.use(6337); time.sleep(1.5); g.shot()
+try: print(g.chat("I'll go quietly",'Yes',end=(),secs=60),g.where())
+except Stuck as e: print(e,[(x['kind'],x['r']) for x in g.gumps()])
+g.shot('s2')
+
+try: g.shut()
+except Stuck as e: print(e)
+g.shot(); time.sleep(3)
+try: print(g.chat("I'll go quietly",'Yes','Devon is the rightful','I have proof',end=(),secs=70),g.where())
+except Stuck as e: print(e)
+g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 32",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(40,3760,4830,0,'tem to the journal'); s=g.state(); J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]; g.use(J[0]); time.sleep(1.5); g.shut()
+print('END',g.chat("I'll go quietly",'Devon is the rightful','I have proof',end=(),secs=60),g.where()); g.calm(30); print(g.flags()); g.shot(); g.save(33,'Devon rules'); print('ALLDONE')
+
+g.shot(); print(g.where())
+try: print(g.chat(end=(),secs=80),g.where())
+except Stuck as e: print(e)
+g.shot('s2'); print({k:v for k,v in g.flags().items() if 'devon' in k.lower()})
+
+g.save(33,'Devon rules'); g.goto(54,11360,3060,8,'tip: the lock-250 door'); s=g.state(); print(g.where(),[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(68,69,340,342,136,135) and s.z[r]<250 and abs(s.x[r]-11295)<300 and abs(s.y[r]-2815)<300]); g.shot()
+
+def scroll():
+    s=g.state(); S=[r for r in range(1,N) if s.t[r]==827 and holder(s,r)==1]; print('scrolls',[s.desc(r) for r in S]); g.packgump(); g.click(*seen(g,S[-1],256),double=True); time.sleep(1.5); g.shut()
+    t=time.time()
+    while time.time()-t<12:
+        for x in g.gumps():
+            if x['s']: g.log(x['s'])
+        if time.time()-t>4 and g.where()[8]: break
+        time.sleep(.3)
+    s=g.state(); print([s.desc(r) for r in(1981,7285)])
+scroll()
+s=g.state(); H=g.carried(828)[0]; g.drop(H); g.closeall(); scroll(); g.closeall(); g.shot(); g.save(34,'tip door open')
+
+g.goto(54,9900,2880,8,'tip: the chest'); s=g.state(); T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==0 and s.z[r]<250]; print(g.where(),[(s.desc(r),s.desc(s.x[r])) for r in T]); g.shot()
+C=s.x[T[0]]; print(g.find(C)); g.use(C); time.sleep(1.5); g.shot('s2'); print([(x['kind'],x['ref']) for x in g.gumps()])
+g.take(T[0]); g.closeall(); g.save(35,'OBELISK TIP'); print([g.state().desc(r) for r in g.carried(442)])
+
+print(g.chat(end=(),secs=80),g.where()); g.shot()
+
+g.use(6458); time.sleep(.8); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where()); g.take(6470); g.closeall(); print(g.where(),g.state().desc(1)); g.goto(3,14600,5950,8,'away'); g.save(35,'OBELISK TIP'); s=g.state(); print([s.desc(r) for r in g.carried(442)])
+
+g.closeall(); print([(x['kind'],x['ref']) for x in g.gumps()])
+g.goto(54,9760,2890,8,'tip: the chest'); print(g.where(),g.find(6458),g.find(1)); g.shot()
+g.use(6458); time.sleep(1); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.where()); g.shot('s2'); g.take(6470); g.closeall(); g.goto(3,14600,5950,8,'away'); g.save(35,'OBELISK TIP'); s=g.state(); print([s.desc(r) for r in g.carried(442)])
+
+for i in range(40):
+    a=g.ask("load 34",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(54,9760,2890,8,'tip: the chest'); print(g.chat(end=(),secs=40),g.where(),g.find(6458),g.find(1))
+for i in range(4):
+    p=g.find(6458); g.click(*p,double=True); time.sleep(.6)
+    if boxrect(g,6458): break
+g.shot(); g.take(6470); g.closeall(); g.goto(3,14600,5950,8,'away'); g.save(35,'OBELISK TIP'); s=g.state(); print([s.desc(r) for r in g.carried(442)])
+
+for i in range(40):
+    a=g.ask("load 34",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(54,9760,2890,8,'tip: the chest'); print(g.chat(end=(),secs=40),g.where()); s=g.state(); print(g.bag(6458)); p=g.find(6458); print(p); g.click(*p,double=True)
+for i in range(12): print(g.where()[8],[(x['kind'],x['ref'],x['s']) for x in g.gumps()]); time.sleep(.2)
+g.shot()
+
+print(g.where(),g.state().desc(1)); s=g.state(); print([s.desc(r) for r in range(2,256) if s.t[r] and s.mp[r]==54 and abs(s.x[r]-9800)<500 and abs(s.y[r]-2800)<500]); print([(s.desc(r)) for r in range(256,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-9800)<200 and abs(s.y[r]-2800)<200])
+
+for i in range(40):
+    a=g.ask("load 34",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(54,9870,2790,8,'tip: the chest'); print(g.chat(end=(),secs=40),g.where(),g.find(6458),g.find(1))
+for i in range(4):
+    p=g.find(6458)
+    if p: g.click(*p,double=True); time.sleep(.6)
+    if boxrect(g,6458): break
+g.shot(); g.take(6470); g.closeall(); g.goto(3,14600,5950,8,'away'); g.save(35,'OBELISK TIP'); s=g.state(); print([s.desc(r) for r in g.carried(442)])
+
+g.goto(49,18920,16240,48,'the-01 the lock-72 door'); s=g.state(); D=ref_at(s,(68,69,340,342),18847,16127,rng=60); print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+k=g.carried(232,f=3)[0]; g.packgump(); seen(g,k,256); g.useon(k,D[0]); g.calm(8); g.closeall(); print(g.state().desc(D[0])); g.use(D[0]); time.sleep(1.5); print(g.state().desc(D[0]))
+g.goto(49,19406,16162,48,'the-01 through the door'); time.sleep(2.5); print(g.where()); g.shot(); g.save(36,'the-01 Argentrock')
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+g.meet(25,'the-05 Xavier'); print(g.chat('fair day to you','What is this place','Who is Stratos','Worthy of respect','Enlightened','I wish enlightenment','Tell me of th','I accept','Yes',*W)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k}); g.save(37,'the-05 Wisdom')
+
+g.goto(49,18880,16190,48,'the-01 the lock-72 door again'); s=g.state(); D=ref_at(s,68,18847,16127,rng=60)[0]; print(g.where(),g.find(D),s.desc(D)); g.shot('s')
+k=g.carried(232,f=3)[0]; g.packgump(); p=seen(g,k,256); g.click(*p,double=True); time.sleep(1); G=g.gumps(); print([x['kind'] for x in G],g.find(D)); g.shot('s2'); g.click(*g.find(D)); 
+for i in range(8): print([(x['kind'],x['s']) for x in g.gumps() if x['s']],g.state().desc(D)); time.sleep(.4)
+
+print([x['kind'] for x in g.gumps()]); D=3375
+for k in range(4):
+    p=g.find(D); print(p); g.click(*p)
+    for i in range(6):
+        time.sleep(.4); G=g.gumps(); 
+        for x in G:
+            if x['s']: g.log(x['s'])
+    d=g.state().desc(D); print(d,[x['kind'] for x in G])
+    if 'q72' in d: break
+g.shot()
+
+g.save(38,'the-01 door 72 unlocked')
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+g.meet(25,'the-05 Xavier'); print(g.chat('Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k}); g.save(37,'the-05 Wisdom')
+
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+print(g.talk(25,'the-05 Xavier','Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k}); g.save(37,'the-05 Wisdom')
+
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+XQ=['Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W,'I wish enlightenment','What is this place','Who is Stratos','Worthy of respect','Enlightened']
+print(g.talk(25,'the-05 Xavier',*XQ)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k}); g.save(37,'the-05 Wisdom')
+
+print(g.talk(25,'the-05 Xavier','I wish to learn to heal',*XQ)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k}); g.save(37,'the-05 Wisdom')
+
+print(g.talk(25,'the-05 Xavier','I wish to learn to heal','I am ready',*XQ,'I may be ready',)); f=g.flags(); print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k}); g.save(37,'the-05 Wisdom')
+
+g.goto(37,14750,18898,168,'the-06 the highest rock of Windy Point'); t=time.time(); last=None
+while time.time()-t<70:
+    w=g.where()
+    if w[3]<160: print('fell',w); break
+    if max(abs(w[1]-14750),abs(w[2]-18898))>30: g.log('blown to',w[1]-14750,w[2]-18898); g.walkto(14750,18898,secs=1.5); g.log(' back at',g.where()[1:4])
+    if time.time()-t>20 and int(time.time())%5==0 and g.flags().get('passedCenteredTest'): break
+    time.sleep(.1)
+print(g.where(),g.flags().get('passedCenteredTest')); g.shot(); g.save(39,'the-06 Centeredness')
+
+g.goto(37,14650,18898,168,'back up the rock'); 
+for tgt in ((14750,18898),(14750,18980),(14700,18930),(14750,18898)): g.log(tgt,'->',g.walkto(*tgt,secs=4)[1:4])
+g.shot()
+
+g.goto(37,14760,18918,168,'the-06 the highest rock of Windy Point'); t=time.time()
+while time.time()-t<72:
+    w=g.where()
+    if w[3]<160: print('fell',w); break
+    if max(abs(w[1]-14750),abs(w[2]-18908))>34: a=(w[1]-14750,w[2]-18908); g.walkto(14750,18908,secs=1.2); g.log('blown to',a,'back at',g.where()[1:4])
+    if time.time()-t>18 and g.flags().get('passedCenteredTest'): break
+    time.sleep(.15)
+print(g.where(),g.flags().get('passedCenteredTest')); g.shot()
+if g.flags().get('passedCenteredTest'): g.save(39,'the-06 Centeredness')
+
+g.goto(39,14130,17040,8,'the-08 silver ore'); s=g.state(); O=[r for r in range(1,N) if s.t[r]==586 and s.z[r]<250 and not s.st[r]&8]; print(g.where(),[(s.desc(r),g.find(r)) for r in O]); g.shot()
+for r in O:
+    if abs(s.x[r]-14079)<200: g.take(r)
+g.closeall(); print(g.where(),[g.state().desc(r) for r in g.carried(586)]); g.save(40,'the-08 ore')
+g.meet(9,'the-09 Korick',talk=False); g.shot('s2'); print(g.where())
+
+g.closeall(); print(g.talk(23,'the-07 Stellos','I have passed the first two tests','How do I construct the Foci')); g.save(41,'the-07 mine key'); s=g.state(); print([s.desc(r) for r in g.carried(82)],{k:v for k,v in g.flags().items() if 'ilver' in k})
+g.goto(37,8120,3560,64,'the-08 the mine door'); s=g.state(); D=ref_at(s,(68,69,340,342),8031,3455,rng=100); print(g.where(),[(s.desc(r),g.find(r)) for r in D]); g.shot()
+O=[r for r in range(1,N) if s.t[r]==586 and s.z[r]<250 and not s.st[r]&8]; print([(s.desc(r),g.find(r)) for r in O])
+
+g.take(3438); g.closeall(); k=g.carried(82,q=8)[0]; g.packgump(); seen(g,k,256); g.useon(k,6842); g.calm(6); g.closeall(); g.use(6842); time.sleep(1.5); s=g.state(); print(s.desc(6842)); g.shot()
+g.goto(37,12720,6010,64,'the-08 in the mine'); print(g.where(),g.find(6446)); g.shot('s2'); g.take(6446); g.closeall(); print([g.state().desc(r) for r in g.carried(586)]); g.save(42,'the-08 two silver ores')
+
+g.take(3438); g.closeall(); k=g.carried(82,q=8)[0]; g.packgump(); seen(g,k,256); g.useon(k,6842); g.calm(6); g.closeall(); g.use(6842); time.sleep(1.5); s=g.state(); print(s.desc(6842)); g.shot()
+g.goto(37,12720,6010,64,'the-08 in the mine'); print(g.where(),g.find(6446)); g.shot('s2'); g.take(6446); g.closeall(); print([g.state().desc(r) for r in g.carried(586)]); g.save(42,'the-08 two silver ores')
+
+g.closeall(); g.goto(37,8180,3820,64,'the-08 to the ore'); g.take(3438); g.closeall()
+g.goto(37,8140,3520,64,'back at the door'); k=g.carried(82,q=8)[0]; g.useon(k,6842); g.calm(6); g.closeall(); g.use(6842); time.sleep(1.5); s=g.state(); print(s.desc(6842))
+g.goto(37,12720,6010,64,'the-08 in the mine'); print(g.where(),g.find(6446)); g.shot('s2'); g.take(6446); g.closeall(); print([g.state().desc(r) for r in g.carried(586)]); g.save(42,'the-08 two silver ores')
+
+g.goto(3,14600,5950,8,'to sleep'); h=(g.where()[7]); g.rest(1); g.save(43,'rested, two ores')
+s=g.state(); print(s.desc(9),s.mp[9]); print(g.talk(9,'the-09 Korick','Make me a focus','focus','Yes','pointing hand'))
+print([g.state().desc(r) for r in g.carried((396,586))])
+
+g.goto(37,8140,3520,64,'the mine door'); s=g.state(); D=ref_at(s,68,8031,3455,rng=100)[0]; k=g.carried(82,q=8)[0]; g.useon(k,D); g.calm(6); g.closeall(); g.use(D); time.sleep(1.2); print(g.state().desc(D))
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(14623,3871,64,14700,3940),(14751,5343,64,14830,5410),(17599,3999,64,17670,4070)):
+    if len(g.carried(586))>1: break
+    g.goto(37,X,Y,z,'the-08 ore in the mine'); s=g.state(); O=ref_at(s,586,x,y,rng=40); print(g.where(),[(s.desc(r),g.find(r)) for r in O])
+    try: g.take(O[0])
+    except Stuck as e: print(e)
+    g.closeall()
+print([g.state().desc(r) for r in g.carried(586)]); g.save(42,'the-08 two silver ores')
+
+for i in range(40):
+    a=g.ask("load 43",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(37,8140,3520,64,'the mine door'); s=g.state(); D=ref_at(s,68,8031,3455,rng=100)[0]; k=g.carried(82,q=8)[0]; g.useon(k,D); g.calm(6); g.closeall()
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(17599,3999,64,17670,4070)):
+    g.goto(37,X,Y,z,'the-08 ore in the mine'); s=g.state(); O=ref_at(s,586,x,y,rng=40)
+    g.take(O[0]); g.goto(3,14600,5950,8,'away'); g.save(42,'the-08 ores %d'%len(g.carried(586)))
+g.closeall(); print([g.state().desc(r) for r in g.carried(586)])
+
+for i in range(40):
+    a=g.ask("load 43",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(37,8140,3520,64,'the mine door'); s=g.state(); D=ref_at(s,68,8031,3455,rng=100)[0]; k=g.carried(82,q=8)[0]; g.useon(k,D); g.calm(6); g.closeall(); g.goto(3,14600,5950,8,'a')
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(17599,3999,64,17670,4070),(17087,5695,64,17150,5770)):
+    if len(g.carried(586))>1: break
+    g.snatch(37,X,Y,z,586,x,y,'the-08 ore'); g.goto(3,14600,5950,8,'away'); 
+    if g.where()[8]: g.closeall(); g.save(42,'the-08 ores %d'%len(g.carried(586)))
+print([g.state().desc(r) for r in g.carried(586)])
+
+print(g.where(),len(g.carried(586)))
+for n in range(6):
+    if g.state().s[0] if False else False: pass
+    h=(g.where()[7]//900)%24; print('hour',h)
+    if h<11 and h>=1: break
+    g.rest(1)
+print(g.talk(9,'the-09 Korick','Make me a focus','Yes','pointing hand','Greetings')); print([g.state().desc(r) for r in g.carried((396,586))])
+
+g.save(44,'the-09 pointing hand forged')
+for x,y,z in ((17855,5663,64),(16959,4895,64),(17311,5471,72),(14751,5343,64)):
+    if len(g.carried(586)): break
+    g.snatch(37,x+63,y+75,z,586,x,y,'the-08 ore'); g.goto(3,14600,5950,8,'away')
+g.closeall(); print(g.talk(9,'the-09 Korick','Make me a focus','Yes','chain')); print([g.state().desc(r) for r in g.carried((396,586))]); g.save(44,'the-09 both foci forged')
+
+g.goto(37,17930,18090,56,'the-03 the open eye'); s=g.state(); E=ref_at(s,396,17855,18015,rng=80); print(g.where(),[(s.desc(r),g.find(r)) for r in E]); g.shot(); g.take(E[0]); g.closeall()
+g.goto(37,18530,18570,56,'the-04 the Altar of Focus'); s=g.state(); A=[r for r in range(1,N) if s.t[r] in(204,205,206,207,403,404) or (abs(s.x[r]-18438)<200 and abs(s.y[r]-18474)<200 and s.t[r]>64 and not s.st[r]&0x88 and s.z[r]<250 and s.t[r])]; print(g.where(),[(s.desc(r),g.find(r)) for r in A if abs(s.x[r]-18438)<300]); g.shot('s2')
+
+g.closeall(); print(g.find(1207)); g.goto(37,18560,18600,56,'the-10 the Altar of Focus'); s=g.state(); A=[r for r in range(1,N) if s.t[r]>64 and abs(s.x[r]-18438)<130 and abs(s.y[r]-18474)<130 and not s.st[r]&0x80 and not s.st[r]&8 and s.z[r]<250]; print(g.where(),[(s.desc(r),g.find(r)) for r in A]); g.shot('s2')
+
+for fr in (1,6):
+    F=g.carried(396,f=fr)[0]; g.lay(F,5365); g.closeall(); t=time.time()
+    if fr==1: g.shot()
+    while time.time()-t<15:
+        time.sleep(.5); s=g.state()
+        if s.f[F]>=8 and time.time()-t>5 and g.where()[8]: break
+    print(s.desc(F),g.find(F)); g.take(F); g.closeall()
+s=g.state(); print([s.desc(r) for r in g.carried(396)],g.flags().get('hasOwnFoci')); g.save(45,'the-10 Healing Touch and Hear Truth charged')
+print(g.talk(23,'the-11 Stellos','I have constructed my Foci'))
+s=g.state(); print({k:v for k,v in g.flags().items() if 'orax' in k},[s.desc(r) for r in range(1,N) if s.t[r]==209 and abs(s.x[r]-3282)<400])
+
+g.goto(37,18560,18600,56,'the-10 the Altar of Focus'); s=g.state(); A=ref_at(s,206,18438,18474,rng=60)[0]; q=g.find(A); print(q)
+from PIL import Image
+for fr in (1,6):
+    F=g.carried(396,f=fr)[0]
+    for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
+        g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state(); g.log(s.desc(F))
+        if not s.st[F]&8 and s.z[F]>72: break
+        if not s.st[F]&8: g.closeall(); g.take(F)
+    g.closeall(); t=time.time(); g.shot()
+    while time.time()-t<14:
+        time.sleep(.5); s=g.state()
+        if s.f[F]>=8 and g.where()[8]: break
+    print(s.desc(F),g.find(F)); g.take(F); g.closeall()
+s=g.state(); print([s.desc(r) for r in g.carried(396)],g.flags().get('hasOwnFoci')); g.save(45,'the-10 Healing Touch and Hear Truth charged')
+
+print(g.talk(23,'the-11 Stellos','I have constructed my Foci')); g.save(46,'the-11 third test')
+g.goto(37,3370,3290,8,'the-12 the wounded torax'); s=g.state(); T=[r for r in range(1,N) if s.t[r] in(209,216) and s.z[r]<250 and abs(s.x[r]-3282)<500 and abs(s.y[r]-3190)<500]; print(g.where(),[(s.desc(r),g.find(r)) for r in T]); g.shot()
+F=g.carried(396,f=9)[0]; g.useon(F,T[0]); time.sleep(4); g.calm(20); g.closeall(); print(g.flags().get('passedThirdTest'),g.where()); g.shot('s2')
+
+time.sleep(4); print(g.flags().get('passedThirdTest'),g.where()); g.shot()
+if g.flags().get('passedThirdTest'):
+    g.save(47,'the-12 torax healed')
+    print(g.talk(26,'the-13 Torwin',"I don't believe we have met"))
+    print(g.talk(23,'the-14 Stellos','I have met Torwin','What research is Torwin doing'))
+    g.save(47,'the-14')
+    print(g.talk(25,'the-15 Xavier','I have met Torwin','Best student'))
+f=g.flags(); print([k for k in f if 'orwin' in k])
+
+s=g.state(); print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==209 and s.z[r]<250],s.desc(1),g.gumps()); print(g.flags().get('madeToraxForTest')); g.shot()
+
+print('third',g.flags().get('passedThirdTest'))
+g.save(47,'the-12 torax healed')
+print(g.talk(26,'the-13 Torwin',"I don't believe we have met"))
+print(g.talk(23,'the-14 Stellos','I have met Torwin','What research is Torwin doing'))
+g.save(48,'the-14')
+print(g.talk(25,'the-15 Xavier','I have met Torwin','Best student'))
+f=g.flags(); print([k for k in f if 'orwin' in k]); g.save(48,'the-15')
+
+print(g.talk(22,'the-16 Cyrrus','Good day to you','By what are you called'))
+s=g.state(); w=g.where(); print(s.desc(22)); g.goto(37,s.x[22]+100,s.y[22]+100,s.z[22],'beside Cyrrus')
+F=g.carried(396,f=14)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(2.5); g.calm(10); g.closeall(); print('hear',g.flags().get('hearTruthActive'))
+print(g.talk(22,'the-17 Cyrrus','Have you seen Torwin','Where is he')); f=g.flags(); print([k for k in f if 'orwin' in k]); g.save(49,'the-17')
+
+g.goto(37,14036,18860,112,'the-18 Torwin at Windy Point'); time.sleep(2); g.shot()
+TQ=["Someone's Focus",'I believe you do','But you knew it was','Only borrowed it','your father?','Why did Mordea','Mordea is dead','I saw his execution','You could do nothing','revenge','Your father is with','How will you make']
+print(g.where()); 
+if g.gumps(): print(g.chat(*TQ,end=(),secs=40))
+else: print(g.talk(26,'the-18 Torwin',*TQ,end=()))
+g.calm(30); f=g.flags(); print([k for k in f if 'orwin' in k],g.where()); g.shot('s2')
+if f.get('torwinJumped'): g.save(50,'the-18 Torwin jumped')
+
+print(g.talk(23,'the-20 Stellos','Poor Torwin','Final test')); print(g.flags().get('permissionToAirWalk')); g.save(51,'the-20 leave to leap')
+g.goto(3,14600,5950,8,'to sleep')
+for n in range(6):
+    h=(g.where()[7]//900)%24; print('hour',h)
+    if 1<=h<10: break
+    g.rest(1)
+for x,y,z in ((16959,4895,64),(17855,5663,64),(17087,5695,64),(17311,5471,72)):
+    if len(g.carried(586)): break
+    if g.where()[8]: g.snatch(37,x+63,y+75,z,586,x,y,'the-08 a third ore'); g.goto(3,14600,5950,8,'away')
+g.closeall(); g.save(52,'third ore %d'%len(g.carried(586)))
+
+print(g.talk(9,'the-03 Korick','Make me a focus','Yes','open eye')); F=g.carried(396,f=16)[0]
+def charge(F):
+    g.goto(37,18560,18600,56,'the-04 the Altar of Focus'); s=g.state(); A=ref_at(s,206,18438,18474,rng=60)[0]; f0=s.f[F]
+    for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
+        g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state()
+        if not s.st[F]&8 and s.z[F]>72: break
+        if not s.st[F]&8: g.closeall(); g.take(F)
+    g.closeall(); t=time.time()
+    while time.time()-t<16:
+        time.sleep(.5); s=g.state()
+        if s.f[F]!=f0 and g.where()[8]: break
+    g.log('CHARGED',s.desc(F)); g.take(F); g.closeall()
+charge(F); print([g.state().desc(r) for r in g.carried(396)]); g.save(53,'the-04 Reveal focus')
+
+print({k:v for k,v in g.flags().items() if 'orick' in k})
+for x,y,z,X,Y in ((17599,3999,64,17670,4070),(12646,5946,64,12720,6010),(17311,5471,72,17374,5546),(12646,5946,64,12600,6040),(17599,3999,64,17560,4100)):
+    if len(g.carried(586)): break
+    if not g.where()[8]: break
+    try: g.snatch(37,X,Y,z,586,x,y,'the-08 a third ore')
+    except IndexError: print('gone',x,y)
+    g.goto(3,14600,5950,8,'away')
+g.closeall(); print(len(g.carried(586))); g.save(52,'third ore %d'%len(g.carried(586)))
+
+if len(g.carried(586)):
+    print(g.talk(9,'the-03 Korick','Make me a focus','Yes','open eye',"I'm sorry")); g.save(52,'open eye'); F=g.carried(396,f=16)
+    if F:
+        def charge(F):
+            g.goto(37,18560,18600,56,'the-04 the Altar of Focus'); s=g.state(); A=ref_at(s,206,18438,18474,rng=60)[0]; f0=s.f[F]
+            for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
+                g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state()
+                if not s.st[F]&8 and s.z[F]>72: break
+                if not s.st[F]&8: g.closeall(); g.take(F)
+            g.closeall(); t=time.time()
+            while time.time()-t<16:
+                time.sleep(.5); s=g.state()
+                if s.f[F]!=f0 and g.where()[8]: break
+            g.log('CHARGED',s.desc(F)); g.take(F); g.closeall()
+        charge(F[0]); print([g.state().desc(r) for r in g.carried(396)]); g.save(53,'the-04 Reveal focus')
+
+g.goto(37,13054,18866,112,'the-21 the edge of Windy Point'); time.sleep(1.5); print(g.where(),g.gumps()); g.shot()
+g.mouse(70,69,0); time.sleep(.2); g.mouse(70,69,3); time.sleep(.3); g.mouse(70,69,0)
+for i in range(24): time.sleep(.25); print(g.where()[1:4],end=' ')
+g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 53",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(37,13260,18880,112,'the-21 near the edge'); print(g.walkto(13060,18880,secs=6)); time.sleep(.5)
+print(g.jump(7)); g.shot('s2')
+
+g.save(54,'the-21 the leap of faith')
+for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183),(10719,17183)):
+    g.jumpto(x,y); w=g.where(); print(w[1:4])
+    if w[3]!=112: break
+g.shot('s2')
+
+print(g.chat('Who are you','bye',end=('bye',),secs=40),g.where()); g.calm(20); f=g.flags(); print({k:f[k] for k in f if 'trato' in k or 'reath' in k or 'reward' in k}); s=g.state(); print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==396 and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-10638)<900]); g.shot(); g.save(55,'the-23 Stratos')
+
+s=g.state(); R=ref_at(s,396,10604,17188,rng=90); g.walkto(10680,17270,secs=3); g.take(R[0]); g.closeall(); g.save(56,'the-23 Air Walk focus')
+F=g.carried(396,f=17)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(3); g.calm(15); g.closeall()
+s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250 or (s.t[r]==629 and abs(s.x[r]-10474)<200)]; print(g.where(),[(s.desc(r),g.find(r)) for r in B]); g.shot()
+g.jumpto(10450,16655,88); print(g.where()); g.shot('s2'); s=g.state(); print([(s.desc(r),g.find(r)) for r in B])
+
+for y in (17230,17180,17150,17130,17115,17100): 
+    print(g.walkto(10610,y,tol=10,secs=2)[1:4],end=' ')
+w=g.where(); print('left',(w[2]-16655)/32)
+g.jumpto(10450,16655,88); print(g.where()[1:4]); g.shot('s2')
+if g.where()[2]>17000: g.jumpto(10470,16690,88); print(g.where()[1:4])
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+print(g.walkto(10610,17180,tol=12,secs=3)[1:4]); 
+F=g.carried(396,f=17)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(3); g.calm(15); g.closeall()
+s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250]; print(g.where()[1:4],[(s.desc(r),g.find(r)) for r in B])
+print([s.desc(r) for r in range(1,N) if s.t[r] and s.z[r]<100 and abs(s.x[r]-10460)<200 and abs(s.y[r]-16680)<200 and not s.st[r]&8])
+for y in (16715,16700,16730,16690):
+    g.jumpto(10470,y,88); w=g.where(); print(w[1:4])
+    if w[2]<17000 or w[3]!=112: break
+g.shot('s2')
+if g.where()[3]==88: g.closeall(); g.take(B[0]); g.save(57,'the-25 BREATH OF WIND')
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+print(g.walkto(10610,17180,tol=12,secs=3)[1:4]); w=g.where()
+F=g.carried(396,f=17)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(3); g.calm(15); g.closeall()
+s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250]; R=[r for r in range(1,N) if s.t[r]==186 and abs(s.x[r]-10495)<20][0]; print(g.where()[1:4],g.find(R))
+g.jumpto(10455,w[2]-479-17+1,88); print(g.where()[1:4]); g.shot('s2')
+if g.where()[3]==88: g.closeall(); g.take(B[0]); g.save(57,'the-25 BREATH OF WIND')
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+def cast(f,wait=3):
+    F=g.carried(396,f=f)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(wait); g.calm(15); g.closeall(); g.log('CAST',f,g.where()[1:4])
+print(g.walkto(10610,17180,tol=12,secs=3)[1:4]); cast(17); s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250]
+cast(13); print(g.jump(1)); g.shot('s2'); print(g.where()[1:4],g.find(B[0]))
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); print([s.desc(r) for r in range(1,N) if s.t[r] and s.z[r]<250 and not s.st[r]&8 and s.t[r]!=347 and abs(s.x[r]-10614)<420 and -500<s.y[r]-16869<260])
+
+print(g.walkto(10610,17180,tol=12,secs=3)[1:4]); cast(17); s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250]; w=g.where(); g.shot()
+g.jumpto(10437,w[2]-516,88); print(g.where()[1:4]); g.shot('s2')
+if g.where()[3]==88: g.closeall(); g.take(B[0]); g.save(57,'the-25 BREATH OF WIND')
+
+g.cast(17); s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250]; w=g.where(); g.shot()
+g.jumpto(10437,w[2]-516,88); print(g.where()[1:4]); g.shot('s2')
+if g.where()[3]==88: g.closeall(); g.take(B[0]); g.save(57,'the-25 BREATH OF WIND')
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+print(g.walkto(10610,17180,tol=12,secs=3)[1:4]); g.cast(17); print('str',g.state().desc(1)); g.gumps()
+print(g.jump(0,at=(250,63))); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+for i in range(40):
+    a=g.ask("load 56",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(3,14600,5950,8,'to the camp to practise'); print(g.train(40)); g.key('z'); time.sleep(1); g.shot()
+
+g.closeall(); 
+for i in range(6): g.train(60)
+g.key('z'); time.sleep(1); g.shot('stats'); g.closeall(); g.save(56,'trained by practice'); print('ALLDONE')
+
+print(g.where(),[(x['kind'],x['r']) for x in g.gumps()]); print(g.state().desc(1),g.find(1)); g.key('z'); time.sleep(1); g.shot()
+
+g.closeall(); g.key('c') if False else None
+a=g.find(1); print(a)
+if a: g.click(*a,b=2,double=True); time.sleep(.8)
+g.save(58,'STR 17')
+g.goto(37,10580,17300,112,'back on the pad where the Avatar was'); 
+g.jumpto(10140,17325,112); print(g.where()[1:4]); g.shot()
+if g.where()[3]==112:
+    g.jumpto(9800,16905,104); print(g.where()[1:4]); g.shot('s2')
+
+print(g.chat('bye','Who are you',end=('bye',),secs=40)); g.calm(20); print(g.where()[1:4]); g.save(58,'on Stratos pad, STR 17')
+print(g.walkto(10590,17325,tol=16,secs=4)[1:4])
+g.jumpto(10140,17325,112); print(g.where()[1:4]); g.shot()
+if g.where()[3]==112 and g.where()[1]<10300:
+    g.save(59,'west rock 1'); g.jumpto(9800,16905,104); print(g.where()[1:4]); g.shot('s2')
+    if g.where()[3]==104: g.save(60,'west rock 2')
+
+for i in range(40):
+    a=g.ask("load 59",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+print(g.where()[1:4]); s=g.state(); R=[r for r in range(1,N) if s.t[r]==186 and s.x[r]==9855][0]; print(g.find(R)); print(g.jump(0,at=(178,34))); print(g.where()[1:4]); g.shot('s2')
+if g.where()[3]==104:
+    g.save(60,'west rock 2')
+
+for i in range(40):
+    a=g.ask("load 58",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(3,14600,5950,8,'to sleep'); print(g.rest(2),g.until(1,10))
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(17311,5471,72,17374,5546),(18559,4383,72,18620,4450),(12646,5946,64,12590,6030)):
+    if len(g.carried(586)) or not g.where()[8]: break
+    try: g.snatch(37,X,Y,z,586,x,y,'the-08 a fourth ore')
+    except IndexError: print('gone',x,y)
+    g.goto(3,14600,5950,8,'away')
+g.closeall(); g.save(61,'fourth ore %d'%len(g.carried(586)))
+
+if len(g.carried(586)):
+    print(g.talk(9,'Korick, the bracer','Make me a focus','Yes','bracer')); F=g.carried(396,f=2)[0]; g.charge(F); print([g.state().desc(r) for r in g.carried(396)]); g.save(61,'Aerial Servant focus')
+
+g.goto(37,13260,18880,112,'the edge of Windy Point'); print(g.walkto(13070,18880,secs=6)[1:4]); g.cast(13); print(g.where()[1:4]); g.jump(7); print(g.where()[1:4])
+if g.where()[3]==112 and g.where()[1]<12300:
+    t=time.time()
+    while time.time()-t<45:
+        s=g.state()
+        if not [r for r in range(1,N) if s.t[r]==587 and s.z[r]<250 and abs(s.x[r]-g.where()[1])<330]: break
+        time.sleep(.5)
+    g.log('air walk over',round(time.time()-t)); g.save(62,'crossed by Air Walk'); 
+    for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183)):
+        g.jumpto(x,y); w=g.where()
+        if w[3]!=112: break
+    print(w[1:4])
+
+for i in range(40):
+    a=g.ask("load 62",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); print(g.where(),[s.desc(r) for r in range(1,N) if s.t[r]==587 and s.z[r]<250 and abs(s.x[r]-12052)<600 and abs(s.y[r]-18880)<600]); g.shot()
+print(g.jump(0,at=(171,30))); print(g.where()[1:4])
+
+for i in range(40):
+    a=g.ask("load 62",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+t=time.time(); c0=g.where()[7]
+while time.time()-t<75:
+    s=g.state(); F=[r for r in range(1,N) if s.t[r]==587 and s.z[r]<250 and abs(s.x[r]-12052)<200]
+    if not F: break
+    time.sleep(1)
+print('spell',bool(F),'after',round(time.time()-t),'s, clock',c0,'->',g.where()[7]); g.save(62,'air walk %s'%bool(F))
+
+for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183),(10719,17183)):
+    g.jumpto(x,y,secs=2.6); w=g.where()
+    if w[3]!=112: break
+print(w[1:4])
+if w[3]>=112:
+    print(g.chat('bye',end=('bye',),secs=40)); g.calm(20); g.save(63,'on Stratos pad with Aerial Servant'); print(g.where()[1:4])
+
+print(g.where()[1:4]); g.cast(17); s=g.state(); B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250][0]; print(s.desc(B),g.find(B))
+F=g.carried(396,f=10)[0]; g.packgump(); g.click(*seen(g,F,256),double=True); time.sleep(1.5); 
+g.shot(); print([x['kind'] for x in g.gumps()],g.find(B)); p=g.find(B)
+if p:
+    g.click(*p)
+    for i in range(40):
+        time.sleep(.3)
+        if any(x['kind']=='target' for x in g.gumps()) and i>3: break
+    print(i,[x['kind'] for x in g.gumps()],g.find(1)); a=g.find(1); g.shot('s2'); g.click(*a); time.sleep(6); g.calm(20); s=g.state(); print(s.desc(B),holder(s,B)==1)
+    print(g.chat(end=('bye',),secs=30)); f=g.flags(); print({k:f[k] for k in f if 'reath' in k or 'TookR' in k})
+    if holder(g.state(),B)==1: g.save(64,'the-25 BREATH OF WIND')
+
+g.goto(3,14600,5950,8,'to sleep'); g.rest(2); g.save(65,'rested')
+print(g.talk(28,'sor-21 Vardion','I am ','I go where I will','Yes','Who are you','First Acolyte','You have dealings with Tenebrae','Shrewd bargaining','Yes',"Whatever you want",'Yes, I am prepared')); f=g.flags(); print({k:f[k] for k in f if 'ard' in k and 'chedule' not in k or 'colyte' in k})
+
+g.save(66,'sor-21 Vardion'); 
+print(g.talk(29,'sor-22 Bane','Yes','I am a','Yes','Tell me of the Enclave','Tell me about Sorcerers','Current','Who are the Acolytes','What do you mean by First Acolyte','No, please go on','I agree to your terms',secs=30)); f=g.flags(); print({k:f[k] for k in f if 'bane' in k and 'chedule' not in k}); g.save(67,'sor-22 Bane')
+
+print(g.talk(28,'sor-23 betray Bane to Vardion','Yes','Sabriane',end=('zzz',),secs=60)); print(g.where()); g.shot(); f=g.flags(); print({k:f[k] for k in f if 'colyte' in k})
+
+print(g.chat('Yes',end=('zzz',),secs=70),g.where()); g.calm(10); f=g.flags(); print({k:f[k] for k in f if 'colyte' in k}); s=g.state(); print([s.desc(r) for r in g.carried(82)]); g.save(68,'sor-23 Disciple of Vardion')
+
+g.goto(12,14430,18690,56,'sor-24 the library door'); s=g.state(); D=ref_at(s,(340,342),14335,18623,rng=60); print(g.where(),[(s.desc(r),g.find(r)) for r in D]); K=g.carried(82,q=69); print([s.desc(k) for k in K]); 
+if K:
+    g.useon(K[0],D[0]); g.calm(6); g.closeall(); print(g.state().desc(D[0])); g.use(D[0]); time.sleep(1.2)
+g.goto(12,14000,18720,56,'sor-24 in the library'); s=g.state(); print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(397,115,117,398,454) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-13920)<500 and abs(s.y[r]-18600)<500]); g.shot()
+
+s=g.state(); print('115',g.bag(4367)); print('117',g.bag(2285)); print('115b',g.bag(1297)); print(len(inside(s,256)))
+g.take(3214); g.closeall(); g.save(69,'the rod')
+
+g.goto(12,14030,18450,56,'the candle box'); g.use(4367); time.sleep(1)
+def many(box,want,t):
+    for frames,n in want:
+        got=0
+        for r in list(inside(g.state(),box)):
+            s=g.state()
+            if got<n and s.t[r]==t and s.f[r] in frames:
+                try: g.take(r); got+=1
+                except Stuck as e: print('  skip',e)
+                if not boxrect(g,box): g.use(box); time.sleep(1)
+        print(frames,got)
+many(4367,(((12,13),4),((8,9),3)),454); g.closeall(); g.save(69,'candles')
+g.goto(12,14030,19000,56,'the reagent chest'); g.use(2285); time.sleep(1); many(2285,(((0,1),3),((2,3,4,5),2),((6,7,8,9),2),((10,11,12,13),2)),398); g.closeall(); g.save(70,'candles and reagents'); print('ALLDONE')
+
+P=(16799,16159); s=g.state(); print(g.where(),[s.desc(r) for r in range(1,N) if s.t[r]==124 and s.z[r]<250])
+red=g.carried(454,f=12); blk=g.carried(454,f=8); print(len(red),len(blk))
+try:
+    g.place(red[0],P[0]-70,P[1]-70,40)
+except Stuck as e: print(e)
+g.shot()
+
+s=g.state(); print(g.where()); P=(16799,16159)
+print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1],g.find(r)) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<700 and abs(s.y[r]-P[1])<700])
+r=659; p=g.find(r); print(p); drag(g,p[0],p[1],p[0]+3,p[1]-9); s=g.state(); print(s.desc(r),g.find(r))
+
+P=(16799,16159); C=dict(Aph=(70,70),MesoPa=(41,201),PeriPa=(167,266),PeriZe=(266,167),MesoZe=(201,41),mid=(128,128))
+def at(n): return P[0]-C[n][0],P[1]-C[n][1]
+def candle(n,f):
+    s=g.state(); x,y=at(n); L=[r for r in ref_at(s,454,x,y,rng=30) if not s.st[r]&8]; 
+    if L and all(s.f[r]//4==f//4 for r in L) and len(L)==1: return L[0]
+    for r in L: g.goto(12,x+90,y-40,40,''); g.take(r); g.closeall()
+    c=g.carried(454,f=f)[0]; g.place(c,x,y,40); g.closeall(); return c
+g.take(659); g.closeall()
+candle('PeriPa',8); g.place(g.carried(397,f=16)[0],*at('mid'),40); s=g.state(); print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1]) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<400 and abs(s.y[r]-P[1])<400]); g.shot()
+
+def rea(n,frames):
+    x,y=at(n); s=g.state(); R=[r for r in g.carried(398) if s.f[r] in frames]; g.place(R[0],x-22 if C[n][0]<128 else x+22,y-22 if C[n][1]<128 else y+22,40,tol=20); g.closeall()
+g.save(71,'candles for Flame Bolt')
+rea('MesoPa',(0,1)); rea('PeriZe',(2,3,4,5)); rea('MesoZe',(10,11,12,13)); g.goto(12,16880,16230,40,'off the pentacle'); g.save(72,'Flame Bolt laid out')
+print(g.talk(28,'sor-25 the first test','I am ready to be tested','Yes')); print(g.flags().get('sponsorTest')); g.save(73,'test begun'); g.shot(); print('ALLDONE')
+
+r=618
+for k in range(4):
+    s=g.state(); p=g.find(r); w=g.where(); X,Y=at('PeriZe'); X+=18; Y+=18; a,b=X-s.x[r],Y-s.y[r]; print(s.desc(r),p,w[1:4],a,b,[(x['kind']) for x in g.gumps()])
+    if not p: break
+    drag(g,*p,round(p[0]+(a-b)/4),round(p[1]+(a+b)/8)); 
+g.shot()
+
+def rea(n,frames,r=None):
+    x,y=at(n); s=g.state(); c=[i for i in ref_at(s,454,x,y,rng=30) if not s.st[i]&8][0]; cx,cy=s.x[c],s.y[c]; R=[r] if r else [r for r in g.carried(398) if s.f[r] in frames]
+    for ox,oy in ((38,0),(0,38),(-38,0),(0,-38)):
+        try: g.place(R[0],cx+ox,cy+oy,40,tol=8); break
+        except Stuck as e: print(e)
+    s=g.state(); print(n,'reagent',s.desc(R[0]),'from its spot',s.x[R[0]]-x,s.y[R[0]]-y); g.closeall()
+rea('PeriZe',(2,3,4,5),618); rea('MesoZe',(10,11,12,13)); g.goto(12,16880,16230,40,'off the pentacle'); g.save(72,'Flame Bolt laid out'); g.shot(); print('ALLDONE')
+
+def light():
+    s=g.state(); L=[]
+    for n in ('Aph','MesoPa','PeriPa','PeriZe','MesoZe'):
+        x,y=at(n); L.append([i for i in ref_at(s,454,x,y,rng=30) if not s.st[i]&8][0])
+    for c in L:
+        for k in range(4):
+            if g.state().f[c]&3: break
+            w=g.where(); 
+            if k: g.goto(12,g.state().x[c]+(80,-90)[k%2],g.state().y[c]-40,40,'')
+            p=g.find(c)
+            if p: g.click(*p,double=True); time.sleep(.5)
+    s=g.state(); print([s.desc(c) for c in L]); return L
+print(g.talk(28,'sor-25 the first test','I am ready to be tested','Yes',end=('zz',),secs=30)); print('sponsorTest',g.flags().get('sponsorTest'))
+light(); g.goto(12,16880,16230,40,'off the pentacle')
+def fire():
+    p=g.find(367); print('pent',p,g.where()[1:4]); g.click(*p,double=True); t=time.time(); seen_=set()
+    while time.time()-t<22:
+        for x in g.gumps():
+            if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+        if time.time()-t>8 and g.where()[8]: break
+        time.sleep(.3)
+    f=g.flags(); s=g.state(); print({k:f[k] for k in f if 'spell' in k.lower() or k in('sponsorTest','keyOfTheAcolyte')},s.desc(3214))
+fire(); g.shot(); print('ALLDONE')
+
+g.save(74,'test: Flame Bolt done'); s=g.state(); print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1]) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<400 and abs(s.y[r]-P[1])<400]); print([s.desc(r)[:12] for r in g.carried((454,398))])
+
+candle('PeriPa',12); candle('MesoPa',8); rea('MesoPa',(0,1)); rea('MesoZe',(0,1)); rea('Aph',(2,3,4,5)); light(); g.goto(12,16880,16230,40,'off the pentacle'); g.save(75,'Flash laid out'); fire(); g.save(76,'test: Flash done')
+candle('Aph',8); rea('PeriPa',(6,7,8,9)); rea('PeriZe',(6,7,8,9)); rea('Aph',(10,11,12,13)); light(); g.goto(12,16880,16230,40,'off the pentacle'); g.save(75,'Endure Heat laid out'); fire(); print(g.where()); print('ALLDONE')
+
+print(g.chat('Yes',end=('zz',),secs=60)); g.calm(20); f=g.flags(); print({k:f[k] for k in f if 'colyte' in k or 'onsor' in k}); g.goto(12,16760,15990,40,''); g.take(3214); g.closeall(); g.save(77,'sor-25 first test passed')
+s=g.state(); print([(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in range(1,N) if s.t[r]==397 and s.z[r]<250 and s.st[r]&8 and s.x[r]!=256])
+print('ALLDONE')
+
+def loot(m,box,refs,why):
+    s=g.state(); X,Y,Z=s.x[box],s.y[box],s.z[box]
+    for ox,oy in ((90,40),(40,100),(-60,90),(100,-40)):
+        g.goto(m,X+ox,Y+oy,40 if Z==56 else Z if Z<40 else Z-16,why); 
+        s=g.state()
+        if not g.find(box): continue
+        g.click(*g.find(box),double=True); time.sleep(1.2)
+        if boxrect(g,box): break
+    g.shot()
+    for r in refs: g.take(r)
+    g.closeall()
+loot(12,3400,[3524],'Banes bag: Explosion'); g.save(78,'Explosion focus')
+loot(12,1304,[7127],'Ignite focus'); g.save(79,'Ignite focus'); s=g.state(); print([s.desc(r) for r in g.carried(397)])
+print('ALLDONE')
+
+g.goto(3,14600,5950,8,'to sleep'); g.rest(2); g.save(80,'rested, sorcery kit')
+g.goto(12,10130,15640,64,'sor-26 the fortress gate'); time.sleep(2.5); s=g.state(); print(g.where(),[(s.desc(r),g.find(r)) for r in ref_at(s,(340,342,68,69),9983,15615,rng=170)]); print([x['s'] for x in g.gumps() if x['s']]); g.shot()
+g.walkto(10040,15600,secs=3); time.sleep(3); s=g.state(); print(g.where(),[(s.desc(r)) for r in ref_at(s,(340,342,68,69),9983,15615,rng=170)]); g.shot('s2')
+print('ALLDONE')
+
+print(g.walkto(9840,15590,secs=5)); time.sleep(3); print(g.where()); g.shot()
+if g.where()[1]>9000: g.goto(12,9823,15583,64,'sor-26 inside the gate'); time.sleep(3); print(g.where())
+g.save(81,'in the fortress')
+g.goto(12,4900,18690,96,'sor-26 the hall'); time.sleep(1); g.goto(12,4400,18690,96,'the hall'); 
+try: print(g.chat(end=('zz',),secs=30))
+except Stuck as e: print(e)
+print(g.where()); g.shot('s2')
+if g.where()[0]==12: g.goto(12,3903,18687,56,'sor-26 to map 14'); time.sleep(3); print(g.where())
+print('ALLDONE')
+
+g.save(82,'the Trials, map 14'); s=g.state(); print(s.desc(57),s.mp[57]); print(g.talk(57,'sor-27 Arcadion',end=('farewell','bye','goodbye'))); print({k:v for k,v in g.flags().items() if 'rcad' in k}); g.save(83,'sor-27 Arcadion greeted')
+for (x,y,z),(ox,oy) in (((19240,5928,104),(70,60)),((31148,23020,88),(70,60)),((15466,24718,72),(70,60))):
+    g.goto(14,x+ox,y+oy,z,'sor-28 a symbol'); s=g.state(); Y=ref_at(s,397,x,y,rng=80,f=20); w=g.where(); print(w,[(s.desc(r),g.find(r)) for r in Y]); g.shot('sym%d'%(x//10000))
+    try: g.take(Y[0])
+    except Exception as e: print('ERR',e)
+    print(g.where()[1:4])
+g.closeall(); g.save(84,'symbols %d'%len(g.carried(397,f=20)))
+print('ALLDONE')
+
+def loot(m,box,refs,why,z=None):
+    s=g.state(); X,Y,Z=s.x[box],s.y[box],s.z[box]
+    for ox,oy in ((90,40),(40,100),(-60,90),(100,-40)):
+        g.goto(m,X+ox,Y+oy,Z if z is None else z,why); p=g.find(box)
+        if not p: continue
+        g.click(*p,double=True); time.sleep(1.2)
+        if boxrect(g,box): break
+    g.shot(); s=g.state()
+    for r in refs:
+        if s.x[r]!=box and s.st[r]&8: g.click(*g.find(s.x[r]),double=True); time.sleep(1.2); aside(g,s.x[r])
+        g.take(r)
+    g.closeall()
+s=g.state(); X=[(r,s.desc(r),s.desc(s.x[r]),s.desc(s.x[s.x[r]]) if s.st[s.x[r]]&8 else '') for r in range(1,N) if s.t[r]==397 and s.z[r]<250 and s.st[r]&8 and s.x[r]!=256]; 
+for x in X: print(x)
+S=[r for r in range(1,N) if s.t[r]==397 and s.f[r]==20 and s.st[r]&8 and s.x[r]!=256 and s.z[r]<250][0]; loot(14,s.x[S],[S],'sor-28 the fourth symbol'); g.save(85,'four symbols')
+print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+t=time.time(); g.packgump(); g.goto(14,6640,22890,72,'sor-28 the fourth symbol'); s=g.state(); w=g.where(); print(round(time.time()-t,1),[s.desc(r)+' hp' for r in range(2,256) if s.t[r] and s.mp[r]==14 and abs(s.x[r]-w[1])<700 and abs(s.y[r]-w[2])<700]); B=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6608)<20 and s.z[r]<250][0]; S=[r for r in range(1,N) if s.t[r]==397 and s.f[r]==20 and s.st[r]&8 and s.x[r]==B][0]
+for k in range(3):
+    p=g.find(B); print(p); 
+    if p: g.click(*p,double=True); time.sleep(.5)
+    if boxrect(g,B): break
+g.shot(); r=boxrect(g,256); p=g.find(S); print(p,boxrect(g,B),r)
+if p: drag(g,*p,*spot(g,g.state(),256,r)); print(g.state().desc(S)); 
+if g.where()[8]: g.goto(14,15615,2700,8,'away'); g.closeall(); g.save(85,'four symbols %d'%len(g.carried(397,f=20)))
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); B=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6608)<20 and s.z[r]<250][0]; S=[r for r in range(1,N) if s.t[r]==397 and s.f[r]==20 and s.st[r]&8 and s.x[r]==B][0]
+r=g.packgump(); q=spot(g,s,256,r); g.goto(14,6640,22890,72,'sor-28 the fourth symbol'); t=time.time()
+while time.time()-t<4:
+    p=g.find(B)
+    if p: g.click(*p,double=True); time.sleep(.25)
+    if boxrect(g,B): break
+p=g.find(S); drag(g,*p,*q); print(round(time.time()-t,1),g.ask('goto 14 15615 2700 8')); time.sleep(.5); print(g.where(),g.state().desc(S))
+if g.where()[8]: g.closeall(); g.save(85,'four symbols %d'%len(g.carried(397,f=20)))
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); print([s.desc(r) for r in g.carried(397)]); B=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6608)<20 and s.z[r]<250][0]; S=[r for r in range(1,N) if s.t[r]==397 and s.f[r]==20 and s.st[r]&8 and s.x[r]==B][0]
+E=[r for r in g.carried(397) if s.q[r]>>8==5][0]; g.packgump(); g.click(*seen(g,E,256),double=True); time.sleep(2.5); g.calm(10); g.shot()
+r=g.packgump(); s=g.state(); q=spot(g,s,256,r); g.goto(14,6640,22890,72,'sor-28 the fourth symbol'); t=time.time()
+while time.time()-t<4:
+    p=g.find(B)
+    if p: g.click(*p,double=True); time.sleep(.25)
+    if boxrect(g,B): break
+p=g.find(S); drag(g,*p,*q); print(round(time.time()-t,1),g.ask('goto 14 15615 2700 8')); time.sleep(.5); print(g.where(),g.state().desc(S))
+if g.where()[8]: g.closeall(); g.save(85,'four symbols %d'%len(g.carried(397,f=20)))
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+def grab(t,x,y,z,ox=70,oy=60,m=14):
+    g.goto(m,x+ox,y+oy,z,'armour'); s=g.state(); R=ref_at(s,t,x,y,rng=50)
+    try: g.take(R[0]); return R[0]
+    except Exception as e: print('ERR',e)
+A=[grab(843,15487,24735,72),grab(842,30367,21023,72)]; g.closeall()
+A+=[grab(523,18175,7487,72),grab(530,18111,7519,72),grab(532,18047,7647,72)]; g.closeall(); print(A,g.where()); g.save(86,'armour in the pack')
+g.key('z'); time.sleep(1); print([(x['kind'],x['ref'],x['r']) for x in g.gumps()]); g.shot(); print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+def near(X,Y,R=1100,m=14):
+    s=g.state(); return [(s.desc(r),max(abs(s.x[r]-X),abs(s.y[r]-Y))) for r in range(2,256) if s.t[r] and s.mp[r]==m and s.z[r]<250 and abs(s.x[r]-X)<R and abs(s.y[r]-Y)<R]
+for n,(X,Y) in dict(magarm2=(30367,21023),magarm_sym=(15487,24735),set_=(18111,7560),chest=(6608,22784),shield=(30751,22623)).items(): print(n,near(X,Y))
+def grab(t,x,y,z,ox=70,oy=60,m=14):
+    g.goto(m,x+ox,y+oy,z,'armour'); s=g.state(); R=ref_at(s,t,x,y,rng=50)
+    try: g.take(R[0]); return R[0]
+    except Exception as e: print('ERR',e)
+A=[grab(843,15487,24735,72),grab(523,18175,7487,72),grab(530,18111,7519,72),grab(532,18047,7647,72)]; print(A,g.where())
+g.goto(14,15615,2700,8,'away'); g.closeall(); g.save(86,'armour in the pack'); print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 84",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+A=[]
+for a in ((843,15487,24735,72),(523,18175,7487,72),(530,18111,7519,72),(532,18047,7647,72),(842,30367,21023,72)):
+    A.append(g.quick(14,*a,why='armour'))
+g.closeall(); print(A,g.where()); g.save(86,'armour in the pack'); print('ALLDONE')
+
+g.closeall(); w=g.where(); g.click(160,100,double=True); time.sleep(1.3); print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()]); g.shot(); s=g.state(); print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r]==1 and s.z[r]<250])
+
+g.goto(14,15400,2600,8,'beside Arcadion'); time.sleep(.5); print(g.where()); g.key('z'); time.sleep(1.2); print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()]); g.shot()
+
+def dress(refs):
+    g.closeall(); g.packgump(corner=(170,98)); 
+    if not any(x['kind']=='inside' and x['ref']==1 for x in g.gumps()): g.key('z'); time.sleep(1)
+    for r in refs:
+        p=seen(g,r,256); 
+        if p: drag(g,*p,46,60); time.sleep(.3)
+        print(g.state().desc(r),p)
+dress([5177,3375,4717,7276,2357]); print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()]); g.shot()
+
+g.closeall(); g.save(87,'armour worn, 18'); H=(14,15400,2600,8)
+def chest():
+    s=g.state(); B=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6608)<20 and s.z[r]<250][0]; W=[r for r in range(1,N) if s.t[r] in(397,841) and s.st[r]&8 and s.x[r]==B and (s.t[r]==841 or s.f[r]==20)]; W.sort(key=lambda r:s.t[r])
+    r=g.packgump(); q=spot(g,s,256,r); g.goto(14,6640,22890,72,'sor-28 the fourth symbol'); t=time.time()
+    while time.time()-t<4:
+        p=g.find(B)
+        if p: g.click(*p,double=True); time.sleep(.25)
+        if boxrect(g,B): break
+    for w in W:
+        p=g.find(w); 
+        if p: drag(g,*p,*q)
+    print(round(time.time()-t,1),g.ask('goto %d %d %d %d'%H)); time.sleep(.5); print(g.where(),[g.state().desc(w) for w in W]); return W
+W=chest(); 
+if g.where()[8]:
+    g.closeall(); dress([w for w in W if g.state().t[w]==841]); g.shot(); g.closeall(); g.save(88,'four symbols %d'%len(g.carried(397,f=20)))
+
+def nested(m,outer,inner,ref,why,z):
+    """open a box, the bag in it, and take one thing out"""
+    s=g.state(); X,Y=s.x[outer],s.y[outer]; r=g.packgump(); q=spot(g,s,256,r)
+    for ox,oy in ((70,60),(-60,90),(100,-40)):
+        g.goto(m,X+ox,Y+oy,z,why)
+        for b in ((outer,inner) if inner else (outer,)):
+            for k in range(3):
+                p=g.find(b)
+                if p: g.click(*p,double=True); time.sleep(.4)
+                if boxrect(g,b): break
+        p=g.find(ref)
+        if p and boxrect(g,inner or outer): drag(g,*p,*q)
+        s=g.state()
+        if s.x[ref]==256: break
+        g.shot('nest')
+    print('got' if s.x[ref]==256 else 'MISSED',s.desc(ref),g.ask('goto %d %d %d %d'%H)); time.sleep(.4)
+s=g.state(); T=[(r,s.x[r]) for r in range(1,N) if s.t[r]==397 and s.st[r]&8 and s.q[r]>>8 in(10,11) and s.z[r]<250 and s.f[r]==12]; print([(s.desc(a),s.desc(b)) for a,b in T])
+for a,b in T:
+    if s.st[b]&8: nested(14,s.x[b],b,a,'charged focus',72)
+    else: nested(14,b,0,a,'charged focus',88)
+g.closeall(); g.save(89,'Summon and Banish foci'); g.rest(3); print(g.where()); g.save(90,'rested by Arcadion'); g.shot()
+
+print(g.talk(57,'sor-29 Arcadion again',end=('farewell','bye','goodbye'))); 
+print({k:v for k,v in g.flags().items() if k in('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest')},g.state().desc(57))
+g.goto(14,13400,2303,24,'by the egg'); g.goto(14,13567,2303,24,'sor-29 the inner sanctum egg'); time.sleep(3); print(g.where()); print({k:v for k,v in g.flags().items() if k in('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest')},g.state().desc(57)); g.shot()
+
+K=('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest'); fl=lambda:{k:v for k,v in g.flags().items() if k in K}
+print(g.where(),fl())
+if g.where()[2]>10000:
+    g.goto(14,15615,16950,88,'off the pad') ; g.goto(14,15615,16639,88,'sor-28 the pad, four symbols'); time.sleep(4); print(g.where(),fl())
+g.goto(14,13250,2303,24,'off the pad'); print(g.talk(57,'sor-29 Arcadion',end=('farewell','bye','goodbye')),fl()); g.save(91,'Arcadion opens the sanctum')
+g.goto(14,13250,2303,24,'by the egg'); g.goto(14,13567,2303,24,'sor-29 the inner sanctum egg'); time.sleep(4); print(g.where(),fl()); g.shot()
+
+print(g.where(),fl())
+if fl().get('goToInnerSanctum'):
+    g.save(91,'Arcadion opens the sanctum'); g.goto(14,13250,2303,24,'by the egg'); g.goto(14,13567,2303,24,'sor-29 the inner sanctum egg'); time.sleep(4); print(g.where(),fl()); g.save(92,'inner sanctum'); 
+    s=g.state(); print(s.desc(27),s.mp[27],[s.desc(r) for r in range(1,N) if s.t[r]==124 and abs(s.x[r]-7246)<900])
+g.shot()
+
+g.goto(14,7750,2256,8,'before Malchir'); time.sleep(1); print(g.where()); g.goto(14,7616,2256,8,'sor-30 Malchir'); t=time.time(); seen_=set()
+while time.time()-t<45 and fl().get('MalchirTest',0)<1:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+    if any(x['s'] for x in g.gumps()): time.sleep(.6); g.click(160,150)
+    time.sleep(.3)
+print(fl(),g.where(),g.state().desc(27)); g.save(93,'Malchirs test begun'); g.shot()
+
+H=(14,7760,2380,8); s=g.state(); F=[r for r in range(1,N) if s.t[r]==397 and s.st[r]&8 and s.q[r]==0x406 and s.z[r]<250]; print([(s.desc(r),s.desc(s.x[r]),s.desc(s.x[s.x[r]])) for r in F])
+b=s.x[F[0]]; nested(14,s.x[b],b,F[0],'Flame Bolt focus',8); g.closeall(); print(fl(),g.where()); g.save(94,'Flame Bolt focus'); 
+def spell(F,target,secs=12):
+    g.useon(F,target); g.closeall(); t=time.time(); seen_=set(); m0=fl().get('MalchirTest',0)
+    while time.time()-t<secs:
+        for x in g.gumps():
+            if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+        if fl().get('MalchirTest',0)!=m0 and time.time()-t>4: break
+        time.sleep(.3)
+    print(fl().get('MalchirTest'),g.where()[3:],g.state().desc(target)); 
+spell(F[0],27); g.shot(); g.save(95,'after Flame Bolt')
+
+q=lambda n:[r for r in g.carried(397) if g.state().q[r]>>8==n][0]
+spell(q(9),27); g.save(96,'after Explosion')
+if fl().get('MalchirTest')==3:
+    spell(q(10),27,25); t=time.time()
+    while time.time()-t<15:
+        s=g.state(); w=g.where(); D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+        if D and fl().get('MalchirTest')==4 and w[8]: break
+        time.sleep(.3)
+    print([s.desc(r) for r in D],w); g.shot(); g.save(97,'the daemon stands')
+    if D: spell(q(11),D[-1],20); print(fl(),g.where())
+
+t=time.time(); said=set()
+while time.time()-t<50:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    s=g.state(); w=g.where(); D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+    if D and fl().get('MalchirTest')==4 and w[8]: break
+    time.sleep(.3)
+print([s.desc(r) for r in D],w,fl(),round(time.time()-t))
+if D: 
+    g.save(97,'the daemon stands'); spell(q(11),D[-1],20); print(fl(),g.where())
+g.shot()
+
+g.log([g.state().desc(r)[:12] for r in g.carried((454,397))])
+print(g.chat('Yes, Master','In Sanct',end=('zz',),secs=85)); f=g.flags(); print({k:f[k] for k in f if k in('screwUps','hasTongue','inDaemonScene','acolyteKilled')},g.where()); g.shot()
+
+t=time.time()
+while time.time()-t<80:
+    try: g.chat('Yes, Master','In Sanct',end=('zz',),secs=25)
+    except Stuck as e: print(e)
+    if g.where()[8] or g.flags().get('hasTongue') : break
+f=g.flags(); print({k:f[k] for k in f if k in('screwUps','hasTongue','inDaemonScene','acolyteKilled')},g.where()); g.shot()
+
+t=time.time(); said=set()
+while time.time()-t<80:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    if g.where()[8] and g.flags().get('hasTongue'): break
+    time.sleep(.3)
+f=g.flags(); print({k:f[k] for k in f if k in('screwUps','hasTongue','inDaemonScene','MalchirTest')},g.where()); 
+s=g.state(); print([(s.desc(r),s.desc(s.x[r])) for r in range(1,N) if s.t[r]==442 and s.f[r]==4 and s.st[r]&8]); g.shot()
+if g.where()[8]: g.save(98,'the Ritual of Flame done')
+
+g.goto(3,14600,5950,8,'to sleep'); g.rest(2); g.goto(12,3930,18690,64,'fortress hall'); g.goto(12,3903,18687,56,'sor-32 to map 14'); time.sleep(3); print(g.where())
+g.goto(14,13250,2303,24,''); g.goto(14,13567,2303,24,'sor-32 the sanctum pad'); time.sleep(4); s=g.state(); print(g.where(),s.desc(27),s.mp[27]); g.save(99,'back in the sanctum, rested')
+g.goto(14,7750,2256,8,'sor-32 Malchir'); time.sleep(4); s=g.state(); w=g.where(); print(w,s.desc(27),s.mp[27]); print([x['s'] for x in g.gumps()]); g.shot()
+s=g.state(); print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r] in(1,256) and s.z[r]<250 and s.x[r]==1 or (s.st[r]&8 and s.x[r]==256 and 540<=s.t[r]<=850)])
+
+for i in range(40):
+    a=g.ask("load 99",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(14,15400,2600,8,'out of the sanctum'); r=g.quick(14,817,18367,7679,72,why='Flame Sting'); g.goto(14,15400,2600,8,''); dress([r]); g.shot(); g.closeall(); g.save(100,'Flame Sting in hand')
+
+r=[r for r in g.carried(817)][0]; g.dress([r]); g.save(100,'Flame Sting in hand')
+g.goto(14,8959,2303,24,'sanctum'); g.goto(14,7750,2256,8,'sor-32 Malchir'); t=time.time()
+while time.time()-t<15 and not g.where()[8] or time.time()-t<2: g.click(300,190) if any(x['s'] for x in g.gumps()) else None; time.sleep(.4)
+print(g.where(),g.state().desc(27)); print(g.fight(27,45)); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 100",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.goto(15,8100,6900,80,'Slayer'); s=g.state(); R=ref_at(s,816,7972,6812,rng=60); print(g.where(),[s.desc(r) for r in R]); g.shot(); r=g.take(R[0]) if R else 0; g.closeall()
+g.goto(3,14600,5950,8,'to sleep'); g.rest(3); g.save(101,'Slayer, rested')
+
+s=g.state(); r=[r for r in range(1,N) if s.t[r]==817 and s.st[r]&8 and s.x[r]==1]; 
+try:
+    for i in r: g.unwear(i)
+except Exception as e: print('ERR',e); g.shot()
+g.dress(g.carried(816)); g.save(102,'Slayer in hand')
+g.goto(14,8959,2303,24,'sanctum'); g.goto(14,7750,2256,8,'sor-32 Malchir'); t=time.time()
+while time.time()-t<15 and not g.where()[8] or time.time()-t<2: g.click(300,190) if any(x['s'] for x in g.gumps()) else None; time.sleep(.4)
+print(g.fight(27,40)); g.shot('s2')
+
+for i in range(40):
+    a=g.ask("load 102",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); w=g.where(); P=[(r,s.desc(r),s.desc(s.x[r])) for r in range(1,N) if s.t[r]==579 and s.z[r]<250]; print(P)
+g.goto(14,15400,2600,8,''); s=g.state(); P=[r for r in range(1,N) if s.t[r]==579 and s.z[r]<250 and s.st[r]&8 and s.t[s.x[r]]==78 and abs(s.x[s.x[r]]-14687)<9]; print([s.desc(r) for r in P])
+g.goto(14,14760,16390,72,'potions'); time.sleep(1); print(g.where(),[g.state().desc(r) for r in range(2,256) if g.state().mp[r]==14 and g.state().t[r]]) ; g.shot()
+
+for i in range(40):
+    a=g.ask("load 102",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+for m,f,x,y,z in ((41,5,19018,8950,112),(49,5,22751,8639,48),(37,1,10808,4480,64),(37,1,18482,4331,64)):
+    try: 
+        r=g.quick(m,766,x,y,z,home=(3,14600,5950,8),why='potion'); print(f,g.state().desc(r) if r else 'none')
+    except Exception as e: print('ERR',m,x,e); g.shot('p%d'%m); g.calm(5)
+g.closeall(); g.save(103,'potions'); print([g.state().desc(r) for r in g.carried(766)],g.where()); print('ALLDONE')
+
+for m,f,x,y,z in ((41,5,19018,8950,112),(49,5,22751,8639,48),(37,1,10808,4480,64),(37,1,18482,4331,64)):
+    for ox,oy in ((40,60),(-60,60),(60,-40)):
+        try:
+            g.closeall(); g.goto(m,x+ox,y+oy,z,'potion'); time.sleep(.8); s=g.state(); R=[r for r in ref_at(s,766,x,y,rng=60) if s.f[r]==f]
+            g.take(R[0]); break
+        except Exception as e: print('ERR',m,x,e,g.where()); g.shot('p%d'%m); g.calm(5)
+g.goto(3,14600,5950,8,''); g.closeall(); g.save(103,'potions'); print([g.state().desc(r) for r in g.carried(766)]); print('ALLDONE')
+
+g.closeall(); g.goto(3,14600,5950,8,''); s=g.state(); 
+for r in g.carried((841,817,397,454,398)):
+    try: g.drop(r)
+    except Exception as e: print('ERR',s.desc(r),e)
+g.closeall(); g.key('z'); time.sleep(1); g.shot(); g.closeall(); g.save(103,'unloaded'); s=g.state(); print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250]); print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 102",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.closeall(); g.goto(3,14600,5950,8,''); s=g.state(); 
+for r in g.carried((841,817,397,454,398)):
+    try: g.drop(r)
+    except Exception as e: print('ERR',s.desc(r),e)
+g.closeall(); g.key('z'); time.sleep(1); g.shot(); g.closeall(); g.save(103,'unloaded'); s=g.state(); print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250]); print('ALLDONE')
+
+for m,f,x,y,z,O in ((49,5,22751,8639,48,((-60,60),(60,-40))),(37,1,10808,4480,64,((40,60),(60,-40)))):
+    for ox,oy in O:
+        try:
+            g.closeall(); g.goto(m,x+ox,y+oy,z,'potion'); time.sleep(.8); s=g.state(); R=[r for r in ref_at(s,766,x,y,rng=60) if s.f[r]==f]
+            g.take(R[0]); break
+        except Exception as e: print('ERR',m,x,e,g.where()); g.shot('p%d'%m); g.calm(5)
+g.goto(3,14600,5950,8,''); g.closeall(); g.save(104,'potions'); print([g.state().desc(r) for r in g.carried(766)]); print('ALLDONE')
+
+g.goto(14,8959,2303,24,'sanctum'); time.sleep(4); print(g.where()); 
+if g.where()[1]>9500: g.goto(14,8959,2500,24,'sanctum'); time.sleep(1); print(g.where())
+g.goto(14,7750,2256,8,'sor-32 Malchir'); t=time.time()
+while time.time()-t<15 and not g.where()[8] or time.time()-t<2: g.click(300,190) if any(x['s'] for x in g.gumps()) else None; time.sleep(.2)
+print(g.drink(5),g.where(),g.flags().get('malchirMad')); print(g.fight(27,34,shots=1)); print('ALLDONE')
+
+a=g.find(1); g.click(*a,b=2,double=True); time.sleep(.8); g.save(105,'Malchir dead'); s=g.state(); T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==4 and s.st[r]&8]; print([s.desc(r) for r in T],s.desc(27),g.where())
+g.closeall(); p=g.find(27); g.click(*p,double=True); time.sleep(1.5); print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()]); g.shot()
+g.take(T[0]); g.closeall(); print(g.state().desc(T[0])); g.save(106,'TONGUE OF FLAME')
+
+s=g.state(); C=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6719)<9 and abs(s.y[r]-2559)<9 and s.z[r]<250][0]; B=[r for r in range(1,N) if s.t[r]==288 and s.st[r]&8 and s.x[r]==C]; print([s.desc(r) for r in B])
+for ox,oy in ((90,60),(-60,90),(100,-40)):
+    g.goto(14,6719+ox,2559+oy,8,'tem-08 the book of the Temple'); g.click(*g.find(C),double=True); time.sleep(1.2)
+    if boxrect(g,C): break
+g.shot(); b=[r for r in B if g.state().q[r]&255==25][0]; p=seen(g,b,C); g.click(*p,double=True); time.sleep(1.5); g.shot('s2'); g.shut(); g.closeall()
+print({k:v for k,v in g.flags().items() if k.startswith('need') or 'evon' in k}); g.save(107,'book of the Temple read')
+
+g.goto(3,14600,5950,8,'to sleep'); g.rest(1); g.until(5,11); s=g.state(); print(s.desc(2),s.mp[2]); g.save(108,'morning, before Devon')
+g.goto(40,13600,9900,48,'near Devon'); time.sleep(1); s=g.state(); print(s.desc(2),s.mp[2])
+print(g.talk(2,'tem-09 Devon','I need the Blackrock','The Tear of the Seas','It is a large, dark stone','Yes, I do',end=('zz',),secs=60)); s=g.state(); K=[s.desc(r) for r in g.carried(82)]; print(K,{k:v for k,v in g.flags().items() if 'evon' in k}); g.shot()
+
+g.chat(end=('May you farewell',),secs=15); g.calm(10); g.save(109,'Devons key 90')
+g.goto(40,11960,11060,48,'tem-10 Devons chest'); time.sleep(1); s=g.state(); C=[r for r in range(1,N) if s.t[r] in(673,117) and abs(s.x[r]-11871)<9 and abs(s.y[r]-11007)<9 and s.z[r]<250][0]; K=[r for r in g.carried(82) if s.q[r]==90][0]; print(s.desc(C))
+g.useon(K,C); time.sleep(1.5); g.closeall(); print(g.state().desc(C)); T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==2 and s.st[r]&8 and s.x[r]==C][0]
+for k in range(3):
+    g.click(*g.find(C),double=True); time.sleep(1.2)
+    if boxrect(g,C): break
+g.shot(); g.take(T); g.closeall(); print([g.state().desc(r) for r in g.carried(442)]); g.save(110,'TEAR OF THE SEAS: all five')
+
+g.calm(10) if g.where()[8] else (g.chat('May you farewell',end=('zz',),secs=12),g.calm(10)); g.save(109,'Devons key 90')
+g.goto(40,11960,11060,48,'tem-10 Devons chest'); time.sleep(1); s=g.state(); C=[r for r in range(1,N) if s.t[r] in(673,117) and abs(s.x[r]-11871)<9 and abs(s.y[r]-11007)<9 and s.z[r]<250][0]; K=[r for r in g.carried(82) if s.q[r]==90][0]; print(s.desc(C))
+g.useon(K,C); time.sleep(1.5); g.closeall(); print(g.state().desc(C)); T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==2 and s.st[r]&8 and s.x[r]==C][0]
+for k in range(3):
+    g.click(*g.find(C),double=True); time.sleep(1.2)
+    if boxrect(g,C): break
+g.shot(); g.take(T); g.closeall(); print([g.state().desc(r) for r in g.carried(442)]); g.save(110,'TEAR OF THE SEAS: all five')
+
+g.goto(3,14600,5950,8,'to sleep'); g.rest(2); g.save(111,'rested, five pieces')
+X,Y=14640,5900; P={g.state().f[r]:r for r in g.carried(442)}; print(P)
+for i,(dx,dy) in zip((0,1,2,3,4),((0,0),(64,0),(0,64),(-64,0),(0,-64))): g.place(P[i],X+dx,Y+dy,8,tol=24); 
+g.closeall(); g.goto(3,X+150,Y+150,8,''); g.save(112,'pieces laid'); g.shot(); s=g.state(); print([s.desc(r) for r in P.values()])
+
+g.closeall()
+X,Y=14428,5900; P={g.state().f[r]:r for r in g.carried(442)}; print(P)
+for i,(dx,dy) in zip((0,1,2,3,4),((0,0),(64,0),(0,64),(-64,0),(0,-64))): g.place(P[i],X+dx,Y+dy,8,tol=40); 
+g.closeall(); g.goto(3,X+150,Y+150,8,''); g.save(112,'pieces laid'); g.shot(); s=g.state(); print([s.desc(r) for r in P.values()])
+
+g.goto(3,14520,6060,8,'') ; p=g.find(6470); print(p); g.click(*p,double=True); t=time.time(); said=set()
+while time.time()-t<40:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    if g.where()[0]!=3 and g.where()[8]: break
+    time.sleep(.3)
+time.sleep(2); print(g.where(),[g.state().desc(r) for r in (595,3056,3285,3751,6470)]); g.save(113,'IN THE ETHER, map 43'); g.shot()
+
+g.goto(43,13750,15500,16,'before the pad'); g.goto(43,13567,15295,16,'end-01 the pad to Pyros'); time.sleep(4); print(g.where())
+if g.where()[0]==43: g.shot(); raise Stuck('no pad')
+for x,y,z in ((20223,24127,8),(20255,24127,16)):
+    try: g.goto(44,x+40,y+70,8,'potion'); time.sleep(.8); s=g.state(); R=[r for r in ref_at(s,766,x,y,rng=30) if s.f[r]==5]; g.take(R[0]); g.closeall()
+    except Exception as e: print('ERR',e); g.shot('p44'); g.calm(5)
+print(g.where(),[g.state().desc(r) for r in g.carried(766)]); g.save(114,'plane of Pyros, potions')
+g.goto(44,23950,15300,48,'end-01 Pyros'); time.sleep(3); s=g.state(); P=[r for r in range(1,N) if s.t[r]==109]; print(g.where(),[s.desc(r) for r in P]); g.shot()
+
+P=[r for r in range(1,N) if g.state().t[r]==109][0]; t=time.time(); said=set()
+while time.time()-t<60:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    if g.where()[8] and time.time()-t>1: break
+    time.sleep(.3)
+print(round(time.time()-t),g.where(),g.state().desc(P)); g.shot('s2'); T=g.carried(442,f=4)[0]
+g.useon(T,P); t=time.time()
+while time.time()-t<45:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    if g.where()[0]==43 and g.where()[8]: break
+    time.sleep(.3)
+time.sleep(1.5); g.closeall(); print(g.where(),g.state().desc(T)); g.shot(); g.save(115,'PYROS bound')
+
+for i in range(40):
+    a=g.ask("load 114",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+if g.bind(4,109,(44,23950,15300,48),'end-01 Pyros'): g.closeall(); g.save(115,'PYROS bound')
+g.shot(); print('ALLDONE')
+
+g.calm(20); print(g.where(),[g.state().desc(r) for r in g.carried((442,793))]); g.closeall(); g.save(115,'PYROS bound'); g.shot(); g.rest(2); print(g.where()); g.save(116,'rested in the Ether')
+
+g.calm(5); g.drink(1); g.goto(43,14950,19350,16,'before the pad'); g.goto(43,14770,19166,16,'end-02 the pad to Stratos'); time.sleep(4); print(g.where()); g.save(116,'plane of Stratos')
+s=g.state(); print([s.desc(r) for r in range(1,N) if s.t[r] in(385,362,377) and s.z[r]<250][:12]); g.shot()
+g.goto(46,14834,3850,176,'to Stratos'); time.sleep(3); s=g.state(); print(g.where(),[s.desc(r) for r in range(1,N) if s.t[r] in(385,362,377) and s.z[r]<250][:12]); g.shot('s2')
+
+ok=g.bind(3,385,(46,14870,3560,176),'end-02 Stratos',maxwait=40,boxwait=.6)
+if ok: g.calm(10); g.closeall(); g.save(117,'STRATOS bound')
+g.shot(); print(g.where(),'ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 116",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+ok=g.bind(3,385,(46,14850,3470,176),'end-02 Stratos',maxwait=40,boxwait=.6)
+if ok: g.calm(10); g.closeall(); g.save(117,'STRATOS bound')
+g.shot(); print(g.where(),'ALLDONE')
+
+g.goto(43,14900,14250,16,'before the pad'); g.goto(43,14764,14036,16,'end-03 the pad to Hydros'); time.sleep(4); print(g.where()); g.save(118,'plane of Hydros')
+if g.where()[0]!=45: g.shot(); raise Stuck('no pad')
+ok=g.bind(2,80,(45,7154,12760,32),'end-03 Hydros',maxwait=60,boxwait=1.5)
+if ok: g.calm(10); g.closeall(); g.save(119,'HYDROS bound')
+g.shot(); print(g.where(),'ALLDONE')
+
+g.goto(43,18850,15480,16,'before the pad'); g.goto(43,18678,15266,16,'end-04 the pad to Lithos'); time.sleep(4); print(g.where()); 
+if g.where()[0]!=47: g.shot(); raise Stuck('no pad')
+g.save(120,'plane of Lithos')
+ok=g.bind(1,433,(47,2790,14600,56),'end-04 Lithos',maxwait=60,boxwait=2)
+if ok: g.calm(10); g.closeall(); g.save(121,'LITHOS bound')
+g.shot(); print(g.where(),'ALLDONE')
+
+T=g.carried(442,f=0)[0]; g.packgump(); p=seen(g,T,256); g.click(*p,double=True); e=time.time()+3
+while time.time()<e and not any(x['kind']=='target' for x in g.gumps()): time.sleep(.05)
+g.click(*g.find(1)); t=time.time(); said=set()
+while time.time()-t<12:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    time.sleep(.2)
+print(g.where(),g.state().desc(T)); g.calm(10); g.closeall(); s=g.state(); print([s.desc(r) for r in g.carried(793)],[(s.desc(r)) for r in range(1,N) if s.t[r]==686 and s.z[r]<250])
+if s.t[T]==793: g.save(122,'five charged stones')
+
+fs=lambda:{k:v for k,v in g.flags().items() if k.endswith('stone')}
+g.goto(43,16350,16850,24,'end-05 the plates'); time.sleep(1); s=g.state(); PL={s.q[r]:r for r in range(1,N) if s.t[r]==686 and s.z[r]<250}; ST={s.f[r]:r for r in g.carried(793)}
+g.shot('s2')
+for f in (0,3,4,2,1):
+    s=g.state(); p=PL[f+1]
+    if f==1: g.save(123,'four stones set')
+    try: g.place(ST[f],s.x[p]-6,s.y[p]-6,24,tol=18)
+    except Stuck as e: print(e, g.where()); 
+    time.sleep(1); print(f,g.state().desc(ST[f]),fs())
+g.shot(); print(g.where(),'ALLDONE')
+
+t=time.time(); k=0
+while time.time()-t<25:
+    s=g.state(); w=g.where(); G=[s.desc(r) for r in range(1,N) if s.t[r] in(685,) and s.z[r]<250]
+    if k%4==0: g.log(w,G)
+    k+=1
+    if w is None or w[8] and G and time.time()-t>5: break
+    time.sleep(.5)
+g.shot('s2'); print(w,G); g.save(124,'THE BLACK GATE'); 
+
+for i in range(40):
+    a=g.ask("load 123",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+g.drink(1); s=g.state(); p=[r for r in range(1,N) if s.t[r]==686 and s.q[r]==2 and s.z[r]<250][0]; T=[r for r in g.carried(793)][0]
+g.goto(43,s.x[p]+90,s.y[p]-60,24,'end-05 the last plate'); g.drink(5); g.place(T,s.x[p]-2,s.y[p]-2,24,tol=18); g.log('last stone',fs() if 'fs' in globals() else '')
+t=time.time(); saved=0
+while time.time()-t<60:
+    w=g.where()
+    if not w: g.log('no state: the ending?'); break
+    s=g.state(); G=[r for r in range(1,N) if s.t[r]==685 and s.z[r]<250]
+    if g.flags().get('yojustchill'): g.log('IN THE GATE',w); break
+    if G and s.f[G[0]]>22 and w[8]:
+        if not saved: g.log(w,s.desc(G[0])); saved=1; g.shot('gate')
+        q=g.find(G[0]) or [80,110]; dx,dy=16177-w[1]-48,16656-w[2]-48; g.mouse(int(max(4,min(315,160+(dx-dy)/4))),int(max(4,min(195,114+(dx+dy)/8))),2); time.sleep(.12)
+    else: g.mouse(160,100,0); time.sleep(.1)
+g.mouse(160,100,0); 
+for i in range(8): g.shot('e%d'%i); time.sleep(1.5)
+print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 123",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); p=[r for r in range(1,N) if s.t[r]==686 and s.q[r]==2 and s.z[r]<250][0]; T=[r for r in g.carried(793)][0]
+g.goto(43,s.x[p]+90,s.y[p]-60,24,'end-05 the last plate'); g.drink(5); g.place(T,s.x[p]-2,s.y[p]-2,24,tol=18); g.log('last stone',fs() if 'fs' in globals() else '')
+t=time.time(); saved=0
+while time.time()-t<60:
+    w=g.where()
+    if not w: g.log('no state: the ending?'); break
+    s=g.state(); G=[r for r in range(1,N) if s.t[r]==685 and s.z[r]<250]
+    if g.flags().get('yojustchill'): g.log('IN THE GATE',w); break
+    if G and s.f[G[0]]>22 and w[8]:
+        if not saved: g.log(w,s.desc(G[0])); saved=1; g.shot('gate')
+        q=g.find(G[0]) or [80,110]; dx,dy=16177-w[1]-48,16656-w[2]-48; g.mouse(int(max(4,min(315,160+(dx-dy)/4))),int(max(4,min(195,114+(dx+dy)/8))),2); time.sleep(.12)
+    else: g.mouse(160,100,0); time.sleep(.1)
+g.mouse(160,100,0); 
+for i in range(8): g.shot('e%d'%i); time.sleep(1.5)
+print('ALLDONE')
+
+for i in range(40):
+    a=g.ask("load 33",secs=8)
+    if a and "done" in a: break
+    g.key("esc"); time.sleep(.8)
+    if i in (2,): g.shot("title")
+time.sleep(1.2)
+for k in range(3):
+    if any(x['kind']=='modal' for x in g.gumps()): print('menu closed'); g.key('esc'); time.sleep(1)
+print(a,g.where())
+
+s=g.state(); print(g.where(),[s.desc(r) for r in g.carried((395,746,232,637))])
+
+g.goto(6,7300,24990,56,'golem test: the library'); s=g.state()
+print([s.desc(r) for r in range(1,len(s.t)) if s.t[r]==395 and s.z[r]<250 and not s.st[r]&8 and abs(s.x[r]-7300)<900 and abs(s.y[r]-25100)<900])
+
+g.walkto(7420,25200,secs=5) if not g.goto(6,7560,25330,56,'golem test: the table') else 0
+print(g.where()); 
+for r in (1826,3783,6936):
+    print(r,g.find(r)); 
+    try: g.take(r)
+    except Exception as e: print('no',e)
+s=g.state(); print([s.desc(r) for r in g.carried((395,637))]); g.shot()
+
+g.closeall(); g.goto(6,7400,25290,56,'golem test: nearer'); 
+try: g.take(3783)
+except Exception as e: print('no',e)
+g.closeall(); g.goto(50,10560,760,48,'golem test: blackmoor'); s=g.state(); r=ref_at(s,(395,),x=10527,y=671); print(r,s.desc(r) if r else None)
+if r: 
+    try: g.take(r)
+    except Exception as e: print('no',e)
+s=g.state(); print([s.desc(r) for r in g.carried((395,637))])
+B=g.carried(637)[0]
+for r in list(g.carried(395)):
+    try: g.put(r,B)
+    except Exception as e: print('no',e)
+print(g.bag(B)); 
+k=g.carried(232,f=0)[0]; g.useon(k,B); print(g.calm(10)); s=g.state(); print(g.bag(B),[s.desc(r) for r in g.carried(746)]); g.save(130,'golem test: talisman')
+
+s=g.state(); R=[r for r in range(1,len(s.t)) if s.t[r]==395 and s.z[r]<250 and s.f[r] in(14,15) and not s.st[r]&8]; print([s.desc(r) for r in R])
+try: g.take(R[0])
+except Exception as e: print('no',e)
+B=g.carried(637)[0]
+for r in list(g.carried(395)):
+    try: g.put(r,B)
+    except Exception as e: print('no',e)
+print(g.bag(B)); 
+k=g.carried(232,f=0)[0]; g.useon(k,B); print(g.calm(10)); s=g.state(); print(g.bag(B),[s.desc(r) for r in g.carried(746)]); g.save(130,'golem test: talisman')
+
+g.closeall(); print(g.load(33)); B=g.carried(637)[0]
+def fetch(m,x,y,z,fr,ix,iy):
+    g.goto(m,x,y,z,'golem test: reagent'); s=g.state()
+    R=[r for r in range(1,len(s.t)) if s.t[r]==395 and s.z[r]<250 and s.f[r] in fr and not s.st[r]&8 and abs(s.x[r]-ix)<40 and abs(s.y[r]-iy)<40]
+    g.take(R[0]); g.put(R[0],B); g.closeall()
+g.put(g.carried(395)[0],B); g.closeall()
+fetch(50,10560,760,48,(14,15),10527,671)
+fetch(6,7560,25330,56,(9,),7452,25446)
+fetch(6,7400,25290,56,(8,),7327,25407)
+fetch(6,7560,25330,56,(3,),7420,25468)
+print(g.bag(B),[s.desc(r) for s in [g.state()] for r in g.carried(395)])
+if len(g.bag(B))==5:
+    k=g.carried(232,f=0)[0]; g.useon(k,B); print(g.calm(10)); s=g.state(); print(g.bag(B)); g.save(130,'golem test: talisman')
+
+r=g.carried(746)[0]; g.take(r); g.closeall()
+g.goto(54,14330,11600,8,'golem test: the door, lock 102'); time.sleep(1); s=g.state(); print(g.where())
+print([s.desc(r) for r in range(1,len(s.t)) if s.t[r]==68 and s.z[r]<250 and abs(s.x[r]-14207)<50],[ (r,s.desc(r),g.find(r)) for r in range(1,len(s.t)) if s.t[r] in(3,4,9,470) and s.z[r]<250 and abs(s.x[r]-14207)<900 and abs(s.y[r]-11580)<900])
+g.shot('gol1')
+
+g.closeall(); B=g.carried(637)[0]
+try:
+    packgump(g); g.use(B); time.sleep(1); r=g.carried(746)[0]; print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(r)); g.shot('gol0'); g.put(r,256)
+except Exception as e: print('no',e)
+g.closeall()
+g.goto(54,14330,11600,8,'golem test: the door, lock 102'); time.sleep(1); s=g.state(); print(g.where())
+print([s.desc(r) for r in range(1,len(s.t)) if s.t[r]==68 and s.z[r]<250 and abs(s.x[r]-14207)<50],[ (s.desc(r),g.find(r)) for r in range(1,len(s.t)) if s.t[r] in(3,4,9,470) and s.z[r]<250 and abs(s.x[r]-14207)<900 and abs(s.y[r]-11580)<900])
+g.shot('gol1')
+
+r=g.carried(746)[0]; s=g.state(); t=next(i for i in range(1,len(s.t)) if s.t[i]==9 and s.x[i]==14591 and s.y[i]==11647); D=[i for i in range(1,len(s.t)) if s.t[i]==68 and s.x[i]==14207]
+print(s.mp[1] if hasattr(s,'mp') else '')
+g.useon(r,t); print(g.calm(12)); s=g.state(); print([s.desc(i) for i in range(1,256) if s.t[i]==214 and s.z[i]<250]); g.shot('gol2')
+print(g.say('Open')); time.sleep(.8); p=g.find(D[0]); print(p); g.click(*p); time.sleep(6); s=g.state(); print([s.desc(i) for i in D]); g.shot('gol3')
+
+s=g.state(); D=[i for i in range(1,len(s.t)) if s.t[i]==68 and s.x[i] in range(14150,14300) and s.z[i]<250]
+print(s.desc(62),[s.desc(i) for i in D]); 
+for k in range(3):
+    g.use(62); time.sleep(1.5)
+    try: g.say('Open',secs=5); break
+    except Exception as e: print('no',e)
+time.sleep(.8); p=g.find(D[0]); print(p); g.click(*p); time.sleep(6); s=g.state(); print([s.desc(i) for i in D],s.desc(62)); g.shot('gol3')
+
+time.sleep(4); s=g.state(); D=[i for i in range(1,len(s.t)) if s.t[i] in (68,) and abs(s.x[i]-14207)<140 and s.z[i]<250]
+print(s.desc(62),[s.desc(i) for i in D]); g.shot('gol4')
+
+print(g.walkto(14470,11600,secs=4)); s=g.state(); D=[i for i in range(1,len(s.t)) if s.t[i] in (68,) and abs(s.x[i]-14207)<140 and s.z[i]<250]
+print(g.where(),s.desc(62),g.find(62))
+for k in range(4):
+    g.use(62); time.sleep(1.2)
+    try: g.say('Open',secs=5); break
+    except Exception as e: print('no',e)
+time.sleep(.5); g.shot('gol5'); p=g.find(D[1]); print(p,g.gumps()); g.click(*p)
+for i in range(14):
+    time.sleep(1); s=g.state(); print(s.desc(62)[10:40],[s.desc(j)[6:40] for j in D])
+g.shot('gol6'); print(g.calm(1))
+
+s=g.state(); print([s.desc(i) for i in (7132,7133,62)]); g.shot('gol6'); print(g.gumps())
+
+g.key('esc'); time.sleep(.5); g.save(131,'golem opened lock 102'); g.goto(54,12800,7650,16,'golem test: the platforms'); time.sleep(1)
+def things():
+    s=g.state(); return [(s.desc(i),g.find(i)) for i in range(1,len(s.t)) if s.z[i]<250 and s.t[i] in(549,672,82,116) and s.x[i]<14000 and s.x[i]>12000 and 6900<s.y[i]<7900 and not s.st[i]&8]
+print(g.where()); [print(t) for t in things()]; g.shot('pla1')
+
+print(g.walkto(12740,7400,secs=5),g.where())
+for i in range(8):
+    time.sleep(1); s=g.state(); print(g.where()[:4],s.desc(2054),s.desc(5680))
+g.shot('pla2')
+
+print(g.walkto(12540,7530,secs=5),g.where()[:4])
+try: g.take(4408)
+except Exception as e: print('no',e)
+print([g.state().desc(r) for r in g.carried(82)]); g.shot('pla3')
