@@ -29,6 +29,8 @@ add_library(u8edit_core STATIC
 	src/data/disasm.cpp
 	src/data/disasm.h
 	src/data/film.cpp
+	src/data/globfit.cpp
+	src/data/globfit.h
 	src/data/film.h
 	src/data/flex.cpp
 	src/data/flex.h

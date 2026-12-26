@@ -343,7 +343,17 @@ MainWindow::MainWindow()
 		globPicker_->setPainting(view_->painting());
 	});
 	connect(globPicker_, &GlobPicker::paintChanged, this, [this] {
+		if (globPicker_->paintFits() != view_->fitting())
+			view_->setFitting(globPicker_->paintFits());
 		view_->setPaint(globPicker_->globs(), globPicker_->paintHeight(), globPicker_->paintReplaces());
+	});
+	view_->setFit(&fit_);
+	globPicker_->setFit(&fit_);
+	connect(view_, &MapView::fitsRequested, this, [this](int square) {
+		globPicker_->showFits(view_->mapNumber(), square);
+		globWindow_->show();
+		globWindow_->raise();
+		globWindow_->activateWindow();
 	});
 	connect(view_, &MapView::paintHeightChanged, globPicker_, &GlobPicker::setPaintHeight);
 	connect(view_, &MapView::paintPicked, this, [this](int glob, int height) {
@@ -361,6 +371,9 @@ MainWindow::MainWindow()
 		const int map = view_->mapNumber();
 		MapItem it = world_->map(map).items[egg];
 		it.quality = uint16_t(glob);
+		// One of those listed for this egg's square: at the height it fits at.
+		if (const int height = globPicker_->fitHeight(glob); height >= 0 && globPicker_->fitsAreFor(map, World::squareOf(it.x, it.y)))
+			it.z = uint8_t(height);
 		// What the egg had put down goes, and with it a selection of one of those items.
 		if (view_->selected() != egg)
 			goToItem(map, egg, true);
@@ -1565,6 +1578,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	search_->setWorld(world_.get());
 	check_->setWorld(world_.get());
 	changes_->setWorld(world_.get());
+	fit_.learn(*world_);
 	globPicker_->setWorld(world_.get());
 	paintMap_ = -1;
 	globEditor_->setWorld(world_.get());

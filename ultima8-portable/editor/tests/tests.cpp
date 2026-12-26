@@ -77,6 +77,7 @@
 #include <QListWidget>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QListView>
 #include <QPushButton>
 #include <QPainter>
 #include <QSignalSpy>
@@ -199,6 +200,7 @@ private slots:
 	void globViews();
 	void globEditor();
 	void globPaint();
+	void globFit();
 	void savedMap();
 	void npcToAnotherMap();
 	void unfinishedScene();
@@ -3428,6 +3430,203 @@ void Tests::globPaint()
 			same += last.value({it.x >> 9, it.y >> 9}) == qMakePair(int(it.quality), int(it.z));
 	QCOMPARE(same, last.size());
 	QCOMPARE(again.globEggsBySquare(3).size(), before.size());
+}
+
+// What goes beside what, learnt from the maps: how well it answers for squares of the game's own; the brush that
+// fits the neighbours; the suggestions under the pointer and as pictures; an egg given one, with its height.
+// U8_FIT_SHOT=<file.png> saves pictures of them.
+void Tests::globFit()
+{
+	MainWindow window;
+	window.resize(1500, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	MapView *view = window.mapView();
+	GlobPicker *picker = window.globPicker();
+	QUndoStack *undo = window.editor()->undo();
+	const QString shot = qEnvironmentVariable("U8_FIT_SHOT");
+	auto save = [&](QWidget *of, const QString &what) {
+		if (!shot.isEmpty())
+			of->grab().save(QString(shot).replace(QStringLiteral(".png"), what + QStringLiteral(".png")));
+	};
+
+	// Each square of map 4 with four neighbours, asked for: it was learnt from too, so it has to be among the
+	// answers, at its height; and mostly near the top.
+	GlobFit fit;
+	QElapsedTimer timer;
+	timer.start();
+	fit.learn(w);
+	qInfo("learnt in %d ms", int(timer.elapsed()));
+	const auto town = GlobFit::placed(w, 4);
+	int asked = 0, near = 0;
+	for (auto i = town.cbegin(); i != town.cend(); ++i)
+	{
+		const GlobFit::Sides sides = GlobFit::around(town, i.key());
+		if (GlobFit::count(sides) < 4 || w.globRecord(i->glob).size() <= 2)
+			continue;
+		const auto all = fit.fits(sides);
+		int at = -1;
+		for (int n = 0; n < all.size() && at < 0; n++)
+			if (all[n].glob == i->glob && all[n].height == i->height)
+				at = n;
+		QVERIFY(at >= 0);
+		QCOMPARE(all[at].sides, 4);
+		asked++;
+		near += at < 5;
+	}
+	QVERIFY(asked > 300);
+	QVERIFY2(near > asked * 9 / 10, qPrintable(QStringLiteral("%1 of %2").arg(near).arg(asked)));
+	QVERIFY(fit.fits(GlobFit::Sides()).isEmpty());
+	QCOMPARE(fit.pick(GlobFit::Sides()).glob, -1);
+
+	// An empty map, begun with a glob of grass and filled by the brush: what lies side by side does in the
+	// game's maps too, nearly everywhere.
+	const int map = w.freeMaps().first();
+	QVERIFY(window.newMap(map, "Fitted"));
+	int grass = -1;
+	QHash<int, int> count;
+	for (const auto &p : GlobFit::placed(w, 3))
+		if (++count[p.glob] > count.value(grass) && !w.globItems(p.glob, MapItem()).isEmpty()
+			&& w.usecode().className(w.globItems(p.glob, MapItem()).first().shape).contains(QStringLiteral("GRASS"), Qt::CaseInsensitive))
+			grass = p.glob;
+	if (grass < 0)
+		grass = 1;
+	picker->window()->show();
+	picker->choose({grass});
+	picker->setPaintFits(true);
+	picker->setPaintHeight(48);
+	emit picker->paintRequested(true);
+	QVERIFY(view->painting() && view->fitting());
+	view->setZoom(0.35);
+	const int height = 48;
+	view->centerOn(MapRender::toScreen(20.5 * 512, 20.5 * 512, height));
+	auto point = [&](double x, double y) {
+		const QPointF s = MapRender::toScreen((x + 0.5) * 512, (y + 0.5) * 512, height) - view->center();
+		return (s * view->zoom() + QPointF(view->width() / 2.0, view->height() / 2.0)).toPoint();
+	};
+	auto move = [&](QPoint at, Qt::KeyboardModifiers m, Qt::MouseButtons b) {
+		QMouseEvent e(QEvent::MouseMove, QPointF(at), QPointF(view->mapToGlobal(at)), Qt::NoButton, b, m);
+		QCoreApplication::sendEvent(view, &e);
+	};
+	move(point(16, 16), Qt::NoModifier, Qt::NoButton);
+	QTest::mousePress(view, Qt::LeftButton, Qt::ShiftModifier, point(16, 16));
+	timer.start();
+	move(point(25, 25), Qt::ShiftModifier, Qt::LeftButton);
+	qInfo("100 squares fitted in %d ms", int(timer.elapsed()));
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::ShiftModifier, point(25, 25));
+	auto now = GlobFit::placed(w, map);
+	QCOMPARE(now.size(), 100);
+	QCOMPARE(now.value(World::squareOf(16 * 512, 16 * 512)).glob, grass);
+	auto joined = [&](int square) {	// how many of its neighbours it is known beside
+		const auto sides = GlobFit::around(now, square);
+		return qMakePair(fit.met(sides, now.value(square)), GlobFit::count(sides));
+	};
+	int met = 0, all = 0;
+	for (auto i = now.cbegin(); i != now.cend(); ++i)
+	{
+		met += joined(i.key()).first;
+		all += joined(i.key()).second;
+	}
+	qInfo("%d of %d sides are as in the game's maps", met, all);
+	QCOMPARE(all, 360);
+	// Chance decides, but of 18 fillings 14 met everywhere and the worst at 344.
+	QVERIFY(met > all * 85 / 100);
+	QCoreApplication::processEvents();
+	save(&window, QStringLiteral(".brush"));
+
+	// ] and [ go through the suggestions in the square under the pointer; a click paints the one shown.
+	move(point(20, 20), Qt::NoModifier, Qt::NoButton);
+	const int square = World::squareOf(20 * 512, 20 * 512);
+	const auto offers = fit.fits(GlobFit::around(now, square));
+	QVERIFY(offers.size() >= 3);
+	QTest::keyClick(view, Qt::Key_BracketRight);
+	const MapItem one = view->placement().value(0);
+	QVERIFY(one.quality != now.value(square).glob || one.z != now.value(square).height);
+	QTest::keyClick(view, Qt::Key_BracketRight);
+	const MapItem two = view->placement().value(0);
+	QVERIFY(one.quality != two.quality || one.z != two.z);
+	QTest::keyClick(view, Qt::Key_BracketLeft);
+	QCOMPARE(view->placement().value(0).quality, one.quality);
+	const int steps = undo->index();
+	QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point(20, 20));
+	QCOMPARE(undo->index(), steps + 1);
+	QCOMPARE(GlobFit::placed(w, map).value(square).glob, int(one.quality));
+	QCOMPARE(GlobFit::placed(w, map).value(square).height, int(one.z));
+
+	// Of several chosen, the brush keeps to those.
+	const auto another = std::find_if(offers.begin(), offers.end(), [&](const auto &c) { return c.glob != grass; });
+	QVERIFY(another != offers.end());
+	picker->choose({grass, another->glob});
+	move(point(16, 27), Qt::NoModifier, Qt::NoButton);
+	QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, point(16, 27));
+	move(point(25, 27), Qt::NoModifier, Qt::LeftButton);
+	QCOMPARE(view->stroke().size(), 10);
+	for (const MapItem &egg : view->stroke())
+		QVERIFY(egg.quality == grass || egg.quality == another->glob);
+	QTest::keyClick(view, Qt::Key_Escape);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point(25, 27));
+
+	// A whole map at once stays quick enough to drag.
+	picker->choose({grass});
+	const qreal zoom = view->zoom();
+	const QPointF center = view->center();
+	view->setZoom(1.0 / 16);
+	view->centerOn(MapRender::toScreen(32 * 512, 32 * 512, height));
+	QTest::mousePress(view, Qt::LeftButton, Qt::ShiftModifier, point(0, 0));
+	timer.start();
+	move(point(63, 63), Qt::ShiftModifier, Qt::LeftButton);
+	const int filled = int(timer.elapsed());
+	timer.start();
+	move(point(62, 63), Qt::ShiftModifier, Qt::LeftButton);
+	qInfo("4096 squares fitted in %d ms, the next move %d ms", filled, int(timer.elapsed()));
+	QCOMPARE(view->stroke().size(), 4032);
+	QTest::keyClick(view, Qt::Key_Escape);
+	QTest::mouseRelease(view, Qt::LeftButton, Qt::ShiftModifier, point(62, 63));
+	view->setZoom(zoom);
+	view->centerOn(center);
+
+	// F lists them as pictures, the best first; choosing one sets its height.
+	move(point(21, 21), Qt::NoModifier, Qt::NoButton);
+	now = GlobFit::placed(w, map);
+	QTest::keyClick(view, Qt::Key_F);
+	const auto listed = fit.fits(GlobFit::around(now, World::squareOf(21 * 512, 21 * 512)));
+	QVERIFY(picker->model()->rowCount() > 0 && picker->model()->rowCount() <= listed.size());
+	QCOMPARE(picker->model()->globAt(0), listed[0].glob);
+	QCOMPARE(picker->fitHeight(listed[0].glob), listed[0].height);
+	picker->setPaintHeight(200);
+	auto *list = picker->findChild<QListView *>();
+	QVERIFY(list);
+	QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualRect(picker->model()->index(0, 0)).center());
+	QCOMPARE(picker->globs(), QVector<int>{listed[0].glob});
+	QCOMPARE(picker->paintHeight(), listed[0].height);
+	QTest::qWait(100);
+	save(picker, QStringLiteral(".list"));
+	view->stopPlacing();
+
+	// The selected egg's square is listed when an egg is selected, and what it is given comes at its height.
+	QVERIFY(window.openMap(4));
+	int egg = -1;
+	const auto eggs = w.globEggsBySquare(4);
+	for (auto i = eggs.cbegin(); i != eggs.cend() && egg < 0; ++i)
+	{
+		const auto fits = fit.fits(GlobFit::around(town, i.key()));
+		if (fits.size() > 1 && fits[0].glob != town.value(i.key()).glob)
+			egg = i.value().first();
+	}
+	QVERIFY(egg >= 0);
+	view->select(egg);
+	picker->window()->show();
+	QTest::qWait(400);
+	const MapItem was = w.map(4).items[egg];
+	const auto fits = fit.fits(GlobFit::around(town, World::squareOf(was.x, was.y)));
+	QCOMPARE(picker->model()->globAt(0), fits[0].glob);
+	emit picker->useRequested(fits[0].glob);
+	QCOMPARE(int(w.map(4).items[egg].quality), fits[0].glob);
+	QCOMPARE(int(w.map(4).items[egg].z), fits[0].height);
+	undo->undo();
+	QVERIFY(w.map(4).items[egg].sameRecord(was));
 }
 
 // The Glob Editor tab: a new glob filled by mouse, its items moved, copied, changed and deleted,

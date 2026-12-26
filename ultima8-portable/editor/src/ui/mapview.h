@@ -12,6 +12,7 @@
 #include <QWidget>
 
 #include "data/clip.h"
+#include "data/globfit.h"
 #include "ui/maprender.h"
 
 // What a running game shows on the map: where the Avatar and the screen are, and the items that are not
@@ -63,6 +64,13 @@ public:
 	void startPainting(int eggShape, const QVector<int> &globs, int height, bool replace);
 	// The same while painting: other globs (none: as they were), another height or rule.
 	void setPaint(const QVector<int> &globs, int height, bool replace);
+	// What goes beside what, for fitting and for the suggestions: ] and [ show one after the other in the
+	// square under the pointer, to paint with a click, and F asks for all of them.
+	void setFit(const GlobFit *fit) { fit_ = fit; }
+	// Fitting: each square gets a glob, and its height, that goes with those around it; of the brush's when
+	// it has several, else of any. Where nothing is known to fit, it gets the brush's as without.
+	void setFitting(bool on);
+	bool fitting() const { return fitting_; }
 	bool painting() const { return painting_; }
 	int paintHeight() const { return paintHeight_; }
 	// The height most glob eggs in view are at, or -1 when there is none.
@@ -130,6 +138,7 @@ signals:
 	void paintRequested(const QVector<MapItem> &eggs);
 	void paintPicked(int glob, int height);
 	void paintHeightChanged(int height);
+	void fitsRequested(int square);
 	void actionRequested(int action);
 	// Play the game with the Avatar here.
 	void playRequested(int x, int y, int z);
@@ -161,7 +170,12 @@ private:
 	bool squareAt(QPointF widget, QPoint &square) const;
 	void updatePaint(QPointF widget, bool rectangle);
 	void addToStroke(QPoint square);
-	MapItem paintEgg(QPoint square, int glob) const;
+	MapItem paintEgg(QPoint square, GlobFit::Placed what) const;
+	GlobFit::Sides sidesNow(int square) const;
+	GlobFit::Choice fitFor(int square) const;
+	void mendRectangle();
+	void hoverSquare(int square);
+	void nextOffer(int step);
 	void pickPaint(QPointF widget);
 	void drawPaint(QPainter &p) const;
 	void remakeOverview();
@@ -219,7 +233,14 @@ private:
 	bool paintReplace_ = true;
 	bool stroking_ = false;
 	QPoint strokeFrom_, strokeLast_;
-	QHash<int, int> strokeGlobs_;	// what each square got by chance, kept while the rectangle changes
+	QHash<int, GlobFit::Placed> strokeGlobs_;	// what each square got by chance, kept while the rectangle changes
 	QMap<int, QPoint> stroke_;	// by World::squareOf
-	QHash<int, int> filled_;	// the squares that have a glob egg, and its height
+	QHash<int, GlobFit::Placed> filled_;	// the squares that have a glob egg
+	const GlobFit *fit_ = nullptr;
+	bool fitting_ = false;
+	QSet<int> coming_;		// the rectangle's squares: what those without a glob yet had is no guide
+	int hoverSquare_ = -1;
+	GlobFit::Choice hover_;		// what fits it, or was asked for with ] and [
+	QVector<GlobFit::Choice> offers_;
+	int offer_ = -1;
 };

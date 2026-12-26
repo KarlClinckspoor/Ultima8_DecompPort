@@ -224,6 +224,9 @@ when they differ from the original ones.
     Paint on the Map there puts them down by dragging, one to a 512-unit square, in place of what the square
     had or only where it is empty; Shift+drag fills a rectangle, several chosen globs are mixed by chance, and
     Ctrl+click takes the glob and height from the map. A stroke is one step to undo.
+    What the game's maps have side by side is learnt when the game is loaded: Fit the Neighbours lets the
+    brush choose what goes with the squares around, ] and [ step through suggestions for the square under the
+    pointer, and F, or "What fits the square" with a glob egg selected, lists them as pictures.
   - Collision (C) draws every item as the box the game collides with (its TYPEFLAG.DAT size):
     solid items orange, the rest faint blue, what can be stood on with a green top.
   - X-ray (X) fades what is at or above a height in a circle around the pointer (the toolbar sets

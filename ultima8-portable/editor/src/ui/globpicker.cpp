@@ -29,11 +29,35 @@ void GlobModel::setWorld(const World *world)
 	endResetModel();
 }
 
+void GlobModel::setFits(const QVector<GlobFit::Choice> &fits, int sides)
+{
+	// A glob that fits at two heights is listed once, at the better.
+	fits_.clear();
+	QSet<int> seen;
+	for (const auto &c : fits)
+		if (!seen.contains(c.glob))
+		{
+			seen << c.glob;
+			fits_ << c;
+		}
+	sides_ = sides;
+}
+
+const GlobFit::Choice *GlobModel::fitOf(int glob) const
+{
+	if (shown_ == Fits)
+		for (const auto &c : fits_)
+			if (c.glob == glob)
+				return &c;
+	return nullptr;
+}
+
 void GlobModel::fill(const QString &text, Order order)
 {
 	beginResetModel();
 	globs_.clear();
 	uses_.clear();
+	shown_ = order;
 	if (world_)
 	{
 		uses_ = world_->globUses();
@@ -57,7 +81,15 @@ void GlobModel::fill(const QString &text, Order order)
 			globs_ << g;
 			sizes[g] = int(items.size());
 		}
-		if (order != ByNumber)
+		if (order == Fits)
+		{
+			const QSet<int> match(globs_.begin(), globs_.end());
+			globs_.clear();
+			for (const auto &c : fits_)
+				if (match.contains(c.glob))
+					globs_ << c.glob;
+		}
+		else if (order != ByNumber)
 		{
 			const QHash<int, int> &by = order == MostUsed ? uses_ : sizes;
 			std::stable_sort(globs_.begin(), globs_.end(), [&](int a, int b) { return by.value(a) > by.value(b); });
@@ -79,6 +111,8 @@ QVariant GlobModel::data(const QModelIndex &index, int role) const
 	switch (role)
 	{
 	case Qt::DisplayRole:
+		if (const auto *c = fitOf(glob))
+			return tr("%1\nfits %2 of %3").arg(glob).arg(c->sides).arg(sides_);
 		return tr("%1\nused %2×").arg(glob).arg(uses(glob));
 	case Qt::ToolTipRole:
 		return tr("Glob %1: %n item(s), put down by %2 eggs", nullptr, int(world_->globItems(glob, MapItem()).size()))
@@ -106,6 +140,9 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	order_->addItem(tr("By number"), GlobModel::ByNumber);
 	order_->addItem(tr("Most used first"), GlobModel::MostUsed);
 	order_->addItem(tr("Most items first"), GlobModel::MostItems);
+	order_->addItem(tr("What fits the square"), GlobModel::Fits);
+	order_->setItemData(order_->count() - 1, tr("What the maps have beside the globs around a square: the selected glob "
+		"egg's, or the one F was pressed over while painting. The likeliest first"), Qt::ToolTipRole);
 	list_ = new QListView;
 	list_->setModel(model_);
 	list_->setViewMode(QListView::IconMode);
@@ -132,6 +169,9 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	height_->setToolTip(tr("How high the painted glob eggs are; the wheel over the map changes it too"));
 	keep_ = new QCheckBox(tr("Only empty squares"));
 	keep_->setToolTip(tr("Leave squares that have a glob as they are. Otherwise painting gives them the new one."));
+	match_ = new QCheckBox(tr("Fit the neighbours"));
+	match_->setToolTip(tr("Each square gets a glob, and the height, that the maps have beside those around it: one of the "
+		"chosen globs when there are several, else any. The first square, with nothing around it, gets the chosen one."));
 	use_ = new QPushButton(tr("Give to the Selected Egg"));
 	use_->setToolTip(tr("The glob egg selected on the map puts this glob down instead of its own"));
 	edit_ = new QPushButton(tr("Edit..."));
@@ -162,12 +202,20 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 		for (const QModelIndex &i : list_->selectionModel()->selectedIndexes())
 			chosen_ << model_->globAt(i.row());
 		std::sort(chosen_.begin(), chosen_.end());
+		if (const int height = chosen_.isEmpty() ? -1 : fitHeight(chosen_.contains(glob_) ? glob_ : chosen_.first()); height >= 0)
+			height_->setValue(height);
 		updateInfo();
 		emit paintChanged();
 	});
+	connect(match_, &QCheckBox::toggled, this, &GlobPicker::paintChanged);
 	connect(paint_, &QPushButton::clicked, this, &GlobPicker::paintRequested);
 	connect(height_, &QSpinBox::valueChanged, this, &GlobPicker::paintChanged);
 	connect(keep_, &QCheckBox::toggled, this, &GlobPicker::paintChanged);
+	// Also one that was chosen already, at another height.
+	connect(list_, &QListView::clicked, this, [this](const QModelIndex &i) {
+		if (const int height = fitHeight(model_->globAt(i.row())); height >= 0)
+			height_->setValue(height);
+	});
 	connect(list_, &QListView::doubleClicked, this, [this](const QModelIndex &i) {
 		if (model_->globAt(i.row()) >= 0)
 			emit placeRequested(model_->globAt(i.row()));
@@ -196,6 +244,7 @@ GlobPicker::GlobPicker(QWidget *parent) : QWidget(parent)
 	painting->addWidget(new QLabel(tr("Height")));
 	painting->addWidget(height_);
 	painting->addWidget(keep_);
+	painting->addWidget(match_);
 	painting->addStretch(1);
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(top);
@@ -211,6 +260,7 @@ void GlobPicker::setWorld(const World *world)
 	world_ = world;
 	glob_ = egg_ = eggMap_ = -1;
 	chosen_.clear();
+	fitMap_ = fitSquare_ = -1;
 	model_->setWorld(world);
 	if (world_ && isVisible())
 		refill();
@@ -223,8 +273,17 @@ void GlobPicker::refill()
 	const int keep = glob_;
 	const QVector<int> before = chosen_;
 	filling_ = true;
-	model_->fill(filter_->text(), GlobModel::Order(order_->currentData().toInt()));
-	count_->setText(tr("%n glob(s)", nullptr, model_->rowCount()));
+	const auto order = GlobModel::Order(order_->currentData().toInt());
+	const bool asked = order == GlobModel::Fits && world_ && fit_ && fitSquare_ >= 0;
+	if (order == GlobModel::Fits)
+	{
+		const GlobFit::Sides sides = asked ? GlobFit::around(GlobFit::placed(*world_, fitMap_), fitSquare_) : GlobFit::Sides();
+		model_->setFits(asked ? fit_->fits(sides) : QVector<GlobFit::Choice>(), GlobFit::count(sides));
+	}
+	model_->fill(filter_->text(), order);
+	count_->setText(order == GlobModel::Fits && !asked ? tr("Select a glob egg, or press F over a square while painting")
+		: asked ? tr("%n glob(s) for square %1, %2", nullptr, model_->rowCount()).arg(fitSquare_ & 63).arg(fitSquare_ >> 6)
+		: tr("%n glob(s)", nullptr, model_->rowCount()));
 	const int row = model_->rowOf(keep);
 	glob_ = row >= 0 ? keep : -1;
 	if (row >= 0)
@@ -255,6 +314,26 @@ void GlobPicker::choose(const QVector<int> &globs)
 	emit paintChanged();
 }
 
+bool GlobPicker::paintFits() const { return match_->isChecked(); }
+void GlobPicker::setPaintFits(bool on) { match_->setChecked(on); }
+
+void GlobPicker::showFits(int map, int square)
+{
+	fitMap_ = map;
+	fitSquare_ = square;
+	filter_->clear();
+	const QSignalBlocker block(order_);
+	order_->setCurrentIndex(order_->findData(GlobModel::Fits));
+	refill();
+	list_->scrollToTop();
+}
+
+int GlobPicker::fitHeight(int glob) const
+{
+	const GlobFit::Choice *c = model_->fitOf(glob);
+	return c ? c->height : -1;
+}
+
 int GlobPicker::paintHeight() const { return height_->value(); }
 void GlobPicker::setPaintHeight(int height) { height_->setValue(height); }
 bool GlobPicker::paintReplaces() const { return !keep_->isChecked(); }
@@ -281,6 +360,16 @@ void GlobPicker::setEgg(int map, int egg)
 {
 	eggMap_ = map;
 	egg_ = egg;
+	if (world_ && egg >= 0)
+	{
+		const MapItem &it = world_->map(map).items[egg];
+		const int square = World::squareOf(it.x, it.y);
+		const bool other = map != fitMap_ || square != fitSquare_;
+		fitMap_ = map;
+		fitSquare_ = square;
+		if (other && order_->currentData().toInt() == GlobModel::Fits)
+			changed();
+	}
 	updateInfo();
 }
 
@@ -313,7 +402,7 @@ void GlobPicker::updateInfo()
 		text += (text.isEmpty() ? QString() : QStringLiteral(" ")) + tr("A glob egg is selected on map %1.").arg(eggMap_);
 	info_->setText(text);
 	place_->setEnabled(world_ && glob_ > 0);
-	paint_->setEnabled(world_ && !chosen_.isEmpty());
+	paint_->setEnabled(world_ && (!chosen_.isEmpty() || paint_->isChecked()));
 	edit_->setEnabled(world_ && glob_ > 0);
 	use_->setEnabled(world_ && glob_ > 0 && egg_ >= 0);
 }

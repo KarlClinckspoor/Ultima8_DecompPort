@@ -7,6 +7,8 @@
 #include <QPixmap>
 #include <QWidget>
 
+#include "data/globfit.h"
+
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -22,13 +24,16 @@ class GlobModel : public QAbstractListModel
 	Q_OBJECT
 
 public:
-	enum Order { ByNumber, MostUsed, MostItems };
+	enum Order { ByNumber, MostUsed, MostItems, Fits };
 
 	explicit GlobModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
 	void setWorld(const World *world);
 	// Lists the globs that hold items and match text: a glob's number, shape:N for those holding
 	// that shape, or part of the name of a shape they hold.
 	void fill(const QString &text, Order order);
+	// What Fits lists, the best first, of so many sides.
+	void setFits(const QVector<GlobFit::Choice> &fits, int sides);
+	const GlobFit::Choice *fitOf(int glob) const;
 	// The shapes' pictures changed.
 	void forgetPictures() { icons_.clear(); }
 	int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -41,6 +46,9 @@ private:
 	const World *world_ = nullptr;
 	QVector<int> globs_;
 	QHash<int, int> uses_;
+	QVector<GlobFit::Choice> fits_;
+	int sides_ = 0;
+	Order shown_ = ByNumber;
 	mutable QHash<QByteArray, QPixmap> icons_;	// by what the glob holds
 };
 
@@ -61,6 +69,15 @@ public:
 	void setPaintHeight(int height);
 	bool paintReplaces() const;
 	void setPaintReplaces(bool on);
+	bool paintFits() const;
+	void setPaintFits(bool on);
+	void setFit(const GlobFit *fit) { fit_ = fit; }
+	// Lists what fits a square of a map (World::squareOf), by what is around it now. The square of the
+	// selected egg is meant until another is asked for.
+	void showFits(int map, int square);
+	// The height at which the glob would fit there; -1 when that is not what is listed.
+	int fitHeight(int glob) const;
+	bool fitsAreFor(int map, int square) const { return map == fitMap_ && square == fitSquare_; }
 	// Painting began or ended on the map.
 	void setPainting(bool on);
 	// The glob egg that Use would change, or -1.
@@ -98,6 +115,9 @@ private:
 	QPushButton *paint_;
 	QSpinBox *height_;
 	QCheckBox *keep_;
+	QCheckBox *match_;
+	const GlobFit *fit_ = nullptr;
+	int fitMap_ = -1, fitSquare_ = -1;
 	QPushButton *use_;
 	QPushButton *edit_;
 	QTimer *later_;

@@ -25,6 +25,8 @@ static const int PickRadius = 10;
 static const int MaxPickList = 40;
 // A stroke over more squares than this shows the rest of them as outlines only.
 static const int MaxPaintGhosts = 100;
+// How often squares of a rectangle that do not meet are chosen again, at each move of the mouse.
+static const int MaxMendTries = 3000;
 
 MapView::MapView(QWidget *parent) : QWidget(parent)
 {
@@ -428,9 +430,7 @@ void MapView::findFilled()
 	filled_.clear();
 	if (!painting_ || !render_.world())
 		return;
-	const auto there = render_.world()->globEggsBySquare(render_.mapNumber());
-	for (auto i = there.cbegin(); i != there.cend(); ++i)
-		filled_[i.key()] = render_.world()->map(render_.mapNumber()).items[i.value().first()].z;
+	filled_ = GlobFit::placed(*render_.world(), render_.mapNumber());
 }
 
 int MapView::usualGlobHeight() const
@@ -461,6 +461,7 @@ void MapView::startPainting(int eggShape, const QVector<int> &globs, int height,
 	clip_ = Clip();
 	place_ = MapItem();
 	place_.shape = uint16_t(eggShape);
+	hoverSquare(-1);
 	placeLift_ = 0;
 	hovered_ = -1;
 	findFilled();
@@ -477,6 +478,7 @@ void MapView::setPaint(const QVector<int> &globs, int height, bool replace)
 	{
 		brush_ = globs;
 		nextGlob_ = brush_[QRandomGenerator::global()->bounded(int(brush_.size()))];
+		hoverSquare(-1);
 	}
 	paintHeight_ = std::clamp(height, 0, 250);
 	paintReplace_ = replace;
@@ -485,14 +487,110 @@ void MapView::setPaint(const QVector<int> &globs, int height, bool replace)
 	update();
 }
 
-MapItem MapView::paintEgg(QPoint square, int glob) const
+void MapView::setFitting(bool on)
+{
+	fitting_ = on;
+	hoverSquare(-1);
+	if (painting_ && !stroking_)
+		updatePaint(mapFromGlobal(QCursor::pos()), false);
+	update();
+}
+
+// What is around a square with the stroke as it is.
+GlobFit::Sides MapView::sidesNow(int square) const
+{
+	GlobFit::Sides sides;
+	const auto next = GlobFit::beside(square);
+	for (int s = 0; s < 4; s++)
+		sides[s] = stroke_.contains(next[s]) ? strokeGlobs_.value(next[s])
+			: coming_.contains(next[s]) ? GlobFit::Placed() : filled_.value(next[s]);
+	return sides;
+}
+
+GlobFit::Choice MapView::fitFor(int square) const
+{
+	if (!fit_)
+		return GlobFit::Choice();
+	const GlobFit::Sides sides = sidesNow(square);
+	return fit_->pick(sides, brush_.size() > 1 ? QSet<int>(brush_.begin(), brush_.end()) : QSet<int>());
+}
+
+// A rectangle is filled row by row, and what went before can leave a square nothing that fits all around it.
+// Those that do not meet are chosen again, never for worse, until all do or it has been tried enough.
+void MapView::mendRectangle()
+{
+	if (!fit_ || !fitting_)
+		return;
+	const int first = World::squareOf(strokeFrom_.x() * 512, strokeFrom_.y() * 512);
+	QList<int> look = stroke_.keys();
+	for (int sweep = 0, tries = 0; sweep < 60 && tries < MaxMendTries && !look.isEmpty(); sweep++)
+	{
+		QSet<int> again;
+		for (int square : look)
+		{
+			const GlobFit::Sides sides = sidesNow(square);
+			const int met = fit_->met(sides, strokeGlobs_.value(square));
+			if (met == GlobFit::count(sides))
+				continue;
+			again << square;
+			// The one the stroke began with stays: it was asked for.
+			if (square == first)
+				continue;
+			tries++;
+			const GlobFit::Choice c = fitFor(square);
+			if (c.glob <= 0 || c.sides < met)
+				continue;
+			strokeGlobs_[square] = {c.glob, c.height};
+			for (int next : GlobFit::beside(square))
+				if (stroke_.contains(next))
+					again << next;
+		}
+		look = again.values();
+		std::sort(look.begin(), look.end());
+	}
+}
+
+// What is shown under the pointer stays the same while it is in the square, and is what a click paints.
+void MapView::hoverSquare(int square)
+{
+	if (square == hoverSquare_ && square >= 0)
+		return;
+	hoverSquare_ = square;
+	offers_.clear();
+	offer_ = -1;
+	hover_ = fitting_ && square >= 0 ? fitFor(square) : GlobFit::Choice();
+}
+
+void MapView::nextOffer(int step)
+{
+	if (!fit_ || stroking_ || !placeValid_ || hoverSquare_ < 0)
+		return;
+	if (offers_.isEmpty())
+		offers_ = fit_->fits(GlobFit::around(filled_, hoverSquare_));
+	if (offers_.isEmpty())
+	{
+		emit status(tr("Nothing is known to go beside what is around this square."));
+		return;
+	}
+	const GlobFit::Placed there = filled_.value(hoverSquare_);
+	const int count = int(offers_.size());
+	offer_ = offer_ < 0 ? (step > 0 ? 0 : count - 1) : (offer_ + step + count) % count;
+	// Not what the square has already.
+	if (count > 1 && offers_[offer_].glob == there.glob && offers_[offer_].height == there.height)
+		offer_ = (offer_ + step + count) % count;
+	hover_ = offers_[offer_];
+	updatePaint(pointer_, false);
+	update();
+}
+
+MapItem MapView::paintEgg(QPoint square, GlobFit::Placed what) const
 {
 	// Where the game's own eggs are: the corner of the square nearest the viewer.
 	MapItem egg = place_;
 	egg.x = uint16_t(square.x() * 512 + 511);
 	egg.y = uint16_t(square.y() * 512 + 511);
-	egg.z = uint8_t(paintHeight_);
-	egg.quality = uint16_t(glob);
+	egg.z = uint8_t(what.height);
+	egg.quality = uint16_t(what.glob);
 	return egg;
 }
 
@@ -510,8 +608,14 @@ void MapView::addToStroke(QPoint square)
 		return;
 	if (!strokeGlobs_.contains(key))
 	{
-		strokeGlobs_[key] = nextGlob_;
-		nextGlob_ = brush_[QRandomGenerator::global()->bounded(int(brush_.size()))];
+		const GlobFit::Choice c = key == hoverSquare_ ? hover_ : fitting_ ? fitFor(key) : GlobFit::Choice();
+		if (c.glob > 0)
+			strokeGlobs_[key] = {c.glob, c.height};
+		else
+		{
+			strokeGlobs_[key] = {nextGlob_, paintHeight_};
+			nextGlob_ = brush_[QRandomGenerator::global()->bounded(int(brush_.size()))];
+		}
 	}
 	stroke_[key] = square;
 }
@@ -535,12 +639,19 @@ void MapView::updatePaint(QPointF widget, bool rectangle)
 		{
 			stroke_.clear();
 			const QRect r = QRect(strokeFrom_, QSize(1, 1)).united(QRect(at, QSize(1, 1)));
+			coming_.clear();
+			for (int y = r.top(); y <= r.bottom(); y++)
+				for (int x = r.left(); x <= r.right(); x++)
+					if (const int key = World::squareOf(x * 512, y * 512); paintReplace_ || !filled_.contains(key))
+						coming_ << key;
 			for (int y = r.top(); y <= r.bottom(); y++)
 				for (int x = r.left(); x <= r.right(); x++)
 					addToStroke(QPoint(x, y));
+			mendRectangle();
 		}
 		else
 		{
+			coming_.clear();
 			// A quick drag skips squares: those on the line between are painted too.
 			const QPoint d = at - strokeLast_;
 			const int steps = std::max({std::abs(d.x()), std::abs(d.y()), 1});
@@ -551,16 +662,22 @@ void MapView::updatePaint(QPointF widget, bool rectangle)
 	}
 	if (!placeValid_)
 		return;
-	place_ = paintEgg(at, nextGlob_);
-	const int key = World::squareOf(place_.x, place_.y);
+	const int key = World::squareOf(at.x() * 512, at.y() * 512);
+	if (!stroking_)
+		hoverSquare(key);
+	const bool fits = !stroking_ && hover_.glob > 0;
+	place_ = paintEgg(at, fits ? GlobFit::Placed{hover_.glob, hover_.height} : GlobFit::Placed{nextGlob_, paintHeight_});
 	QString what = stroking_ ? tr("Paint %n square(s)", nullptr, int(stroke_.size()))
+		: fits ? (offer_ >= 0 ? tr("Suggestion %1 of %2: ").arg(offer_ + 1).arg(offers_.size()) : QString()) +
+			tr("Paint glob %1, which fits %2 of the %3 sides, in square %4, %5").arg(hover_.glob).arg(hover_.sides)
+				.arg(GlobFit::count(GlobFit::around(filled_, key))).arg(at.x()).arg(at.y())
 		: tr("Paint glob %1 in square %2, %3").arg(brush_.size() > 1 ? tr("(one of %1)").arg(brush_.size()) : QString::number(brush_.first()))
 			.arg(at.x()).arg(at.y());
-	what += tr(", height %1").arg(paintHeight_);
+	what += (stroking_ && fitting_ ? QString() : tr(", height %1").arg(fits ? hover_.height : paintHeight_));
 	if (!stroking_ && filled_.contains(key))
-		what += paintReplace_ ? tr(", in place of the glob there at height %1").arg(filled_.value(key)) : tr(": has a glob already, left as it is");
+		what += paintReplace_ ? tr(", in place of the glob there at height %1").arg(filled_.value(key).height) : tr(": has a glob already, left as it is");
 	emit status(what + (stroking_ ? tr(" (let go to paint; Shift: a rectangle; right-click or Esc: not after all)")
-		: tr(" (drag to paint, Shift: a rectangle; wheel: height, Shift: by 1; Ctrl+click: take the glob and height here; right-click or Esc: stop)")));
+		: tr(" (drag to paint, Shift: a rectangle; wheel: height, Shift: by 1; Ctrl+click: take the glob and height here; ] [: suggestions, F: all; right-click or Esc: stop)")));
 }
 
 // The glob and the height of the egg under the pointer, or of what it put down.
@@ -881,6 +998,8 @@ void MapView::mousePressEvent(QMouseEvent *e)
 			stroking_ = true;
 			stroke_.clear();
 			strokeGlobs_.clear();
+			coming_.clear();
+			hoverSquare(World::squareOf(strokeFrom_.x() * 512, strokeFrom_.y() * 512));
 			strokeLast_ = strokeFrom_;
 		}
 		updatePaint(e->position(), false);
@@ -1275,6 +1394,16 @@ void MapView::keyPressEvent(QKeyEvent *e)
 		emit actionRequested(Duplicate);
 		return;
 	}
+	if (painting_ && !ctrl)
+		switch (e->key())
+		{
+		case Qt::Key_BracketRight: nextOffer(1); return;
+		case Qt::Key_BracketLeft: nextOffer(-1); return;
+		case Qt::Key_F:
+			if (placeValid_ && !stroking_)
+				emit fitsRequested(hoverSquare_);
+			return;
+		}
 	const qreal step = 120 / zoom_;
 	switch (e->key())
 	{

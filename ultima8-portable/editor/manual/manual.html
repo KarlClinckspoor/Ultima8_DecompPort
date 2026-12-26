@@ -786,6 +786,23 @@ are not from a glob stay.</li>
 <li>Esc or a right-click drops the stroke being made; once more ends painting. The arrow keys and Ctrl+wheel
 still move and zoom the view.</li>
 </ul></li>
+<li>The editor also <b>suggests what goes beside what</b>. When the game is loaded it learns from all its maps which
+globs lie side by side, and at what heights. (With a square of the game's own hidden, its first suggestion is the
+right one two times in three, and one of the first five is six times in seven.)
+<ul>
+<li><b>]</b> and <b>[</b> while painting show the suggestions one after the other in the square under the pointer;
+a click paints the one shown, at the height it fits at.</li>
+<li><b>F</b> while painting lists them all as pictures, those that fit the most sides first. <b>What fits the
+square</b>, in the list of orders, does the same for the selected glob egg, and <b>Give to the Selected Egg</b> then sets
+its height too.</li>
+<li><b>Fit the neighbours</b> lets the brush choose: each square gets a glob that goes with those around it, by
+chance, as often as the game's maps have them. Paint one square with what you want to begin with, then drag on from it
+or Shift+drag a rectangle. With several globs chosen it keeps to those. A rectangle comes out better than a
+drag, because squares that do not meet are chosen again.</li>
+<li>It knows only what the maps had when the game was loaded. A glob of your own is suggested once it is on a
+saved map and the game has been opened again. Where nothing is known to fit on every side, what fits the most is
+used, so look over what it made.</li>
+</ul></li>
 <li><b>Edit &gt; Break Apart the Glob Egg</b>, with the egg or one of its items selected: deletes the
 egg and puts its items on the map as items of their own, where they were, to change one by one.
 One undo puts the egg back. They then stay loaded the whole time the map is, counting against the

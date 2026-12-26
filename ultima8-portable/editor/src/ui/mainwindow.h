@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "data/clip.h"
+#include "data/globfit.h"
 #include "data/importmap.h"
 #include "data/modfile.h"
 #include "data/recovery.h"
@@ -221,6 +222,7 @@ private:
 	QWidget *checkWindow_ = nullptr;
 	ItemList *itemList_;
 	QDockWidget *itemsDock_;
+	GlobFit fit_;		// learnt when the game is loaded
 	int paintMap_ = -1;	// the map last painted on
 	GlobPicker *globPicker_ = nullptr;
 	QWidget *globWindow_ = nullptr;
