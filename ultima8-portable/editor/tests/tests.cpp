@@ -6062,6 +6062,57 @@ void Tests::liveLink()
 	QTRY_COMPARE(arrived.size(), 1);
 	QVERIFY(!live->going());
 
+	// Another map stays open: following pauses, but only for now, and Play from Here goes on with it.
+	const int other = w->mapNumbers().contains(5) ? 5 : w->mapNumbers().last();
+	QAction *follow = nullptr;
+	for (QAction *a : window.findChildren<QAction *>())
+		if (a->shortcut() == QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A))
+			follow = a;
+	QVERIFY(follow && follow->isChecked());
+	game.write(frame('W', "4 100 200 8 92 192 28 156 1"));
+	QTRY_COMPARE(window.mapView()->mapNumber(), 4);
+	game.write(frame('W', "3 14303 4823 8 14295 4815 28 157 1"));	// the player walks onto another map
+	QTRY_COMPARE(window.mapView()->mapNumber(), 3);
+	window.openMap(other);
+	game.write(frame('W', "3 14335 4823 8 14327 4815 28 158 1"));
+	QTRY_VERIFY(!follow->isChecked());
+	QCOMPARE(window.mapView()->mapNumber(), other);
+	QVERIFY(QSettings().value("live/follow", true).toBool());
+	game.write(frame('W', "4 14367 4823 8 14359 4815 28 159 1"));
+	QTRY_COMPARE(live->where().map, 4);
+	QCOMPARE(window.mapView()->mapNumber(), other);
+	live->goTo(3, 14303, 4823, 8);
+	game.write(frame('A', "done goto"));
+	QTRY_COMPARE(window.mapView()->mapNumber(), 3);
+	QVERIFY(follow->isChecked());
+	// Turned off by hand, it stays off.
+	follow->trigger();
+	window.openMap(other);
+	live->goTo(3, 14303, 4823, 8);
+	game.write(frame('A', "done goto"));
+	QTRY_VERIFY(!live->going());
+	QCOMPARE(window.mapView()->mapNumber(), other);
+	follow->trigger();
+	QTRY_COMPARE(window.mapView()->mapNumber(), 3);
+
+	// A dead Avatar is nowhere: the view stays where they fell, and the state is told.
+	game.write(frame('W', "3 0 0 0 14295 4815 28 160 0 1"));
+	QTRY_VERIFY(live->where().dead);
+	QCOMPARE(live->where().x, 14303);
+	QCOMPARE(window.mapView()->live().x, 14303);
+	QVERIFY(QLineF(window.mapView()->center(), at).length() < 2);
+	live->goTo(3, 14303, 4823, 8);
+	QTest::qWait(50);
+	bool told = false;
+	for (const QLabel *l : window.findChildren<QLabel *>())
+		told |= l->text().contains("Avatar is dead");
+	QVERIFY(told);
+	QVERIFY(live->going());
+	game.write(frame('W', "3 14303 4823 8 14295 4815 28 161 1 0"));	// a saved game was read
+	QTRY_VERIFY(!live->where().dead);
+	game.write(frame('A', "done goto"));
+	QTRY_VERIFY(!live->going());
+
 	// The memory: the Avatar, an item as the map has it, and the same one moved.
 	const MapItem *fixed = nullptr;
 	for (const MapItem &i : w->map(3).items)

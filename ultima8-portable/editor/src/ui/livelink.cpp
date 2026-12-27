@@ -101,8 +101,17 @@ void LiveLink::frame(char kind, const QByteArray &data)
 		const QList<QByteArray> v = data.split(' ');
 		if (v.size() < 9)
 			return;
-		where_ = {v[0].toInt(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(),
-			v[7].toInt(), v[8].toInt() != 0};
+		const Where now = {v[0].toInt(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(),
+			v[7].toInt(), v[8].toInt() != 0, v.value(9).toInt() != 0};
+		// 0, 0, 0 is nowhere: taken off the map, by a death or between two maps. The last place stands.
+		if (now.x || now.y || now.z)
+			where_ = now;
+		else
+		{
+			where_.seconds = now.seconds;
+			where_.free = now.free;
+			where_.dead = now.dead;
+		}
 		heard_.start();
 		ask();
 		emit moved();
@@ -117,6 +126,10 @@ void LiveLink::frame(char kind, const QByteArray &data)
 	else if (kind == 'A' && data == "done goto" && going_)
 	{
 		going_ = false;
+		where_.map = target_.map;
+		where_.x = target_.x;
+		where_.y = target_.y;
+		where_.z = target_.z;
 		emit arrived();
 	}
 }

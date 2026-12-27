@@ -233,6 +233,8 @@ MainWindow::MainWindow()
 		liveMoved();
 	});
 	connect(live_, &LiveLink::arrived, this, [this] {
+		if (followPaused_)
+			follow_->setChecked(true);
 		statusBar()->showMessage(tr("The Avatar is there."), 5000);
 	});
 	connect(live_, &LiveLink::ended, this, [this] {
@@ -1448,6 +1450,8 @@ void MainWindow::buildMenus()
 	follow_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
 	connect(follow_, &QAction::toggled, this, [this] {
 		followed_ = QPoint(-1, -1);
+		followedMap_ = -1;
+		followPaused_ = false;
 		liveMoved();
 	});
 	showState_ = check(tr("Show What &Changed in the Game"), "live/state");
@@ -2564,10 +2568,20 @@ void MainWindow::liveMoved()
 	if (!world_ || !live_->playing())
 		return;
 	const QPoint at(w.x, w.y);
+	// The user opened another map than the one the view went to with the Avatar: let them look at it.
+	if (follow_->isChecked() && followedMap_ >= 0 && view_->mapNumber() != followedMap_ && view_->mapNumber() != w.map)
+	{
+		follow_->setChecked(false);
+		followPaused_ = true;
+		QSettings().setValue("live/follow", true);
+		statusBar()->showMessage(tr("The map no longer goes along with the Avatar (%1 turns that on again).")
+			.arg(follow_->shortcut().toString(QKeySequence::NativeText)), 8000);
+	}
 	if (follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton
 		&& (view_->mapNumber() != w.map || at != followed_) && openMap(w.map))
 	{
 		followed_ = at;
+		followedMap_ = w.map;
 		view_->centerOn(MapRender::toScreen(w.x, w.y, w.z));
 	}
 	LiveOverlay o;
@@ -2588,7 +2602,9 @@ void MainWindow::showLive()
 {
 	const LiveLink::Where &w = live_->where();
 	QString text;
-	if (live_->going())
+	if (live_->connected() && w.dead)
+		text = live_->going() ? tr("Game: the Avatar is dead, and goes there once a saved game is read") : tr("Game: the Avatar is dead");
+	else if (live_->going())
 		text = tr("Game: the Avatar goes there once the player has control");
 	else if (live_->playing())
 		text = tr("Game: %1, %2, %3, %4").arg(Names::mapShort(w.map)).arg(w.x).arg(w.y).arg(w.z);
@@ -2648,7 +2664,10 @@ bool MainWindow::startGame()
 	else if (!save.isEmpty())
 		QFile::copy(save, start);
 	testHome_ = home.path();
+	if (followPaused_)
+		follow_->setChecked(true);
 	followed_ = QPoint(-1, -1);
+	followedMap_ = -1;
 	QStringList args = {"--data", world_->dataDir(), "--home", home.path()};
 	const QString log = home.filePath("port.log");
 	QString error;

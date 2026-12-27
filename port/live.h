@@ -14,7 +14,8 @@ int live_start(int port, const char *data, const char *home, const char *mode);
 int live_on(void);
 int live_due(int what);         /* is it time for the next LIVE_WHERE or LIVE_STATE? */
 enum { LIVE_WHERE, LIVE_STATE };
-enum { LIVE_FIELDS = 9 };       /* map, x, y, z, the camera's x, y, z, seconds played, 1 if the player has control */
+enum { LIVE_FIELDS = 10 };      /* map, x, y, z, the camera's x, y, z, seconds played, 1 if the player has control,
+                                   1 if the Avatar is dead */
 void live_where(const int v[LIVE_FIELDS]);
 /* n is 8 bytes so that the struct is the same in the packed C++ and in C */
 typedef struct LivePart { const void *data; unsigned long long n; } LivePart;

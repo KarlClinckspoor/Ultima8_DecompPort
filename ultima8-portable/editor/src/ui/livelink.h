@@ -24,6 +24,7 @@ public:
 		int cx = 0, cy = 0, cz = 0;				// the camera
 		int seconds = 0;						// played, by the game's clock
 		bool free = false;						// the player has control
+		bool dead = false;						// the Avatar is; the place is then where they fell
 	};
 
 	explicit LiveLink(QObject *parent = nullptr);

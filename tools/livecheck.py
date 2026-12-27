@@ -65,7 +65,7 @@ def check(port, data, session, tmp):
         bad.append('the first frame is not the token')
     if len(hello) != 1 or b'mode replay\n' not in hello[0] or not hello[0].startswith(b'version 1\ngame u8\n'):
         bad.append(f'the hello is {hello}')
-    if not where or any(len(w) != 9 or not 0 < w[0] < 256 for w in where):
+    if not where or any(len(w) != 10 or not 0 < w[0] < 256 for w in where):
         bad.append(f'odd places: {where[:3]}')
     if not state or any(len(s) != STATE for s in state):
         bad.append(f'{len(state)} states of {sorted({len(s) for s in state})} bytes, not {STATE}')

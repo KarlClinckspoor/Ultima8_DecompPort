@@ -284,6 +284,8 @@ private:
 	QLabel *liveLabel_;
 	QAction *follow_ = nullptr, *showState_ = nullptr;
 	QPoint followed_;			// where the Avatar was when the view last went there
+	int followedMap_ = -1;		// and on which map; -1 to go there whatever map is open
+	bool followPaused_ = false;	// off only because another map was opened, not by the user's choice
 	bool saidRunning_ = false;		// that changed scripts and a game in progress do not go together
 	QString testHome_;			// the last game's home folder
 	QSpinBox *roof_;

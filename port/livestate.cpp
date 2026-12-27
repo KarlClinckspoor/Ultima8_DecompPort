@@ -60,7 +60,8 @@ void port_live_pass(void)
 		v[5] = Camera::getY();
 		v[6] = Camera::getZ();
 		v[7] = theAnimation->f_40 / 30;
-		v[8] = !avatar.inStasis && !avatar.isDead();
+		v[9] = avatar.isDead() != 0;
+		v[8] = !avatar.inStasis && !v[9];
 		live_where(v);
 	}
 	if (live_due(LIVE_STATE))

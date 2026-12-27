@@ -10,7 +10,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | --- | --- |
 | `T` | the token, always first |
 | `H` | lines: `version 1`, `game u8`, `mode play`, `record` or `replay`, `data FOLDER`, `home FOLDER` |
-| `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control |
+| `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `A` | an answer: `done goto`, or `refused` and why |
 | `B` | nothing; every second, also in menus |
