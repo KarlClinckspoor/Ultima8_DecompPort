@@ -31,6 +31,9 @@ ManualView::ManualView(QWidget *parent) : QDialog(parent, Qt::Window)
 	find->setClearButtonEnabled(true);
 	auto *next = new QPushButton(tr("Next"));
 	auto *top = new QPushButton(tr("Contents"));
+	// Enter in the box is for the search: in a dialog it would press the first of these too.
+	next->setAutoDefault(false);
+	top->setAutoDefault(false);
 	auto search = [this, find] {
 		if (find->text().isEmpty())
 			return;

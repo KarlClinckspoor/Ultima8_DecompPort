@@ -92,6 +92,7 @@
 #include <QTreeWidgetItemIterator>
 
 #include <QTextBlock>
+#include <QScrollBar>
 #include <QTextBrowser>
 
 namespace
@@ -747,6 +748,18 @@ void Tests::manual()
 		const QString target = m.next().captured(1);
 		QVERIFY2(html.contains(QStringLiteral("name=\"%1\"").arg(target)), qPrintable(target));
 	}
+	// Enter in the Find box goes to what was typed and stays there (it pressed Contents too).
+	view.show();
+	QVERIFY(QTest::qWaitForWindowExposed(&view));
+	auto *find = view.findChild<QLineEdit *>();
+	QVERIFY(find);
+	find->setFocus();
+	QTest::keyClicks(find, QStringLiteral("stalactites"));
+	QTest::keyClick(find, Qt::Key_Return);
+	QCOMPARE(view.browser()->textCursor().selectedText(), QStringLiteral("stalactites"));
+	const int found = view.browser()->verticalScrollBar()->value();
+	view.showSection(QStringLiteral("contents"));
+	QVERIFY(found > view.browser()->verticalScrollBar()->value() + 1000);
 }
 
 // Every class prints as assembly text and assembles back to exactly its own bytes, and the whole
