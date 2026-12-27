@@ -42,4 +42,5 @@ Only `load` and `goto` do what a player's hands could not. While the game is bus
 a window being dragged) `goto`, `save` and `load` are refused; the rest work there too.
 
 `tools/quest/run.py` plays through these lines, from a shell. `tools/quest/replay.py --editor` plays the whole quest through them with
-u8edit watching: `tools/quest/watch.py` stands between and hands every frame on to the editor.
+u8edit watching: `tools/quest/watch.py` stands between and hands every frame on to the editor. It followed
+one game to the ending so: docs/QUEST_WALKTHROUGH.md, section 10.

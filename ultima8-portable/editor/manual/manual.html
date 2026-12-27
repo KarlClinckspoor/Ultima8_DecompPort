@@ -655,8 +655,8 @@ What is in the quotes is only shown; the number is what counts.</li>
 or after a routine. The text is made again from the code, so a line may come back written another way
 (an <code>else if</code> as an <code>else</code> with an <code>if</code> in it); its comment goes with it.</p>
 <p>The game's file has no place for any of this, so names and comments are saved beside it, in
-<code>USECODE/EUSECODE.notes.json</code>, which the game ignores (flags' names stay in the editor's
-settings). Keep the two together when you copy or share your usecode. Each routine's notes know it by
+<code>USECODE/EUSECODE.notes.json</code>, which the game ignores (flags' names are in <code>u8edit-names.json</code>,
+with those of maps and shapes). Keep the two together when you copy or share your usecode. Each routine's notes know it by
 its instructions: put another EUSECODE.FLX there and they show on the routines it has too. The rest are
 kept in the file, not shown, for when it has them again.</p>
 <h3>Scenes</h3>
@@ -887,6 +887,19 @@ of the question say so. The editor itself changes the English usecode only.</li>
 </ul>
 
 <a name="limits"></a>
+<h3>Example mods</h3>
+<p>Seven small mods come with the editor, in its <code>mods</code> folder: no fire from fire spitters, stalactites that stay up,
+floors over lava that hold, stepping stones that do not sink, platforms that stay, an easier pentacle, and repairs of faults in
+the game's maps and scripts. They go together, in any order, and on a translated copy too.</p>
+<h3>Translations</h3>
+<p>Mod &gt; Apply a Translation makes a translated copy of the English game from a table of texts, and leaves the game that is open as it is. It
+changes the dialogue, books, signs and item names, adds the letters the language needs to the fonts, and can leave out the
+English voices, so that their lines show as text. Brazilian Portuguese comes with the editor.</p>
+<h3>From a terminal</h3>
+<pre>u8edit --data FOLDER --check                    what would go wrong
+u8edit --data FOLDER --changes                  what differs from the original
+u8edit --data FOLDER --export-mod FILE.u8mod    write that as a mod
+u8edit --data FOLDER --apply-mod FILE.u8mod     put one on; can be given more than once</pre>
 <h2>27. New maps and other new content: the limits</h2>
 <p><b>A map from another game folder.</b> Map &gt; Import a Map asks for another copy of the game (a mod's, say), then which of
 its maps, and the number it gets here. The window lists what comes along before anything is done: the items, and the

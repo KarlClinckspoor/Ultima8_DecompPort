@@ -200,3 +200,22 @@ also run on the saves of the played quest, with the recall item where it had bee
 to 4 cells away). The play covers the last. Three things were only played: the leap of faith, the Aerial Servant's fetch, and the
 golem's opening of lock 102. The last, and key 17, were played afterwards on a save: the run to the ending had teleported into
 the tomb past those doors.
+
+## 10. The quest in one game
+
+The play of point 2 above loaded its saves often. On 2026-12-27 `replay.py --editor` played `path.txt` as one game, from New Game to
+the closing scene, with u8edit's live view following it.
+
+| | |
+|---|---|
+| Time | 2 hours 21 minutes |
+| Steps | 116: 106 at the first try, 10 done again from that game's own last save |
+| Steps taken from the first play's saves | none |
+| Deaths | 3 |
+| The live view | right at 763 of 771 checks: 5 of the others came while the Avatar was dead, 2 as the map changed |
+| Memory | the port about 82 MB throughout; the editor 277 MB at first, 367 MB at most |
+
+- **What it proves:** the port plays the whole story without a fault that stops it. None was found in the port. Most tries that failed were the
+  script's doing: a full pack takes nothing more, and a thing in it can lie under another.
+- **What it does not:** the script was mended while the game ran, and the steps mended were played again by themselves, not the whole. The
+  places were reached by teleport (section 9 has the ways). The editor only watched.

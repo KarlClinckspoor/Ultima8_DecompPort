@@ -1,76 +1,109 @@
 # Ultima 8 Decompile
 
-This is a decompiled source of the Ultima 8 latest retail version, including the english usecode. This build contained some debug symbols which allowed most of the file and function names to be recovered as well. The compiler was Borland C++ 3.0 with a mix of flags. In this decompile the helper libraries (dos extender, etc) were left as binary because they aren't very high value and mostly just assembly anyway. It rebuilds byte-exact minus some debug data at the end of the file.
+Ultima VIII: Pagan (1994), decompiled, in three parts:
 
-## Portable port
+- **the decompilation**: C++ and assembly that the original compiler turns back into the last retail `U8.EXE`, with the
+  English usecode;
+- **a native port** made from those same files, which goes through the same states as the DOS game;
+- **u8edit**, an editor for nearly everything in the game, which shows the running game on its map.
 
-`ultima8-portable/` is the same source made to build as a modern 64-bit program for Windows,
-macOS and Linux, after the Ultima VII portable port: given the game data, it plays Ultima
-VIII in a window with emulated MT-32 or AdLib music and Sound Blaster speech and effects.
-See [ultima8-portable/README.md](ultima8-portable/README.md) for building and running it, and
-[ultima8-portable/PORTING.md](ultima8-portable/PORTING.md) for how it was ported.
+You need your own copy of the game: none of it is here.
 
-## Native port
+![u8edit with the game running: the player's screen in green on the map, the Avatar and Devon in green boxes](ultima8-portable/editor/screenshots/live-view.png)
 
-`port/` is a second port, which replaces the first when it is finished. It compiles the sources in `source/`
-as they are, over [Exhume](https://github.com/KarlClinckspoor/Exhume)'s runtime, and gives the same results as
-the DOS game in every recorded session of `tests/replay`; its saved games are the DOS game's. It runs on Linux.
+*u8edit following a running game: the green frame is what the player sees.*
+
+## The decompilation
+
+`source/` is the code of version 2.13. The retail program still held some debug symbols, so most of the file and function names
+are the original ones. The compiler was Borland C++ 3.1, with a mix of flags. `build.py` rebuilds `U8.EXE` and compares it with the shipped one part by
+part: **289 of its 291 parts are the same bytes**. The other two are the build stamp (9 bytes) and the debug data at the end of
+the file. Helper libraries such as the DOS extender were left as binaries, as they are mostly assembly and tell little about
+the game. [BUILD.md](BUILD.md) says how to build it.
+
+## The native port
+
+`port/` makes a 64-bit Linux program out of the files in `source/`. It is not a rewrite: the game's own code is
+compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
+and this is how that is checked:
+
+- **Sessions replayed against DOS.** 37 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
+  game and in the port. At each of their 4,058 checkpoints the items, people, flags, clock and both random seeds are the
+  same. The screens are compared too: 34 of them differ, with the game's state the same. [tests/replay](tests/replay/README.md) lists the sessions.
+- **One source for both.** After a change in `source/`, the DOS build must still give the same 289 parts.
+- **Assembly against its C++.** Most of the game's assembly routines were rewritten in C++, and run beside the original machine code on thousands of
+  random inputs, comparing the memory they leave. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says which could not be tested so.
+- **The whole quest.** On 2026-12-27 a script played one unbroken game from New Game to the ending, with mouse and keys, and teleports
+  as the only cheat. u8edit followed it for the 2 hours 21 minutes it took ([how, and what came of it](docs/QUEST_WALKTHROUGH.md#10-the-quest-in-one-game)).
+- **Saved games are the DOS game's**, and go both ways.
+
+It plays the original's bugs as well. [Fixes](docs/FIXES.md) for bugs of the engine are off unless asked for. Two
+[comforts](docs/ENHANCEMENTS.md) are on in normal play and can be turned off: a longer reach, and an easier leap of faith at
+Windy Point. Recordings and replays always have the original's behaviour.
+
 There is no release of it yet: `tools/package/linux.sh VERSION` makes a package of it and the editor for testers
 (see [RELEASING.md](RELEASING.md)), and [tools/package/README.txt](tools/package/README.txt) is what it tells
 them. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says how it works and how to build it.
 
-## Editor
+### Exhume
 
-`ultima8-portable/editor/` is **u8edit**, an editor for the game's world and data, written in
-Qt 6. It reads and writes the game's own files the way the game does, so what it saves plays
-in DOS U8.EXE as well as in the port. It opens a game folder and a saved game: either
-`U8SAVE.000`, which every new game starts from, or a game in progress (`GAMEDAT`).
+The port stands on [Exhume](https://github.com/abedegno/Exhume), a toolkit for decompiling old programs byte for byte and porting them
+from the same source, which came out of the work on Ultima Underworld. From it come:
 
-- **Maps**: every map drawn the way the game draws it. Layers can be turned on and off, eggs
-  are shown with where they hatch and what they do, and there is a minimap and a roof cut-off
-  for seeing inside buildings. The view can be exported as an image.
-- **Items**: select, move, raise, flip, change the frame of, copy and delete items, and place
-  new ones from a browser of every shape (the wheel sets the height; floors and ground go down
-  in blocks, 3 x 3 to begin with). The open map's items are a list to filter as you type. Each item's fields can be edited, and eggs are
-  explained in plain terms: where a teleport egg leads, which monsters a monster egg makes,
-  and so on. A Details tab follows links to an item's container, contents, glob and
-  transitions.
-- **Names**: an item's name is the one the game shows when the Avatar looks at it. The editor
-  gets it by running the item's usecode in a copy of the game's interpreter, so the name
-  depends on the item's quality and frame and on the flags in the saved game. It is shown in
-  the Item window and in the map's tooltip.
-- **NPCs**: where they stand and their statistics (strength, dexterity, intelligence, hit
-  points, mana, alignment, flags).
-- **Game Data**: the weapon, armour and monster tables, which live inside U8.EXE.
-- **Flags**: every global flag the usecode reads or writes (the story's memory), with its value
-  in the saved game, the classes and places that use it, and names and notes of your own.
-  Changed values are saved to the game's `FLAG.DAT`.
-- **Transitions**: a graph of how the maps connect, through teleport eggs and through usecode.
-- **Shapes**: each shape's size (the box the game collides with) and flags, from TYPEFLAG.DAT,
-  shown over its picture; a collision view that draws every item as that box; and a sprite editor
-  that paints frames, imports and exports PNG images and writes them to U8SHAPES.FLX, refusing
-  what the game cannot draw.
-- **Glob eggs** can be broken apart into the items they put down, to edit them one by one, and
-  placed scenery can be made into glob eggs again, one per region, to keep a map under its limit.
-- **Translations**: Mod > Apply a Translation makes a translated copy of the game. It swaps
-  the dialogue and item names, adds the letters the language needs to the fonts, and can leave
-  out the English voices so that their lines show as text. Brazilian Portuguese comes with the
-  editor.
-- **Test in the Port** (F5): saves, then starts the port on a new game made from the edited
-  save.
-- Every change can be undone, and the first save of a file keeps the original beside it.
+- **the proof**: the harness that records a session in DOS, replays it in the port and compares the two;
+- **the machine**: stand-ins for Borland's library, the VGA, the BIOS, the timer, the interrupt controllers and the Miles sound drivers,
+  so that the game's code finds what it found in 1994;
+- **the link** between the running game and the editor, behind the live view.
 
-![The map view: Maps list, minimap, shape browser, search and the Item window around the map](ultima8-portable/editor/screenshots/map.png)
+Exhume's runtime was made for real-mode programs. Ultima VIII is C++ in protected mode, under Phar Lap's 286 DOS extender, so that
+support was added in [a fork](https://github.com/KarlClinckspoor/Exhume) (branch `u8-pharlap`, the submodule `exhume/`), kept general and
+documented for other games to use. [What was added](docs/PORT-EXHUME.md#what-goes-to-exhume).
 
-*The Map tab on map 3: the maps and minimap on the left, the shape browser, search and Item
-window on the right.*
+### The first port
+
+`ultima8-portable/` is an earlier port, a separate copy of the source converted to portable C++ after the Ultima VII portable
+port, for Windows, macOS and Linux, with emulated MT-32 or AdLib music. The native port replaces it when it is finished. See
+[ultima8-portable/README.md](ultima8-portable/README.md) for building and running it, and
+[ultima8-portable/PORTING.md](ultima8-portable/PORTING.md) for how it was ported.
+
+## The editor
+
+`ultima8-portable/editor/` is **u8edit**, written in Qt 6. It reads and writes the game's own files the way the game does,
+so what it saves plays in DOS U8.EXE as well as in the port. Every change can be undone, and the first save of a file keeps the
+original beside it. F1 opens its manual, which also explains what every field means in the game.
+
+![The map with the Avatar selected: maps and minimap on the left, the Item window on the right](ultima8-portable/editor/screenshots/map.png)
+
+*The world, drawn as the game draws it, with everything about the selected item at the right.*
+
+- **World.** Select, move, copy, place and delete items on every map, paint ground with the game's own pieces (the editor
+  suggests what fits beside what), see through roofs and walls, and follow teleporters, keys and doors. Import maps from another copy, or
+  start from an empty world.
+- **People.** Their statistics and what they carry; new characters, with conversations made in a form.
+- **Usecode.** The game's scripts as a listing, as a graph, and as C-like text to change and compile, with names and comments of your own.
+- **Scenes.** Cutscenes as lists of steps, new ones and the game's own.
+- **Story.** Every global flag with who reads and writes it, all the texts, the credits.
+- **Art.** Shapes and their properties, a sprite editor with PNG import and export, animations, the interface, fonts and colours.
+- **Sound.** Voices, films, tunes and effects: hear them, save them, replace them, or give a voice to someone who had none.
+- **Statistics.** The weapon, armour and monster tables inside U8.EXE.
+- **Mods.** Check the Mod finds what would break the game. A mod is exported as one small file with only the differences; several can go on one
+  copy, and on a translated one. [Seven examples](ultima8-portable/editor/mods/README.md) are ready to use.
+- **Translations.** A translated copy of the game from a table of texts; Brazilian Portuguese comes with it.
+- **Play.** F5 starts the native port on what was just saved, Play from Here puts the Avatar where you point, and the map follows the game
+  ([the live view](docs/LIVE-VIEW.md)).
 
 | | |
 |---|---|
-| ![Usecode tab: a class's events, disassembly, and the items that run it](ultima8-portable/editor/screenshots/usecode-graph.png) | ![Transitions tab: the maps as a graph joined by teleport eggs and usecode](ultima8-portable/editor/screenshots/transitions.png) |
-| *Usecode: a class's code, disassembled, with the items that run it.* | *Transitions: how the maps connect.* |
-| ![Flags tab: every global flag with its value and where it is used](ultima8-portable/editor/screenshots/flags.png) | ![Game Data tab: weapon, armour and monster tables](ultima8-portable/editor/screenshots/gamedata.png) |
-| *Flags: the story's memory, with the classes that use each flag.* | *Game Data: the tables that live inside U8.EXE.* |
+| ![Usecode as text: a routine of the key ring in a C-like language](ultima8-portable/editor/screenshots/usecode-source.png) | ![The same class as a graph of blocks joined by branches](ultima8-portable/editor/screenshots/usecode-graph.png) |
+| *Usecode as text, to change and compile.* | *A routine as a graph.* |
+| ![Scenes: one of the game's own cutscenes as numbered steps](ultima8-portable/editor/screenshots/scenes.png) | ![Flags: every global flag, its value, and the classes that read and write it](ultima8-portable/editor/screenshots/flags.png) |
+| *One of the game's own scenes, step by step.* | *Flags: what the story remembers.* |
+| ![Voices: who speaks, each line, how long its recording is](ultima8-portable/editor/screenshots/voices.png) | ![Animations: the Avatar's walk, with its steps in a table](ultima8-portable/editor/screenshots/animations.png) |
+| *Voices: what is said, and which of it is recorded.* | *Animations, step by step.* |
+| ![Map Links: the maps as a graph joined by teleport eggs and usecode](ultima8-portable/editor/screenshots/map-links.png) | |
+| *Map Links: how the maps connect.* | |
+
+See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for building, running and using it.
 
 ### Limitations
 
@@ -83,28 +116,17 @@ window on the right.*
   interpreter, so a few items fall back to their shape's name or their usecode class.
 - **The usecode scan reads bytes, not decoded code**, and keeps only calls whose arguments are all
   constants: transitions made by computed calls are not drawn.
-- **Usecode** is edited as C-like text, but 17 routines are only shown as assembly and cannot be
-  changed, and a class cannot be made for a shape that has none. After changing usecode, start a
-  new game: a saved game remembers running scripts by their place in the code.
-- **Scenes** (cutscenes made as a list of steps) are new ones only: the game's own are changed as
-  usecode, and the intro and ending movies are not edited.
+- **After changing usecode**, start a new game: a saved game remembers running scripts by their place in the code.
 - **Weapon, armour and monster tables** are found by what editing leaves alone, so they work on the
   retail U8.EXE and may not on a differently patched one.
-- **No sound or music editing.** Music is chosen by MUSIC items on the map, which can be placed.
+- **Conversations** of the original game are scripts: the form is for new ones.
 - **New maps**: the game takes maps 1 to 255 and a teleport egg reaches any of them. It
   does not clear the screen where a map has nothing, so floor has to fill all that can be seen.
 - **Sprites** are written uncompressed, at most 255 pixels wide; new shapes should take the free
   numbers 855 to 1023.
 - **Starting maps:** a new game takes the map `U8SAVE.000` was saved on from the save's item cache
-  (see the editor README); that map is rebuilt on save, so check edits to it with Test in the Port.
+  (see the editor README); that map is rebuilt on save, so check edits to it by playing (F5).
 - Built and tested on Windows (MSYS2) and Ubuntu 22.04 (Qt 6.2); macOS has not been tried.
-
-### Planned
-
-- A faster, more complete usecode scan.
-
-See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for building,
-running and using it.
 
 ## Downloads
 

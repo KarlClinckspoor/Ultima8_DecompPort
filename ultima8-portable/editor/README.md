@@ -5,6 +5,10 @@ writes the game's own files the way the game does (the decompiled sources in `ga
 `game/u8` are the reference for every format), so what it saves plays in DOS U8.EXE as well as
 in the port.
 
+![A game started from the editor: the player's screen in green on the map](screenshots/live-view.png)
+
+*A game started from the editor. More pictures are in the [project's README](../../README.md#the-editor).*
+
 ## Building
 
 It needs Qt 6.2 or newer (Widgets only; built and tested with 6.2.4 on Ubuntu 22.04 and 6.12 on
