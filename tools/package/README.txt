@@ -38,11 +38,30 @@ written, the original stays beside it as name.orig).
 
 F5 saves and starts the game on what was saved. F1 opens the manual.
 
+Example mods
+------------
+
+The mods folder has seven small mods, for a copy of the game in any language. Put on any of
+them, in any order, with Mod > Apply a Mod, or from the terminal:
+
+    ./u8edit --data "/path/to/a copy of Ultima 8/ENGLISH" --apply-mod mods/no-stalactites.u8mod
+
+    no-spitter-fire                 fire spitters throw no fire
+    no-stalactites                  stalactites do not fall
+    no-crumbling-floors-over-lava   floors over lava hold
+    no-sinking-stones               stepping stones stay up, in water and in lava
+    no-disappearing-platforms       platforms that come and go stay
+    easier-pentacle                 candles and reagents may lie further from their places
+    map-and-script-fixes            faults in the game's own maps and scripts
+
+Start a new game after putting them on. Only easier-pentacle also goes with a game begun
+before it.
+
 What is not there yet
 ---------------------
 
 - Nobody has played this version from beginning to end. It gives the same results as the DOS
-  game in 25 recorded sessions, which are short.
+  game in 37 recorded sessions, which are short.
 - Only Linux on x86-64. No Windows or macOS version yet.
 
 Needs

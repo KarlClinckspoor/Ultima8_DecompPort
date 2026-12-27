@@ -13,8 +13,11 @@ VERSION="${1:?usage: linux.sh VERSION [--here]}"
 cd "$REPO"
 # asked here: a worktree's git folder is outside what the Ubuntu folder sees
 COMMIT="${COMMIT:-$(git rev-parse HEAD)$([ -z "$(git status --porcelain -uno)" ] || echo ', with changes')}"
+MODS="${MODS:-$(git ls-files 'ultima8-portable/editor/mods/*.u8mod' | tr '\n' ' ')}"
+read -ra mods <<< "$MODS"
+[ ${#mods[@]} -gt 0 ] || { echo "linux.sh: no example mods" >&2; exit 1; }
 if [ "${2:-}" != --here ]; then
-	exec tools/package/ubuntu-root.sh env COMMIT="$COMMIT" bash tools/package/linux.sh "$VERSION" --here
+	exec tools/package/ubuntu-root.sh env COMMIT="$COMMIT" MODS="$MODS" bash tools/package/linux.sh "$VERSION" --here
 fi
 
 # each system's builds apart: their libraries differ
@@ -59,6 +62,10 @@ mapfile -t files < <(echo "$dir/bin/u8edit"; find "$dir/plugins" -name '*.so')
 bundle "${files[@]}"
 printf '[Paths]\nPrefix=..\nPlugins=plugins\n' > "$dir/bin/qt.conf"
 cp -r "$work/editor/languages" "$dir/languages"
+# The example mods: what they change and hashes of the code around it, nothing of the game's own.
+# Only what git has: a mod someone is trying out in that folder stays out.
+mkdir -p "$dir/mods"
+cp "${mods[@]}" "$dir/mods/"
 
 # The start scripts. The port has a home of its own: the older port also uses ~/.u8port. The editor
 # reads the last game folder there (U8_HOME), and starts bin/u8port for File > Test in the Port.
