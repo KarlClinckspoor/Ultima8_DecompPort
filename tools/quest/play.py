@@ -31,7 +31,7 @@ for _l in (R / 'source/EUSECODE/FLAGS.unk').read_text(errors='replace').splitlin
         F.append((_m[1], _p, w))
         _p += w
 FLAG = {n: (p, w) for n, p, w in F}
-KEY = dict(esc=1, enter=28, space=57, i=23, z=44, b=48, s=31, c=46, m=50, tab=15, f1=59, a=30, y=21, n=49, up=256 + 72, down=256 + 80, left=256 + 75, right=256 + 77)
+KEY = {'2': 3} | dict(esc=1, enter=28, space=57, i=23, z=44, b=48, s=31, c=46, m=50, tab=15, f1=59, a=30, y=21, n=49, up=256 + 72, down=256 + 80, left=256 + 75, right=256 + 77)
 
 class State:
 
@@ -82,7 +82,7 @@ class Stuck(Exception):
 
 class Game:
 
-    def __init__(g, name, data, save=None, port=None, record=False, log=True):
+    def __init__(g, name, data, save=None, port=None, record=False, log=True, link=None):
         g.home = WORK / 'run' / name
         if not save == 'keep':
             subprocess.run(['rm', '-rf', str(g.home)])
@@ -92,7 +92,7 @@ class Game:
         os.environ['EXHUME_TEST_CHEATS'] = '1'
         if save and save != 'keep':
             subprocess.run(['cp', '-r', *[str(p) for p in Path(save).iterdir() if p.name in ('SAVEGAME', 'GAMEDAT')], str(g.home)], check=True)
-        g.link = livecheck.Editor([])
+        g.link = link or livecheck.Editor([])
         g.link.start()
         g.n = 0
         g.t0 = time.time()
@@ -258,7 +258,7 @@ class Game:
             else:
                 raise Stuck('the answer was not taken')
 
-    def goto(g, m, x, y, z, why='', secs=12):
+    def goto(g, m, x, y, z, why='', secs=12, settle=0.6):
         g.calm()
         g.log(f'TELEPORT {g.where()[:4]} -> {(m, x, y, z)} {why}')
         g.notes.append((g.where()[:4], (m, x, y, z), why))
@@ -271,7 +271,7 @@ class Game:
             time.sleep(0.05)
         else:
             raise Stuck(f'not there: {a} {g.where()}')
-        time.sleep(0.6)
+        time.sleep(settle)
         return a
 
     def on(g, ref, double=False, b=1):
@@ -285,11 +285,15 @@ class Game:
         g.log('USE', g.state().desc(ref))
         return g.on(ref, True)
 
-def chat(g, *prefs, end=('goodbye', 'farewell', 'bye'), most=30, secs=25):
+def chat(g, *prefs, end=('goodbye', 'farewell', 'bye'), most=30, secs=25, wait=20):
     """answers from prefs in turn when offered (each once), else a goodbye, else stops and says what is offered"""
     left = list(prefs) + ['hello', 'greetings']
+    heard, end_wait = g.heard, time.time() + wait
     for _ in range(most):
         a = g.calm(secs)
+        while not a and g.heard == heard and time.time() < end_wait:    # they may take a while to begin
+            time.sleep(.5)
+            a = g.calm(secs)
         if not a:
             return True
         L = [x['s'].strip().lower() for x in a]
@@ -462,20 +466,27 @@ def boxrect(g, box):
     return next((x['r'] for x in g.gumps() if x['kind'] == 'inside' and x['ref'] == box), None)
 
 def seen(g, ref, box):
-    """where a carried thing can be clicked, others moved off it if they cover it"""
-    for _ in range(8):
+    """where a carried thing can be clicked, others moved off it if they cover it: each of them once, the nearest first
+    (not the coins, 143: a pile asks how many)"""
+    moved = set()
+    for _ in range(16):
         p = g.find(ref)
         if p:
             return p
         s = g.state()
         r = boxrect(g, box)
         a = (s.y[ref] & 255, s.y[ref] >> 8)
-        O = sorted((i for i in inside(s, box) if i != ref), key=lambda i: abs((s.y[i] & 255) - a[0]) + abs((s.y[i] >> 8) - a[1]))
+        O = sorted((i for i in inside(s, box) if i != ref and i not in moved and s.t[i] != 143), key=lambda i: abs((s.y[i] & 255) - a[0]) + abs((s.y[i] >> 8) - a[1]))
         for i in O:
             q = g.find(i)
             if q:
-                drag(g, *q, *spot(g, s, box, r))
+                moved.add(i)
+                # as far from it as the box allows, on the other side
+                x = r[0] + 10 if a[0] > (r[2] - r[0]) // 2 else r[2] - 12
+                drag(g, *q, x, r[3] - 8 - 6 * (len(moved) % 4))
                 break
+        else:
+            break
     g.shot()
     raise Stuck('covered: ' + g.state().desc(ref))
 
@@ -583,9 +594,21 @@ def howmany(g):
     g.click((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
     time.sleep(0.7)
 
+def read(g, ref):
+    """double-clicks a carried scroll; a click taken for a drag asks how many, and that is answered first"""
+    for _ in range(4):
+        packgump(g)
+        g.click(*seen(g, ref, 256), double=True)
+        time.sleep(2)
+        if not any(x['kind'] == 'slider' for x in g.gumps()):
+            return
+        howmany(g)
+    raise Stuck('the scroll does not open')
+
 def shut(g):
     """turns an open scroll's, book's or sign's pages, a click each, until it closes"""
     for _ in range(30):
+        howmany(g)
         try:
             g.state(1)
             return
@@ -610,6 +633,25 @@ def drop(g, ref, dx=40, dy=25):
             return ref
     g.shot()
     raise Stuck('not laid down')
+
+def it(g, t, f=None, x=None, y=None, q=None, rng=60, box=None):
+    """the number of the thing of that shape, frame and quality at (x, y) or in the box, else of one the Avatar has: a thing's
+    number is not the same in every game"""
+    s = g.state()
+    t, f = ([v] if isinstance(v, int) else v for v in (t, f))
+    R = [r for r in range(1, N) if s.t[r] in t and s.z[r] < 250 and (f is None or s.f[r] in f) and (q is None or s.q[r] & 255 == q)]
+    if x is not None:
+        near = [r for r in R if not s.st[r] & 8 and max(abs(s.x[r] - x), abs(s.y[r] - y)) <= rng]
+        if near:
+            return min(near, key=lambda r: abs(s.x[r] - x) + abs(s.y[r] - y))
+    R = [r for r in R if s.st[r] & 8]
+    if box:
+        R = [r for r in R if s.x[r] == box] or [r for r in R if holder(s, r) == 1]
+    if x is not None:
+        R = [r for r in R if holder(s, r) == 1]
+    if not R:
+        raise Stuck(f'no {t}:{f} here')
+    return min(R, key=lambda r: holder(s, r) != 1)
 
 def talk(g, npc, why, *prefs, tries=5, **k):
     """meets and chats; again when they only muttered"""
@@ -847,16 +889,17 @@ def quick(g, m, t, x, y, z, ox=70, oy=60, home=(14, 15615, 2700, 8), why='quick'
         r = g.packgump()
         s = g.state()
         q = spot(g, s, 256, r)
-        g.goto(m, x + ox, y + oy, z, why)
+        g.goto(m, x + ox, y + oy, z, why, settle=0.3)
         s = g.state()
         R = ref_at(s, t, x, y, rng=50)
         p = g.find(R[0]) if R else None
         if p:
             drag(g, *p, *q)
-        s = g.state()
-        ok = R and s.st[R[0]] & 8
-        g.log('QUICK', 'got' if ok else 'missed', t, p, 'hp', g.ask('goto %d %d %d %d' % home))
+        a = g.ask('goto %d %d %d %d' % home)    # away first, a look afterwards
         time.sleep(0.4)
+        s = g.state()
+        ok = R and s.st[R[0]] & 8 and holder(s, R[0]) == 1
+        g.log('QUICK', 'got' if ok else 'missed', t, p, a)
         if not g.where()[8]:
             raise Stuck('dead?')
         if ok:
@@ -998,7 +1041,7 @@ def bind(g, piece, shape, go, why, maxwait=60, boxwait=1.0):
 
 for _f in (chat, meet, drag, packgump, all_carried, use_open, step, closeall, flags,
            bag, spot, boxrect, seen, grab, put, useon, aside, take,
-           rest, howmany, shut, drop, talk, walkto, snatch, carried, lay,
+           rest, howmany, read, shut, it, drop, talk, walkto, snatch, carried, lay,
            jump, jumpto, cast, train, charge, until, place, quick, dress,
            unwear, drink, fight, bind):
     setattr(Game, _f.__name__, _f)

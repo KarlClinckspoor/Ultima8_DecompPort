@@ -1,0 +1,2289 @@
+# The winning path through the quest, from a new game to the ending, for tools/quest/replay.py: session.txt without the tries that
+# failed. Each step ends with a save. "=== N WHAT" begins one: N is the save's slot, and "(also later)" says that slot N was
+# written again further on, so that the saves on disk do not have this one. A block, up to a line of ---, is one command: if it
+# gets stuck, the next one still runs, as when this was first played. Things are named by their shape and place (g.it), since their
+# numbers differ from game to game.
+
+=== 1 after Devon
+g.new(); g.say('Goodbye.'); g.calm(20)
+g.save(1,'after Devon')
+
+=== 2 nec-02 done
+g.goto(3,11732,6100,48,'nec-02 to the docks')
+t=time.time()
+while time.time()-t<75:
+    try: a=g.calm(6)
+    except Stuck: a=None
+    if a: g.log('ASKED',[x['s'] for x in a]); break
+    if a==[] and g.state().flag('toranDead'): break
+s=g.state()
+g.log(s.desc(1),{n:s.flag(n) for n in FLAG if s.flag(n)})
+---
+print(g.chat('What just happened','I come in peace','The beach','I do not know'))
+s=g.state()
+g.log(s.desc(1),{n:s.flag(n) for n in FLAG if s.flag(n)})
+print(g.save(2,'nec-02 done'))
+
+=== 3 nec-04 done
+g.goto(6,5375,29823,8,'nec-03 cemetery')
+print(g.where())
+g.meet(21,'nec-04 Vividos')
+print(g.chat('Learn about what','Traditions','What problems','Missing a tool','Power mad','You need her approval','Get the dagger back',"I'll get the dagger",'Yes.'))
+s=g.state()
+g.log({n:s.flag(n) for n in FLAG if s.flag(n) and not n.endswith('Schedule')})
+---
+print(g.save(3,'nec-04 done'))
+
+=== 4 nec-05 done, key 48
+s=g.state()
+print(g.where(),s.desc(13),s.mp[13])
+---
+g.meet(13,'nec-05 Aramina at home')
+print(g.chat("I'm looking for a dagger","Are you certain","You won't get into trouble","It's in a chest","I promise"))
+s=g.state()
+g.log([s.desc(r) for r in range(1,N) if s.t[r]==82 and s.st[r]&8],{n:s.flag(n) for n in FLAG if s.flag(n) and not n.endswith('Schedule')})
+g.shot()
+---
+print(g.save(4,'nec-05 done, key 48'))
+
+=== 5 key 33
+g.goto(40,12650,9080,48,'nec-06 key 33 in the palace bedroom')
+t=time.time()
+print(g.packgump())
+print('took',time.time()-t)
+g.take(g.it(812,x=12634,y=9022))
+for X,Y in ((12650,9080),(12720,9140),(12600,9150),(12720,9040)):
+    try: g.take(g.it(82,x=12622,y=9010)); break
+    except Stuck as e: print(e); g.goto(40,X,Y,48,'nec-06 from another side')
+print(g.calm(5))
+---
+print(g.save(5,'key 33'))
+
+=== 6 nec-06 done, dagger
+print([(x['kind'],x['r']) for x in g.gumps()])
+---
+g.goto(40,12692,8600,48,'to the bedroom door, lock 33')
+s=g.state()
+D=ref_at(s,(68,69),12799,8447,rng=70)
+k=g.carried(82,q=33)[0]
+g.useon(k,D[0])
+s=g.state()
+print([s.desc(r) for r in D])
+print(g.calm(5))
+g.shot()
+g.goto(40,12860,8080,48,'to the closet door, lock 48')
+s=g.state()
+C=ref_at(s,(68,69),12767,7999,rng=70)
+print([s.desc(r) for r in C],[g.find(r) for r in C])
+k=g.carried(82,q=48)[0]
+g.useon(k,C[0])
+s=g.state()
+print([s.desc(r) for r in C])
+print(g.calm(5))
+g.shot('s2')
+---
+g.packgump(False)
+g.use(g.it((68,69),x=12767,y=7999,rng=110))
+time.sleep(1.5)
+s=g.state()
+print(s.desc(g.it((68,69),x=12767,y=7999,rng=110)))
+g.goto(40,12700,7900,48,'through the closet door')
+s=g.state()
+print(g.where())
+g.shot()
+L=[r for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-12692)<150 and abs(s.y[r]-7796)<170]
+for r in L: print(s.desc(r),g.find(r))
+print('dagger',[ (s.desc(r),holder(s,r),s.desc(holder(s,r))) for r in range(1,N) if s.t[r]==571])
+---
+CH=g.it((618,78),x=12692,y=7796)        # the chest, the box in it, and the dagger in that
+BX=g.it(116,box=CH)
+DG=g.it(571,box=BX)
+k=g.carried(82,q=48)[0]
+g.useon(k,CH)
+s=g.state()
+print(s.desc(CH),s.desc(BX))
+print(g.calm(6))
+g.use(CH)
+time.sleep(1.2)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(BX))
+g.shot()
+g.use(BX)
+time.sleep(1.2)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(DG))
+g.shot('s2')
+g.take(DG)
+print(g.calm(6))
+s=g.state()
+print(s.desc(DG),holder(s,DG))
+---
+g.closeall()
+print(g.save(6,'nec-06 done, dagger'))
+
+=== 7 nec-07 done
+g.goto(6,5350,29770,8,'nec-07 CEMHAT2 egg')
+time.sleep(1.5)
+g.calm(8)
+s=g.state()
+print('viv',s.desc(21))
+g.goto(6,7940,28228,8,'nec-07 CEMHAT egg')
+time.sleep(1.5)
+g.calm(8)
+s=g.state()
+print('viv',s.desc(21),[s.desc(r) for r in range(1,N) if s.t[r]==572])
+print(g.flags())
+g.save(7,'nec-07 done')
+
+=== 8 nec-08 done, apprentice
+g.meet(21,'nec-08 the ceremony')
+print(g.chat('I have the dagger'))
+---
+a=g.calm(60)
+print(a)
+print(g.chat('You are the Necromancer','What is a Scion','You need an apprentice','Yes, I am honored','What must I do','What reagents do you need',secs=40))
+print(g.flags())
+---
+g.save(8,'nec-08 done, apprentice')
+
+=== 9 nec-10 done
+g.goto(5,11530,13170,48,'nec-09 executioners hood')
+s=g.state()
+H=ref_at(s,395,11487,13119,f=10,rng=300)
+print([(s.desc(r),g.find(r)) for r in H],g.where())
+H=[r for r in H if g.find(r)]
+g.take(H[0])
+g.closeall()
+print(g.calm(5))
+g.goto(39,15150,2710,48,'nec-10 deadmans elbow')
+s=g.state()
+H=ref_at(s,395,15103,2655,f=20,rng=300)
+print([(s.desc(r),g.find(r)) for r in H],g.where())
+H=[r for r in H if g.find(r)]
+g.take(H[0])
+---
+g.take(g.it(395,20,x=15103,y=2655))
+g.closeall()
+print(g.calm(5))
+g.save(9,'nec-10 done')
+
+=== 10 nec-11 done, Key of the Caretaker
+g.meet(21,'nec-11 reagents to Vividos')
+print(g.chat('I have brought you the reagents'))
+s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r]==232])
+g.save(10,'nec-11 done, Key of the Caretaker')
+
+=== 12 nec-12 bag half ready
+g.goto(6,7300,24990,56,'nec-12 the library: reagents')
+s=g.state()
+print(g.where())
+for r in range(1,N):
+    if s.t[r] in(395,398,637) and s.z[r]<250 and not s.st[r]&8 and abs(s.x[r]-7500)<700 and abs(s.y[r]-25100)<700: print(s.desc(r),g.find(r))
+print('in bags',[(s.desc(r),holder(s,r)) for r in range(1,N) if s.t[r] in(395,398) and s.st[r]&8])
+g.shot()
+---
+g.take(g.it(637,x=7291,y=24936))
+g.take(g.it(395,4,x=7244,y=25015))
+g.closeall()
+g.goto(6,7800,25290,56,'nec-12 the other table: blackmoor')
+print([(r,g.find(r)) for r in(g.it(395,14,x=7829,y=25204),g.it(395,15,x=7839,y=25343),g.it(395,3,x=7826,y=25161))])
+g.shot()
+for r in(g.it(395,14,x=7829,y=25204),g.it(395,15,x=7839,y=25343)): g.take(r)
+print(g.bag(256))
+g.use(g.it(637,x=7291,y=24936))
+time.sleep(1.2)
+g.shot('s2')
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.bag(g.it(637,x=7291,y=24936)))
+---
+g.put(g.it(395,7),256)
+---
+G=lambda:[(x['kind'],x['ref'],x['r']) for x in g.gumps()]
+s=g.state()
+print([s.desc(i) for i in inside(s,256)])
+print([s.desc(i) for i in inside(s,g.it(637,x=7291,y=24936))],s.desc(g.it(637,x=7291,y=24936)))
+print(G())
+p=seen(g,g.it(637,x=7291,y=24936),256)
+print(p)
+g.click(*p,double=True)
+time.sleep(1)
+print(G())
+g.shot()
+c=[x['r'] for x in g.gumps() if x['kind']=='container' and x['ref']==g.it(637,x=7291,y=24936)]
+if c: c=c[0]; drag(g,(c[0]+c[2])//2,c[3]-14,250,c[3]-c[1]-14); print(G()); g.shot('s2')
+---
+G=lambda:[(x['kind'],x['ref'],x['r']) for x in g.gumps()]
+s=g.state()
+print(s.desc(1))
+p=seen(g,g.it(637,x=7291,y=24936),256)
+g.click(*p,double=True)
+time.sleep(1)
+print(G())
+g.shot('a1')
+c=[x['r'] for x in g.gumps() if x['kind']=='container' and x['ref']==g.it(637,x=7291,y=24936)][0]
+drag(g,(c[0]+c[2])//2,c[3]-14,250,c[3]-c[1]-14)
+print(G())
+g.shot('a2')
+time.sleep(1)
+print(G())
+g.shot('a3')
+---
+g.save(12,'nec-12 bag half ready')
+
+=== 11 nec-12 bag ready
+for r in (g.it(395,3,x=7826,y=25161),g.it(395,14,x=7829,y=25204),g.it(395,15,x=7839,y=25343)):
+    if holder(g.state(),r)!=1: g.take(r)
+    g.put(r,g.it(637))
+---
+for r in (g.it(395,3,x=7826,y=25161),g.it(395,14,x=7829,y=25204),g.it(395,15,x=7839,y=25343)):
+    if holder(g.state(),r)!=1: g.take(r)
+    g.put(r,g.it(637))
+print(g.bag(g.it(637)))
+g.shot()
+g.save(11,'nec-12 bag ready')
+
+=== 13 nec-12 talismans
+k=g.carried(232)[0]
+g.useon(k,g.it(637))
+print(g.calm(10))
+print(g.bag(g.it(637)),g.bag(256))
+g.save(13,'nec-12 talismans')
+
+=== 14 nec-13 wall open
+s=g.state()
+g.closeall()
+g.goto(6,7850,19700,8,'nec-13 the rock wall, map 6')
+s=g.state()
+print(g.where(),[ (s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==566],s.desc(1))
+g.shot()
+g.packgump()
+g.click(*seen(g,g.it(637),256),double=True)
+time.sleep(1.2)
+g.shot('s2')
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()],g.find(g.it(746,4)))
+---
+s=g.state()
+print('mana',s.desc(1))
+g.click(*g.find(g.it(746,4)),double=True)
+time.sleep(1.5)
+print([(x['kind'],x['ref'],x['s'][:40]) for x in g.gumps()])
+g.calm(20)
+time.sleep(3)
+s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r]==566],g.bag(g.it(637)))
+g.shot('s2')
+g.closeall()
+g.save(14,'nec-13 wall open')
+
+=== 15 catacombs
+g.goto(6,7690,19340,8,'nec-13 through the opening')
+time.sleep(2.5)
+print(g.where())
+g.shot()
+---
+g.save(15,'catacombs')
+
+=== 16 nec-15 stone cove door open
+g.goto(50,22600,6310,48,'nec-14 to map 49')
+time.sleep(2.5)
+print(g.where())
+g.goto(49,17590,24920,48,'nec-14 to Stone Cove')
+time.sleep(2.5)
+print(g.where())
+g.shot()
+g.goto(21,4420,2180,0,'nec-15 the Stone Cove door')
+s=g.state()
+D=ref_at(s,(342,68,69,340),4351,2047,rng=120)
+print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+g.shot('s2')
+k=g.carried(82,q=48)[0]
+g.useon(k,D[0])
+print(g.calm(6))
+s=g.state()
+print([s.desc(r) for r in D])
+g.closeall()
+g.use(D[0])
+time.sleep(2)
+s=g.state()
+print([s.desc(r) for r in D])
+g.shot('s3')
+---
+g.save(16,'nec-15 stone cove door open')
+
+=== 17 nec-16 lever
+g.goto(21,4390,1890,0,'nec-15 through the door')
+time.sleep(2.5)
+print(g.where())
+s=g.state()
+print([(s.desc(r)) for r in range(1,N) if s.t[r] in(68,69,340,342) and not s.st[r]&8 and s.z[r]<250 and s.q[r]&1024])
+print([s.desc(r) for r in range(1,N) if s.t[r]==672 and s.z[r]<250])
+g.goto(31,19184,7680,120,'nec-16 look at the chest with key 9')
+print(g.where())
+g.shot()
+s=g.state()
+print([(s.desc(r),holder(s,r)) for r in range(1,N) if s.t[r]==82 and s.z[r]<250 and s.q[r]&255==9],[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-19184)<150 and abs(s.y[r]-7584)<200 and s.t[r] in(116,117,115,78,618,619,673)])
+---
+g.goto(31,27700,15540,128,'nec-16 the lever')
+s=g.state()
+print(s.desc(g.it(672,x=27746,y=15486)),g.find(g.it(672,x=27746,y=15486)))
+for _ in range(4):
+    g.use(g.it(672,x=27746,y=15486))
+    time.sleep(2.5)
+    g.calm(10)
+    if g.flags().get('makePlatformAppear'): break
+s=g.state()
+print(s.desc(g.it(672,x=27746,y=15486)))
+g.shot()
+g.save(17,'nec-16 lever')
+
+=== 18 nec-16 key 9
+g.goto(31,19230,7640,120,'nec-16 the chest with key 9')
+g.use(g.it(78,x=19184,y=7584))
+time.sleep(1.5)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+g.shot('s2')
+print(g.find(g.it(82,3,q=9)))
+if boxrect(g,g.it(78,x=19184,y=7584)): g.take(g.it(82,3,q=9))
+---
+g.take(g.it(82,3,q=9))
+g.shot()
+g.closeall()
+print(g.where())
+g.save(18,'nec-16 key 9')
+
+=== 19 nec-16 door 9 open
+g.goto(31,17970,15870,120,'nec-16 the door, lock 9')
+s=g.state()
+k=g.carried(82,q=9)[0]
+print(g.find(g.it((68,69),x=17919,y=15807,rng=110)))
+g.useon(k,g.it((68,69),x=17919,y=15807,rng=110))
+g.calm(5)
+g.closeall()
+g.use(g.it((68,69),x=17919,y=15807,rng=110))
+time.sleep(2)
+s=g.state()
+print(s.desc(g.it((68,69),x=17919,y=15807,rng=110)))
+g.shot('s2')
+---
+print(g.where())
+g.use(g.it((68,69),x=17919,y=15807,rng=110))
+time.sleep(2)
+s=g.state()
+print(s.desc(g.it((68,69),x=17919,y=15807,rng=110)))
+g.goto(31,18060,15700,120,'nec-16 the door again')
+g.use(g.it((68,69),x=17919,y=15807,rng=110))
+time.sleep(2)
+s=g.state()
+print(s.desc(g.it((68,69),x=17919,y=15807,rng=110)),g.where())
+g.shot()
+---
+g.save(19,'nec-16 door 9 open')
+
+=== 20 nec-17 Lithos met
+g.goto(31,1790,2000,0,'nec-17 before Lithos')
+print(g.where())
+g.shot()
+g.goto(31,1770,1780,0,'nec-17 Lithos')
+---
+try: print(g.calm(45))
+except Stuck as e: print(e); g.shot()
+f=g.flags()
+print(f.get('lithosMet'),g.where())
+if f.get('lithosMet') and g.where()[8]:
+    g.save(20,'nec-17 Lithos met'); g.meet(21,'nec-18 Key of the Scion'); print(g.chat('I have met the Mountain King','You have something for me','Yes, he did','I must inter Lothian')); s=g.state(); print([s.desc(r) for r in carried(g,232)]); g.save(21,'nec-18 Key of the Scion')
+---
+print(g.where())
+g.calm(45)
+print(g.where())
+g.save(20,'nec-17 Lithos met')
+
+=== 21 nec-18 Key of the Scion
+g.meet(21,'nec-18 Key of the Scion')
+print(g.chat('I have met the Mountain King','You have something for me','Yes, he did','I must inter Lothian'))
+s=g.state()
+print([s.desc(r) for r in g.carried(232)])
+g.save(21,'nec-18 Key of the Scion')
+
+=== 22 nec-22 Pit of Death
+g.goto(50,11380,9120,48,'nec-21 the lock-72 door')
+s=g.state()
+D=ref_at(s,(68,69,340,342),11295,9023,rng=80)
+print([(s.desc(r),g.find(r)) for r in D])
+k=g.carried(232,f=3)[0]
+g.useon(k,D[0])
+if any(x['kind']=='target' for x in g.gumps()): g.click(*g.find(D[0])); time.sleep(1)
+print(g.calm(8))
+s=g.state()
+print([s.desc(r) for r in D])
+g.closeall()
+g.use(D[0])
+time.sleep(2)
+s=g.state()
+print([s.desc(r) for r in D])
+g.shot()
+g.goto(50,11080,8920,48,'nec-21 through the door')
+time.sleep(2.5)
+print(g.where())
+g.goto(51,11740,8740,0,'nec-22 to map 57')
+time.sleep(2.5)
+print(g.where())
+g.save(22,'nec-22 Pit of Death')
+
+=== 23 nec-23 key 59
+# The ghost gives a few seconds a visit: one for the switch, one for the box, and all else is done away from here.
+SW=g.it(505,x=14367,y=16031)
+LID=g.it((515,516,517),x=14335,y=16223)
+COFFIN=g.it(219,x=14303,y=16223)
+K59=g.it(82,q=59)
+BOX=g.state().x[K59]        # the box in the coffin that has the key
+AWAY='goto 57 9280 12024 0'
+def pull(g,p,q):        # a quick drag
+    g.mouse(*p); time.sleep(.06); g.mouse(*p,1); time.sleep(.12)
+    for k in (1,2,3): g.mouse(p[0]+(q[0]-p[0])*k//3,p[1]+(q[1]-p[1])*k//3,1); time.sleep(.06)
+    time.sleep(.08); g.mouse(*q,0); time.sleep(.15)
+for again in range(4):
+    if g.state().f[SW]: break
+    g.goto(57,14420,16050,0,'nec-23 the switch by the crypt',settle=.3)
+    for i in range(2):
+        p=g.find(SW)
+        if p: g.click(*p,double=True)
+        t=time.time()
+        while time.time()-t<1.5 and not g.state().f[SW]: time.sleep(.1)
+        if g.state().f[SW]: break
+    g.ask(AWAY); time.sleep(.6)
+    g.log('switch',g.state().desc(SW),g.where()[8:])
+R=g.packgump()        # a place in the pack chosen beforehand
+Q=spot(g,g.state(),256,R)
+t=time.time()
+while time.time()-t<10 and g.state().t[LID]==515: time.sleep(.25)
+g.log('lid',g.state().desc(LID))
+for again in range(3):
+    t=time.time(); T=[]
+    g.ask('goto 57 14400 16250 0'); time.sleep(.3)      # beside it, whence he can reach in
+    T.append(('there',round(time.time()-t,2)))
+    g.notes.append('crypt')
+    while time.time()-t<4.5:
+        p=g.find(COFFIN)
+        if not p: time.sleep(.05); continue
+        T.append(('coffin',round(time.time()-t,2)))
+        g.click(*p,double=True)
+        for k in range(3):
+            b=g.find(BOX)
+            if b: break
+        T.append(('box',bool(b),round(time.time()-t,2)))
+        if b: pull(g,b,Q); break
+    g.ask(AWAY)       # away from the ghost
+    T.append(('away',round(time.time()-t,2)))
+    time.sleep(.6)
+    g.log('the box',g.state().desc(BOX),g.where()[1:4],g.where()[8:],T)
+    if holder(g.state(),BOX)==1: break
+    if g.where()[9]: raise Stuck('the ghost was quicker')
+g.closeall()
+g.packgump()
+g.click(*seen(g,BOX,256),double=True)
+time.sleep(1)
+g.take(K59)
+g.closeall()
+print(g.where())
+if holder(g.state(),K59)==1: g.save(23,'nec-23 key 59')
+
+=== 24 doors 59 open
+g.goto(57,25440,30310,0,'nec-24 the doors, lock 59')
+s=g.state()
+D=ref_at(s,(68,69,340,342),25343,30207,rng=160)
+print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+g.shot()
+D=[r for r in D if g.find(r)]
+k=g.carried(82,q=59)[0]
+g.useon(k,D[0])
+g.calm(6)
+s=g.state()
+print([s.desc(r) for r in D])
+g.closeall()
+g.use(D[0])
+time.sleep(2)
+s=g.state()
+print([s.desc(r) for r in D])
+g.shot('s2')
+H=[r for r in range(1,N) if s.t[r]==442 and s.z[r]<250]
+print([s.desc(r) for r in H],[s.desc(r) for r in range(1,N) if s.t[r] in(521,644) and s.z[r]<250])
+---
+g.save(24,'doors 59 open')
+
+=== 27 rested, bedroll
+g.goto(3,14600,5950,8,'to the camp for the bedroll')
+s=g.state()
+B=[r for r in range(1,N) if s.t[r] in(534,399) and s.z[r]<250 and not s.st[r]&8 and abs(s.x[r]-14600)<900]
+print([(s.desc(r),g.find(r)) for r in B])
+g.shot()
+---
+g.goto(5,7230,28960,48,'for a bedroll')
+s=g.state()
+B=ref_at(s,534,7167,28895,rng=60)
+print([(s.desc(r),g.find(r)) for r in B])
+g.take([r for r in B if g.find(r)][0])
+g.rest(2)
+---
+g.goto(3,14600,5950,8,'a quiet place to sleep')
+g.rest(2)
+print(g.where())
+g.save(27,'rested, bedroll')
+
+=== 26 pit open
+g.goto(57,25440,30330,0,'nec-24 in the doorway')
+s=g.state()
+print(g.where(),[(s.desc(r)) for r in range(2,256) if s.t[r] and s.mp[r]==57 and abs(s.x[r]-25400)<1500 and abs(s.y[r]-29700)<1500])
+g.packgump()
+g.click(*seen(g,g.it(637),256),double=True)
+time.sleep(1)
+p=g.find(g.it(746,4))
+print(p)
+g.click(*p,double=True)
+time.sleep(2.5)
+g.calm(15)
+s=g.state()
+print(g.where(),g.bag(g.it(637)))
+g.closeall()
+g.shot()
+g.save(26,'pit open')
+
+=== 28 nec-24 HEART OF EARTH
+s=g.state()
+print(g.where(),[(s.desc(r)) for r in range(2,256) if s.t[r] and s.mp[r]==57 and abs(s.x[r]-25400)<1500 and abs(s.y[r]-29700)<1500])
+---
+s=g.state()
+print([s.desc(r) for r in range(1,N) if s.t[r] in(442,521,644) and s.z[r]<250])
+g.goto(57,25330,29190,0,'nec-24 to the Heart')
+s=g.state()
+H=[r for r in range(1,N) if s.t[r]==442 and s.z[r]<250][0]
+p=g.find(H)
+print(g.where(),p)
+g.shot('s2')
+g.take(H)
+s=g.state()
+print(s.desc(H),holder(s,H),g.where())
+g.goto(3,14600,5950,8,'away')
+g.save(28,'nec-24 HEART OF EARTH')
+
+=== 29 216 coins, Mythran met
+s=g.state()
+print(s.desc(33),'map',s.mp[33])
+g.meet(33,'sor-01/tem-03 Mythran')
+print(g.chat('May I ask your name','I do not wish to say','I have many questions','Tell me about Pagan','I meant the people','You sell scrolls','Yes.',end=()))
+print(g.flags())
+---
+print(g.chat('Nay'))
+g.goto(54,12800,7700,16,'money: the chest of 216 coins')
+s=g.state()
+M=[r for r in range(1,N) if s.t[r]==143 and s.z[r]<250 and holder(s,r)!=1]
+print(g.where(),[(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in M if s.q[r]>=20])
+C=ref_at(s,117,12760,7624,rng=60)
+print([(s.desc(r),g.find(r)) for r in C])
+g.shot()
+g.use(C[0])
+time.sleep(1.3)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+m=[r for r in M if s.st[r]&8 and s.x[r]==C[0]][0]
+g.shot('s2')
+g.take(m)
+print(g.where())
+---
+print(g.chat('Enough about Pagan','No more questions','Farewell','Goodbye','Bye'))
+print(g.where())
+g.calm(10)
+g.goto(54,12800,7700,16,'money: the chest of 216 coins')
+s=g.state()
+M=[r for r in range(1,N) if s.t[r]==143 and s.z[r]<250 and holder(s,r)!=1]
+print(g.where(),[(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in M if s.q[r]>=20])
+C=ref_at(s,117,12760,7624,rng=60)
+print([(s.desc(r),g.find(r)) for r in C])
+g.shot()
+g.use(C[0])
+time.sleep(1.3)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+m=[r for r in M if s.st[r]&8 and s.x[r]==C[0]][0]
+g.shot('s2')
+g.take(m)
+print(g.where())
+---
+try: print(g.where(), g.state().desc(1))
+except Exception as e: print('ERR',e)
+print([(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+g.shot()
+---
+g.click(231,98)
+time.sleep(1)
+print([x['kind'] for x in g.gumps()],g.where())
+s=g.state()
+print([s.desc(r) for r in g.carried(143)],[s.desc(r) for r in g.carried((833,766))])
+g.closeall()
+g.save(29,'216 coins, Mythran met')
+
+=== 30 portal scrolls
+g.meet(33,'sor-01 the portal scroll')
+print(g.chat('You sell scrolls','scroll','Yes','Aye','Enough','Goodbye','Bye',end=()))
+s=g.state()
+print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in g.carried(833)])
+---
+for k in range(2):
+    g.meet(33,'sor-01 a portal scroll'); print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough','Goodbye'))
+    s=g.state(); print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and holder(s,r)==1 and s.t[r] in(396,397,398,534,373,241,243)])
+---
+g.meet(33,'sor-01 a portal scroll')
+print(g.chat('zzz',end=()))
+print([x['s'] for x in g.gumps() if x['s']])
+g.shot()
+---
+print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough'))
+g.meet(33,'sor-01 a second scroll')
+print(g.chat('I wish to buy scrolls','Yes','Aye','I have it','Here','No more','Enough'))
+s=g.state()
+print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and s.st[r]&8 and s.x[r]==256])
+---
+print(g.chat('I will pay','Yes','Aye','No, ','No more','Nay','Enough'))
+g.meet(33,'sor-01 a second scroll')
+print(g.chat('I wish to buy scrolls','Yes','Aye','I will pay','No more','Nay','Enough'))
+s=g.state()
+print(g.where(),[s.desc(r) for r in g.carried(143)],[s.desc(r) for r in range(1,N) if s.t[r] and s.st[r]&8 and s.x[r]==256 and s.t[r] in(396,397,398,399,430,460) or 'scroll' in s.desc(r)])
+print([r for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250].__len__())
+print(sorted({s.t[r] for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250}))
+g.save(30,'portal scrolls')
+
+=== 31 shield
+g.goto(8,1160,1740,48,'sor the shield in Mythrans house')
+s=g.state()
+Q=[r for r in range(1,N) if s.t[r]==828 and s.z[r]<250]
+print(g.where(),[(s.desc(r),g.find(r)) for r in Q])
+g.shot()
+try: g.take(Q[0]); g.save(31,'shield')
+except Stuck as e: print(e)
+
+=== 32 evidence chamber open
+g.closeall()
+g.goto(40,3615,5120,0,'tem the magic wall')
+s=g.state()
+print(g.where(),[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(732,733,607) and s.z[r]<250])
+g.shot('s2')
+---
+g.goto(40,3480,4960,0,'tem the well room')
+print(g.where())
+s=g.state()
+S=[r for r in range(1,N) if s.t[r]==827 and holder(s,r)==1]
+print([s.desc(r) for r in S])
+g.read(S[0])
+g.calm(15)
+g.closeall()
+g.shot()
+---
+S=g.carried(827)
+print([g.find(r) for r in S],[seen(g,r,256) for r in S],[(x['kind'],x['ref'],x['r']) for x in g.gumps()])
+g.shot()
+s=g.state()
+print([(s.desc(r),g.find(r)) for r in inside(s,256)])
+---
+g.read(g.it(827))
+g.calm(15)
+g.closeall()
+g.shot()
+s=g.state()
+---
+print([(x['kind'],x['r']) for x in g.gumps()])
+g.shut()
+print(g.where())
+g.calm(10)
+g.closeall()
+g.shot()
+s=g.state()
+---
+g.shut()
+print(g.where(),g.gumps())
+g.calm(10)
+g.closeall()
+g.shot()
+s=g.state()
+print(g.where(),[(s.desc(r)) for r in range(1,N) if s.t[r] in(732,733,827) and s.z[r]<250])
+g.save(32,'evidence chamber open')
+
+=== 33 Devon rules
+g.goto(40,3760,4830,0,'tem to the journal')
+s=g.state()
+J=[r for r in range(1,N) if s.t[r]==607 and s.z[r]<250]
+g.use(J[0])
+time.sleep(1.5)
+g.shut()
+print('END',g.chat("I'll go quietly",'Devon is the rightful','I have proof',end=(),secs=60),g.where())
+g.calm(30)
+print(g.flags())
+g.shot()
+g.save(33,'Devon rules')
+print('ALLDONE')
+---
+g.shot()
+print(g.where())
+try: print(g.chat(end=(),secs=80,wait=0),g.where())
+except Stuck as e: print(e)
+g.shot('s2')
+print({k:v for k,v in g.flags().items() if 'devon' in k.lower()})
+---
+g.save(33,'Devon rules')
+
+=== 34 tip door open
+g.goto(54,11360,3060,8,'tip: the lock-250 door')
+s=g.state()
+print(g.where(),[(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(68,69,340,342,136,135) and s.z[r]<250 and abs(s.x[r]-11295)<300 and abs(s.y[r]-2815)<300])
+g.shot()
+---
+def scroll():
+    s=g.state(); S=[r for r in range(1,N) if s.t[r]==827 and holder(s,r)==1]; print('scrolls',[s.desc(r) for r in S]); g.packgump(); g.click(*seen(g,S[-1],256),double=True); time.sleep(1.5); g.shut()
+    t=time.time()
+    while time.time()-t<12:
+        for x in g.gumps():
+            if x['s']: g.log(x['s'])
+        if time.time()-t>4 and g.where()[8]: break
+        time.sleep(.3)
+scroll()
+s=g.state()
+H=g.carried(828)[0]
+g.drop(H)
+g.closeall()
+scroll()
+g.closeall()
+g.shot()
+g.save(34,'tip door open')
+
+=== 35 OBELISK TIP
+g.goto(54,9870,2790,8,'tip: the chest')
+BX=g.it(116,x=9804,y=2772)
+TIP=g.it(442,0,box=BX)
+print(g.chat(end=(),secs=40,wait=0),g.where(),g.find(BX),g.find(1))      # no waiting: it is dangerous here
+for i in range(4):
+    p=g.find(BX)
+    if p: g.click(*p,double=True); time.sleep(.6)
+    if boxrect(g,BX): break
+g.shot()
+g.take(TIP)
+g.closeall()
+g.goto(3,14600,5950,8,'away')
+g.save(35,'OBELISK TIP')
+
+=== 36 the-01 Argentrock
+s=g.state()
+print([s.desc(r) for r in g.carried(442)])
+---
+g.goto(49,18920,16240,48,'the-01 the lock-72 door')
+s=g.state()
+D=ref_at(s,(68,69,340,342),18847,16127,rng=60)
+print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+k=g.carried(232,f=3)[0]
+g.packgump()
+seen(g,k,256)
+g.useon(k,D[0])
+g.calm(8)
+g.closeall()
+print(g.state().desc(D[0]))
+g.use(D[0])
+time.sleep(1.5)
+print(g.state().desc(D[0]))
+g.goto(49,19406,16162,48,'the-01 through the door')
+time.sleep(2.5)
+print(g.where())
+g.shot()
+g.save(36,'the-01 Argentrock')
+
+=== 37 the-05 Wisdom (also later)
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+g.meet(25,'the-05 Xavier')
+print(g.chat('fair day to you','What is this place','Who is Stratos','Worthy of respect','Enlightened','I wish enlightenment','Tell me of th','I accept','Yes',*W))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 38 the-01 door 72 unlocked
+g.goto(49,18880,16190,48,'the-01 the lock-72 door again')
+s=g.state()
+D=ref_at(s,68,18847,16127,rng=60)[0]
+print(g.where(),g.find(D),s.desc(D))
+g.shot('s')
+k=g.carried(232,f=3)[0]
+g.packgump()
+p=seen(g,k,256)
+g.click(*p,double=True)
+time.sleep(1)
+G=g.gumps()
+print([x['kind'] for x in G],g.find(D))
+g.shot('s2')
+g.click(*g.find(D))
+for i in range(8): print([(x['kind'],x['s']) for x in g.gumps() if x['s']],g.state().desc(D)); time.sleep(.4)
+---
+print([x['kind'] for x in g.gumps()])
+D=g.it((68,69),x=18847,y=16127,rng=110)
+for k in range(4):
+    p=g.find(D); print(p); g.click(*p)
+    for i in range(6):
+        time.sleep(.4); G=g.gumps(); 
+        for x in G:
+            if x['s']: g.log(x['s'])
+    d=g.state().desc(D); print(d,[x['kind'] for x in G])
+    if 'q72' in d: break
+g.shot()
+---
+g.save(38,'the-01 door 72 unlocked')
+
+=== 37 the-05 Wisdom (also later)
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+g.meet(25,'the-05 Xavier')
+print(g.chat('Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 37 the-05 Wisdom (also later)
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+print(g.talk(25,'the-05 Xavier','Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 37 the-05 Wisdom (also later)
+W=['evening on the porch','tend the injured','my sight','the battle is lost','remain quiet','welcome him home','honesty','wit builds','truthful testimony','comfort a sad child']
+XQ=['Tell me of the tests','Tell me of the Test of Wisdom','May I try the Test of Wisdom','aye','Yes',*W,'I wish enlightenment','What is this place','Who is Stratos','Worthy of respect','Enlightened']
+print(g.talk(25,'the-05 Xavier',*XQ))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 37 the-05 Wisdom (also later)
+print(g.talk(25,'the-05 Xavier','I wish to learn to heal',*XQ))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 37 the-05 Wisdom
+print(g.talk(25,'the-05 Xavier','I wish to learn to heal','I am ready',*XQ,'I may be ready',))
+f=g.flags()
+print({k:f[k] for k in f if 'pass' in k or 'xav' in k or 'ttemp' in k})
+g.save(37,'the-05 Wisdom')
+
+=== 39 the-06 Centeredness (also later)
+g.goto(37,14750,18898,168,'the-06 the highest rock of Windy Point')
+t=time.time()
+last=None
+while time.time()-t<70:
+    w=g.where()
+    if w[3]<160: print('fell',w); break
+    if max(abs(w[1]-14750),abs(w[2]-18898))>30: g.log('blown to',w[1]-14750,w[2]-18898); g.walkto(14750,18898,secs=1.5); g.log(' back at',g.where()[1:4])
+    if time.time()-t>20 and int(time.time())%5==0 and g.flags().get('passedCenteredTest'): break
+    time.sleep(.1)
+print(g.where(),g.flags().get('passedCenteredTest'))
+g.shot()
+g.save(39,'the-06 Centeredness')
+
+=== 39 the-06 Centeredness
+g.goto(37,14650,18898,168,'back up the rock')
+for tgt in ((14750,18898),(14750,18980),(14700,18930),(14750,18898)): g.log(tgt,'->',g.walkto(*tgt,secs=4)[1:4])
+g.shot()
+---
+g.goto(37,14760,18918,168,'the-06 the highest rock of Windy Point')
+t=time.time()
+while time.time()-t<72:
+    w=g.where()
+    if w[3]<160: print('fell',w); break
+    if max(abs(w[1]-14750),abs(w[2]-18908))>34: a=(w[1]-14750,w[2]-18908); g.walkto(14750,18908,secs=1.2); g.log('blown to',a,'back at',g.where()[1:4])
+    if time.time()-t>18 and g.flags().get('passedCenteredTest'): break
+    time.sleep(.15)
+print(g.where(),g.flags().get('passedCenteredTest'))
+g.shot()
+if g.flags().get('passedCenteredTest'): g.save(39,'the-06 Centeredness')
+
+=== 41 the-07 mine key
+g.goto(39,14130,17040,8,'the-08 silver ore')
+s=g.state()
+O=[r for r in range(1,N) if s.t[r]==586 and s.z[r]<250 and not s.st[r]&8]
+print(g.where(),[(s.desc(r),g.find(r)) for r in O])
+g.shot()
+for r in O:
+    if abs(s.x[r]-14079)<200: g.take(r)
+g.closeall()
+print(g.where(),[g.state().desc(r) for r in g.carried(586)])
+g.save(40,'the-08 ore')
+g.meet(9,'the-09 Korick',talk=False)
+g.shot('s2')
+print(g.where())
+---
+g.closeall()
+print(g.talk(23,'the-07 Stellos','I have passed the first two tests','How do I construct the Foci'))
+g.save(41,'the-07 mine key')
+
+=== 43 rested, two ores
+s=g.state()
+print([s.desc(r) for r in g.carried(82)],{k:v for k,v in g.flags().items() if 'ilver' in k})
+g.goto(37,8120,3560,64,'the-08 the mine door')
+s=g.state()
+D=ref_at(s,(68,69,340,342),8031,3455,rng=100)
+print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+g.shot()
+O=[r for r in range(1,N) if s.t[r]==586 and s.z[r]<250 and not s.st[r]&8]
+print([(s.desc(r),g.find(r)) for r in O])
+---
+g.take(g.it(586,x=8095,y=3775))
+g.closeall()
+k=g.carried(82,q=8)[0]
+g.packgump()
+seen(g,k,256)
+g.useon(k,g.it((68,69),x=8031,y=3455,rng=110))
+g.calm(6)
+g.closeall()
+g.use(g.it((68,69),x=8031,y=3455,rng=110))
+time.sleep(1.5)
+s=g.state()
+print(s.desc(g.it((68,69),x=8031,y=3455,rng=110)))
+g.shot()
+g.goto(37,12720,6010,64,'the-08 in the mine')
+print(g.where(),g.find(g.it(586,x=12646,y=5946)))
+g.shot('s2')
+g.take(g.it(586,x=12646,y=5946))
+g.closeall()
+print([g.state().desc(r) for r in g.carried(586)])
+g.save(42,'the-08 two silver ores')
+---
+g.take(g.it(586,x=8095,y=3775))
+g.closeall()
+k=g.carried(82,q=8)[0]
+g.packgump()
+seen(g,k,256)
+g.useon(k,g.it((68,69),x=8031,y=3455,rng=110))
+g.calm(6)
+g.closeall()
+g.use(g.it((68,69),x=8031,y=3455,rng=110))
+time.sleep(1.5)
+s=g.state()
+print(s.desc(g.it((68,69),x=8031,y=3455,rng=110)))
+g.shot()
+g.goto(37,12720,6010,64,'the-08 in the mine')
+print(g.where(),g.find(g.it(586,x=12646,y=5946)))
+g.shot('s2')
+g.take(g.it(586,x=12646,y=5946))
+g.closeall()
+print([g.state().desc(r) for r in g.carried(586)])
+g.save(42,'the-08 two silver ores')
+---
+g.closeall()
+g.goto(37,8180,3820,64,'the-08 to the ore')
+g.take(g.it(586,x=8095,y=3775))
+g.closeall()
+g.goto(37,8140,3520,64,'back at the door')
+k=g.carried(82,q=8)[0]
+g.useon(k,g.it((68,69),x=8031,y=3455,rng=110))
+g.calm(6)
+g.closeall()
+g.use(g.it((68,69),x=8031,y=3455,rng=110))
+time.sleep(1.5)
+s=g.state()
+print(s.desc(g.it((68,69),x=8031,y=3455,rng=110)))
+g.goto(37,12720,6010,64,'the-08 in the mine')
+print(g.where(),g.find(g.it(586,x=12646,y=5946)))
+g.shot('s2')
+g.take(g.it(586,x=12646,y=5946))
+g.closeall()
+print([g.state().desc(r) for r in g.carried(586)])
+g.save(42,'the-08 two silver ores')
+---
+g.goto(3,14600,5950,8,'to sleep')
+h=(g.where()[7])
+g.rest(1)
+g.save(43,'rested, two ores')
+
+=== 42 the-08 ores 0 (also later)
+g.goto(37,8140,3520,64,'the mine door')
+s=g.state()
+D=ref_at(s,68,8031,3455,rng=100)[0]
+k=g.carried(82,q=8)[0]
+g.useon(k,D)
+g.calm(6)
+g.closeall()
+g.goto(3,14600,5950,8,'a')
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(17599,3999,64,17670,4070),(17087,5695,64,17150,5770)):
+    if len(g.carried(586))>1: break
+    g.snatch(37,X,Y,z,586,x,y,'the-08 ore'); g.goto(3,14600,5950,8,'away'); 
+    if g.where()[8]: g.closeall(); g.save(42,'the-08 ores %d'%len(g.carried(586)))
+
+=== 42 the-08 ores 0 (also later)
+print([g.state().desc(r) for r in g.carried(586)])
+
+=== 42 the-08 ores 2
+print([g.state().desc(r) for r in g.carried(586)])
+
+=== 44 the-09 pointing hand forged (also later)
+print([g.state().desc(r) for r in g.carried(586)])
+---
+print(g.where(),len(g.carried(586)))
+for n in range(6):
+    if g.state().s[0] if False else False: pass
+    h=(g.where()[7]//900)%24; print('hour',h)
+    if h<11 and h>=1: break
+    g.rest(1)
+print(g.talk(9,'the-09 Korick','Make me a focus','Yes','pointing hand','Greetings'))
+print([g.state().desc(r) for r in g.carried((396,586))])
+---
+g.save(44,'the-09 pointing hand forged')
+for x,y,z in ((17855,5663,64),(16959,4895,64),(17311,5471,72),(14751,5343,64)):
+    if len(g.carried(586)): break
+    g.snatch(37,x+63,y+75,z,586,x,y,'the-08 ore'); g.goto(3,14600,5950,8,'away')
+g.closeall()
+print(g.talk(9,'the-09 Korick','Make me a focus','Yes','chain'))
+print([g.state().desc(r) for r in g.carried((396,586))])
+g.save(44,'the-09 both foci forged')
+
+=== 44 the-09 both foci forged
+
+
+=== 45 the-10 Healing Touch and Hear Truth charged (also later)
+g.goto(37,17930,18090,56,'the-03 the open eye')
+s=g.state()
+E=ref_at(s,396,17855,18015,rng=80)
+print(g.where(),[(s.desc(r),g.find(r)) for r in E])
+g.shot()
+g.take(E[0])
+g.closeall()
+g.goto(37,18530,18570,56,'the-04 the Altar of Focus')
+s=g.state()
+A=[r for r in range(1,N) if s.t[r] in(204,205,206,207,403,404) or (abs(s.x[r]-18438)<200 and abs(s.y[r]-18474)<200 and s.t[r]>64 and not s.st[r]&0x88 and s.z[r]<250 and s.t[r])]
+print(g.where(),[(s.desc(r),g.find(r)) for r in A if abs(s.x[r]-18438)<300])
+g.shot('s2')
+---
+g.closeall()
+print(g.find(g.it(396,16,x=17855,y=18015)))
+g.goto(37,18560,18600,56,'the-10 the Altar of Focus')
+s=g.state()
+A=[r for r in range(1,N) if s.t[r]>64 and abs(s.x[r]-18438)<130 and abs(s.y[r]-18474)<130 and not s.st[r]&0x80 and not s.st[r]&8 and s.z[r]<250]
+print(g.where(),[(s.desc(r),g.find(r)) for r in A])
+g.shot('s2')
+---
+for fr in (1,6):
+    F=g.carried(396,f=fr)[0]; g.lay(F,g.it(206,x=18438,y=18474)); g.closeall(); t=time.time()
+    if fr==1: g.shot()
+    while time.time()-t<15:
+        time.sleep(.5); s=g.state()
+        if s.f[F]>=8 and time.time()-t>5 and g.where()[8]: break
+    print(s.desc(F),g.find(F)); g.take(F); g.closeall()
+s=g.state()
+print([s.desc(r) for r in g.carried(396)],g.flags().get('hasOwnFoci'))
+g.save(45,'the-10 Healing Touch and Hear Truth charged')
+
+=== 45 the-10 Healing Touch and Hear Truth charged
+print(g.talk(23,'the-11 Stellos','I have constructed my Foci'))
+s=g.state()
+print({k:v for k,v in g.flags().items() if 'orax' in k},[s.desc(r) for r in range(1,N) if s.t[r]==209 and abs(s.x[r]-3282)<400])
+---
+g.goto(37,18560,18600,56,'the-10 the Altar of Focus')
+s=g.state()
+A=ref_at(s,206,18438,18474,rng=60)[0]
+q=g.find(A)
+print(q)
+from PIL import Image
+for fr in (1,6):
+    F=g.carried(396,f=fr)[0]
+    for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
+        g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state(); g.log(s.desc(F))
+        if not s.st[F]&8 and s.z[F]>72: break
+        if not s.st[F]&8: g.closeall(); g.take(F)
+    g.closeall(); t=time.time(); g.shot()
+    while time.time()-t<14:
+        time.sleep(.5); s=g.state()
+        if s.f[F]>=8 and g.where()[8]: break
+    print(s.desc(F),g.find(F)); g.take(F); g.closeall()
+s=g.state()
+print([s.desc(r) for r in g.carried(396)],g.flags().get('hasOwnFoci'))
+g.save(45,'the-10 Healing Touch and Hear Truth charged')
+
+=== 46 the-11 third test
+print(g.talk(23,'the-11 Stellos','I have constructed my Foci'))
+g.save(46,'the-11 third test')
+
+=== 47 the-12 torax healed
+g.goto(37,3370,3290,8,'the-12 the wounded torax')
+s=g.state()
+T=[r for r in range(1,N) if s.t[r] in(209,216) and s.z[r]<250 and abs(s.x[r]-3282)<500 and abs(s.y[r]-3190)<500]
+print(g.where(),[(s.desc(r),g.find(r)) for r in T])
+g.shot()
+F=g.carried(396,f=9)[0]
+for again in range(4):      # it does not always take
+    if g.state().t[T[0]]!=209 or not g.carried(396,f=9): break
+    g.useon(F,T[0]); t=time.time()
+    while time.time()-t<9 and g.state().t[T[0]]==209: time.sleep(.3)
+g.calm(20)
+g.closeall()
+print(g.flags().get('passedThirdTest'),g.where())
+g.shot('s2')
+---
+time.sleep(4)
+print(g.flags().get('passedThirdTest'),g.where())
+g.shot()
+if g.flags().get('passedThirdTest'):
+    g.save(47,'the-12 torax healed')
+    print(g.talk(26,'the-13 Torwin',"I don't believe we have met"))
+    print(g.talk(23,'the-14 Stellos','I have met Torwin','What research is Torwin doing'))
+    g.save(47,'the-14')
+    print(g.talk(25,'the-15 Xavier','I have met Torwin','Best student'))
+f=g.flags()
+print([k for k in f if 'orwin' in k])
+---
+s=g.state()
+print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==209 and s.z[r]<250],s.desc(1),g.gumps())
+print(g.flags().get('madeToraxForTest'))
+g.shot()
+---
+print('third',g.flags().get('passedThirdTest'))
+g.save(47,'the-12 torax healed')
+
+=== 48 the-14 (also later)
+print(g.talk(26,'the-13 Torwin',"I don't believe we have met"))
+print(g.talk(23,'the-14 Stellos','I have met Torwin','What research is Torwin doing'))
+g.save(48,'the-14')
+print(g.talk(25,'the-15 Xavier','I have met Torwin','Best student'))
+f=g.flags()
+print([k for k in f if 'orwin' in k])
+g.save(48,'the-15')
+
+=== 48 the-15
+
+
+=== 49 the-17
+print(g.talk(22,'the-16 Cyrrus','Good day to you','By what are you called'))
+s=g.state()
+w=g.where()
+print(s.desc(22))
+g.goto(37,s.x[22]+100,s.y[22]+100,s.z[22],'beside Cyrrus')
+F=g.carried(396,f=14)[0]
+g.packgump()
+g.click(*seen(g,F,256),double=True)
+time.sleep(2.5)
+g.calm(10)
+g.closeall()
+print('hear',g.flags().get('hearTruthActive'))
+print(g.talk(22,'the-17 Cyrrus','Have you seen Torwin','Where is he'))
+f=g.flags()
+print([k for k in f if 'orwin' in k])
+g.save(49,'the-17')
+
+=== 50 the-18 Torwin jumped
+g.goto(37,14036,18860,112,'the-18 Torwin at Windy Point')
+time.sleep(2)
+g.shot()
+TQ=["Someone's Focus",'I believe you do','But you knew it was','Only borrowed it','your father?','Why did Mordea','Mordea is dead','I saw his execution','You could do nothing','revenge','Your father is with','How will you make']
+print(g.where())
+if g.gumps(): print(g.chat(*TQ,end=(),secs=40))
+else: print(g.talk(26,'the-18 Torwin',*TQ,end=()))
+g.calm(30)
+f=g.flags()
+print([k for k in f if 'orwin' in k],g.where())
+g.shot('s2')
+if f.get('torwinJumped'): g.save(50,'the-18 Torwin jumped')
+
+=== 51 the-20 leave to leap
+print(g.talk(23,'the-20 Stellos','Poor Torwin','Final test'))
+print(g.flags().get('permissionToAirWalk'))
+g.save(51,'the-20 leave to leap')
+
+=== 52 third ore 1 (also later)
+g.goto(3,14600,5950,8,'to sleep')
+for n in range(6):
+    h=(g.where()[7]//900)%24; print('hour',h)
+    if 1<=h<10: break
+    g.rest(1)
+for x,y,z in ((16959,4895,64),(17855,5663,64),(17087,5695,64),(17311,5471,72)):
+    if len(g.carried(586)): break
+    if g.where()[8]: g.snatch(37,x+63,y+75,z,586,x,y,'the-08 a third ore'); g.goto(3,14600,5950,8,'away')
+---
+print(g.talk(9,'the-03 Korick','Make me a focus','Yes','open eye'))
+F=g.carried(396,f=16)[0]
+---
+print({k:v for k,v in g.flags().items() if 'orick' in k})
+for x,y,z,X,Y in ((17599,3999,64,17670,4070),(12646,5946,64,12720,6010),(17311,5471,72,17374,5546),(12646,5946,64,12600,6040),(17599,3999,64,17560,4100)):
+    if len(g.carried(586)): break
+    if not g.where()[8]: break
+    try: g.snatch(37,X,Y,z,586,x,y,'the-08 a third ore')
+    except IndexError: print('gone',x,y)
+    g.goto(3,14600,5950,8,'away')
+g.closeall()
+print(len(g.carried(586)))
+g.save(52,'third ore %d'%len(g.carried(586)))
+
+=== 52 open eye
+if len(g.carried(586)):
+    print(g.talk(9,'the-03 Korick','Make me a focus','Yes','open eye',"I'm sorry")); g.save(52,'open eye'); F=g.carried(396,f=16)
+    if F:
+        def charge(F):
+            g.goto(37,18560,18600,56,'the-04 the Altar of Focus'); s=g.state(); A=ref_at(s,206,18438,18474,rng=60)[0]; f0=s.f[F]
+            for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
+                g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state()
+                if not s.st[F]&8 and s.z[F]>72: break
+                if not s.st[F]&8: g.closeall(); g.take(F)
+            g.closeall(); t=time.time()
+            while time.time()-t<16:
+                time.sleep(.5); s=g.state()
+                if s.f[F]!=f0 and g.where()[8]: break
+            g.log('CHARGED',s.desc(F)); g.take(F); g.closeall()
+        charge(F[0]); print([g.state().desc(r) for r in g.carried(396)]); g.save(53,'the-04 Reveal focus')
+
+=== 53 the-04 Reveal focus
+
+
+=== 54 the-21 the leap of faith
+g.goto(37,13260,18880,112,'the-21 near the edge')
+print(g.walkto(13060,18880,secs=6))
+time.sleep(.5)
+print(g.jump(7))
+g.shot('s2')
+---
+g.save(54,'the-21 the leap of faith')
+
+=== 55 the-23 Stratos
+for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183),(10719,17183)):
+    g.jumpto(x,y); w=g.where(); print(w[1:4])
+    if w[3]!=112: break
+g.shot('s2')
+---
+print(g.chat('Who are you','bye',end=('bye',),secs=40),g.where())
+g.calm(20)
+f=g.flags()
+print({k:f[k] for k in f if 'trato' in k or 'reath' in k or 'reward' in k})
+s=g.state()
+print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r]==396 and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-10638)<900])
+g.shot()
+g.save(55,'the-23 Stratos')
+
+=== 56 the-23 Air Walk focus
+s=g.state()
+R=ref_at(s,396,10604,17188,rng=90)
+g.walkto(10680,17270,secs=3)
+g.take(R[0])
+g.closeall()
+g.save(56,'the-23 Air Walk focus')
+
+=== 58 STR 17 (also later)
+g.goto(3,14600,5950,8,'to the camp to practise')
+print(g.train(40))
+g.key('z')
+time.sleep(1)
+g.shot()
+---
+g.closeall()
+for i in range(6): g.train(60)
+---
+print(g.where(),[(x['kind'],x['r']) for x in g.gumps()])
+print(g.state().desc(1),g.find(1))
+g.key('z')
+time.sleep(1)
+g.shot()
+---
+g.closeall()
+g.key('c') if False else None
+a=g.find(1)
+print(a)
+if a: g.click(*a,b=2,double=True); time.sleep(.8)
+g.save(58,'STR 17')
+
+=== 58 on Stratos pad, STR 17
+g.goto(37,10580,17300,112,'back on the pad where the Avatar was')
+g.jumpto(10140,17325,112)
+print(g.where()[1:4])
+g.shot()
+if g.where()[3]==112:
+    g.jumpto(9800,16905,104); print(g.where()[1:4]); g.shot('s2')
+---
+print(g.chat('bye','Who are you',end=('bye',),secs=40))
+g.calm(20)
+print(g.where()[1:4])
+g.save(58,'on Stratos pad, STR 17')
+
+=== 61 fourth ore 1 (also later)
+g.goto(3,14600,5950,8,'to sleep')
+print(g.rest(2),g.until(1,10))
+for x,y,z,X,Y in ((12646,5946,64,12720,6010),(17311,5471,72,17374,5546),(18559,4383,72,18620,4450),(12646,5946,64,12590,6030)):
+    if len(g.carried(586)) or not g.where()[8]: break
+    try: g.snatch(37,X,Y,z,586,x,y,'the-08 a fourth ore')
+    except IndexError: print('gone',x,y)
+    g.goto(3,14600,5950,8,'away')
+g.closeall()
+g.save(61,'fourth ore %d'%len(g.carried(586)))
+
+=== 61 Aerial Servant focus
+if len(g.carried(586)):
+    print(g.talk(9,'Korick, the bracer','Make me a focus','Yes','bracer')); F=g.carried(396,f=2)[0]; g.charge(F); print([g.state().desc(r) for r in g.carried(396)]); g.save(61,'Aerial Servant focus')
+
+=== 62 crossed by Air Walk (also later)
+g.goto(37,13260,18880,112,'the edge of Windy Point')
+print(g.walkto(13070,18880,secs=6)[1:4])
+g.cast(13)
+print(g.where()[1:4])
+g.jump(7)
+print(g.where()[1:4])
+if g.where()[3]==112 and g.where()[1]<12300:
+    t=time.time()
+    while time.time()-t<45:
+        s=g.state()
+        if not [r for r in range(1,N) if s.t[r]==587 and s.z[r]<250 and abs(s.x[r]-g.where()[1])<330]: break
+        time.sleep(.5)
+    g.log('air walk over',round(time.time()-t)); g.save(62,'crossed by Air Walk'); 
+    for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183)):
+        g.jumpto(x,y); w=g.where()
+        if w[3]!=112: break
+    print(w[1:4])
+
+=== 62 air walk False
+t=time.time()
+c0=g.where()[7]
+while time.time()-t<75:
+    s=g.state(); F=[r for r in range(1,N) if s.t[r]==587 and s.z[r]<250 and abs(s.x[r]-12052)<200]
+    if not F: break
+    time.sleep(1)
+print('spell',bool(F),'after',round(time.time()-t),'s, clock',c0,'->',g.where()[7])
+g.save(62,'air walk %s'%bool(F))
+
+=== 63 on Stratos pad with Aerial Servant
+for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183),(10719,17183)):
+    g.jumpto(x,y,secs=2.6); w=g.where()
+    if w[3]!=112: break
+print(w[1:4])
+if w[3]>=112:
+    print(g.chat('bye',end=('bye',),secs=40)); g.calm(20); g.save(63,'on Stratos pad with Aerial Servant'); print(g.where()[1:4])
+
+=== 64 the-25 BREATH OF WIND
+print(g.where()[1:4])
+g.cast(17)
+s=g.state()
+B=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==3 and s.z[r]<250][0]
+print(s.desc(B),g.find(B))
+F=g.carried(396,f=10)[0]
+g.packgump()
+g.click(*seen(g,F,256),double=True)
+time.sleep(1.5)
+g.shot()
+print([x['kind'] for x in g.gumps()],g.find(B))
+p=g.find(B)
+if p:
+    g.click(*p)
+    for i in range(40):
+        time.sleep(.3)
+        if any(x['kind']=='target' for x in g.gumps()) and i>3: break
+    print(i,[x['kind'] for x in g.gumps()],g.find(1)); a=g.find(1); g.shot('s2'); g.click(*a); time.sleep(6); g.calm(20); s=g.state(); print(s.desc(B),holder(s,B)==1)
+    print(g.chat(end=('bye',),secs=30)); f=g.flags(); print({k:f[k] for k in f if 'reath' in k or 'TookR' in k})
+    if holder(g.state(),B)==1: g.save(64,'the-25 BREATH OF WIND')
+
+=== 65 rested
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(2)
+g.save(65,'rested')
+
+=== 66 sor-21 Vardion
+print(g.talk(28,'sor-21 Vardion','I am ','I go where I will','Yes','Who are you','First Acolyte','You have dealings with Tenebrae','Shrewd bargaining','Yes',"Whatever you want",'Yes, I am prepared'))
+f=g.flags()
+print({k:f[k] for k in f if 'ard' in k and 'chedule' not in k or 'colyte' in k})
+---
+g.save(66,'sor-21 Vardion')
+
+=== 67 sor-22 Bane
+print(g.talk(29,'sor-22 Bane','Yes','I am a','Yes','Tell me of the Enclave','Tell me about Sorcerers','Current','Who are the Acolytes','What do you mean by First Acolyte','No, please go on','I agree to your terms',secs=30))
+f=g.flags()
+print({k:f[k] for k in f if 'bane' in k and 'chedule' not in k})
+g.save(67,'sor-22 Bane')
+
+=== 68 sor-23 Disciple of Vardion
+print(g.talk(28,'sor-23 betray Bane to Vardion','Yes','Sabriane',end=('zzz',),secs=60))
+print(g.where())
+g.shot()
+f=g.flags()
+print({k:f[k] for k in f if 'colyte' in k})
+---
+print(g.chat('Yes',end=('zzz',),secs=70),g.where())
+g.calm(10)
+f=g.flags()
+print({k:f[k] for k in f if 'colyte' in k})
+s=g.state()
+print([s.desc(r) for r in g.carried(82)])
+g.save(68,'sor-23 Disciple of Vardion')
+
+=== 69 the rod (also later)
+g.goto(12,14430,18690,56,'sor-24 the library door')
+s=g.state()
+D=ref_at(s,(340,342),14335,18623,rng=60)
+print(g.where(),[(s.desc(r),g.find(r)) for r in D])
+K=g.carried(82,q=69)
+print([s.desc(k) for k in K])
+if K:
+    g.useon(K[0],D[0]); g.calm(6); g.closeall(); print(g.state().desc(D[0])); g.use(D[0]); time.sleep(1.2)
+g.goto(12,14000,18720,56,'sor-24 in the library')
+s=g.state()
+print([(s.desc(r),g.find(r)) for r in range(1,N) if s.t[r] in(397,115,117,398,454) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-13920)<500 and abs(s.y[r]-18600)<500])
+g.shot()
+---
+s=g.state()
+print('115',g.bag(g.it(115,x=13924,y=18340)))
+print('117',g.bag(g.it(117,x=13919,y=18911)))
+print('115b',g.bag(g.it(115,1,x=13954,y=18414)))
+print(len(inside(s,256)))
+g.take(g.it(397,x=13919,y=18655))
+g.closeall()
+g.save(69,'the rod')
+
+=== 69 candles
+g.goto(12,14030,18450,56,'the candle box')
+g.use(g.it(115,x=13924,y=18340))
+time.sleep(1)
+def many(box,want,t):
+    for frames,n in want:
+        got=0
+        for r in list(inside(g.state(),box)):
+            s=g.state()
+            if got<n and s.t[r]==t and s.f[r] in frames:
+                try: g.take(r); got+=1
+                except Stuck as e: print('  skip',e)
+                if not boxrect(g,box): g.use(box); time.sleep(1)
+        print(frames,got)
+many(g.it(115,x=13924,y=18340),(((12,13),4),((8,9),3)),454)
+g.closeall()
+g.save(69,'candles')
+
+=== 70 candles and reagents
+g.goto(12,14030,19000,56,'the reagent chest')
+g.use(g.it(117,x=13919,y=18911))
+time.sleep(1)
+many(g.it(117,x=13919,y=18911),(((0,1),3),((2,3,4,5),2),((6,7,8,9),2),((10,11,12,13),2)),398)
+g.closeall()
+g.save(70,'candles and reagents')
+
+=== 71 candles for Flame Bolt
+print('ALLDONE')
+---
+P=(16799,16159)
+s=g.state()
+print(g.where(),[s.desc(r) for r in range(1,N) if s.t[r]==124 and s.z[r]<250])
+red=g.carried(454,f=12)
+blk=g.carried(454,f=8)
+print(len(red),len(blk))
+try:
+    g.place(red[0],P[0]-70,P[1]-70,40)
+except Stuck as e: print(e)
+g.shot()
+---
+s=g.state()
+print(g.where())
+P=(16799,16159)
+print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1],g.find(r)) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<700 and abs(s.y[r]-P[1])<700])
+r=red[0]
+p=g.find(r)
+print(p)
+drag(g,p[0],p[1],p[0]+3,p[1]-9)
+s=g.state()
+print(s.desc(r),g.find(r))
+---
+P=(16799,16159)
+C=dict(Aph=(70,70),MesoPa=(41,201),PeriPa=(167,266),PeriZe=(266,167),MesoZe=(201,41),mid=(128,128))
+def at(n): return P[0]-C[n][0],P[1]-C[n][1]
+def candle(n,f):
+    s=g.state(); x,y=at(n); L=[r for r in ref_at(s,454,x,y,rng=30) if not s.st[r]&8]; 
+    if L and all(s.f[r]//4==f//4 for r in L) and len(L)==1: return L[0]
+    for r in L: g.goto(12,x+90,y-40,40,''); g.take(r); g.closeall()
+    c=g.carried(454,f=f)[0]; g.place(c,x,y,40); g.closeall(); return c
+g.take(red[0])
+g.closeall()
+candle('PeriPa',8)
+g.place(g.carried(397,f=16)[0],*at('mid'),40)
+s=g.state()
+print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1]) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<400 and abs(s.y[r]-P[1])<400])
+g.shot()
+---
+def rea(n,frames):
+    x,y=at(n); s=g.state(); R=[r for r in g.carried(398) if s.f[r] in frames]; g.place(R[0],x-22 if C[n][0]<128 else x+22,y-22 if C[n][1]<128 else y+22,40,tol=20); g.closeall()
+g.save(71,'candles for Flame Bolt')
+
+=== 72 Flame Bolt laid out
+rea('MesoPa',(0,1))
+---
+r=g.it(398,(2,3,4,5),x=16580,y=16046,rng=100)
+for k in range(4):
+    s=g.state(); p=g.find(r); w=g.where(); X,Y=at('PeriZe'); X+=18; Y+=18; a,b=X-s.x[r],Y-s.y[r]; print(s.desc(r),p,w[1:4],a,b,[(x['kind']) for x in g.gumps()])
+    if not p: break
+    drag(g,*p,round(p[0]+(a-b)/4),round(p[1]+(a+b)/8));
+g.shot()
+---
+def rea(n,frames,r=None):
+    x,y=at(n); s=g.state(); c=[i for i in ref_at(s,454,x,y,rng=30) if not s.st[i]&8][0]; cx,cy=s.x[c],s.y[c]; R=[r] if r else [r for r in g.carried(398) if s.f[r] in frames]
+    for ox,oy in ((38,0),(0,38),(-38,0),(0,-38)):
+        try: g.place(R[0],cx+ox,cy+oy,40,tol=8); break
+        except Stuck as e: print(e)
+    s=g.state(); print(n,'reagent',s.desc(R[0]),'from its spot',s.x[R[0]]-x,s.y[R[0]]-y); g.closeall()
+rea('PeriZe',(2,3,4,5),g.it(398,(2,3,4,5),x=16580,y=16046,rng=100))
+rea('MesoZe',(10,11,12,13))
+def laid(*want):      # each reagent by its candle: what is not there (it may have been covered in the pack) is laid now
+    for n,frames in want:
+        x,y=at(n)
+        def there(): s=g.state(); return any(s.f[r] in frames for r in ref_at(s,398,x,y,rng=75) if not s.st[r]&8)
+        for r in [r for r in g.carried(398) if g.state().f[r] in frames]:
+            if there(): break
+            g.log('missing at',n)
+            try: rea(n,frames,r)
+            except Stuck as e: print(e); g.closeall()
+        g.log(n,'reagent there' if there() else 'NO REAGENT')
+laid(('MesoPa',(0,1)),('PeriZe',(2,3,4,5)),('MesoZe',(10,11,12,13)))
+g.goto(12,16880,16230,40,'off the pentacle')
+g.save(72,'Flame Bolt laid out')
+
+=== 74 test: Flame Bolt done
+g.shot()
+print('ALLDONE')
+---
+def light():
+    s=g.state(); L=[]
+    for n in ('Aph','MesoPa','PeriPa','PeriZe','MesoZe'):
+        x,y=at(n); L.append([i for i in ref_at(s,454,x,y,rng=30) if not s.st[i]&8][0])
+    for c in L:
+        for k in range(4):
+            if g.state().f[c]&3: break
+            w=g.where(); 
+            if k: g.goto(12,g.state().x[c]+(80,-90)[k%2],g.state().y[c]-40,40,'')
+            p=g.find(c)
+            if p: g.click(*p,double=True); time.sleep(.5)
+    s=g.state(); print([s.desc(c) for c in L]); return L
+def laid(*want):      # each reagent by its candle: what is not there (it may have been covered in the pack) is laid now
+    for n,frames in want:
+        x,y=at(n)
+        def there(): s=g.state(); return any(s.f[r] in frames for r in ref_at(s,398,x,y,rng=75) if not s.st[r]&8)
+        for r in [r for r in g.carried(398) if g.state().f[r] in frames]:
+            if there(): break
+            g.log('missing at',n)
+            try: rea(n,frames,r)
+            except Stuck as e: print(e); g.closeall()
+        g.log(n,'reagent there' if there() else 'NO REAGENT')
+laid(('MesoPa',(0,1)),('PeriZe',(2,3,4,5)),('MesoZe',(10,11,12,13)))
+print(g.talk(28,'sor-25 the first test','I am ready to be tested','Yes',end=('zz',),secs=30))
+print('sponsorTest',g.flags().get('sponsorTest'))
+light()
+g.goto(12,16880,16230,40,'off the pentacle')
+def fire():
+    p=g.find(g.it(124,x=16799,y=16159)); print('pent',p,g.where()[1:4]); g.click(*p,double=True); t=time.time(); seen_=set()
+    while time.time()-t<22:
+        for x in g.gumps():
+            if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+        if time.time()-t>8 and g.where()[8]: break
+        time.sleep(.3)
+    f=g.flags(); s=g.state(); print({k:f[k] for k in f if 'spell' in k.lower() or k in('sponsorTest','keyOfTheAcolyte')},s.desc(g.it(397,x=16668,y=16032)))
+fire()
+g.shot()
+print('ALLDONE')
+---
+g.save(74,'test: Flame Bolt done')
+
+=== 75 Flash laid out (also later)
+s=g.state()
+print([(s.desc(r),s.x[r]-P[0],s.y[r]-P[1]) for r in range(1,N) if s.t[r] in(454,398,397) and not s.st[r]&8 and s.z[r]<250 and abs(s.x[r]-P[0])<400 and abs(s.y[r]-P[1])<400])
+print([s.desc(r)[:12] for r in g.carried((454,398))])
+---
+candle('PeriPa',12)
+candle('MesoPa',8)
+rea('MesoPa',(0,1))
+rea('MesoZe',(0,1))
+rea('Aph',(2,3,4,5))
+laid(('MesoPa',(0,1)),('MesoZe',(0,1)),('Aph',(2,3,4,5)))
+light()
+g.goto(12,16880,16230,40,'off the pentacle')
+g.save(75,'Flash laid out')
+fire()
+g.save(76,'test: Flash done')
+
+=== 76 test: Flash done
+
+
+=== 75 Endure Heat laid out
+candle('Aph',8)
+rea('PeriPa',(6,7,8,9))
+rea('PeriZe',(6,7,8,9))
+rea('Aph',(10,11,12,13))
+laid(('PeriPa',(6,7,8,9)),('PeriZe',(6,7,8,9)),('Aph',(10,11,12,13)))
+light()
+g.goto(12,16880,16230,40,'off the pentacle')
+g.save(75,'Endure Heat laid out')
+
+=== 77 sor-25 first test passed
+fire()
+print(g.where())
+print('ALLDONE')
+---
+print(g.chat('Yes',end=('zz',),secs=60))
+g.calm(20)
+f=g.flags()
+print({k:f[k] for k in f if 'colyte' in k or 'onsor' in k})
+g.goto(12,16760,15990,40,'')
+g.take(g.it(397,x=16668,y=16032))
+g.closeall()
+g.save(77,'sor-25 first test passed')
+
+=== 78 Explosion focus
+s=g.state()
+print([(s.desc(r),s.desc(s.x[r]) if s.st[r]&8 else '') for r in range(1,N) if s.t[r]==397 and s.z[r]<250 and s.st[r]&8 and s.x[r]!=256])
+print('ALLDONE')
+---
+def loot(m,box,refs,why):
+    s=g.state(); X,Y,Z=s.x[box],s.y[box],s.z[box]
+    for ox,oy in ((90,40),(40,100),(-60,90),(100,-40)):
+        g.goto(m,X+ox,Y+oy,40 if Z==56 else Z if Z<40 else Z-16,why); 
+        s=g.state()
+        if not g.find(box): continue
+        g.click(*g.find(box),double=True); time.sleep(1.2)
+        if boxrect(g,box): break
+    g.shot()
+    for r in refs: g.take(r)
+    g.closeall()
+B=g.it(637,x=18280,y=15904)
+loot(12,B,[r for r in inside(g.state(),B) if g.state().t[r]==397 and g.state().f[r]==12],'Banes bag: Explosion')
+g.save(78,'Explosion focus')
+
+=== 79 Ignite focus
+B=g.it(637,x=16902,y=20946)
+loot(12,B,[r for r in inside(g.state(),B) if g.state().t[r]==397 and g.state().f[r]==12],'Ignite focus')
+g.save(79,'Ignite focus')
+
+=== 80 rested, sorcery kit
+s=g.state()
+print([s.desc(r) for r in g.carried(397)])
+print('ALLDONE')
+---
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(2)
+g.save(80,'rested, sorcery kit')
+
+=== 81 in the fortress
+g.goto(12,10130,15640,64,'sor-26 the fortress gate')
+time.sleep(2.5)
+s=g.state()
+print(g.where(),[(s.desc(r),g.find(r)) for r in ref_at(s,(340,342,68,69),9983,15615,rng=170)])
+print([x['s'] for x in g.gumps() if x['s']])
+g.shot()
+g.walkto(10040,15600,secs=3)
+time.sleep(3)
+s=g.state()
+print(g.where(),[(s.desc(r)) for r in ref_at(s,(340,342,68,69),9983,15615,rng=170)])
+g.shot('s2')
+print('ALLDONE')
+---
+print(g.walkto(9840,15590,secs=5))
+time.sleep(3)
+print(g.where())
+g.shot()
+if g.where()[1]>9000: g.goto(12,9823,15583,64,'sor-26 inside the gate'); time.sleep(3); print(g.where())
+g.save(81,'in the fortress')
+
+=== 82 the Trials, map 14
+g.goto(12,4900,18690,96,'sor-26 the hall')
+time.sleep(1)
+g.goto(12,4400,18690,96,'the hall')
+try: print(g.chat(end=('zz',),secs=30))
+except Stuck as e: print(e)
+print(g.where())
+g.shot('s2')
+if g.where()[0]==12: g.goto(12,3903,18687,56,'sor-26 to map 14'); time.sleep(3); print(g.where())
+print('ALLDONE')
+---
+g.save(82,'the Trials, map 14')
+
+=== 83 sor-27 Arcadion greeted
+s=g.state()
+print(s.desc(57),s.mp[57])
+print(g.talk(57,'sor-27 Arcadion',end=('farewell','bye','goodbye')))
+print({k:v for k,v in g.flags().items() if 'rcad' in k})
+g.save(83,'sor-27 Arcadion greeted')
+
+=== 84 symbols 3
+for (x,y,z),(ox,oy) in (((19240,5928,104),(70,60)),((31148,23020,88),(70,60)),((15466,24718,72),(70,60))):
+    g.goto(14,x+ox,y+oy,z,'sor-28 a symbol'); s=g.state(); Y=ref_at(s,397,x,y,rng=80,f=20); w=g.where(); print(w,[(s.desc(r),g.find(r)) for r in Y]); g.shot('sym%d'%(x//10000))
+    try: g.take(Y[0])
+    except Exception as e: print('ERR',e)
+    print(g.where()[1:4])
+g.closeall()
+g.save(84,'symbols %d'%len(g.carried(397,f=20)))
+
+=== 86 armour in the pack
+A=[]
+for a in ((843,15487,24735,72),(523,18175,7487,72),(530,18111,7519,72),(532,18047,7647,72),(842,30367,21023,72)):
+    A.append(g.quick(14,*a,why='armour'))
+g.closeall()
+print(A,g.where())
+g.save(86,'armour in the pack')
+
+=== 87 armour worn, 18
+print('ALLDONE')
+---
+g.closeall()
+w=g.where()
+g.click(160,100,double=True)
+time.sleep(1.3)
+print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()])
+g.shot()
+s=g.state()
+print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r]==1 and s.z[r]<250])
+---
+g.goto(14,15400,2600,8,'beside Arcadion')
+time.sleep(.5)
+print(g.where())
+g.key('z')
+time.sleep(1.2)
+print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()])
+g.shot()
+---
+def dress(refs):
+    g.closeall(); g.packgump(corner=(170,98)); 
+    if not any(x['kind']=='inside' and x['ref']==1 for x in g.gumps()): g.key('z'); time.sleep(1)
+    for r in refs:
+        p=seen(g,r,256); 
+        if p: drag(g,*p,46,60); time.sleep(.3)
+        print(g.state().desc(r),p)
+dress([g.it(t) for t in (843,523,530,532,842)])
+print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()])
+g.shot()
+---
+g.closeall()
+g.save(87,'armour worn, 18')
+
+=== 88 four symbols 4
+s=g.state()
+for r in g.carried((812,827,398))+g.carried(397,f=16):      # a full pack takes nothing more: what is not needed again goes
+    try: g.drop(r)
+    except Stuck as e: print(e)
+g.closeall()
+---
+H=(14,15400,2600,8)
+def chest():
+    s=g.state(); B=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6608)<20 and s.z[r]<250][0]; W=[r for r in range(1,N) if s.t[r] in(397,841) and s.st[r]&8 and s.x[r]==B and (s.t[r]==841 or s.f[r]==20)]; W.sort(key=lambda r:s.t[r])
+    r=g.packgump(); q=spot(g,s,256,r); g.goto(14,6640,22890,72,'sor-28 the fourth symbol'); t=time.time()
+    while time.time()-t<4:
+        p=g.find(B)
+        if p: g.click(*p,double=True); time.sleep(.25)
+        if boxrect(g,B): break
+    for w in W:
+        for _ in range(4):
+            p=g.find(w)
+            if p: drag(g,*p,*q); break
+            s=g.state(); a=(s.y[w]&255,s.y[w]>>8)       # something lies on it: that comes along
+            O=[o for o in sorted(inside(s,B),key=lambda o:abs((s.y[o]&255)-a[0])+abs((s.y[o]>>8)-a[1])) if o not in W and g.find(o)]
+            if not O: break
+            g.log('off it:',s.desc(O[0])); drag(g,*g.find(O[0]),*q)
+    print(round(time.time()-t,1),g.ask('goto %d %d %d %d'%H)); time.sleep(.5); print(g.where(),[g.state().desc(w) for w in W]); return W
+W=chest()
+if g.where()[8]:
+    g.closeall(); dress([w for w in W if g.state().t[w]==841 and holder(g.state(),w)==1]); g.shot(); g.closeall(); g.save(88,'four symbols %d'%len(g.carried(397,f=20)))
+
+=== 89 Summon and Banish foci
+def nested(m,outer,inner,ref,why,z):
+    """open a box, the bag in it, and take one thing out"""
+    s=g.state(); X,Y=s.x[outer],s.y[outer]; r=g.packgump(); q=spot(g,s,256,r)
+    for ox,oy in ((70,60),(-60,90),(100,-40)):
+        g.goto(m,X+ox,Y+oy,z,why)
+        for b in ((outer,inner) if inner else (outer,)):
+            for k in range(3):
+                p=g.find(b)
+                if p: g.click(*p,double=True); time.sleep(.4)
+                if boxrect(g,b): break
+        p=g.find(ref)
+        if p and boxrect(g,inner or outer): drag(g,*p,*q)
+        s=g.state()
+        if s.x[ref]==256: break
+        g.shot('nest')
+    print('got' if s.x[ref]==256 else 'MISSED',s.desc(ref),g.ask('goto %d %d %d %d'%H)); time.sleep(.4)
+s=g.state()
+T=[(r,s.x[r]) for r in range(1,N) if s.t[r]==397 and s.st[r]&8 and s.q[r]>>8 in(10,11) and s.z[r]<250 and s.f[r]==12]
+print([(s.desc(a),s.desc(b)) for a,b in T])
+for a,b in T:
+    if s.st[b]&8: nested(14,s.x[b],b,a,'charged focus',72)
+    else: nested(14,b,0,a,'charged focus',88)
+g.closeall()
+g.save(89,'Summon and Banish foci')
+
+=== 90 rested by Arcadion
+g.rest(3)
+print(g.where())
+g.save(90,'rested by Arcadion')
+
+=== 91 Arcadion opens the sanctum
+g.shot()
+---
+print(g.talk(57,'sor-29 Arcadion again',end=('farewell','bye','goodbye')))
+print({k:v for k,v in g.flags().items() if k in('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest')},g.state().desc(57))
+g.goto(14,13400,2303,24,'by the egg')
+g.goto(14,13567,2303,24,'sor-29 the inner sanctum egg')
+time.sleep(3)
+print(g.where())
+print({k:v for k,v in g.flags().items() if k in('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest')},g.state().desc(57))
+g.shot()
+---
+K=('gotTheSymbols','goToInnerSanctum','malchirMet','MalchirTest')
+fl=lambda:{k:v for k,v in g.flags().items() if k in K}
+print(g.where(),fl())
+if g.where()[2]>10000:
+    g.goto(14,15615,16950,88,'off the pad') ; g.goto(14,15615,16639,88,'sor-28 the pad, four symbols'); time.sleep(4); print(g.where(),fl())
+g.goto(14,13250,2303,24,'off the pad')
+print(g.talk(57,'sor-29 Arcadion',end=('farewell','bye','goodbye')),fl())
+---
+print(g.where(),fl())
+if fl().get('goToInnerSanctum'):
+    g.save(91,'Arcadion opens the sanctum'); g.goto(14,13250,2303,24,'by the egg'); g.goto(14,13567,2303,24,'sor-29 the inner sanctum egg'); time.sleep(4); print(g.where(),fl()); g.save(92,'inner sanctum'); 
+    s=g.state(); print(s.desc(27),s.mp[27],[s.desc(r) for r in range(1,N) if s.t[r]==124 and abs(s.x[r]-7246)<900])
+
+=== 92 inner sanctum
+g.shot()
+
+=== 93 Malchirs test begun
+g.shot()
+---
+g.goto(14,7750,2256,8,'before Malchir')
+time.sleep(1)
+print(g.where())
+g.goto(14,7616,2256,8,'sor-30 Malchir')
+t=time.time()
+seen_=set()
+while time.time()-t<45 and fl().get('MalchirTest',0)<1:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+    if any(x['s'] for x in g.gumps()): time.sleep(.6); g.click(160,150)
+    time.sleep(.3)
+print(fl(),g.where(),g.state().desc(27))
+g.save(93,'Malchirs test begun')
+
+=== 94 Flame Bolt focus
+g.shot()
+---
+H=(14,7760,2380,8)
+s=g.state()
+F=[r for r in range(1,N) if s.t[r]==397 and s.st[r]&8 and s.q[r]==0x406 and s.z[r]<250]
+print([(s.desc(r),s.desc(s.x[r]),s.desc(s.x[s.x[r]])) for r in F])
+b=s.x[F[0]]
+nested(14,s.x[b],b,F[0],'Flame Bolt focus',8)
+g.closeall()
+print(fl(),g.where())
+g.save(94,'Flame Bolt focus')
+
+=== 95 after Flame Bolt
+def spell(F,target,secs=12):
+    g.useon(F,target); g.closeall(); t=time.time(); seen_=set(); m0=fl().get('MalchirTest',0)
+    while time.time()-t<secs:
+        for x in g.gumps():
+            if x['s'] and x['s'] not in seen_: seen_.add(x['s']); g.log('  ',x['s'])
+        if fl().get('MalchirTest',0)!=m0 and time.time()-t>4: break
+        time.sleep(.3)
+    print(fl().get('MalchirTest'),g.where()[3:],g.state().desc(target));
+spell(F[0],27)
+g.shot()
+g.save(95,'after Flame Bolt')
+
+=== 96 after Explosion
+q=lambda n:[r for r in g.carried(397) if g.state().q[r]>>8==n][0]
+spell(q(9),27)
+g.save(96,'after Explosion')
+
+=== 97 the daemon stands (also later)
+if fl().get('MalchirTest')==3:
+    spell(q(10),27,25); t=time.time()
+    while time.time()-t<15:
+        s=g.state(); w=g.where(); D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+        if D and fl().get('MalchirTest')==4 and w[8]: break
+        time.sleep(.3)
+    print([s.desc(r) for r in D],w); g.shot(); g.save(97,'the daemon stands')
+    if D: spell(q(11),D[-1],20); print(fl(),g.where())
+
+=== 97 the daemon stands
+t=time.time()
+said=set()
+while time.time()-t<50:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    s=g.state(); w=g.where(); D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+    if D and fl().get('MalchirTest')==4 and w[8]: break
+    time.sleep(.3)
+print([s.desc(r) for r in D],w,fl(),round(time.time()-t))
+if D: 
+    g.save(97,'the daemon stands')
+
+=== 98 the Ritual of Flame done
+s=g.state(); w=g.where()
+D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+spell(q(11),D[-1],20); print(fl(),g.where())
+---
+# The scene is long and silent in places: whatever is asked is answered until it is over.
+t=time.time()
+while time.time()-t<260:
+    try: g.chat('Yes, Master','In Sanct',end=('zz',),secs=25)
+    except Stuck as e: print(e)
+    if g.where()[9] or g.where()[8] and g.flags().get('hasTongue'): break
+    time.sleep(.2)
+f=g.flags()
+print({k:f[k] for k in f if k in('screwUps','hasTongue','inDaemonScene','MalchirTest')},g.where())
+if g.where()[8]: g.save(98,'the Ritual of Flame done')
+
+=== 99 back in the sanctum, rested
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(2)
+g.goto(12,3930,18690,64,'fortress hall')
+g.goto(12,3903,18687,56,'sor-32 to map 14')
+time.sleep(3)
+print(g.where())
+g.goto(14,13250,2303,24,'')
+g.goto(14,13567,2303,24,'sor-32 the sanctum pad')
+time.sleep(4)
+s=g.state()
+print(g.where(),s.desc(27),s.mp[27])
+g.save(99,'back in the sanctum, rested')
+
+=== 100 Flame Sting in hand
+g.goto(14,15400,2600,8,'out of the sanctum')
+r=g.quick(14,817,18367,7679,72,why='Flame Sting')
+g.goto(14,15400,2600,8,'')
+dress([r])
+g.shot()
+g.closeall()
+g.save(100,'Flame Sting in hand')
+---
+r=[r for r in g.carried(817)][0]
+g.dress([r])
+g.save(100,'Flame Sting in hand')
+
+=== 101 Slayer, rested
+g.goto(3,14600,5950,8,'to put down what is not needed')
+for r in g.carried((454,398,116,812,827))+g.carried(397,f=16):      # room for a big sword
+    try: g.drop(r)
+    except Stuck as e: print(e)
+g.closeall()
+---
+g.goto(15,8100,6900,80,'Slayer')
+s=g.state()
+R=ref_at(s,816,7972,6812,rng=60)
+print(g.where(),[s.desc(r) for r in R])
+g.shot()
+r=g.take(R[0]) if R else 0
+g.closeall()
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(3)
+g.save(101,'Slayer, rested')
+
+=== 102 Slayer in hand
+s=g.state()
+r=[r for r in range(1,N) if s.t[r]==817 and s.st[r]&8 and s.x[r]==1]
+try:
+    for i in r: g.unwear(i)
+except Exception as e: print('ERR',e); g.shot()
+g.dress(g.carried(816))
+g.save(102,'Slayer in hand')
+
+=== 103 unloaded
+g.closeall()
+g.goto(3,14600,5950,8,'')
+s=g.state()
+for r in g.carried((841,817,397,454,398)):
+    try: g.drop(r)
+    except Exception as e: print('ERR',s.desc(r),e)
+g.closeall()
+g.key('z')
+time.sleep(1)
+g.shot()
+g.closeall()
+g.save(103,'unloaded')
+
+=== 104 potions
+s=g.state()
+print([s.desc(r) for r in range(1,N) if s.st[r]&8 and s.x[r]==256 and s.z[r]<250])
+print('ALLDONE')
+---
+for m,f,x,y,z,O in ((49,5,22751,8639,48,((-60,60),(60,-40))),(37,1,10808,4480,64,((40,60),(60,-40)))):
+    for ox,oy in O:
+        try:
+            g.closeall(); g.goto(m,x+ox,y+oy,z,'potion'); time.sleep(.8); s=g.state(); R=[r for r in ref_at(s,766,x,y,rng=60) if s.f[r]==f]
+            g.take(R[0]); break
+        except Exception as e: print('ERR',m,x,e,g.where()); g.shot('p%d'%m); g.calm(5)
+g.goto(3,14600,5950,8,'')
+g.closeall()
+g.save(104,'potions')
+
+=== 105 Malchir dead
+print([g.state().desc(r) for r in g.carried(766)])
+print('ALLDONE')
+---
+g.goto(14,8959,2303,24,'sanctum')
+time.sleep(4)
+print(g.where())
+if g.where()[1]>9500: g.goto(14,8959,2500,24,'sanctum'); time.sleep(1); print(g.where())
+g.goto(14,7750,2256,8,'sor-32 Malchir')
+t=time.time()
+while time.time()-t<15 and not g.where()[8] or time.time()-t<2: g.click(300,190) if any(x['s'] for x in g.gumps()) else None; time.sleep(.2)
+print(g.drink(5),g.where(),g.flags().get('malchirMad'))
+def down():     # he never counts as dead, but lies there from then on
+    for _ in range(3):
+        if g.state().f[27]!=111: return False
+        time.sleep(.5)
+    return True
+for i in range(10):     # swings are few when the computer is busy
+    if down(): break
+    if i: g.click(*g.find(1),b=2,double=True); time.sleep(.8)     # out of combat: fight begins it
+    print(g.fight(27,15))
+print('ALLDONE')
+---
+a=g.find(1)
+g.click(*a,b=2,double=True)
+time.sleep(.8)
+if down(): g.save(105,'Malchir dead')
+
+=== 106 TONGUE OF FLAME
+s=g.state()
+T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==4 and s.st[r]&8]
+print([s.desc(r) for r in T],s.desc(27),g.where())
+g.closeall()
+p=g.find(27)
+g.click(*p,double=True)
+time.sleep(1.5)
+print([(x['kind'],x.get('ref'),x.get('r')) for x in g.gumps()])
+g.shot()
+g.take(T[0])
+g.closeall()
+print(g.state().desc(T[0]))
+g.save(106,'TONGUE OF FLAME')
+
+=== 107 book of the Temple read
+s=g.state()
+C=[r for r in range(1,N) if s.t[r]==117 and abs(s.x[r]-6719)<9 and abs(s.y[r]-2559)<9 and s.z[r]<250][0]
+B=[r for r in range(1,N) if s.t[r]==288 and s.st[r]&8 and s.x[r]==C]
+print([s.desc(r) for r in B])
+for ox,oy in ((90,60),(-60,90),(100,-40)):
+    g.goto(14,6719+ox,2559+oy,8,'tem-08 the book of the Temple'); g.click(*g.find(C),double=True); time.sleep(1.2)
+    if boxrect(g,C): break
+g.shot()
+b=[r for r in B if g.state().q[r]&255==25][0]
+p=seen(g,b,C)
+g.click(*p,double=True)
+time.sleep(1.5)
+g.shot('s2')
+g.shut()
+g.closeall()
+print({k:v for k,v in g.flags().items() if k.startswith('need') or 'evon' in k})
+g.save(107,'book of the Temple read')
+
+=== 108 morning, before Devon
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(1)
+g.until(5,11)
+s=g.state()
+print(s.desc(2),s.mp[2])
+g.save(108,'morning, before Devon')
+
+=== 109 Devons key 90 (also later)
+g.goto(40,13600,9900,48,'near Devon')
+time.sleep(1)
+s=g.state()
+print(s.desc(2),s.mp[2])
+print(g.talk(2,'tem-09 Devon','I need the Blackrock','The Tear of the Seas','It is a large, dark stone','Yes, I do',end=('zz',),secs=60))
+s=g.state()
+K=[s.desc(r) for r in g.carried(82)]
+print(K,{k:v for k,v in g.flags().items() if 'evon' in k})
+g.shot()
+---
+g.chat(end=('May you farewell',),secs=15)
+g.calm(10)
+g.save(109,'Devons key 90')
+
+=== 109 Devons key 90
+g.goto(40,11960,11060,48,'tem-10 Devons chest')
+---
+g.calm(10) if g.where()[8] else (g.chat('May you farewell',end=('zz',),secs=12),g.calm(10))
+g.save(109,'Devons key 90')
+
+=== 110 TEAR OF THE SEAS: all five
+g.goto(40,11960,11060,48,'tem-10 Devons chest')
+time.sleep(1)
+s=g.state()
+C=[r for r in range(1,N) if s.t[r] in(673,117) and abs(s.x[r]-11871)<9 and abs(s.y[r]-11007)<9 and s.z[r]<250][0]
+K=[r for r in g.carried(82) if s.q[r]==90][0]
+print(s.desc(C))
+g.useon(K,C)
+time.sleep(1.5)
+g.closeall()
+print(g.state().desc(C))
+T=[r for r in range(1,N) if s.t[r]==442 and s.f[r]==2 and s.st[r]&8 and s.x[r]==C][0]
+for k in range(3):
+    g.click(*g.find(C),double=True); time.sleep(1.2)
+    if boxrect(g,C): break
+g.shot()
+g.take(T)
+g.closeall()
+print([g.state().desc(r) for r in g.carried(442)])
+g.save(110,'TEAR OF THE SEAS: all five')
+
+=== 111 rested, five pieces
+g.goto(3,14600,5950,8,'to sleep')
+g.rest(2)
+g.save(111,'rested, five pieces')
+
+=== 112 pieces laid
+def lie():      # the pieces that lie about here
+    s=g.state(); return [r for r in range(1,N) if s.t[r]==442 and not s.st[r]&8 and s.z[r]<250 and max(abs(s.x[r]-14500),abs(s.y[r]-5900))<500]
+LAID=0
+for X,Y in ((14428,5900),(14470,5990),(14440,5820),(14640,5900)):      # clear ground: what was put down at the camp may be in the way
+    for r in lie():
+        s=g.state(); g.goto(3,s.x[r]+70,s.y[r]+60,8,'to pick it up again'); g.take(r); g.closeall()
+    P={g.state().f[r]:r for r in g.carried(442)}
+    print(X,Y,P)
+    try:
+        for i,(dx,dy) in zip((0,1,2,3,4),((0,0),(64,0),(0,64),(-64,0),(0,-64))): g.place(P[i],X+dx,Y+dy,8,tol=30)
+        LAID=1; break
+    except Stuck as e: print(e); g.closeall()
+g.closeall()
+g.goto(3,X+150,Y+150,8,'')
+if LAID: g.save(112,'pieces laid')
+
+=== 113 IN THE ETHER, map 43
+g.shot()
+s=g.state()
+print([s.desc(r) for r in P.values()])
+---
+s=g.state(); r=[r for r in lie() if s.f[r]==0][0]
+g.goto(3,s.x[r]+82,s.y[r]+150,8,'')
+p=g.find(r)      # the pieces lie on the ground
+print(p)
+g.click(*p,double=True)
+t=time.time()
+said=set()
+while time.time()-t<40:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    if g.where()[0]!=3 and g.where()[8]: break
+    time.sleep(.3)
+time.sleep(2)
+print(g.where(),[g.state().desc(r) for r in g.carried(442)])
+g.save(113,'IN THE ETHER, map 43')
+
+=== 114 plane of Pyros, potions
+g.shot()
+---
+g.goto(43,13750,15500,16,'before the pad')
+g.goto(43,13567,15295,16,'end-01 the pad to Pyros')
+time.sleep(4)
+print(g.where())
+if g.where()[0]==43: g.shot(); raise Stuck('no pad')
+for x,y,z in ((20223,24127,8),(20255,24127,16)):
+    try: g.goto(44,x+40,y+70,8,'potion'); time.sleep(.8); s=g.state(); R=[r for r in ref_at(s,766,x,y,rng=30) if s.f[r]==5]; g.take(R[0]); g.closeall()
+    except Exception as e: print('ERR',e); g.shot('p44'); g.calm(5)
+print(g.where(),[g.state().desc(r) for r in g.carried(766)])
+g.save(114,'plane of Pyros, potions')
+
+=== 115 PYROS bound
+if g.bind(4,109,(44,23950,15300,48),'end-01 Pyros'): g.closeall(); g.save(115,'PYROS bound')
+---
+g.calm(20)
+print(g.where(),[g.state().desc(r) for r in g.carried((442,793))])
+g.closeall()
+g.save(115,'PYROS bound')
+
+=== 116 plane of Stratos
+g.shot()
+g.rest(2)
+---
+g.calm(5)
+g.drink(1)
+g.goto(43,14950,19350,16,'before the pad')
+g.goto(43,14770,19166,16,'end-02 the pad to Stratos')
+time.sleep(4)
+print(g.where())
+g.save(116,'plane of Stratos')
+
+=== 117 STRATOS bound
+ok=g.bind(3,385,(46,14850,3470,176),'end-02 Stratos',maxwait=40,boxwait=.6)
+if ok: g.calm(10); g.closeall(); g.save(117,'STRATOS bound')
+
+=== 118 plane of Hydros
+g.shot()
+print(g.where(),'ALLDONE')
+---
+g.goto(43,14900,14250,16,'before the pad')
+g.goto(43,14764,14036,16,'end-03 the pad to Hydros')
+time.sleep(4)
+print(g.where())
+g.save(118,'plane of Hydros')
+
+=== 119 HYDROS bound
+if g.where()[0]!=45: g.shot(); raise Stuck('no pad')
+ok=g.bind(2,80,(45,7154,12760,32),'end-03 Hydros',maxwait=60,boxwait=1.5)
+if ok: g.calm(10); g.closeall(); g.save(119,'HYDROS bound')
+
+=== 120 plane of Lithos
+g.shot()
+print(g.where(),'ALLDONE')
+---
+g.goto(43,18850,15480,16,'before the pad')
+g.goto(43,18678,15266,16,'end-04 the pad to Lithos')
+time.sleep(4)
+print(g.where())
+if g.where()[0]!=47: g.shot(); raise Stuck('no pad')
+g.save(120,'plane of Lithos')
+
+=== 121 LITHOS bound
+ok=g.bind(1,433,(47,2790,14600,56),'end-04 Lithos',maxwait=60,boxwait=2)
+if ok: g.calm(10); g.closeall(); g.save(121,'LITHOS bound')
+
+=== 122 five charged stones
+g.shot()
+print(g.where(),'ALLDONE')
+---
+T=g.carried(442,f=0)[0]
+g.packgump()
+p=seen(g,T,256)
+g.click(*p,double=True)
+e=time.time()+3
+while time.time()<e and not any(x['kind']=='target' for x in g.gumps()): time.sleep(.05)
+g.click(*g.find(1))
+t=time.time()
+said=set()
+while time.time()-t<12:
+    for x in g.gumps():
+        if x['s'] and x['s'] not in said: said.add(x['s']); g.log('  ',x['s'])
+    time.sleep(.2)
+print(g.where(),g.state().desc(T))
+g.calm(10)
+g.closeall()
+s=g.state()
+print([s.desc(r) for r in g.carried(793)],[(s.desc(r)) for r in range(1,N) if s.t[r]==686 and s.z[r]<250])
+if s.t[T]==793: g.save(122,'five charged stones')
+
+=== 123 four stones set
+fs=lambda:{k:v for k,v in g.flags().items() if k.endswith('stone')}
+g.goto(43,16350,16850,24,'end-05 the plates')
+time.sleep(1)
+s=g.state()
+PL={s.q[r]:r for r in range(1,N) if s.t[r]==686 and s.z[r]<250}
+ST={s.f[r]:r for r in g.carried(793)}
+g.shot('s2')
+for f in (0,3,4,2,1):
+    s=g.state(); p=PL[f+1]
+    if f==1: g.save(123,'four stones set'); break
+    try: g.place(ST[f],s.x[p]-6,s.y[p]-6,24,tol=18)
+    except Stuck as e: print(e, g.where()); 
+    time.sleep(1); print(f,g.state().desc(ST[f]),fs())
+
+=== 0 THE ENDING
+s=g.state()
+p=[r for r in range(1,N) if s.t[r]==686 and s.q[r]==2 and s.z[r]<250][0]
+T=[r for r in g.carried(793)][0]
+g.goto(43,s.x[p]+90,s.y[p]-60,24,'end-05 the last plate')
+g.drink(5)
+for side in (0,1,2,3):      # it can slide off the plate's edge: from another side then
+    try: g.place(T,s.x[p]-2,s.y[p]-2,24,tol=18,side=side); break
+    except Stuck as e: print(e)
+    if g.state().t[T]!=793: break
+g.log('last stone',fs() if 'fs' in globals() else '')
+t=time.time()
+saved=0
+while time.time()-t<60:
+    w=g.where()
+    if not w: g.log('no state: the ending?'); break
+    s=g.state(); G=[r for r in range(1,N) if s.t[r]==685 and s.z[r]<250]
+    if g.flags().get('yojustchill'): g.log('IN THE GATE',w); break
+    if G and s.f[G[0]]>22 and w[8]:
+        if not saved: g.log(w,s.desc(G[0])); saved=1; g.shot('gate')
+        q=g.find(G[0]) or [80,110]; dx,dy=16177-w[1]-48,16656-w[2]-48; g.mouse(int(max(4,min(315,160+(dx-dy)/4))),int(max(4,min(195,114+(dx+dy)/8))),2); time.sleep(.12)
+    else: g.mouse(160,100,0); time.sleep(.1)
+g.mouse(160,100,0)
+for i in range(8): g.shot('e%d'%i); time.sleep(1.5)
+print('ALLDONE')

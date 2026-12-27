@@ -10,7 +10,10 @@ What Ultima VIII needs done to finish it, and proof that it can be done.
    has the result.
 
 The programs are in `tools/quest`: `run.py` starts a hidden game and sends it commands, `play.py` is what the commands can do,
-`items.py` lists where things lie, and `session.txt` is the record of every command that played the quest.
+`items.py` lists where things lie, and `session.txt` is the record of every command that played the quest. `path.txt` is the same
+quest without the tries that failed, and `replay.py` plays it again in one game, from a new game to the ending. After each step it
+compares the story's flags and the key items with a save from the first time, and does a step again if they differ. With
+`--editor`, u8edit's live view watches (`watch.py`).
 
 Places are (x, y, z, map). **[H]** (hard): the game enforces it. **[S]** (story): only a clue. Numbers such as 442:1 are a
 shape and its frame. Answers in quotation marks are the game's own.
