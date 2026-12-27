@@ -49,3 +49,8 @@ make = "tools/replay/kit_save.py casts"
 [missiles]
 from = "torwin-base"
 make = "tools/replay/kit_save.py darts"
+
+# the pentacle in Vardion's house, laid out for Flame Bolt
+[pentacle]
+from = "pentacle-base"
+make = "tools/replay/pentacle_save.py"

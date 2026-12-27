@@ -530,4 +530,5 @@ does; the first report fails the session. The runs and their logs are in `build/
   an address in the 32K stack, is above any speed: DOS never refuses a throw for being steep. The port did. It has DOS's
   answer now. The sanitizers found a file name copied onto itself (`CFILE.C`) and an offset from a null pointer
   (`IWRITSKP.C`), both without effect.
-- **Not covered:** the pentacle rituals, and a cast that fails.
+- **The pentacle ritual** has a session of its own, `pentacle`, from a made save beside Vardion's pentacle (Flame Bolt). **Not
+  covered:** the other eleven spells laid out there, and a cast that fails.

@@ -374,7 +374,7 @@ Flags, Texts, Credits), **Art** (Shapes, Globs, Animations, Interface, Colours),
 
 ## Mods
 
-Six ready to apply are in [`mods/`](mods/README.md).
+Seven ready to apply are in [`mods/`](mods/README.md).
 
 A `.u8mod` file has the difference between a game folder and the original game: of each file only the records
 that changed, and of those only the bytes that differ. What the original has nothing of (the names, and the

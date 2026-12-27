@@ -40,8 +40,10 @@ the same state dumps every time:
 | `ledge` | a climb; then a fall in which the Avatar catches a ledge and pulls himself up |
 | `busy-saves` | quick saves in a fight, a cast and a climb, each loaded again |
 | `ending` | the five stones on their plates, the black gate, the ending, the quotes and the credits |
+| `pentacle` | from a made save ("The pentacle"): a double click on Vardion's pentacle, laid out for Flame Bolt, enchants the focus in it |
+| `pentacle-base` | a new game and a teleport beside that pentacle, then a quick save: what that save is made from |
 
-The last ten were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+The last twelve were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -79,7 +81,7 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-35 were on 2026-12-26, each in 2 to 15 minutes a run.
+37 were on 2026-12-26, each in 2 to 15 minutes a run.
 
 A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
 part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
@@ -107,6 +109,15 @@ python3 tools/replay/live.py casts --port build/u8port            # to tests/rep
 
 `tools/replay/kit_save.py` makes the saves most of them start from: `torwin-base`'s, with a kit of things in the
 backpack. The scripts wait on the real clock, so a second take is a different recording: make its golden again.
+
+### The pentacle
+
+`tools/replay/pentacle_save.py` changes what stands at Vardion's pentacle (map 12) in a new game: candles, reagents and all, laid
+out there for Summon Daemon but unlit. In the made save the candles are lit and laid out for Flame Bolt, an empty rod lies in the
+middle, and the Avatar is Vardion's Acolyte. One double click then plays the whole ritual (`PENT.unk`): the words "In Ort
+Flam!", the three reagents burnt, and the rod turned into a fire focus with Flame Bolt's charges.
+A quick save made while somebody holds the Avatar in talk would hold him for ever, as the made save has no
+`KERNEL.DAT`; the script refuses one.
 
 ## Making one
 

@@ -204,6 +204,7 @@ def cmd_golden(names, jobs, check, keep):
         def base_run(b):
             """a folder with what session b leaves in DOS, for the saves made from it"""
             d = os.path.join(G.WORK, b, 'base')
+            if os.path.islink(d): os.unlink(d)           # what an earlier run with b among its names left
             shutil.rmtree(d, ignore_errors=True)
             stage = make_stage(b, None) if b not in names else os.path.join(G.WORK, b, 'stage')
             if b in names:

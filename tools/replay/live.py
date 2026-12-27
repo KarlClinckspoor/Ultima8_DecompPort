@@ -320,6 +320,35 @@ def busy_saves(g):
     g.goto(*LEDGE); g.face_up(); g.mouse(160, 96, 3); time.sleep(.2); g.mouse(160, 96, 0); time.sleep(.35); again('climb')
 
 
+PENTACLE = (12, 16799, 16159, 40)
+
+
+@session
+def pentacle_base(g):
+    """a teleport beside the pentacle in Vardion's house, his greeting, and a quick save: what pentacle's save is made from"""
+    g.begin(); g.goto(12, 16880, 16230, 40, 'beside the pentacle')
+    time.sleep(5); g.chat('goodbye'); time.sleep(2); g.calm()         # a save made while he talks would leave the Avatar held
+    g.shot('greeted'); g.tap(F7); time.sleep(3); g.log('at', g.where())
+
+
+@session
+def pentacle(g):
+    """a double click on the pentacle, with the candles lit and the reagents laid: the focus is enchanted with Flame Bolt"""
+    g.resume(); g.shot('before'); s = g.state()
+    f = next(r for r in range(256, play.N) if s.t[r] == 397 and s.z[r] < 250 and not s.st[r] & 8 and abs(s.x[r] - PENTACLE[1] + 128) < 9)
+    P = [r for r in range(256, play.N) if s.t[r] in (454, 398, 124) and s.z[r] < 250 and abs(s.x[r] - PENTACLE[1]) < 400 and abs(s.y[r] - PENTACLE[2]) < 400]
+    g.log('mana', g.where(), 'laid out', [s.desc(r) for r in P], 'focus', s.desc(f))
+    g.use(next(r for r in P if s.t[r] == 124)); t = time.time(); k = 0
+    while time.time() - t < 25:
+        time.sleep(1); k += 1; g.shot(f'cast{k}')
+        for x in g.gumps():
+            if x['s']: g.log(k, x['s'])
+        if g.state().f[f] != 16 and g.where()[8] and time.time() - t > 6: break
+    time.sleep(2); s = g.state(); g.shot('after'); g.log('focus', s.desc(f), 'spell', s.q[f] >> 8, 'charges', s.q[f] & 255)
+    g.log('left', [s.desc(r) for r in P if s.z[r] < 250])
+    if not 3 <= s.f[f] <= 5 or s.q[f] >> 8 != 4: raise Stuck('not enchanted')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('name', nargs='?'); ap.add_argument('--list', action='store_true')
