@@ -4,6 +4,7 @@
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QVBoxLayout>
+#include <QVariant>
 
 Workspaces::Workspaces(QWidget *parent) : QWidget(parent)
 {

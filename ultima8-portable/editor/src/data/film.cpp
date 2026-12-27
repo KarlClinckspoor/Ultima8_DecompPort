@@ -344,7 +344,7 @@ QByteArray Film::slides(const QByteArray &original, const QVector<QImage> &pictu
 		for (QRgb c : colours)
 			for (int v : {qRed(c), qGreen(c), qBlue(c)})
 				palette.append(char((v * 63 + 127) / 255));
-		palette.resize(2 + PaletteBytes, '\0');
+		palette.append(2 + PaletteBytes - palette.size(), '\0');
 		records << palette << picture(image);
 		event(i + 1, FadeInEvent, 0);
 		event(i + 1, WaitEvent, std::clamp(seconds, 1, 600) * WaitsASecond);
