@@ -4,7 +4,8 @@ listening, asking for everything and telling the Avatar to go elsewhere, and com
 
     python3 tools/livecheck.py --data GAME [--port build/u8port] [SESSION...]
 
-Then a new game, in which the Avatar is told to go to another map and must arrive. Without a SESSION: devon, teleport and saves. Only sessions that start from a new game work. Needs the game's files.
+Then a new game, in which the Avatar is told to go to another map and must arrive; and "quit", there and in the menu,
+from an editor that hangs up at once. Without a SESSION: devon, teleport and saves. Only sessions that start from a new game work. Needs the game's files.
 """
 import argparse, os, socket, struct, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -82,6 +83,39 @@ def check(port, data, session, tmp):
 PLACE = [4, 12103, 17591, 48]       # where teleport ends, a floor to stand on
 
 
+def leaves(editor, game):
+    """Whether the game ends at once by "quit" when the editor hangs up at once, as u8edit does."""
+    editor.sock.sendall(b'quit\n')
+    editor.sock.shutdown(socket.SHUT_RDWR)
+    try:
+        return game.wait(2) == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def menu(port, data, tmp):
+    """The menu of the title, and "quit" in it."""
+    home = tmp / 'menu'
+    home.mkdir()
+    script = tmp / 'menukeys'
+    script.write_text(''.join(f'{t} key esc\n' for t in (200, 2200, 5200, 8200)))
+    editor = Editor()
+    editor.start()
+    game = subprocess.Popen([str(port), '--data', str(data), '--home', str(home), '--hidden', '--no-audio',
+                             '--input-script', str(script), '--link', str(editor.port), '--exit-after', '45000'],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(11)
+        seen = len(editor.of('W'))
+        time.sleep(1)
+        if game.poll() is not None or not editor.sock or len(editor.of('W')) != seen:
+            return ['the game is not in its menu']
+        return [] if leaves(editor, game) else ['the game did not quit']
+    finally:
+        game.kill()
+        game.wait()
+
+
 def travel(port, data, tmp):
     """A new game played by an input script, the Avatar told to go to PLACE as soon as they can act."""
     home = tmp / 'play'
@@ -106,6 +140,8 @@ def travel(port, data, tmp):
             where = [[int(x) for x in w.split()] for w in editor.of('W')]
             if b'done goto' in editor.of('A'):
                 if where[-1][:4] == PLACE:
+                    if not leaves(editor, game):
+                        return ['the game did not quit in play']
                     return len(where), told, where[-1]
             elif where and editor.sock:
                 editor.sock.sendall(('goto %d %d %d %d\n' % tuple(PLACE)).encode())
@@ -130,9 +166,12 @@ def main():
             print(f'{name}: {r[0]} places, {r[1]} states; the last {r[2]}; the run is the same without the editor'
                   if isinstance(r, tuple) else '\n'.join(f'{name}: {b}' for b in r[:10]))
             failed |= not isinstance(r, tuple)
+        left = pool.submit(menu, args.port.resolve(), args.data.resolve(), Path(t))
         r = travel(args.port.resolve(), args.data.resolve(), Path(t))
         print(f'goto: told {r[1]} times, then at {r[2]}' if isinstance(r, tuple) else f'goto: {r[0]}')
         failed |= not isinstance(r, tuple)
+        print(f'quit in the menu: {(left.result() or ["the game ended"])[0]}')
+        failed |= bool(left.result())
     sys.exit(failed)
 
 

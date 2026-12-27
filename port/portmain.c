@@ -86,6 +86,13 @@ void port_fatal(const char *fmt, ...)
     exit(1);
 }
 
+/* live.c's "quit", on the game's thread between two things it does: nothing is left to wait for */
+void port_quit(void)
+{
+    game_over = 1;
+    plat_game_exit(0);
+}
+
 /* The game's DEBUG_BREAK, int 3 (PORTCPP.H): with no debugger loaded DOS's vector is an iret. */
 void port_debug_break(void)
 {

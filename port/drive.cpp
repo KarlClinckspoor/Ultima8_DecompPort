@@ -181,7 +181,7 @@ void drive_pass(void)
 
 void port_drive_modal(void)
 {
-	if (!live_on() || drive_nested || !cheat_allowed() || plat_counter() - lastPass < plat_counter_hz() / 10)
+	if (!live_started() || drive_nested || plat_counter() - lastPass < plat_counter_hz() / 10)
 		return;
 	drive_nested = 1;
 	live_commands();

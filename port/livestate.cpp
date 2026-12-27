@@ -44,11 +44,11 @@ void port_live_pass(void)
 {
 	int v[LIVE_FIELDS];
 
-	if (!live_on())
+	if (!live_started())
 		return;
 	drive_pass();
 	live_commands();
-	if (!playing())
+	if (!live_on() || !playing())
 		return;
 	if (live_due(LIVE_WHERE))
 	{

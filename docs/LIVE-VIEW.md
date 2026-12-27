@@ -17,7 +17,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `G` | the answer to `gumps`, below |
 
 To the port, lines: `state 1` or `state 0`; `goto MAP X Y Z` (the cheat menu's teleport); `quit`. `goto` and
-`quit` are refused while recording or replaying.
+`quit` are refused while recording or replaying. `quit` works in a menu too, and when the editor hangs up right after it.
 
 The port's side is `port/live.c` and `port/livestate.cpp`, called once a pass of the main loop from
 `port/spanker.cpp`. It only reads, so a replay is the same with an editor watching:

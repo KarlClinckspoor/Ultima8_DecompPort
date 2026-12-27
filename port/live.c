@@ -12,7 +12,7 @@
 
 extern int16_t rp_request;              /* Exhume's replay.c: 1 when recording, 2 when replaying */
 
-static int state_wanted;
+static int state_wanted, started;
 static uint64_t last[2];
 
 int live_start(int port, const char *data, const char *home, const char *mode)
@@ -24,10 +24,12 @@ int live_start(int port, const char *data, const char *home, const char *mode)
     n = snprintf(hello, sizeof hello, "version 1\ngame u8\nmode %s\ndata %s\nhome %s\n", mode, data, home);
     if (n >= (int)sizeof hello) n = (int)sizeof hello - 1;
     link_send('H', hello, (size_t)n);
+    started = 1;
     return 0;
 }
 
 int live_on(void) { return link_on(); }
+int live_started(void) { return started; }
 
 /* The host's clock, never the game's: a recording has the game's reads of that. */
 int live_due(int what)
@@ -84,7 +86,7 @@ void live_commands(void)
             if (why) answer("refused goto %s", why);
             else answer("done goto");
         } else if (!strcmp(c, "quit") && !rp_request) {
-            plat_game_exit(0);
+            port_quit();
         } else if (drive_command(c, why, sizeof why)) {
             answer("%s", why);
         } else
