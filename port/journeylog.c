@@ -18,8 +18,11 @@
 
 static FILE *out;
 static char later[1200];                /* a player's log: made at its first entry, once a game is on */
+static char home_path[1100], log_path[1200];
 static const char *self;
 
+const char *journey_home(void) { return home_path; }
+const char *journey_file(void) { return log_path; }
 int journey_on(void) { return out || later[0]; }
 
 /* which build this is: a hash (FNV-1a, 64 bits) of the program's own file, since a recording is only
@@ -56,8 +59,7 @@ static int make_log(const char *file)
         return -1;
     }
     fprintf(stderr, PORT_NAME ": journey: logging to %s\n", file);
-    fprintf(out, "{\"journey\":1,\"game\":\"u8\",\"build\":\"%s\",\"fields\":"
-                 "[\"event\",\"level\",\"x\",\"y\",\"z\",\"clock\",\"hp\",\"a\",\"b\"]}\n", build_id());
+    fprintf(out, "{\"journey\":1,\"game\":\"u8\",\"build\":\"%s\"," JOURNEY_FIELDS "\n", build_id());
     return 0;
 }
 
@@ -66,14 +68,24 @@ int journey_open(const char *file, const char *home, int player, const char *arg
     char dir[1100], stamp[16], *full;
     time_t t = time(NULL);
     self = argv0;
-    if (file) return make_log(file);
-    if (!player) return 0;
-    if (!(full = realpath(home, NULL))) return 0;   /* the working folder changes before the first entry */
-    snprintf(dir, sizeof dir, "%s/journeys", full);
-    free(full);
+    if ((full = realpath(home, NULL)) != NULL) {    /* the working folder changes before the first entry */
+        snprintf(home_path, sizeof home_path, "%s", full);
+        free(full);
+    }
+    if (file) {
+        if (make_log(file)) return -1;
+        if ((full = realpath(file, NULL)) != NULL) {
+            snprintf(log_path, sizeof log_path, "%s", full);
+            free(full);
+        }
+        return 0;
+    }
+    if (!player || !home_path[0]) return 0;
+    snprintf(dir, sizeof dir, "%s/journeys", home_path);
     mkdir(dir, 0755);
     strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", localtime(&t));
     snprintf(later, sizeof later, "%s/%s.jsonl", dir, stamp);
+    snprintf(log_path, sizeof log_path, "%s", later);
     return 0;
 }
 

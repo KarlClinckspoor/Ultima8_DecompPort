@@ -212,6 +212,7 @@ def main():
         if args.link:
             jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform').glob('*.c'))]
             jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform' / 'sdl3').glob('*.c'))]
+            jobs += [('platform', p) for p in sorted((pm.PORT / 'platform').glob('*.c'))]
             if (Path(args.opl) / 'opl3.c').exists():
                 jobs += [('vendor', Path(args.opl) / 'opl3.c')]
 

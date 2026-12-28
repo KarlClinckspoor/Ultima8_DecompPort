@@ -13,6 +13,7 @@ import portmeasure as pm
 TESTS = {'memtest': ['u8sel.cpp', 'u8heap.cpp', 'spanker.cpp', 'u8format.cpp'],
          'mousetest': ['mousedrv.cpp']}
 ALONE = {'mousetest'}               # without the protected-mode layer
+C_TESTS = {'cartotest': ['cartographer.c', 'journeylog.c']}     # the port's own C, with the host's headers alone
 
 
 def main():
@@ -43,6 +44,20 @@ def main():
             # ASan's fake stack would put locals outside the stack that has _SS's selector
             env = dict(os.environ, ASAN_OPTIONS='detect_stack_use_after_return=0')
             code = subprocess.run([str(exe)], env=env).returncode
+            if code < 0:
+                print(f'{name} crashed (signal {-code})')
+            failed |= code != 0
+        for name, parts in C_TESTS.items():
+            exe = tmp / name
+            srcs = [str(pm.PORT / 'tests' / f'{name}.c')] + [str(pm.PORT / p) for p in parts]
+            if subprocess.run([cc, '-g', '-O1', '-Wall', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME),
+                               *(f for f in flags if f.startswith(('-fsan', '-fno-san'))), *srcs, '-o', str(exe)]).returncode:
+                sys.exit(f'{name} does not build')
+            (tmp / 'home é').mkdir()
+            r = subprocess.run([str(exe), str(tmp / 'home é')], stderr=subprocess.PIPE, text=True)
+            code = r.returncode
+            if code:                    # else only what a player's run says
+                print(r.stderr)
             if code < 0:
                 print(f'{name} crashed (signal {-code})')
             failed |= code != 0

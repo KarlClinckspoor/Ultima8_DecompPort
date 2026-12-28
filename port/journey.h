@@ -10,6 +10,11 @@ extern "C" {
 /* FILE: --journey's, or NULL. PLAYER: a player's run, logged in HOME. -1 if FILE cannot be made */
 int journey_open(const char *file, const char *home, int player, const char *argv0);
 int journey_on(void);
+/* the home folder's full path, and that of this run's log ("": this run has none). Both are set before the
+   game starts; the log is made at its first entry, and each entry is on disk once made */
+const char *journey_home(void);
+const char *journey_file(void);
+#define JOURNEY_FIELDS "\"fields\":[\"event\",\"level\",\"x\",\"y\",\"z\",\"clock\",\"hp\",\"a\",\"b\"]}"
 /* V: level, x, y, z, clock, hp, a, b */
 void journey_entry(const char *event, const int v[8]);
 #ifdef __cplusplus

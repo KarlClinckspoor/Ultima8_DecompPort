@@ -14,6 +14,7 @@
 #endif
 #include "port.h"
 #include "journey.h"
+#include "cartographer.h"
 #include "live.h"
 #include "sys/link.h"
 #include "sys/inscript.h"
@@ -376,7 +377,8 @@ static void moving_leap_row(int on)
 {
     if (!rp_request) moving_leap_set(on);
 }
-enum { ROW_REACH, ROW_MOVING_LEAP, ROW_VOLUME, ROW_MOUSE, ROW_FULL, ROW_SCALE, ROW_ASPECT, ROW_WHOLE, ROW_FOLDER };
+enum { ROW_REACH, ROW_MOVING_LEAP, ROW_VOLUME, ROW_MOUSE, ROW_FULL, ROW_SCALE, ROW_ASPECT, ROW_WHOLE, ROW_FOLDER,
+       ROW_MAP };       /* the last, which a replay's screen does not have */
 
 static int most_scale(void) { return plat_max_scale(settings_value(ROW_ASPECT)); }
 static void display_row(int unused)
@@ -388,6 +390,16 @@ static const char *const mouse_names[] = { "Follow", "Lock", NULL };
 static const char *const mouse_kept[] = { "follow", "lock", NULL };
 static const char *const scale_names[] = { "1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", NULL };
 static const char *const scale_kept[] = { "1", "2", "3", "4", "5", "6", "7", "8", NULL };
+
+/* "Open in Cartographer" is something to do, which the screen has no kind of row for: a cycle of one value,
+   whose name says how it went. */
+static const char *map_names[] = { "Open", NULL };
+static void map_row(int unused)
+{
+    static const char *const said[] = { "Opened", "Opened, no journey yet", "No browser", "Cannot write the page" };
+    (void)unused;
+    map_names[0] = said[cartographer_open()];
+}
 
 static const struct setting setting_rows[] = {
     { .tab = SET_TAB_ENHANCE, .label = "Reach, % of original", .kind = SET_SLIDER, .key = REACH_KEY,
@@ -405,6 +417,7 @@ static const struct setting setting_rows[] = {
     { .tab = SET_TAB_DISPLAY, .label = "Whole-number scaling", .kind = SET_BOOL, .key = "integer", .def = 1, .apply = display_row },
     { .tab = SET_TAB_GAME, .label = "Game folder", .kind = SET_FOLDER, .key = "data", .restart = 1, .check = port_game_dir_ok,
       .refuse = "That folder does not hold Ultima 8 version 2.13" },
+    { .tab = SET_TAB_GAME, .label = "Open in Cartographer", .kind = SET_CYCLE, .names = map_names, .apply = map_row },
 };
 
 /* The leap of faith on the move: TEXT, --moving-leap's (NULL: not given). A window keeps it. */
@@ -456,7 +469,7 @@ static int reach(const char *home, const char *text, int window)
 static void comforts(const char *home, int window, int scale, PlatConfig *cfg)
 {
     if (window) {
-        settings_init(home, setting_rows, sizeof setting_rows / sizeof *setting_rows, "Ultima 8");
+        settings_init(home, setting_rows, rp_request == 2 ? ROW_MAP : ROW_MAP + 1, "Ultima 8");
         reach_row(settings_value(ROW_REACH));
         moving_leap_row(settings_value(ROW_MOVING_LEAP));
         audio_set_volume(settings_value(ROW_VOLUME));
@@ -590,7 +603,7 @@ int main(int argc, char *argv[])
     if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
     if (reach(home, reach_text, !cfg.hidden) || leap_option(home, leap_text, !cfg.hidden)) return 1;
     comforts(home, !cfg.hidden, scale, &cfg);
-    if (inscript && inscript_load(inscript, kbd_byte, mouse_event)) return 1;
+    if (inscript && inscript_load(inscript, plat_key_byte, plat_pointer_event)) return 1;
     if (journey_open(journey, home, journey_wanted && !cfg.hidden && rp_request != 2, argv[0])) return 1;
     if (game_exe[0]) port_load_exe(game_exe);   /* before the working folder is home (plat_files_init) */
     if (plat_files_init(data, home)) {

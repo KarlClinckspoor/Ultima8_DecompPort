@@ -21,6 +21,10 @@ go to ~/.u8port-beta (--home FOLDER or U8PORT_HOME for another).
 The keys and the mouse are the DOS game's, as in its manual. ./u8port --help lists the
 options: --scale N makes the window larger (3 to begin with).
 
+F11 opens the settings. On its Game tab, "Open in Cartographer" shows where your Avatar has
+been, on the maps of the Ultima Cartographer web site, in your browser. Your journey is not
+sent to the site's server.
+
 Music: with the ROM images of a Roland MT-32 or CM-32L (not included) in ~/.u8port-beta/roms,
 the music is the MT-32's. Without them it is the Sound Blaster's.
 

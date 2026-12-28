@@ -15,6 +15,28 @@ when the first map is on, and every log is kept. `--no-journey` turns it off for
 
 A log is never written over: if FILE exists, the port says so and stops.
 
+## Open in Cartographer
+
+The settings screen (F11) has the row on its Game tab. It opens the site in the browser, on Ultima VIII's maps, with the
+journey of the game being played, up to that moment. The game waits meanwhile, as always while the screen is open.
+
+- **Which logs.** Each session is a log, and all those of the game being played go as one, from its `new` on. With many
+  save slots that is not always the last `new`: restoring a save can take you back to a game that another was begun
+  after. So the entries are followed back from the newest, and from a `restore` to the last `save` in its slot if their
+  clocks agree, as the site does. Whatever was undone on the way goes too, and the site draws it in red. A `start` goes
+  on from the last save, restore or new game before it. If the save restored is in no log, the last `new` counts; if
+  no log has a `new`, it begins with the first log.
+- **What it says.** "Opened"; "Opened, no journey yet" (there are no logs: the maps open without one); "No browser";
+  "Cannot write the page".
+- **With `--no-journey`** this session is not in it, and the logs there are go. `--journey FILE`'s log counts as this
+  session's.
+- A replay's screen does not have the row, and a hidden run has no screen.
+
+A web page cannot read the logs, so the port writes `cartographer.html` in its home folder, with the journey in it, and
+opens that. The page packs the journey into the part of the site's address after the `#`, which browsers do not send:
+the journey stays on your computer. A journey too long for an address (1,000,000 characters packed, some 200,000 steps)
+is not sent along: the page says so, and you choose the logs on the site yourself.
+
 ## The format
 
 JSON lines. The first is a header:
@@ -63,3 +85,7 @@ for. The rest comes from lines of `source/` that only the host compiles (`#ifnde
 
 The log only reads: no random numbers, nothing loaded, no memory from the game's heap. A replay is the same with it as
 without. `tools/journeycheck.py --data GAME` checks that, and that two replays write the same log.
+
+`port/cartographer.c` joins the logs and writes the page, and `port/platform/openurl.c` opens it. Both are checked
+without a browser: `tools/porttest.py` (`port/tests/cartotest.c`) the joining and the page, and
+`tools/cartographercheck.py --data GAME` the row in the game.
