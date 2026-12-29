@@ -71,7 +71,7 @@ What is not there yet
 - No person has played this version from beginning to end. A script has, with teleports
   between the places. It gives the same results as the DOS game in 37 recorded sessions,
   which are short.
-- Only Linux on x86-64. No Windows or macOS version yet.
+- On Linux, only x86-64. The Windows and macOS packages are newer and have been tried less.
 
 Needs
 -----

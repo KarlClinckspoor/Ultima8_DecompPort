@@ -1,20 +1,62 @@
 # Releasing
 
-There are two kinds of package:
+A release is the native port (`port/`) with the editor, one package for each system. GitHub Actions builds the
+packages into a **draft**; a person tests those files and publishes the draft. Nothing is published by a push.
 
-- **The native port** (`port/`) with the editor, for Linux: made and published by hand. The first public one is
-  [0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), a pre-release.
-  See [The native port's test packages](#the-native-ports-test-packages).
-- **The older port** (`ultima8-portable/`) with the editor, for Windows and Linux: made and published by GitHub
-  Actions. 0.1.0 to 0.4.0 were released so. Their tags are here, but their releases no longer are. All of this page
-  but its last section is about these.
+The first public one, [0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), was
+for Linux only and made by hand. 0.1.0 to 0.4.0 were of [the older port](#the-older-port).
 
-**Take care:** the workflow asks only whether `VERSION`'s number has a release on GitHub. 0.4.0 has none now, so
-a push to `master` that touches `VERSION`, the workflow or `ultima8-portable/tools/release/`, or a run by hand,
-builds the older port from the present `master` and publishes it as 0.4.0. So the workflow has been turned
-off on GitHub since 2026-12-29 (Actions > Release), until it builds the native port.
+| Package | Built by | Where |
+| --- | --- | --- |
+| `ultima8-VERSION-linux-x64.tar.gz` | `tools/package/linux.sh` | Linux, in an Ubuntu 22.04 folder |
+| `ultima8-VERSION-windows-x64.zip` | `tools/package/windows-port.sh`, then `windows.sh` | the game on Linux with mingw-w64, the editor on Windows in MSYS2 UCRT64 |
+| `ultima8-VERSION-macos.zip` | `tools/package/macos.sh` | a Mac; for Apple silicon and Intel in one |
 
-## What a release is
+Each holds the game, `u8edit`, their libraries, the example mods, a `README.txt` (from `tools/package/README*.txt`) and
+`LICENSES/`. None holds anything of the game's own: players need their copy. The scripts check that at their end.
+
+## Making one
+
+1. **Test** the commit: the replays (`tests/replay/README.md`), `tools/porttest.py` and the editor's tests.
+2. **Write the notes**: a `## VERSION` section at the top of `CHANGELOG.md`, for players. Commit and push it.
+3. **Run the workflow**: Actions > Release > Run workflow, with the version (such as `0.5.0-beta5`). It stops if the
+   version has a release or a draft, or no notes. A version with a `-` becomes a pre-release. The workflow has been
+   turned off on GitHub since 2026-12-29, when it still built the older port: turn it on there first.
+4. **Test the draft's own files.** GitHub has no game data, so this is done here:
+   - Linux: both programs from the unpacked package, and the sessions;
+   - Windows: the sessions under Wine, `python3 tools/test.py --port FOLDER/u8port.exe`, and someone plays it on a real
+     Windows, with sound;
+   - macOS: someone with a Mac starts both programs. Until then its README and the notes call it untested.
+5. **Publish** the draft on GitHub. That makes the tag, on the commit that the packages' `README.txt` names.
+
+If a test fails, delete the draft, fix it, and run the workflow again.
+
+The jobs for macOS run on both kinds of Mac, and the release takes the package built on Apple silicon. When GitHub has
+none free it cancels that job after 15 minutes: run the failed jobs again.
+
+## Test packages without a release
+
+The `packages` workflow (Actions > packages > Run workflow) builds the same files and keeps them as the run's artifacts.
+It also runs after a push that changes how they are built. For Linux alone, here:
+
+```sh
+git submodule update --init
+tools/package/linux.sh VERSION          # dist/ultima8-VERSION-linux-x64.tar.gz
+```
+
+It is built in an Ubuntu 22.04 folder that `tools/package/ubuntu-root.sh` makes in `build/` the first time (about 2 GB; it
+needs bubblewrap, not root), so it runs with glibc 2.35 or newer. `--here` uses this computer's compiler and Qt instead.
+Build it from a commit: `README.txt` names the commit, and says so when there were changes on top.
+
+**macOS signing.** The apps are signed ad hoc, not with a developer's name, so macOS stops them at the first start, and
+their README says how to go on. Signing and notarising them needs a paid Apple developer account.
+
+## The older port
+
+0.1.0 to 0.4.0 were of `ultima8-portable/` and the editor. Their tags are here, but their releases no longer are.
+`VERSION` holds the last number and starts nothing.
+
+### What a release was
 
 One version for both programs, `MAJOR.MINOR.PATCH` (no `v`: the first release is `0.1.0`), as
 a git tag on `master` and a GitHub release with these packages:
@@ -35,7 +77,7 @@ While the version is 0.x, the minor number goes up for new features and the patc
 fixes. A recording made by one version replays in another only if the game's behaviour did
 not change; say so in the notes when it did.
 
-### Compatibility
+#### Compatibility
 
 - **Linux:** the packages are built on Ubuntu 24.04 and need glibc 2.38 and libstdc++ from
   GCC 12 or newer. The editor carries its Qt (and ICU, HarfBuzz, xcb utilities, ...) but uses
@@ -45,40 +87,9 @@ not change; say so in the notes when it did.
   Direct3D renderers need Microsoft's shader compiler). The editor runs on the Qt that MSYS2
   ships.
 
-## Making one
+### Making one
 
-A release is published by GitHub Actions (`.github/workflows/release.yml`) when a push to
-`master` changes `VERSION` (or the workflow or the release scripts, which finishes a release
-whose run failed: a version that has its release already is never built again). Pushing a branch is all it takes, so whoever can push to `master`
-can release; a tag or a release made by hand is not needed.
-
-1. **Test** the commit to release:
-   - the port: a scripted new game on Linux and, under Wine or on Windows, on the Windows
-     build (`U8_TEST_INPUT`, see `ultima8-portable/README.md`), and a recording replayed by the
-     new build;
-   - the editor: `u8edit-tests` (`-DU8EDIT_TESTS=ON`, `U8_DATA=...`), and opening a map in each
-     packaged build.
-2. **Write the notes**: a `## VERSION` section at the top of `CHANGELOG.md`, for players: what
-   is new, what changed, what is needed.
-3. **Put the number in `VERSION`**, commit both, and push to `master`.
-
-The workflow then:
-
-- reads `VERSION`; if that version has a release already, it stops (so pushes that do not
-  change the version, or a re-run, publish nothing). It fails if `CHANGELOG.md` has no section
-  for it;
-- builds the four packages, the Linux ones and the Windows port on Ubuntu, the Windows
-  editor on Windows in MSYS2;
-- creates the tag and the release on the pushed commit, with the changelog's section as its
-  text and the packages attached.
-
-It can be run again by hand (Actions > Release > Run workflow), which does the same for the
-version in `VERSION`. A failed run publishes nothing: fix it and push again, or run it again.
-
-4. **Check the release**: download each package on a clean machine (or a fresh folder),
-   unpack it, and start it on a game folder.
-
-**By hand**, without the workflow: the same scripts make the packages, into `dist/`,
+The workflow that did it builds the native port now. The same scripts still make the packages, into `dist/`:
 
 ```sh
 ultima8-portable/tools/release/linux.sh VERSION          # Linux: the port and the editor
@@ -86,10 +97,7 @@ ultima8-portable/tools/release/windows-port.sh VERSION   # Linux, with mingw-w64
 ultima8-portable/tools/release/windows-editor.sh VERSION # Windows, in MSYS2 UCRT64: the editor
 ```
 
-then create the release on GitHub (tag `VERSION` on `master`), with
-`ultima8-portable/tools/release/notes.sh VERSION` as its text, and attach `dist/*`.
-
-## Scripts
+### Scripts
 
 `ultima8-portable/tools/release/`:
 
@@ -102,30 +110,3 @@ then create the release on GitHub (tag `VERSION` on `master`), with
 | `notes.sh` | prints a version's section of `CHANGELOG.md` |
 
 Builds go to `build/release/` and packages to `dist/`, both ignored by git.
-
-## The native port's test packages
-
-What is above releases the older port. The native port (`port/`) has a package of its own, made by hand:
-
-```sh
-git submodule update --init
-tools/package/linux.sh VERSION          # for example 0.5.0-beta4: dist/ultima8-0.5.0-beta4-linux-x64.tar.gz
-```
-
-It holds `u8port` and `u8edit`, their libraries, the example mods, `README.txt` and `LICENSES/`. It is built in an Ubuntu 22.04
-folder that `tools/package/ubuntu-root.sh` makes in `build/` the first time (about 2 GB; it needs bubblewrap, not
-root), so it runs with glibc 2.35 or newer. `--here` uses this computer's compiler and Qt instead. The version
-is only the package's name: `VERSION`, which starts the release workflow, stays as it is. Build it from a
-commit: `README.txt` names the commit, and says so when there were changes on top.
-
-**Windows** (new, not published yet): the `packages` workflow (Actions > packages > Run workflow, with the version)
-builds `ultima8-VERSION-windows-x64.zip` and keeps it as an artifact of the run. It cross-builds the game on Linux
-(`tools/package/windows-port.sh`), then the editor in MSYS2 on Windows, and packs both (`tools/package/windows.sh`).
-GitHub has no game data, so replay the sessions here, under Wine, in the `u8port.exe` of that very package:
-`python3 tools/test.py --port FOLDER/u8port.exe`. Someone must also play it on a real Windows, with sound.
-
-Before giving it to anyone: the replays (`tests/replay/README.md`), `tools/porttest.py`, the editor's tests, and
-both programs started from the unpacked package.
-
-To publish it, make a pre-release on GitHub by hand, with its tag on the commit that `README.txt` names, attach the
-package, and give the version a section in `CHANGELOG.md`. No workflow does any of it.

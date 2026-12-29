@@ -1,11 +1,16 @@
-# Builds the native port's test packages, to try and to attach to a release by hand. It publishes nothing: the
-# packages are this run's artifacts (Actions > packages). By hand with a version, or on a change to how they are built.
+# Builds the native port's packages for Linux, Windows and macOS. It publishes nothing: they are this run's artifacts
+# (Actions > packages). By hand with a version, on a change to how they are built, or for release.yml.
 name: packages
 on:
   workflow_dispatch:
     inputs:
       version:
         description: "The packages' version, such as 0.5.0-beta5"
+        required: true
+  workflow_call:
+    inputs:
+      version:
+        type: string
         required: true
   push:
     paths:
@@ -18,6 +23,17 @@ permissions:
 env:
   VERSION: ${{ inputs.version || format('test-{0}', github.run_number) }}
 jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap
+      # Ubuntu 24.04 lets no program make a user namespace, which is how bubblewrap works without root
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: tools/package/linux.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/*.tar.gz }
   windows-port:
     runs-on: ubuntu-24.04
     steps:

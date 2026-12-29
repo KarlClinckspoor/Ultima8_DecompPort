@@ -228,6 +228,12 @@ the intro.
   `tools/test.py --port OUTDIR/u8port.exe` replays the sessions in it under Wine: all as in DOS. It is a windowed
   program that writes to the terminal it was started from (`port/windows/console.c`), takes file names in UTF-8
   (`u8port.manifest`), and keeps its files in `%APPDATA%\u8port-beta`.
+- **macOS.** `tools/package/macos.sh` runs `portlink.py --arch` once for Apple silicon and once for Intel and joins
+  the two. A Mac has no `objcopy`, so the game's C++ is compiled to assembly and `mac_assembly()` edits that text
+  before it is assembled: the start functions leave `__mod_init_func` and get the table's names. The game's packed
+  tables hold pointers at odd addresses, which Apple's newer pointer format cannot describe: `-no_fixup_chains`.
+  GitHub's Macs build it, start it and run `tools/porttest.py`. No session has been replayed on one, as that needs
+  the game's files. It keeps its files in `~/Library/Application Support/u8port-beta`.
 - **The screen is linear A0000h.** The game draws through selectors onto the VGA's 64 KB
   (`CPYVD.ASM`'s `SlamScreen` copies whole frames), so the main makes the Phar Lap layer's A0000h
   mode 13h's memory (`vga_linear_window`, fork). Mode 13h's scan-out was wrong in Exhume for every pixel past

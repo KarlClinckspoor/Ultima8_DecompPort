@@ -30,20 +30,20 @@ From Terminal:
 The keys and the mouse are the DOS game's, as in its manual. The same with --help lists the
 options: --scale N makes the window larger (3 to begin with).
 
-F11 (with fn on most keyboards) or Cmd+, opens the settings. Two comforts that the DOS game does not have are on at first: the
-Avatar reaches twice as far, and the leap of faith at Windy Point also works on the move. The
-Enhancements tab turns them off.
+F11 (with fn on most keyboards) or Cmd+, opens the settings. Two comforts that the DOS game
+does not have are on at first: the Avatar reaches twice as far, and the leap of faith at Windy
+Point also works on the move. The Enhancements tab turns them off.
 
-On the Game tab, "Open in Cartographer" shows where your Avatar has
-been, on the maps of the Ultima Cartographer web site, in your browser. Your journey is not
-sent to the site's server.
+On the Game tab, "Open in Cartographer" shows where your Avatar has been, on the maps of the
+Ultima Cartographer web site, in your browser. Your journey is not sent to the site's server.
 
-Music: with the ROM images of a Roland MT-32 or CM-32L (not included) in ~/Library/Application Support/u8port-beta/roms,
-the music is the MT-32's. Without them it is the Sound Blaster's.
+Music: with the ROM images of a Roland MT-32 or CM-32L (not included) in the folder roms in
+~/Library/Application Support/u8port-beta, the music is the MT-32's. Without them it is the
+Sound Blaster's.
 
-Saved games are the DOS game's own format. To carry on from one, copy its U8SAVE file into
-~/Library/Application Support/u8port-beta/SAVEGAME, and the other way round to go back to DOS. Keep a copy of saves you
-care about: this is a test version.
+Saved games are the DOS game's own format. To carry on from one, copy its U8SAVE file into the
+folder SAVEGAME in ~/Library/Application Support/u8port-beta, and the other way round to go
+back to DOS. Keep a copy of saves you care about: this is a test version.
 
 Editing
 -------

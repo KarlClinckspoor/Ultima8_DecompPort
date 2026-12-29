@@ -39,7 +39,7 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 
 ## The native port
 
-`port/` makes a 64-bit Linux program out of the files in `source/`. It is not a rewrite: the game's own code is
+`port/` makes a 64-bit program out of the files in `source/`, for Linux, and in test builds for Windows and macOS. It is not a rewrite: the game's own code is
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 

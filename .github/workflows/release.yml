@@ -1,109 +1,57 @@
-# Publishes a release when VERSION changes on master: makes the tag and the GitHub release
-# (its text from CHANGELOG.md's section for that version), builds the four packages and
-# attaches them. A version that already has a release is not built again, so a change to the
-# release scripts also runs it: that finishes a release whose run failed. See RELEASING.md.
+# Makes a draft release of the native port and the editor, for Linux, Windows and macOS: by hand only (Actions >
+# Release > Run workflow, with the version). Its text is CHANGELOG.md's section for that version. Nobody sees a draft
+# but who can write here; it is published by hand on GitHub once its packages are tested. See RELEASING.md.
 name: Release
-
 on:
-  push:
-    branches: [master]
-    paths:
-      - VERSION
-      - .github/workflows/release.yml
-      - ultima8-portable/tools/release/**
   workflow_dispatch:
-
+    inputs:
+      version:
+        description: "The version, such as 0.5.0-beta5: CHANGELOG.md needs a section for it"
+        required: true
 permissions:
-  contents: write
-
+  contents: read
 concurrency:
   group: release
   cancel-in-progress: false
-
 jobs:
   version:
     runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.v.outputs.version }}
-      build: ${{ steps.v.outputs.build }}
+    permissions:
+      contents: write   # to see drafts
     steps:
       - uses: actions/checkout@v4
-      - id: v
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          v="$(tr -d ' \r\n' < VERSION)"
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "$v" > /dev/null 2>&1; then
-            echo "Release $v exists already; nothing to do."
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            ultima8-portable/tools/release/notes.sh "$v" | grep -q '[^[:space:]]' \
-              || { echo "CHANGELOG.md has no section for $v"; exit 1; }
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  linux:
-    needs: version
-    if: needs.version.outputs.build == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build make glslang-tools \
-            qt6-base-dev qt6-base-dev-tools qt6-wayland zip
-      - run: ultima8-portable/tools/release/linux.sh "${{ needs.version.outputs.version }}"
-      - uses: actions/upload-artifact@v4
-        with: { name: linux, path: dist/* }
-
-  windows-port:
-    needs: version
-    if: needs.version.outputs.build == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y mingw-w64 cmake ninja-build glslang-tools zip
-      - run: ultima8-portable/tools/release/windows-port.sh "${{ needs.version.outputs.version }}"
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-port, path: dist/* }
-
-  windows-editor:
-    needs: version
-    if: needs.version.outputs.build == 'true'
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          install: >-
-            zip
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-qt6-tools
-      - run: ultima8-portable/tools/release/windows-editor.sh "${{ needs.version.outputs.version }}"
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-editor, path: dist/* }
-
-  release:
-    needs: [version, linux, windows-port, windows-editor]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: dist, merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]] || { echo "$VERSION is no version"; exit 1; }
+          if gh release view "$VERSION" > /dev/null 2>&1; then echo "$VERSION has a release or a draft already"; exit 1; fi
+          ultima8-portable/tools/release/notes.sh "$VERSION" | grep -q '[^[:space:]]' \
+            || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+  packages:
+    needs: version
+    uses: ./.github/workflows/packages.yml
+    with:
+      version: ${{ inputs.version }}
+  draft:
+    needs: packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # by name: the Mac package built on Intel is only a test
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: dist }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
           ls -la dist
           ultima8-portable/tools/release/notes.sh "$VERSION" > notes.md
-          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
+          pre=(); [[ "$VERSION" != *-* ]] || pre=(--prerelease)
+          gh release create "$VERSION" dist/* --draft "${pre[@]}" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
