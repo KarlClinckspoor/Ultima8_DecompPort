@@ -17,7 +17,7 @@ everything into EXE, and lists the names the linker finds undefined. --libs is w
 (default build/libs), --opl where exhume/tools/setup-sound.sh put Nuked OPL3 (default build/nuked-opl3).
 --keep DIR keeps the objects there, and the next run with it compiles only what has changed.
 """
-import argparse, collections, contextlib, hashlib, os, re, shutil, subprocess, sys, tempfile
+import argparse, collections, contextlib, hashlib, os, re, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import portmeasure as pm
@@ -108,12 +108,34 @@ def link_order():
 
 def for_windows(cxx):
     """Whether a compiler makes Windows programs (MinGW)."""
-    return 'mingw' in run([cxx, '-dumpmachine']).stdout
+    return 'mingw' in run([*cxx, '-dumpmachine']).stdout
+
+
+def for_macos(cxx):
+    return bool(re.search('darwin|macos', run([*cxx, '-dumpmachine']).stdout))
 
 
 def tool(cxx, name):
     """The object tool that goes with a compiler: a cross compiler has its own."""
-    return run([cxx, f'-print-prog-name={name}']).stdout.strip() or name
+    path = run([*cxx, f'-print-prog-name={name}']).stdout.strip() or name
+    if '/' not in path:         # it names only what it finds in folders of its own
+        path = shutil.which(run([*cxx, '-dumpmachine']).stdout.strip() + '-' + name) or path
+    return path
+
+
+def mac_assembly(text, ctor, name):
+    """A source's assembly for macOS as the link wants it, and CTOR when the source has a constructor, which
+    is now called that and no longer in the list that the system runs. CTOR is None for the port's own."""
+    text = text.replace('___cxa_atexit', '_u8_no_destructor')
+    starts = re.findall(r'(?m)^"?(__GLOBAL__sub_I_[^\s":]+)"?:', text)
+    if ctor is None or not starts:
+        return text, None
+    lists = r'(?m)^\s*\.section\s+__DATA,__mod_init_func,mod_init_funcs\n(?:\s*\.p2align.*\n)?\s*\.quad\s+"?__GLOBAL__sub_I_.*\n'
+    text, cut = re.subn(lists, '', text)
+    if len(starts) != 1 or cut != 1 or '__mod_init_func' in text:
+        sys.exit(f'portlink.py: {name}: constructors that are not as expected: {starts}, {cut}')
+    text = re.sub('"?' + re.escape(starts[0]) + '"?', '_' + ctor, text)
+    return text + f'\t.globl\t_{ctor}\n', ctor
 
 
 def link(args, pkg, built, tmp):
@@ -125,12 +147,16 @@ def link(args, pkg, built, tmp):
     C0 ran them in link order (no source sets a #pragma startup priority), so the table is in lib/U8.LNK's
     order, those it does not name (the replay build's) after them. The game's destructors, and those of the
     port's own C++, never run (port/u8main.cpp's u8_no_destructor and u8_no_atexit): the program can end
-    with the game's thread anywhere. The compiled objects stay as they are; the changed copies are linked."""
+    with the game's thread anywhere. The compiled objects stay as they are; the changed copies are linked.
+
+    macOS has no objcopy, so there the game's and the port's C++ are compiled to assembly text, and the same
+    changes are made in it (mac_assembly)."""
     order = link_order()
     game = sorted([(src, obj) for kind, src, obj, err in built if obj and kind == 'game'],
                   key=lambda so: (order.get(so[0].stem.upper(), len(order)), str(so[0])))
     port = [(src, obj) for kind, src, obj, err in built if obj and kind == 'port']
     windows = for_windows(args.cxx)
+    macos = for_macos(args.cxx)
     objcopy, nm = tool(args.cxx, 'objcopy'), tool(args.cxx, 'nm')
     folder = tmp / 'linked'
     folder.mkdir()
@@ -139,6 +165,13 @@ def link(args, pkg, built, tmp):
         """An object's copy for the link, and its constructor's name in the table, if it has one."""
         i, (src, obj) = job
         out, ctor = folder / obj.name, None
+        if macos:
+            text, found = mac_assembly(obj.read_text(), f'u8_ctor_{i}' if i < len(game) else None, src.name)
+            out.write_text(text)
+            r = run([*args.cxx, '-c', str(out), '-o', str(out.with_suffix('.o'))])
+            if r.returncode:
+                sys.exit(f'portlink.py: {src.name}: {r.stderr}')
+            return out.with_suffix('.o'), found
         cmd = [objcopy, '--redefine-sym', '__cxa_atexit=u8_no_destructor']
         if windows:     # GCC registers destructors with atexit there, or lists them in .dtors
             cmd += ['--redefine-sym', 'atexit=u8_no_atexit', '-R', '.dtors', '-R', '.rela.dtors']
@@ -163,7 +196,7 @@ def link(args, pkg, built, tmp):
     table = folder / 'constructors.c'
     table.write_text(''.join(f'void {c}(void);\n' for c in ctors) + 'void (*const u8_constructors[])(void) = {'
                      + ''.join(f'{c}, ' for c in ctors) + '0};\n')
-    r = run([args.cc, '-c', str(table), '-o', str(table.with_suffix('.o'))])
+    r = run([*args.cc, '-c', str(table), '-o', str(table.with_suffix('.o'))])
     if r.returncode:
         sys.exit(f'portlink.py: {table.name}: {r.stderr}')
     objs = [o for o, c in ready] + [table.with_suffix('.o')]
@@ -179,12 +212,13 @@ def link(args, pkg, built, tmp):
             sys.exit(f'portlink.py: {manifest.name}: {r.stderr}')
     elif args.rpath:    # a package's, in place of the libraries' folder here, which pkg-config gives
         libs = [f for f in libs if not f.startswith('-Wl,-rpath')] + [f'-Wl,-rpath,{args.rpath}']
-    r = run([args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs
+    r = run([*args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs
             + (['-Wl,-Bstatic', '-lpthread', '-Wl,-Bdynamic'] if windows else ['-pthread', '-lm']))
     if r.returncode == 0:
         print(f'linked {args.link} ({os.path.getsize(args.link)} bytes)')
         return 0
-    und = sorted(set(re.findall(r"undefined reference to [`']([^']+)'", r.stderr)))
+    und = sorted(set(re.findall(r"undefined reference to [`']([^']+)'", r.stderr)) | set(re.findall(r'(?m)^\s+"(.+)", referenced from', r.stderr))
+                 | set(re.findall(r'undefined symbol: (\S+)', r.stderr)))
     print(f'link failed: {len(und)} undefined names')
     for n in und:
         print('  ' + n)
@@ -235,10 +269,13 @@ def main():
     ap.add_argument('--link', metavar='EXE', help='link a program, and list what the linker finds undefined')
     ap.add_argument('--keep', metavar='DIR', help='keep the objects in DIR, and compile only what has changed since')
     ap.add_argument('--sanitize', metavar='LIST', help='build with these sanitizers, e.g. address,undefined (give it a --keep of its own)')
+    ap.add_argument('--arch', help='macOS: the processor to build for, arm64 or x86_64')
     ap.add_argument('--rpath', metavar='DIR', help='where the linked program looks for its libraries ($ORIGIN: its own folder)')
     ap.add_argument('--libs', default=str(ROOT / 'build/libs'), help='SDL3 and libmt32emu (exhume/tools/setup-libs.sh)')
     ap.add_argument('--opl', default=str(ROOT / 'build/nuked-opl3'), help='Nuked OPL3 (exhume/tools/setup-sound.sh)')
     args = ap.parse_args()
+    args.cxx, args.cc = ([*shlex.split(c), *(['-arch', args.arch] if args.arch else [])] for c in (args.cxx, args.cc))
+    macos = for_macos(args.cxx)
     pkg = program_deps(args) if args.link else None
     every = sorted(p for p in pm.SRC.rglob('*') if p.suffix.upper() in ('.C', '.CPP') and 'EUSECODE' not in p.parts)
     dos_only = [p for p in every if pm.DOS_ONLY in p.read_bytes()[:4000].decode('latin-1')]
@@ -273,26 +310,29 @@ def main():
 
         def build(job):
             i, (kind, src) = job
-            obj = tmp / (hashlib.sha1(str(src).encode()).hexdigest()[:16] + '.o' if args.keep else f'{i}.o')
+            # macOS has a setmode of its own, which it hides from a program that asks for POSIX alone
+            shown = '-D_POSIX_C_SOURCE=200809L' if macos and src.name == 'borland.c' else '-D_GNU_SOURCE'
+            suffix = '.s' if macos and kind in ('game', 'port') else '.o'
+            obj = tmp / ((hashlib.sha1(str(src).encode()).hexdigest()[:16] if args.keep else str(i)) + suffix)
             if kind in ('exhume', 'platform'):
-                cmd = [args.cc, '-c', '-w', '-D_GNU_SOURCE', '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
+                cmd = [*args.cc, '-c', '-w', shown, '-I', str(pm.PORT), '-I', str(pm.RUNTIME)]\
                     + [x for d in ('platform', 'sys', 'sound', 'gfx', 'ui', 'mem') for x in ('-I', str(pm.RUNTIME / d))] + [
                        '-I', str(pm.RUNTIME.parent / 'include'), '-I', str(pm.EXTENDER),
                    '-I', str(hooks), str(src), '-o', str(obj)]
                 if pkg and (kind == 'platform' or src.name in ('audio.c', 'mt32roms.c')):
                     cmd[1:1] = pkg['cflags'] + (['-DAUDIO_HAVE_OPL', '-I', args.opl] if pkg['opl'] else [])
             elif kind == 'replay':      # game C, as Exhume compiles it: compat.h, the stand-ins, RPGAME.H
-                cmd = [args.cc, '-x', 'c', '-std=gnu89', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L', *layout, '-c',
+                cmd = [*args.cc, '-x', 'c', '-std=gnu89', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L', *layout, '-c',
                        '-include', str(pm.RUNTIME / 'compat.h'), '-I', str(pm.PORT), '-I', str(pm.RUNTIME),
                        '-I', str(pm.STAND_INS), '-I', str(pm.RUNTIME.parent / 'include'), '-I', str(pm.EXTENDER),
                        '-I', str(pm.EXTENDER / 'include')] + [x for d in incs for x in ('-iquote', str(d))] + [
                        str(src), '-o', str(obj)]
             elif kind == 'vendor':
-                cmd = [args.cc, '-c', '-w', '-O2', str(src), '-o', str(obj)]
+                cmd = [*args.cc, '-c', '-w', '-O2', str(src), '-o', str(obj)]
             elif kind == 'layer':
-                cmd = [args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
+                cmd = [*args.cc, '-c', '-w', *pm.extender_flags(), str(src), '-o', str(obj)]
             else:
-                cmd = [args.cxx, '-c'] + flags + [str(src), '-o', str(obj)]
+                cmd = [*args.cxx, '-S' if macos else '-c'] + flags + [str(src), '-o', str(obj)]
             if kind != 'vendor':
                 cmd += sanitizers(args)
             cmd += [f'-ffile-prefix-map={ROOT}/=']      # __FILE__ says source/..., not where this copy is

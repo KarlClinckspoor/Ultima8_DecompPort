@@ -20,6 +20,7 @@
 #include "TEXTGUMP.H"
 #include "FLEXHAND.H"
 #include "U8GMPSHP.H"
+#include "PROCESS.H"
 
 #define KEPT __attribute__((weak))
 // One that is not a constructor: inline, but always emitted. Windows's linker keeps one of such copies
@@ -60,3 +61,11 @@ MEMBER void *U8GumpShapeDrawer::get(int16 shape)
 {
 	return theGumpShapeHandler->get(theGumpShapeHandler->startHandle + shape);
 }
+
+#if defined(__APPLE__) && defined(__aarch64__)
+// STATREST.C and PAL.C. A class's vtable goes with its first virtual function that is not inline. Apple's
+// ARM ABI passes over one that a source makes inline after the class (elsewhere it counts), and each of these
+// sources makes another one so: none had ProcessInterrupt's.
+KEPT unsigned char ProcessInterrupt::checkInterrupt(uint32, uint32 &) { return 0; }
+KEPT void ProcessInterrupt::interruptHandler(uint32, uint32) {}
+#endif

@@ -31,6 +31,9 @@
 #include <sys/stat.h>
 extern "C" {
 #include "compat.h"
+#ifndef S_IEXEC
+#define S_IEXEC 0x0040          /* macOS has only the newer name, S_IXUSR */
+#endif
 #include <alloc.h>
 #include <bios.h>
 #include <conio.h>
