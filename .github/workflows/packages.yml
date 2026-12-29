@@ -23,15 +23,22 @@ permissions:
 env:
   VERSION: ${{ inputs.version || format('test-{0}', github.run_number) }}
 jobs:
+  # In a container of what ubuntu-root.sh makes elsewhere: Ubuntu 22.04, for its old glibc
   linux:
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      - run: apt-get -qq update && apt-get -qq install -y --no-install-recommends ca-certificates git   # for checkout
       - uses: actions/checkout@v4
         with: { submodules: true }
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap
-      # Ubuntu 24.04 lets no program make a user namespace, which is how bubblewrap works without root
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: tools/package/linux.sh "$VERSION"
+      - run: git config --global --add safe.directory "*"   # the folder is another user's
+      - run: apt-get -qq install -y --no-install-recommends $(tools/package/ubuntu-root.sh --packages)
+      - run: tools/package/linux.sh "$VERSION" --here
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: dist/*.tar.gz }
   windows-port:

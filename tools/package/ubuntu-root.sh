@@ -4,6 +4,7 @@
 #
 #   tools/package/ubuntu-root.sh             make build/ubuntu-22.04 (about 2 GB), once
 #   tools/package/ubuntu-root.sh COMMAND...  run COMMAND in it, with this repository at its own path
+#   tools/package/ubuntu-root.sh --packages  print what it installs, for GitHub's build, which has a container
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="$REPO/build/ubuntu-22.04"
@@ -15,6 +16,8 @@ PACKAGES="ca-certificates git clang cmake ninja-build pkg-config python3 binutil
 	libxkbcommon-dev libwayland-dev libdecor-0-dev libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev
 	libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
 	qt6-base-dev qt6-wayland libqt6svg6-dev"
+
+if [ "${1:-}" = --packages ]; then echo $PACKAGES; exit; fi
 
 inside() {
 	bwrap --bind "$ROOT" / --dev /dev --proc /proc --tmpfs /run --ro-bind "$(readlink -f /etc/resolv.conf)" /etc/resolv.conf \
