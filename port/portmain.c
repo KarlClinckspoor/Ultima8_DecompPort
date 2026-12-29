@@ -288,6 +288,12 @@ static int home_dir(const char *p)
     return stat(p, &st) == 0 && S_ISDIR(st.st_mode) ? 0 : -1;
 }
 
+#ifdef __APPLE__       /* not .u8port, the older port's, as on Windows */
+#define HOME_FOLDER "Library/Application Support/u8port-beta"
+#else
+#define HOME_FOLDER ".u8port"
+#endif
+
 static const char help_text[] =
     "usage: u8port [options] [game arguments]\n"
     "\n"
@@ -299,7 +305,7 @@ static const char help_text[] =
 #ifdef _WIN32
     "%APPDATA%\\u8port-beta)\n"
 #else
-    "~/.u8port)\n"
+    "~/" HOME_FOLDER ")\n"
 #endif
     "  --mt32-roms PATH       your MT-32 or CM-32L ROM images (a folder, or a file in it); looked for\n"
     "                         in roms/ in the home and in DOSBox's folders when not given. Without\n"
@@ -587,7 +593,7 @@ int main(int argc, char *argv[])
         if (!h && getenv("APPDATA")) snprintf(home_buf, sizeof home_buf, "%s/u8port-beta", getenv("APPDATA"));
         else
 #endif
-        snprintf(home_buf, sizeof home_buf, "%s/.u8port", h ? h : ".");
+        snprintf(home_buf, sizeof home_buf, "%s/" HOME_FOLDER, h ? h : ".");
         home = home_buf;
     }
     if (home_dir(home)) {

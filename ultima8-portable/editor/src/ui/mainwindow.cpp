@@ -103,6 +103,9 @@ QString MainWindow::portHome()
 	// u8port-beta is u8port's (port/portmain.c); u8port, the older port's
 	const QDir data(qEnvironmentVariable("APPDATA"));
 	return data.filePath(data.exists("u8port-beta") ? "u8port-beta" : "u8port");
+#elif defined(Q_OS_MACOS)
+	const QDir data(QDir::home().filePath("Library/Application Support"));
+	return data.exists("u8port-beta") ? data.filePath("u8port-beta") : QDir::home().filePath(".u8port");
 #else
 	return QDir::home().filePath(".u8port");
 #endif

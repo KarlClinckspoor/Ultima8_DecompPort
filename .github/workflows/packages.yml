@@ -60,3 +60,23 @@ jobs:
       - run: tools/package/windows.sh "$VERSION" build/windows-port
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/*.zip }
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: brew install ninja pkgconf
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/package/macos/libs
+            build/qt
+          key: macos-libs-qt6.8.3-${{ hashFiles('exhume/tools/setup-libs.sh') }}
+      # Qt's own build, which is for both processors
+      - run: "[ -d build/qt/6.8.3/macos ] || { pip install aqtinstall==3.3.0 && aqt install-qt mac desktop 6.8.3 clang_64 -O build/qt; }"
+      - run: tools/package/macos.sh "$VERSION" build/qt/6.8.3/macos
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/*.zip }
+      - run: python3 tools/porttest.py
