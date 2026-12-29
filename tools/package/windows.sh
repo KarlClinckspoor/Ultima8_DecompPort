@@ -52,6 +52,8 @@ for dll in "$dir"/*.dll; do
 	short="${pkg#mingw-w64-ucrt-x86_64-}"
 	[ -d "/ucrt64/share/licenses/$short" ] && cp -r "/ucrt64/share/licenses/$short" "$dir/LICENSES/"
 done
+# COPYING.LIB is a text, but has the name of a library, which the check below stops
+find "$dir/LICENSES" -name '*.LIB' -exec mv {} {}.txt \;
 cat > "$dir/LICENSES/SOURCE.txt" <<NOTE
 Built from https://github.com/KarlClinckspoor/Ultima8_DecompPort at commit
 $COMMIT,
