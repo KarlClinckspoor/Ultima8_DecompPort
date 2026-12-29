@@ -7,6 +7,8 @@
                                         address and undefined-behaviour sanitizers
     python3 tools/test.py --no-game     only what needs no game data (GitHub's job)
     python3 tools/test.py --port EXE [SESSION ...]      only these sessions (default all), in this build
+                                        (a Windows one, u8port.exe with its DLLs beside it, runs in Wine
+                                        here, with a Wine folder of its own: build/wine)
     -j N                                sessions at a time (2)
 
 The sessions need U8_GAMEDATA, the English game's folder, and those of sessions.toml the made saves that
@@ -101,6 +103,16 @@ def judge(rp, name, home):
     return True, f'{n} checkpoints' + (f', {pictures} picture{"s" * (pictures > 1)} differ' if pictures else '')
 
 
+def runner(port):
+    """what starts a build: Wine for a Windows one elsewhere"""
+    if port.suffix != '.exe' or os.name == 'nt':
+        return [str(port)], {}
+    env = dict(WINEPREFIX=str(ROOT / 'build' / 'wine'), WINEDEBUG='-all', WINEDLLOVERRIDES='mscoree,mshtml=')
+    if not (ROOT / 'build' / 'wine' / 'system.reg').exists():       # made once, before two sessions ask for it
+        subprocess.run(['wineboot', '-i'], env=dict(os.environ, **env), capture_output=True)
+    return ['wine', str(port)], env
+
+
 def session(rp, name, port, tag, limit):
     home, t = OUT / tag / name, time.time()
     if not start_folder(rp, name, home):
@@ -108,9 +120,11 @@ def session(rp, name, port, tag, limit):
     env = dict(os.environ, U8PORT_SAVE_FOR='replay', **rp.DUMPS,
                ASAN_OPTIONS='detect_stack_use_after_return=0:detect_leaks=0:handle_segv=0:handle_sigfpe=0',
                UBSAN_OPTIONS='print_stacktrace=1')
+    start, more = runner(port)
+    env.update(more)
     with open(home / 'log', 'w') as log:
         try:
-            code = subprocess.run([str(port), '--data', os.environ['U8_GAMEDATA'], '--home', str(home), '--hidden', '--no-audio',
+            code = subprocess.run([*start, '--data', os.environ['U8_GAMEDATA'], '--home', str(home), '--hidden', '--no-audio',
                                    '--replay', str(rp.G.rec_of(name))], stdout=log, stderr=log, env=env, timeout=limit).returncode
         except subprocess.TimeoutExpired:
             code = f'stopped after {limit} s'
@@ -132,6 +146,7 @@ def sessions(names, port, tag, jobs, limit):
     names = names or rp.G.SESSIONS
     # the longest recordings first
     names = sorted(names, key=lambda n: -os.path.getsize(rp.G.rec_of(n)))
+    runner(port)
     good = 0
     with ThreadPoolExecutor(jobs) as ex:
         for name, ok, note, secs in ex.map(lambda n: session(rp, n, port, tag, limit), names):

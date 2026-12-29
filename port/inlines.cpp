@@ -22,6 +22,9 @@
 #include "U8GMPSHP.H"
 
 #define KEPT __attribute__((weak))
+// One that is not a constructor: inline, but always emitted. Windows's linker keeps one of such copies
+// too, where a weak definition alone does not answer another object's call.
+#define MEMBER inline __attribute__((used))
 
 // BASECAM.C
 inline void Point::set(short x, short y) { f_00 = x; f_02 = y; }
@@ -48,12 +51,12 @@ KEPT NewGumpId::NewGumpId(uint16 i) { instance = i; f_02 = ~instance; f_04 = 0; 
 KEPT FileSpec::FileSpec(char *path, int16 attrib) { become(path, attrib); }
 
 // WORLD.C
-KEPT void TextCheckMenuItemGump::addPullDown(PullDownGump *, unsigned char)
+MEMBER void TextCheckMenuItemGump::addPullDown(PullDownGump *, unsigned char)
 {
 }
 
 // U8DISPAT.C
-KEPT void *U8GumpShapeDrawer::get(int16 shape)
+MEMBER void *U8GumpShapeDrawer::get(int16 shape)
 {
 	return theGumpShapeHandler->get(theGumpShapeHandler->startHandle + shape);
 }

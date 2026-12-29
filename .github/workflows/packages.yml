@@ -1,0 +1,62 @@
+# Builds the native port's test packages, to try and to attach to a release by hand. It publishes nothing: the
+# packages are this run's artifacts (Actions > packages). By hand with a version, or on a change to how they are built.
+name: packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The packages' version, such as 0.5.0-beta5"
+        required: true
+  push:
+    paths:
+      - tools/package/**
+      - tools/portlink.py
+      - port/windows/**
+      - .github/workflows/packages.yml
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version || format('test-{0}', github.run_number) }}
+jobs:
+  windows-port:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64 ninja-build pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: build/package/windows/libs
+          key: windows-libs-${{ hashFiles('exhume/tools/setup-libs.sh', 'tools/package/mingw-w64.cmake') }}
+      - run: tools/package/windows-port.sh build/windows-port
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-port, path: build/windows-port, retention-days: 7 }
+  windows:
+    needs: windows-port
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # the scripts and mods as they are in git
+      - run: git config --global core.autocrlf input
+        shell: bash
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-tools
+      - uses: actions/download-artifact@v4
+        with: { name: windows-port, path: build/windows-port }
+      - run: git config --global --add safe.directory "*"   # MSYS2's git: the folder is another git's
+      - run: tools/package/windows.sh "$VERSION" build/windows-port
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.zip }

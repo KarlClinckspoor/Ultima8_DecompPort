@@ -221,9 +221,13 @@ the intro.
 
 - **The static constructors run on the game's thread.** C0 ran them after the extender's set-up, and
   `TYPE.C`'s opens the game's files. On the host they would run before `main`, with no game folder, heap or
-  selectors, so `portlink.py --link` renames each game object's `.init_array` to `u8_init_array`
-  (`objcopy`; ELF only so far), and `u8main.cpp` runs it. No source gives a `#pragma startup` priority, so
-  C0's order was the link's, and the game's objects are linked in `lib/U8.LNK`'s order.
+  selectors, so `portlink.py --link` takes each game object's start function off the list that the host runs and
+  names it in a table, `u8_constructors` (`objcopy`, on copies of the objects; Linux and Windows), and `u8main.cpp` runs it. No source gives a `#pragma startup` priority, so
+  C0's order was the link's, and the table is in `lib/U8.LNK`'s order.
+- **Windows.** `tools/package/windows-port.sh OUTDIR` builds `u8port.exe` on Linux with mingw-w64, and
+  `tools/test.py --port OUTDIR/u8port.exe` replays the sessions in it under Wine: all as in DOS. It is a windowed
+  program that writes to the terminal it was started from (`port/windows/console.c`), takes file names in UTF-8
+  (`u8port.manifest`), and keeps its files in `%APPDATA%\u8port-beta`.
 - **The screen is linear A0000h.** The game draws through selectors onto the VGA's 64 KB
   (`CPYVD.ASM`'s `SlamScreen` copies whole frames), so the main makes the Phar Lap layer's A0000h
   mode 13h's memory (`vga_linear_window`, fork). Mode 13h's scan-out was wrong in Exhume for every pixel past

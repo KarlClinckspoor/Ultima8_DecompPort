@@ -118,6 +118,12 @@ root), so it runs with glibc 2.35 or newer. `--here` uses this computer's compil
 is only the package's name: `VERSION`, which starts the release workflow, stays as it is. Build it from a
 commit: `README.txt` names the commit, and says so when there were changes on top.
 
+**Windows** (new, not published yet): the `packages` workflow (Actions > packages > Run workflow, with the version)
+builds `ultima8-VERSION-windows-x64.zip` and keeps it as an artifact of the run. It cross-builds the game on Linux
+(`tools/package/windows-port.sh`), then the editor in MSYS2 on Windows, and packs both (`tools/package/windows.sh`).
+GitHub has no game data, so replay the sessions here, under Wine, in the `u8port.exe` of that very package:
+`python3 tools/test.py --port FOLDER/u8port.exe`. Someone must also play it on a real Windows, with sound.
+
 Before giving it to anyone: the replays (`tests/replay/README.md`), `tools/porttest.py`, the editor's tests, and
 both programs started from the unpacked package.
 

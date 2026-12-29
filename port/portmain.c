@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
+#include "windows/console.h"
 #endif
 #include "port.h"
 #include "journey.h"
@@ -294,7 +295,12 @@ static const char help_text[] =
     "\n"
     "  --data DIR             the game's folder (U8.EXE, STATIC, USECODE, SOUND); found by\n"
     "                         itself when not given ($U8PORT_DATA, the last folder used, GOG's)\n"
-    "  --home DIR             where saved games and settings go ($U8PORT_HOME, else ~/.u8port)\n"
+    "  --home DIR             where saved games and settings go ($U8PORT_HOME, else "
+#ifdef _WIN32
+    "%APPDATA%\\u8port-beta)\n"
+#else
+    "~/.u8port)\n"
+#endif
     "  --mt32-roms PATH       your MT-32 or CM-32L ROM images (a folder, or a file in it); looked for\n"
     "                         in roms/ in the home and in DOSBox's folders when not given. Without\n"
     "                         them the music is the Sound Blaster's\n"
@@ -515,6 +521,9 @@ int main(int argc, char *argv[])
     PlatConfig cfg;
     PlatHooks hooks;
 
+#ifdef _WIN32
+    windows_console();
+#endif
     memset(&cfg, 0, sizeof cfg);
     cfg.title = "Ultima 8";
     cfg.scale = 3;
@@ -574,7 +583,8 @@ int main(int argc, char *argv[])
     if (!home) {
         const char *h = getenv("HOME");
 #ifdef _WIN32
-        if (!h && getenv("APPDATA")) snprintf(home_buf, sizeof home_buf, "%s/u8port", getenv("APPDATA"));
+        /* not u8port, which is the older port's; the packages' folder on Linux has this name too */
+        if (!h && getenv("APPDATA")) snprintf(home_buf, sizeof home_buf, "%s/u8port-beta", getenv("APPDATA"));
         else
 #endif
         snprintf(home_buf, sizeof home_buf, "%s/.u8port", h ? h : ".");

@@ -28,8 +28,8 @@ ROOT = pm.ROOT
 # asmrt.c: the machine of translated assembly, which this port does not use (port/asm is C++).
 NOT_LINKED = {'parmap.c', 'asmrt.c'}
 # Names the linker defines itself: C++'s handle for this program's destructors, the GOT (GCC), and the
-# ends of the game's constructors (link below).
-LINKER = {'__dso_handle', '_GLOBAL_OFFSET_TABLE_', '__start_u8_init_array', '__stop_u8_init_array'}
+# table of the game's constructors (link below).
+LINKER = {'__dso_handle', '_GLOBAL_OFFSET_TABLE_', 'u8_constructors'}
 
 
 def run(cmd):
@@ -106,31 +106,81 @@ def link_order():
     return {m.upper(): i for i, m in enumerate(re.findall(r'^OBJ\\(\w+)\.OBJ', text, re.M))}
 
 
-def link(args, pkg, built):
+def for_windows(cxx):
+    """Whether a compiler makes Windows programs (MinGW)."""
+    return 'mingw' in run([cxx, '-dumpmachine']).stdout
+
+
+def tool(cxx, name):
+    """The object tool that goes with a compiler: a cross compiler has its own."""
+    return run([cxx, f'-print-prog-name={name}']).stdout.strip() or name
+
+
+def link(args, pkg, built, tmp):
     """Link the program; 0, or 1 with the names the linker found undefined.
 
-    The game's static constructors run on the game's thread, as C0 ran them, not at the host's start:
-    each game object's .init_array becomes u8_init_array, which port/u8main.cpp runs (__start_ and
-    __stop_u8_init_array) once the game's heap and selectors are there. C0 ran them in link order
-    (no source sets a #pragma startup priority), so the game's objects go in lib/U8.LNK's order, those
-    it does not name (the replay build's) after them. Their destructors, and those of the port's own C++,
-    never run (port/u8main.cpp's u8_no_destructor): the program can end with the game's thread anywhere."""
+    The game's static constructors run on the game's thread, as C0 ran them, not at the host's start: each
+    game object's one start function (_GLOBAL__sub_I_*) loses its place in the list the host runs, and goes
+    in a table, u8_constructors, which port/u8main.cpp runs once the game's heap and selectors are there.
+    C0 ran them in link order (no source sets a #pragma startup priority), so the table is in lib/U8.LNK's
+    order, those it does not name (the replay build's) after them. The game's destructors, and those of the
+    port's own C++, never run (port/u8main.cpp's u8_no_destructor and u8_no_atexit): the program can end
+    with the game's thread anywhere. The compiled objects stay as they are; the changed copies are linked."""
     order = link_order()
     game = sorted([(src, obj) for kind, src, obj, err in built if obj and kind == 'game'],
                   key=lambda so: (order.get(so[0].stem.upper(), len(order)), str(so[0])))
-    for src, obj in game:
-        r = run(['objcopy', '--rename-section', '.init_array=u8_init_array', str(obj)])
+    port = [(src, obj) for kind, src, obj, err in built if obj and kind == 'port']
+    windows = for_windows(args.cxx)
+    objcopy, nm = tool(args.cxx, 'objcopy'), tool(args.cxx, 'nm')
+    folder = tmp / 'linked'
+    folder.mkdir()
+
+    def prepare(job):
+        """An object's copy for the link, and its constructor's name in the table, if it has one."""
+        i, (src, obj) = job
+        out, ctor = folder / obj.name, None
+        cmd = [objcopy, '--redefine-sym', '__cxa_atexit=u8_no_destructor']
+        if windows:     # GCC registers destructors with atexit there, or lists them in .dtors
+            cmd += ['--redefine-sym', 'atexit=u8_no_atexit', '-R', '.dtors', '-R', '.rela.dtors']
+        if i < len(game):
+            r = run([nm, str(obj)])
+            starts = re.findall(r' [tT] (_GLOBAL__sub_I_\S+)', r.stdout)
+            if r.returncode or len(starts) > 1:
+                sys.exit(f'portlink.py: {src.name}: {r.stderr or starts}')
+            if starts:
+                ctor = f'u8_ctor_{i}'
+                cmd += ['--redefine-sym', f'{starts[0]}={ctor}', '--globalize-symbol', ctor]
+                for s in ('.init_array', '.ctors'):
+                    cmd += ['-R', s, '-R', '.rela' + s]
+        r = run(cmd + [str(obj), str(out)])
         if r.returncode:
             sys.exit(f'portlink.py: objcopy {src.name}: {r.stderr}')
-    for obj in [obj for kind, src, obj, err in built if obj and kind in ('game', 'port')]:
-        r = run(['objcopy', '--redefine-sym', '__cxa_atexit=u8_no_destructor', str(obj)])
-        if r.returncode:
-            sys.exit(f'portlink.py: objcopy {obj.name}: {r.stderr}')
-    objs = [obj for src, obj in game] + [obj for kind, src, obj, err in built if obj and kind != 'game']
+        return out, ctor
+
+    with ThreadPoolExecutor(os.cpu_count() or 4) as ex:
+        ready = list(ex.map(prepare, enumerate(game + port)))
+    ctors = [c for o, c in ready if c]
+    table = folder / 'constructors.c'
+    table.write_text(''.join(f'void {c}(void);\n' for c in ctors) + 'void (*const u8_constructors[])(void) = {'
+                     + ''.join(f'{c}, ' for c in ctors) + '0};\n')
+    r = run([args.cc, '-c', str(table), '-o', str(table.with_suffix('.o'))])
+    if r.returncode:
+        sys.exit(f'portlink.py: {table.name}: {r.stderr}')
+    objs = [o for o, c in ready] + [table.with_suffix('.o')]
+    objs += [obj for kind, src, obj, err in built if obj and kind not in ('game', 'port')]
     libs = pkg['libs']
-    if args.rpath:      # a package's, in place of the libraries' folder here, which pkg-config gives
+    if windows:         # it has no run paths: the DLLs go beside the program
+        libs = [f for f in libs if not f.startswith(('-Wl,-rpath', '-Wl,--enable-new-dtags'))]
+        libs += ['-static-libgcc', '-static-libstdc++', '-lws2_32', '-ladvapi32', '-lshell32', '-lole32', '-mwindows']
+        manifest = pm.PORT / 'windows' / 'u8port.rc'
+        objs.append(folder / 'u8port.res.o')
+        r = run([tool(args.cxx, 'windres'), '-I', str(manifest.parent), str(manifest), str(objs[-1])])
+        if r.returncode:
+            sys.exit(f'portlink.py: {manifest.name}: {r.stderr}')
+    elif args.rpath:    # a package's, in place of the libraries' folder here, which pkg-config gives
         libs = [f for f in libs if not f.startswith('-Wl,-rpath')] + [f'-Wl,-rpath,{args.rpath}']
-    r = run([args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs + ['-pthread', '-lm'])
+    r = run([args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs
+            + (['-Wl,-Bstatic', '-lpthread', '-Wl,-Bdynamic'] if windows else ['-pthread', '-lm']))
     if r.returncode == 0:
         print(f'linked {args.link} ({os.path.getsize(args.link)} bytes)')
         return 0
@@ -198,6 +248,9 @@ def main():
         prelude.write_text(''.join(f'#define {k}\n' for k in pm.KEYWORDS))
         incs = pm.headers_tree(tmp)
         flags = pm.host_flags(incs, prelude)
+        # Borland's layout of bitfields, which GCC and Clang share everywhere but in Windows programs
+        layout = ['-mno-ms-bitfields'] if for_windows(args.cxx) else []
+        flags += layout
         # portable.h's hookgame.h for the runtime's C, alone: the game's other headers would shadow the
         # host's (U8\STDINT.H)
         hooks = tmp / 'hooks'
@@ -213,6 +266,8 @@ def main():
             jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform').glob('*.c'))]
             jobs += [('platform', p) for p in sorted((pm.RUNTIME / 'platform' / 'sdl3').glob('*.c'))]
             jobs += [('platform', p) for p in sorted((pm.PORT / 'platform').glob('*.c'))]
+            if for_windows(args.cxx):
+                jobs += [('platform', p) for p in sorted((pm.PORT / 'windows').glob('*.c'))]
             if (Path(args.opl) / 'opl3.c').exists():
                 jobs += [('vendor', Path(args.opl) / 'opl3.c')]
 
@@ -227,7 +282,7 @@ def main():
                 if pkg and (kind == 'platform' or src.name in ('audio.c', 'mt32roms.c')):
                     cmd[1:1] = pkg['cflags'] + (['-DAUDIO_HAVE_OPL', '-I', args.opl] if pkg['opl'] else [])
             elif kind == 'replay':      # game C, as Exhume compiles it: compat.h, the stand-ins, RPGAME.H
-                cmd = [args.cc, '-x', 'c', '-std=gnu89', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L', '-c',
+                cmd = [args.cc, '-x', 'c', '-std=gnu89', '-fsigned-char', '-w', '-D_POSIX_C_SOURCE=200809L', *layout, '-c',
                        '-include', str(pm.RUNTIME / 'compat.h'), '-I', str(pm.PORT), '-I', str(pm.RUNTIME),
                        '-I', str(pm.STAND_INS), '-I', str(pm.RUNTIME.parent / 'include'), '-I', str(pm.EXTENDER),
                        '-I', str(pm.EXTENDER / 'include')] + [x for d in incs for x in ('-iquote', str(d))] + [
@@ -240,6 +295,7 @@ def main():
                 cmd = [args.cxx, '-c'] + flags + [str(src), '-o', str(obj)]
             if kind != 'vendor':
                 cmd += sanitizers(args)
+            cmd += [f'-ffile-prefix-map={ROOT}/=']      # __FILE__ says source/..., not where this copy is
             if args.keep:
                 cmd += ['-MD', '-MF', str(obj.with_suffix('.d'))]
                 if current(obj, cmd):
@@ -264,7 +320,7 @@ def main():
                 for n in names(obj, 'U'):
                     used[n].add(src.name)
         if args.link:
-            return link(args, pkg, built)
+            return link(args, pkg, built, tmp)
         host = host_names(args.cxx, tmp)
     missing = {n for n in used if n not in defined and n not in host and n not in LINKER}
     pretty = demangled(missing)

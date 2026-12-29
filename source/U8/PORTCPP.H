@@ -61,7 +61,8 @@ template <class T> inline T port_fetch(char *&p) { T v; memcpy(&v, p, sizeof v);
 // OWN_INLINE: inline, for a source's own body of a shared inline function where it differs from
 // every other source's (ZACKCMP\DESKIP.C's Rect() and Vport()). Borland expanded it there; on the
 // host it is expanded too, always, so the source never emits a copy that the linker would keep
-// one of with the others'.
+// one of with the others'. ITEM\GLOB.C's Rect::intersects() too: GRAPHICS\CRECT.C has the
+// ordinary definition, and Windows's linker refuses the two together.
 #ifdef __TURBOC__
 #define OWN_INLINE inline
 #else

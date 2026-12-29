@@ -5,23 +5,24 @@
 #include "portgame.h"
 #include "u8sel.h"
 
-/* The game's static constructors, in the DOS link's order (tools/portlink.py --link moves them here
-   from .init_array, so that the host does not run them before its own main). */
+/* The game's static constructors, in the DOS link's order (tools/portlink.py --link writes this
+   table, which ends with 0, and takes them from the host's list, which would run them before its main). */
 typedef void (*Constructor)(void);
-extern "C" Constructor __start_u8_init_array[], __stop_u8_init_array[];
+extern "C" const Constructor u8_constructors[];
 
-/* What the game's objects ask of __cxa_atexit, by tools/portlink.py: nothing. The game puts itself away
+/* What the game's objects ask of __cxa_atexit (on Windows, atexit), by tools/portlink.py: nothing. The game puts itself away
    in uninit (INIT.C) and the exit list. Its destructors at the host's exit would run on the main thread
    while the game's own is stopped somewhere, or, on a forced end, still going. */
 extern "C" int u8_no_destructor(void (*)(void *), void *, void *) { return 0; }
+extern "C" int u8_no_atexit(void (*)(void)) { return 0; }
 
 extern "C" int PORT_GAME_MAIN(int argc, char *argv[])
 {
-	Constructor *c;
+	const Constructor *c;
 
 	u8_game_thread();
 	// C0's _INIT_ records: after the extender's set-up, before main
-	for (c = __start_u8_init_array; c < __stop_u8_init_array; c++)
+	for (c = u8_constructors; *c; c++)
 		(*c)();
 	u8_void_main(argc, argv);
 	exit(0);

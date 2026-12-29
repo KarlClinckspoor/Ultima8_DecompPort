@@ -100,7 +100,9 @@ QString MainWindow::portHome()
 	if (!env.isEmpty())
 		return env;
 #ifdef Q_OS_WIN
-	return QDir(qEnvironmentVariable("APPDATA")).filePath("u8port");
+	// u8port-beta is u8port's (port/portmain.c); u8port, the older port's
+	const QDir data(qEnvironmentVariable("APPDATA"));
+	return data.filePath(data.exists("u8port-beta") ? "u8port-beta" : "u8port");
 #else
 	return QDir::home().filePath(".u8port");
 #endif
