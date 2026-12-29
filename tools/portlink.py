@@ -212,6 +212,8 @@ def link(args, pkg, built, tmp):
             sys.exit(f'portlink.py: {manifest.name}: {r.stderr}')
     elif args.rpath:    # a package's, in place of the libraries' folder here, which pkg-config gives
         libs = [f for f in libs if not f.startswith('-Wl,-rpath')] + [f'-Wl,-rpath,{args.rpath}']
+    if macos:           # the game's packed tables hold pointers at odd addresses, which the newer format cannot say
+        libs = libs + ['-Wl,-no_fixup_chains']
     r = run([*args.cxx, *sanitizers(args), '-o', args.link] + [str(o) for o in objs] + libs
             + (['-Wl,-Bstatic', '-lpthread', '-Wl,-Bdynamic'] if windows else ['-pthread', '-lm']))
     if r.returncode == 0:
