@@ -1,9 +1,13 @@
 # U8 Editor (u8edit)
 
 An editor for Ultima VIII's world and game data, for making new games out of it. It reads and
-writes the game's own files the way the game does (the decompiled sources in `game/item` and
-`game/u8` are the reference for every format), so what it saves plays in DOS U8.EXE as well as
-in the port.
+writes the game's own files the way the game does (the decompiled sources in `../game/item` and
+`../game/u8` are the reference for every format), so what it saves plays in DOS U8.EXE as well as
+in the port. "The port" here is the native one, `u8port`, made from `port/` and `source/` at the
+top of the repository; F5 starts that one, not the older `Ultima8` of `ultima8-portable/`.
+
+A ready-made build for Linux comes in the native port's package
+([Downloads](../../README.md#downloads)).
 
 ![A game started from the editor: the player's screen in green on the map](screenshots/live-view.png)
 
@@ -11,11 +15,11 @@ in the port.
 
 ## Building
 
-It needs Qt 6.2 or newer (Widgets only; built and tested with 6.2.4 on Ubuntu 22.04 and 6.12 on
+It needs Qt 6.2 or newer (Widgets and Network, both in Qt's base package; built and tested with 6.2.4 on Ubuntu 22.04 and 6.12 on
 MSYS2) and CMake. It is a project of its own, apart from the
-game:
+game. From the repository's top folder:
 
-    cmake -S editor -B build/editor -DCMAKE_BUILD_TYPE=Release
+    cmake -S ultima8-portable/editor -B build/editor -DCMAKE_BUILD_TYPE=Release
     cmake --build build/editor
 
 ### Windows, with MSYS2
@@ -119,7 +123,12 @@ there are, 2 when the game cannot be read.
 
 list what differs from the original game, write it as a mod, and put a mod on a game folder and save (below,
 Mods). They quit with 0 when done, 1 when there is nothing to write or something is in the mod's way (it is
-printed, and nothing is changed), and 2 when a file cannot be read or written.
+printed, and nothing is changed), and 2 when a file cannot be read or written. `--apply-mod` may be repeated.
+
+    u8edit [--data <game folder>] --export-names <file>
+
+writes the names of the items and people for Ultima Cartographer ([docs/JOURNEY.md](../../docs/JOURNEY.md)) and quits. `u8edit --help`
+lists the options that choose what the window shows.
 
 ## What it edits, and where it goes
 
@@ -177,7 +186,7 @@ Their statistics are not in any data file: they are tables in U8.EXE's data segm
 (`u8/wpncache.cpp`, `u8/armordat.cpp`, `u8/mondata.cpp`). The editor finds them by what editing
 leaves alone (the weapon shapes, the monster shapes, the ends of the armour lists) and changes
 only their bytes, so DOS U8.EXE plays with the new numbers. The port reads the same tables from
-U8.EXE in the game folder when it starts (`game/port/exetables.cpp`) and says so on its console
+U8.EXE in the game folder when it starts (`port/exetables.cpp`) and says so on its console
 when they differ from the original ones.
 
 - Weapons: a hit does strength / 5 + base damage + 0 to the random bonus; dexterity bonuses for

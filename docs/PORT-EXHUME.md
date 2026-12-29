@@ -1,4 +1,36 @@
-# The native port on Exhume: the plan and where it stands
+# The native port on Exhume: how it is built and how it works
+
+**Where it stands (2026-12-29).** The port plays the whole game, replays all 37 recorded sessions with DOS's state at
+every checkpoint, and reads and writes DOS's saved games. The first public build is
+[0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), for Linux on x86-64. The sections
+after the next are in the order the work was done, each true at its date.
+
+## Building and running it
+
+On Linux, x86-64. It needs clang, CMake, Ninja, pkg-config, Python 3, curl and git, and the development files SDL3 wants for
+windows and sound; on Ubuntu:
+
+```sh
+sudo apt install git curl clang cmake ninja-build pkg-config python3 binutils \
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+    libxkbcommon-dev libwayland-dev libdecor-0-dev libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev \
+    libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+git clone --recurse-submodules https://github.com/KarlClinckspoor/Ultima8_DecompPort
+cd Ultima8_DecompPort
+sh exhume/tools/setup-libs.sh build/libs           # SDL3 and libmt32emu, once
+sh exhume/tools/setup-sound.sh build/nuked-opl3    # the Sound Blaster's music chip, once
+python3 tools/portlink.py --link build/u8port
+build/u8port --data "/path/to/Ultima 8/ENGLISH"
+```
+
+No Borland or Phar Lap file is needed. `build/u8port --help` lists the options. Saved games and settings go to `~/.u8port`
+(`--home DIR` or `U8PORT_HOME` for another). The older port, `ultima8-portable/`, uses the same folder and other saved games:
+if you have both, give this one a home of its own. The editor finds `build/u8port` by itself when it is built in `build/editor`
+([its README](../ultima8-portable/editor/README.md#building)).
+
+`python3 tools/test.py --no-game` checks what needs no game files ("The checks", below).
+
+## The plan
 
 Started 2026-12-11. The port is rebuilt from `source/`, the decompiled C++ that rebuilds `U8.EXE`
 byte for byte, the way the Ultima VI, Savage Empire and Martian Dreams ports and Underworld
@@ -81,11 +113,13 @@ Borland's library and the Phar Lap API.
    (steps 2 and 5 below), but for the integer audit's findings.
 3. The replay DOS build: hooks at every input in `source/` (keys, mouse, timer, file times, disk
    free, the music driver's read-backs), Exhume's `replay.c` linked in, and the first sessions
-   recorded in DOSBox-X from a new game.
+   recorded in DOSBox-X from a new game. *Done* ([tests/replay](../tests/replay/README.md)).
 4. The port links: a selector table and the Phar Lap layer, Borland's library, the assembly
    modules in C (each compared with the original in Unicorn), and the platform layer. Run as far
-   as Devon's opening talk. *Links, and runs the intro.*
-5. The port replays the DOS sessions with every dump identical to DOS; goldens for CI.
+   as Devon's opening talk. *Done.*
+5. The port replays the DOS sessions with every dump identical to DOS; goldens for CI. *Done* for the game's
+   state: 34 pictures of the screen differ. The sessions need the game's files, so they are run by hand; GitHub runs only what
+   needs none.
 
 ## Step 2: every source compiles for the host (2026-12-11)
 
@@ -127,12 +161,11 @@ Still open before the link: Exhume's C runtime declares its functions with C lin
 (`unsigned` and `int` are 16 bits in DOS) and the host warnings (*done, step 5*).
 
 
-## Step 3: the replay build (in progress, 2026-12-11)
+## Step 3: the replay build (2026-12-11)
 
 The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in, and the DOS build is unchanged.
 `U8RP.EXE` runs in DOSBox-X: a short session into a new game records, and its replays are
-byte-identical. There are no kept recordings yet. `docs/HANDOFF-EXHUME.md` has the details and the
-next steps.
+byte-identical. `docs/HANDOFF-EXHUME.md` has the details. (Since then 37 recordings are kept, in `tests/replay`.)
 
 ## Step 4: the link (started 2026-12-14)
 
@@ -345,7 +378,7 @@ What the types alone do not settle has a macro in `PORTCPP.H`, the original toke
   by its DOS size. The host stores the same bytes, DOS's address of the virtual table included
   (`port_finder_word`, `port/savefmt.cpp`), so a save made in the middle of a search loop works both ways.
 - **`printf` and `scanf`** go through `port/u8format.cpp`, which reads Borland's sizes (`%ld` is 32 bits).
-- **Intrinsics**: usecode opcode 0x0F calls `port_intrinsic(number, arguments, bytes)`. It is not written yet.
+- **Intrinsics**: usecode opcode 0x0F calls `port_intrinsic(number, arguments, bytes)` (`port/intrinsics.cpp`, step 4).
 
 **The integer audit.** Borland computes in 16 bits and compares an unsigned value with a signed one as unsigned;
 the host does both in 32 bits, signed. `python3 tools/intaudit.py` (Exhume's, taught C++) lists every expression

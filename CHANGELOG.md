@@ -1,8 +1,34 @@
 # Changes
 
-Each release's notes. The newest is first; `ultima8-portable/tools/release/notes.sh VERSION`
-prints one section, and the release on GitHub carries it. A release is made by writing its
-section here and putting its number in `VERSION` (see RELEASING.md).
+Each release's notes. The newest is first. From 0.5.0 on they are of the native port (`port/`) and the
+editor. 0.1.0 to 0.4.0 were of the older port (`ultima8-portable/`) and the editor; their packages are no
+longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
+
+## 0.5.0-beta4
+
+2026-12-29. The first public build of the native port, with the current editor, in one package. A test
+version, for Linux on x86-64 with glibc 2.35 or newer. It needs your own copy of the game: the GOG
+release, English, U8.EXE 2.13.
+
+- **The native port** (`u8port`) is built from the decompiled game's own source files, not from the older
+  port's copy of them. 37 recorded sessions give the same game state as in DOS at every checkpoint.
+- It reads and writes the DOS game's own saved games.
+- Settings on F11. A longer reach and an easier leap of faith at Windy Point are on at first; fixes for
+  the original engine's bugs are off at first.
+- "Open in Cartographer", on F11's Game tab, shows where your Avatar has been, in the browser.
+- The music is the MT-32's with its ROM images (not included), else the Sound Blaster's.
+- **Editor: the live view.** The map follows the running game. F5 plays what was just saved, and Play from
+  Here puts the Avatar where you point.
+- **Editor: usecode as text**, to change and compile, and scenes as lists of steps.
+- **Editor: people.** What they carry, new characters, and conversations made in a form.
+- **Editor: maps.** Copy and paste between maps, import from another copy of the game, new maps, and
+  painting the ground with the game's own pieces.
+- **Editor: sprites, animations, voices and films**, to look at, save and replace.
+- **Editor: mods** as small files with only the differences, a check for what would break the game, and
+  seven example mods.
+
+Known limits: Linux only. No person has played it through yet (a script has, with teleports), so keep
+copies of saves you care about. After changing usecode, start a new game.
 
 ## 0.4.0
 

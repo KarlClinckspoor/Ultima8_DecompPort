@@ -29,8 +29,8 @@ Conventions:
 * **Origin:** the ScummVM checkout is a one-commit clone, so the commit that introduced each
   difference is not given. Most of this code is Pentagram's (2002 to 2009, many dated comments);
   where a comment says so, the item says so.
-* The original's own crash and overflow bugs are in the separate U8 port code review (Claude Doc
-  "U8 port code review", 2026-12-14, items G1 to G71) and are not repeated here. Where ScummVM
+* The original's own crash and overflow bugs were listed in a separate review of the code
+  (2026-12-14, not in this repository) and are not repeated here. Where ScummVM
   *fixes* an original bug, it is noted.
 
 Contents

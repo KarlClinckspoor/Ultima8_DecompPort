@@ -4,22 +4,30 @@ One command rebuilds Ultima 8's `U8.EXE` from the decompiled source and compares
 shipped file, part by part.
 
 ```sh
-python3 projects/U8/build.py
+git submodule update --init      # exhume/, once
+python3 build.py --borland DIR --pharlap DIR --libs DIR --original U8.EXE
 ```
 
 It takes about two minutes. The result is `out/U8.EXE`. It runs: in DOSBox-X it plays the intro, just
 like the original.
 
+This is the DOS program. Building the native port needs none of what is below:
+[docs/PORT-EXHUME.md](docs/PORT-EXHUME.md#building-and-running-it).
+
 ## Prerequisites
+
+The defaults are the folders of the computer the script was written on (`references/` is looked for two folders
+above the repository), so name your own with the options.
 
 | What | Default location | Option |
 |---|---|---|
 | Python 3.9 or later | `python3` | |
 | DOSBox-X (Homebrew `dosbox-x`) | on `PATH` | `--dosbox` |
-| Borland C++ 3.1 (`BIN`, `INCLUDE`) | `/Users/kitrinx/workspace/Ultima/borland/bcpp31/BCPP31` | `--borland` |
+| Borland C++ 3.1 (`BIN`, `INCLUDE`) | none that is of use | `--borland` |
 | Phar Lap 286 SDK 3.0 (`disk1/BIN/GORUN286.EXE`, `disk1/INC`) | `references/pharlap-286-dos-extender-sdk/extracted` | `--pharlap` |
 | `C0PL.OBJ`, `CL.LIB`, `TMPL.LIB`, `PHAPI.LIB`: the Borland and Phar Lap libraries U8.EXE was linked with, in one folder | `references/u8-link-libs` | `--libs` |
 | Original `U8.EXE` 2.13, for its extender and the comparison | `references/ULTIMA8-game/U8.EXE` | `--original` (`--no-compare` skips the comparison) |
+| Exhume, for `portable.h` | `exhume/`, the submodule | |
 
 From Borland the build uses `BCC`, `TASM`, `TLINK`, `TLIB`, `IMPLIB`, the DPMI files `BCC` needs,
 and the headers. The four libraries and the original `U8.EXE` are proprietary, so the repository does
@@ -75,13 +83,14 @@ and tools refer to: the rest is, or contains, proprietary files.
 ## How it compares with the original
 
 `compare.txt` splits both files into multiple parts (extender,
-NE tables, each segment, each segment's relocations, debug data). 290 of 291 parts are
-identical: the extender, NE tables, all 147 code segments, all relocation tables, DGROUP and the
-stack segment. The one that differs:
+NE tables, each segment, each segment's relocations, debug data). Against GOG's
+U8.EXE, version 2.13, 289 of 291 parts are identical: the extender, NE tables, all 147 code segments, all
+relocation tables and the stack segment. The two that differ:
 
 | Part | Why it differs |
 |---|---|
-| debug data (TDINFO) | The module list matches except `GRAPHICS\CVRESTO.C` and `COLLIDE.C`, which have no code or data in U8.EXE and no source here. Line records follow the decompiled layout, which is not a target. Listed C modules compile through an include stub, so each names the stub (`D:\STUB\ITEM.C`) as its first file. No object is rewritten to hide either. |
+| `data/seg_148` (DGROUP), 9 bytes | The source is version 2.12, of 10 February 1995, and holds that date, time and number. 2.13 has 18 November 1995, 10:28:46 and its own number, and is otherwise the same |
+| debug data (TDINFO) | 2.13 has none. An original that still has it (2.12) gives 290 of 291: only this part differs. Its module list matches except `GRAPHICS\CVRESTO.C` and `COLLIDE.C`, which have no code or data in U8.EXE and no source here. Line records follow the decompiled layout, which is not a target. Listed C modules compile through an include stub, so each names the stub (`D:\STUB\ITEM.C`) as its first file. No object is rewritten to hide either. |
 
 For a closer look at one segment, `U8.MAP` lists every module's place, and the split tool's
 `segment_map.tsv` and `source_map.tsv` give the original's.

@@ -334,13 +334,13 @@ address,routine,module,source,port,asm_diff
 0007:0303,HardwareChecker::getCpu(),HARDWARE,source/U8/HARDWARE.C,ultima8-portable/game/u8/hardware.cpp,
 0007:032A,HardwareChecker::mouseInstalled(),HARDWARE,source/U8/HARDWARE.C,ultima8-portable/game/u8/hardware.cpp,
 0007:033E,HardwareChecker::verifyAll(unsigned char),HARDWARE,source/U8/HARDWARE.C,ultima8-portable/game/u8/hardware.cpp,
-0008:0000,CollisionBuffer::volumeFlags(TypeFlag far&),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:004C,CollisionBuffer::surfaceFlags(TypeFlag far&),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:0084,"CollisionBuffer::get(unsigned short,unsigned short,unsigned char)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:00B6,"CollisionBuffer::getCell(short,short,short)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:00D5,"CollisionBuffer::scanAreaCell(short,short,short,short,short,short)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:014F,"CollisionBuffer::scanArea(unsigned short,unsigned short,unsigned short,unsigned short,unsigned char,unsigned",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
-0008:030B,CollisionBuffer::isSupported(unsigned short),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,
+0008:0000,CollisionBuffer::volumeFlags(TypeFlag far&),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:004C,CollisionBuffer::surfaceFlags(TypeFlag far&),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:0084,"CollisionBuffer::get(unsigned short,unsigned short,unsigned char)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:00B6,"CollisionBuffer::getCell(short,short,short)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:00D5,"CollisionBuffer::scanAreaCell(short,short,short,short,short,short)",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:014F,"CollisionBuffer::scanArea(unsigned short,unsigned short,unsigned short,unsigned short,unsigned char,unsigned",d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
+0008:030B,CollisionBuffer::isSupported(unsigned short),d:\stub\colbuf.c,source/U8/COLBUF.C,ultima8-portable/game/u8/colbuf.cpp,yes
 0008:058E,howManyFreeHandles(),HANDLES,source/U8/HANDLES.C,ultima8-portable/game/u8/handles.cpp,
 0008:0609,"standardDebug(char far*,int)",APPDEBUG,source/U8/APPDEBUG.C,ultima8-portable/game/u8/appdebug.cpp,
 0008:060E,initDebug(),APPDEBUG,source/U8/APPDEBUG.C,ultima8-portable/game/u8/appdebug.cpp,
@@ -409,7 +409,7 @@ address,routine,module,source,port,asm_diff
 000E:0000,"MissileTracker::MissileTracker(WorldPoint,WorldPoint,short,short)",MISSILE,source/U8/MISSILE.C,ultima8-portable/game/u8/missile.cpp,
 000E:01FD,MissileTracker::fire(unsigned short),MISSILE,source/U8/MISSILE.C,ultima8-portable/game/u8/missile.cpp,
 000E:022D,"MissileTracker::isPathClear(unsigned short,WorldPoint)",MISSILE,source/U8/MISSILE.C,ultima8-portable/game/u8/missile.cpp,
-000F:0000,"MotionTracker::check(unsigned short,MotionTrackerInternalFlags far&)",MOTCHECK,source/U8/MOTCHECK.ASM,ultima8-portable/game/u8/motcheck.cpp,
+000F:0000,"MotionTracker::check(unsigned short,MotionTrackerInternalFlags far&)",MOTCHECK,source/U8/MOTCHECK.ASM,ultima8-portable/game/u8/motcheck.cpp,yes
 0010:0000,"FadeProcess::FadeProcess(RGB,short,short)",PAL,source/U8/PAL.C,ultima8-portable/game/u8/pal.cpp,
 0010:00F7,"FadeProcess::FadeProcess(PaletteData far*,short,short)",PAL,source/U8/PAL.C,ultima8-portable/game/u8/pal.cpp,
 0010:01D1,"FadeProcess::FadeProcess(PaletteNum,short,short)",PAL,source/U8/PAL.C,ultima8-portable/game/u8/pal.cpp,
@@ -531,8 +531,8 @@ address,routine,module,source,port,asm_diff
 0018:0BBB,RecursiveContainerItemFinder::findNext(),ITEMFIND,source/ITEM/ITEMFIND.C,ultima8-portable/game/item/itemfind.cpp,
 0018:0C82,"SurfaceItemFinder::init(unsigned short,char far*,unsigned short,unsigned char)",ITEMFIND,source/ITEM/ITEMFIND.C,ultima8-portable/game/item/itemfind.cpp,
 0018:0DA8,SurfaceItemFinder::inArea(),ITEMFIND,source/ITEM/ITEMFIND.C,ultima8-portable/game/item/itemfind.cpp,
-0019:0000,AreaItemFinder::inArea(),AREAFIND,source/ITEM/AREAFIND.ASM,ultima8-portable/game/item/areafind.cpp,
-0019:003E,AreaItemFinder::findNext(),AREAFIND,source/ITEM/AREAFIND.ASM,ultima8-portable/game/item/areafind.cpp,
+0019:0000,AreaItemFinder::inArea(),AREAFIND,source/ITEM/AREAFIND.ASM,ultima8-portable/game/item/areafind.cpp,yes
+0019:003E,AreaItemFinder::findNext(),AREAFIND,source/ITEM/AREAFIND.ASM,ultima8-portable/game/item/areafind.cpp,yes
 0019:00A0,"SearchCriteria::SearchCriteria(short,...)",SCRIT,source/ITEM/SCRIT.C,ultima8-portable/game/item/scrit.cpp,
 0019:0193,SearchCriteria::cmdlen(short),SCRIT,source/ITEM/SCRIT.C,ultima8-portable/game/item/scrit.cpp,
 0019:01D3,SearchCriteria::operator +=(SearchCriteria),SCRIT,source/ITEM/SCRIT.C,ultima8-portable/game/item/scrit.cpp,
@@ -987,35 +987,35 @@ address,routine,module,source,port,asm_diff
 0021:05DF,getFamilyOfType(unsigned short),TYPE,source/ITEM/TYPE.C,ultima8-portable/game/item/type.cpp,
 0021:0606,WorldPoint::operator ==(WorldPoint far&),GUARDIAN,source/ITEM/GUARDIAN.C,ultima8-portable/game/item/guardian.cpp,
 0021:063F,guardianBark(int),GUARDIAN,source/ITEM/GUARDIAN.C,ultima8-portable/game/item/guardian.cpp,
-0022:0000,CacheNodePtr::freeSpaceToBlockMru(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0046,CacheNodePtr::makeMru(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0098,CacheNodePtr::unlinkFromMruThread(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:00CF,CacheNodePtr::unlinkFromBlockThread(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0106,CacheNodePtr::blockThreadInsertAfter(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:013C,CacheNodePtr::mruThreadReplace(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0181,CacheNodePtr::addToFreeChain(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:01C8,CacheNodePtr::setMergeLink(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:01F9,CacheNodePtr::reset(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:023E,CacheNodePtr::shiftUpSet(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:02AF,CacheNodePtr::setDummyNodes(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:037E,CacheNodePtr::getSum(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:03A0,CacheNodePtr::getSize(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:03C2,CacheNodePtr::getLess(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:03E4,CacheNodePtr::getMore(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0406,CacheNodePtr::getNext(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0428,CacheNodePtr::getPrev(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:044A,CacheNodePtr::getHandle(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0467,CacheNodePtr::getSizeDiff(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0485,CacheNodePtr::getType(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:04A1,CacheNodePtr::setSize(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:04C3,CacheNodePtr::setSum(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:04E5,CacheNodePtr::setNext(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0507,CacheNodePtr::setPrev(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0529,CacheNodePtr::setType(CacheNodeType),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0548,CacheNodePtr::setSizeDiff(unsigned char),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0568,CacheNodePtr::setHandle(unsigned int),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0588,CacheNodePtr::shiftUpAsm(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
-0022:0617,CacheNodePtr::shiftFreeBlock(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,
+0022:0000,CacheNodePtr::freeSpaceToBlockMru(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0046,CacheNodePtr::makeMru(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0098,CacheNodePtr::unlinkFromMruThread(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:00CF,CacheNodePtr::unlinkFromBlockThread(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0106,CacheNodePtr::blockThreadInsertAfter(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:013C,CacheNodePtr::mruThreadReplace(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0181,CacheNodePtr::addToFreeChain(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:01C8,CacheNodePtr::setMergeLink(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:01F9,CacheNodePtr::reset(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:023E,CacheNodePtr::shiftUpSet(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:02AF,CacheNodePtr::setDummyNodes(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:037E,CacheNodePtr::getSum(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:03A0,CacheNodePtr::getSize(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:03C2,CacheNodePtr::getLess(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:03E4,CacheNodePtr::getMore(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0406,CacheNodePtr::getNext(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0428,CacheNodePtr::getPrev(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:044A,CacheNodePtr::getHandle(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0467,CacheNodePtr::getSizeDiff(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0485,CacheNodePtr::getType(),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:04A1,CacheNodePtr::setSize(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:04C3,CacheNodePtr::setSum(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:04E5,CacheNodePtr::setNext(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0507,CacheNodePtr::setPrev(CacheNodePtr),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0529,CacheNodePtr::setType(CacheNodeType),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0548,CacheNodePtr::setSizeDiff(unsigned char),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0568,CacheNodePtr::setHandle(unsigned int),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0588,CacheNodePtr::shiftUpAsm(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
+0022:0617,CacheNodePtr::shiftFreeBlock(long),CACHENOD,source/XCACHE/CACHENOD.ASM,ultima8-portable/game/xcache/cachenod.cpp,yes
 0023:0000,initCache(long),CACHE,source/XCACHE/CACHE.C,ultima8-portable/game/xcache/cache.cpp,
 0023:002A,uninitcache(unsigned short),CACHE,source/XCACHE/CACHE.C,ultima8-portable/game/xcache/cache.cpp,
 0023:0043,uninitCache(),CACHE,source/XCACHE/CACHE.C,ultima8-portable/game/xcache/cache.cpp,
@@ -1348,12 +1348,12 @@ address,routine,module,source,port,asm_diff
 0035:038D,SpeechFlex::~SpeechFlex(),SPCHFLEX,source/U8/FLEX/SPCHFLEX.C,ultima8-portable/game/u8/flex/spchflex.cpp,
 0035:0444,SpeechFlex::search(char far*),SPCHFLEX,source/U8/FLEX/SPCHFLEX.C,ultima8-portable/game/u8/flex/spchflex.cpp,
 0035:04EE,_ClearViewport,CLRVPT,source/U8/CLRVPT.ASM,ultima8-portable/game/u8/clrvpt.cpp,yes
-0035:0556,_ClearScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
-0035:0575,_SlamScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
-0035:0597,_SlamWordScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
-0035:05B8,_SlamClearScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
-0035:05C5,_TransformScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
-0035:05F2,_ClearAnyScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,
+0035:0556,_ClearScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
+0035:0575,_SlamScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
+0035:0597,_SlamWordScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
+0035:05B8,_SlamClearScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
+0035:05C5,_TransformScreen,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
+0035:05F2,_ClearAnyScreenOnly,CPYVD,source/U8/CPYVD.ASM,ultima8-portable/game/u8/cpyvd.cpp,yes
 0035:0612,_RestoreRect,TMRSRECT,source/U8/TMRSRECT.ASM,ultima8-portable/game/u8/tmrsrect.cpp,
 0035:06FE,_SaveRect,TMSVRECT,source/U8/TMSVRECT.ASM,ultima8-portable/game/u8/tmsvrect.cpp,
 0036:0000,_CopyViewport,CPYVPT,source/U8/CPYVPT.ASM,ultima8-portable/game/u8/cpyvpt.cpp,yes

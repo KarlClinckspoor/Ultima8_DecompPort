@@ -1,5 +1,18 @@
 # Roadmap (written 2026-11-09)
 
+**An old plan, kept as a record.** It is about the older port (`ultima8-portable/`) and the editor, from before the
+native port (`port/`) was begun. What became of it, as of 2026-12-29:
+
+| | |
+| --- | --- |
+| W1 replay gate, W2 Exhume | done otherwise: the native port is compared with DOS itself, session by session ([docs/PORT-EXHUME.md](docs/PORT-EXHUME.md#the-checks-2026-12-26)) |
+| W3 usecode as text | done, but for the names shipped with the editor, the diff and the offset-to-line map ("Left", under W3c) |
+| W4 live game | the live view is done, over another channel than the one here ([docs/LIVE-VIEW.md](docs/LIVE-VIEW.md)); the usecode debugger is not begun |
+| W5 enhancements | in the native port: the longer reach and the leap of faith on the move ([docs/ENHANCEMENTS.md](docs/ENHANCEMENTS.md)); e1 to e3 are [mods](ultima8-portable/editor/mods/README.md) |
+| W6 cheats screen | not begun |
+
+`HANDOFF-live-view.md` and `PLAN-assists.md`, named below, are not in this repository.
+
 Six workstreams for the portable port (`ultima8-portable/`) and its editor. This is a plan, not
 a record of work done. Facts below come from reading the repo (READMEs, `HANDOFF-live-view.md`,
 `PLAN-assists.md`, `game/u8/world.cpp`, `game/item/npc.h`, the recordings' headers) and the
@@ -63,7 +76,7 @@ missing is the "beatable" part, batch running, and speed-ups.
 At 10 to 20x, each long one should take roughly 9 to 18 minutes *(unverified: nobody has timed
 them)*.
 
-**Update:** the data folder is `C:\Users\karl9\Downloads\Claude\U8_test\PORTUGUESE` (fingerprint
+**Update:** the data folder is `U8_test\PORTUGUESE`, a Portuguese copy of the game (fingerprint
 matches). The 360 s recording replays with all 360 checkpoints matching, but took 3m48s: about
 0.6x real time, not the 10-20x the README claims (that recording is 1.4 billion pumps). The long
 ones (23 and 28 billion pumps) may take about an hour or more each. `tools/replay_all.py` is

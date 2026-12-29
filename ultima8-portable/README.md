@@ -1,5 +1,10 @@
 # Ultima VIII: Pagan, portable
 
+**This is the first port.** The native port (`../port/`), built from `../source` itself, is to replace it, and has the
+[current download](../README.md#downloads). There are no ready-made packages of this one now: build it as below. The two are
+separate programs (`Ultima8` here, `u8port` there) with different saved games, but both keep their files in `~/.u8port`: if
+you use both, give one another folder with `--home`.
+
 A port of the reconstructed Ultima VIII source in `../source` (16-bit Borland C++ for a Phar
 Lap 286 DOS extender) to modern systems, built the same way as the Ultima VII portable port.
 The game code talks to the machine only through a small platform layer
@@ -51,9 +56,10 @@ session; the data folder named with `--data` or `U8_DATA` from another folder, a
 data files; recording sessions and replaying them, on the build that made them and on the
 others (clang Debug and Release, GCC), with a save and a load inside; the settings screen's
 keys and settings file, in a window on Xvfb, and its drawing at several window sizes (Xvfb's GL
-showed only a black window, so not on screen). The Windows and macOS builds have not been tried: the game
-code compiles for a Windows target with clang and MinGW's headers, and the build follows the
-Ultima VII port's, which builds on both, but a clang-cl build has not been run. Please report
+showed only a black window, so not on screen). The Windows build made
+on Linux with mingw-w64 was tried under Wine, where a scripted new game gives the same frames as
+on Linux (PORT-LESSONS.md). A clang-cl build and the macOS build have not been tried: they follow
+the Ultima VII port's, which builds on both. Please report
 what fails.
 
 ## Build

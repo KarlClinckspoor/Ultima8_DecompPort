@@ -1,5 +1,10 @@
 # Handoff: the U8 port on Exhume (2026-12-12)
 
+**A working note of 11 to 14 December 2026, kept as a record.** Where the port stands now, and how to build it, is in
+[PORT-EXHUME.md](PORT-EXHUME.md); the sessions and how to make them are in [tests/replay](../tests/replay/README.md). The
+branches named here are gone from GitHub (what was merged is in `master`; the pull requests can still be read), and
+the folders `U8/tools/...` are not in this repository.
+
 PR #10 was merged into `master` on 2026-12-12, and `replay/sound-saves` after it ("Sound, saving and loading").
 Work since then was on `replay/combat-spells`, merged into `master` on 2026-12-14: the next section. Its last steps were Torwin's quest, then
 the Titans' speech and the game without speech. **To do next:** the list under "Open".

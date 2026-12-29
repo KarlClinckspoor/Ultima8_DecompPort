@@ -13,12 +13,28 @@ You need your own copy of the game: none of it is here.
 
 *u8edit following a running game: the green frame is what the player sees.*
 
+## Downloads
+
+**[0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4)** (2026-12-29) is the first public
+build of the native port, with u8edit in the same package. It is a test version, for 64-bit x86 Linux with glibc 2.35 or newer
+(Ubuntu 22.04, Debian 12, Fedora 36 or later), and needs your own copy of the game: the GOG release, English, U8.EXE 2.13. Unpack
+it anywhere, then:
+
+```sh
+./u8port --data "/path/to/Ultima 8/ENGLISH"
+./u8edit --data "/path/to/a copy of Ultima 8/ENGLISH"    # the editor writes to this folder
+```
+
+[Its README.txt](tools/package/README.txt) has the rest, and [CHANGELOG.md](CHANGELOG.md) what each version brought. Versions 0.1.0
+to 0.4.0 were of [the first port](#the-first-port) and the editor of then; their tags are here, but no packages.
+
 ## The decompilation
 
-`source/` is the code of version 2.13. The retail program still held some debug symbols, so most of the file and function names
-are the original ones. The compiler was Borland C++ 3.1, with a mix of flags. `build.py` rebuilds `U8.EXE` and compares it with the shipped one part by
-part: **289 of its 291 parts are the same bytes**. The other two are the build stamp (9 bytes) and the debug data at the end of
-the file. Helper libraries such as the DOS extender were left as binaries, as they are mostly assembly and tell little about
+`source/` is the work of Jamie Blanks, from [Kitrinx/Ultima8_Decomp](https://github.com/Kitrinx/Ultima8_Decomp), of which this
+repository is a fork. The program still held some debug symbols, so most of the file and function names are the original ones.
+It is the code of version 2.12, which GOG's 2.13 differs from only in its build date, time and version number. The compiler was Borland C++ 3.1, with a mix of flags. `build.py` rebuilds `U8.EXE` and compares it with the shipped one part by
+part: **289 of its 291 parts are the same bytes** as in GOG's 2.13. The other two are that stamp (9 bytes) and the debug data at the
+end of the file, which 2.13 does not have. Helper libraries such as the DOS extender were left as binaries, as they are mostly assembly and tell little about
 the game. [BUILD.md](BUILD.md) says how to build it.
 
 ## The native port
@@ -41,9 +57,8 @@ It plays the original's bugs as well. [Fixes](docs/FIXES.md) for bugs of the eng
 [comforts](docs/ENHANCEMENTS.md) are on in normal play and can be turned off: a longer reach, and an easier leap of faith at
 Windy Point. Recordings and replays always have the original's behaviour.
 
-There is no release of it yet: `tools/package/linux.sh VERSION` makes a package of it and the editor for testers
-(see [RELEASING.md](RELEASING.md)), and [tools/package/README.txt](tools/package/README.txt) is what it tells
-them. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says how it works and how to build it.
+The first test build is out ([Downloads](#downloads)). [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says
+[how to build it](docs/PORT-EXHUME.md#building-and-running-it) and how it works, and [RELEASING.md](RELEASING.md) how the package is made.
 
 ### Exhume
 
@@ -62,7 +77,8 @@ documented for other games to use. [What was added](docs/PORT-EXHUME.md#what-goe
 ### The first port
 
 `ultima8-portable/` is an earlier port, a separate copy of the source converted to portable C++ after the Ultima VII portable
-port, for Windows, macOS and Linux, with emulated MT-32 or AdLib music. The native port replaces it when it is finished. See
+port, for Windows and Linux (its build files cover macOS too, which has not been tried), with emulated MT-32 or AdLib music. Its
+saved games are its own, not the DOS game's. The native port replaces it when it is finished. See
 [ultima8-portable/README.md](ultima8-portable/README.md) for building and running it, and
 [ultima8-portable/PORTING.md](ultima8-portable/PORTING.md) for how it was ported.
 
@@ -126,14 +142,8 @@ See [ultima8-portable/editor/README.md](ultima8-portable/editor/README.md) for b
   numbers 855 to 1023.
 - **Starting maps:** a new game takes the map `U8SAVE.000` was saved on from the save's item cache
   (see the editor README); that map is rebuilt on save, so check edits to it by playing (F5).
-- Built and tested on Windows (MSYS2) and Ubuntu 22.04 (Qt 6.2); macOS has not been tried.
-
-## Downloads
-
-Ready-made builds of the portable port and the editor for Windows and Linux, when there are any, are on the
-[Releases](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases) page; they need your
-own copy of the game. [RELEASING.md](RELEASING.md) says how they are made, and
-[CHANGELOG.md](CHANGELOG.md) what each has.
+- Built and tested on Linux (Ubuntu 22.04, Qt 6.2). On Windows (MSYS2) it was last packaged with 0.4.0, in November 2026; macOS
+  has not been tried.
 
 ## How the game works
 

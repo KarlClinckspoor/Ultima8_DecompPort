@@ -21,7 +21,11 @@ go to ~/.u8port-beta (--home FOLDER or U8PORT_HOME for another).
 The keys and the mouse are the DOS game's, as in its manual. ./u8port --help lists the
 options: --scale N makes the window larger (3 to begin with).
 
-F11 opens the settings. On its Game tab, "Open in Cartographer" shows where your Avatar has
+F11 opens the settings. Two comforts that the DOS game does not have are on at first: the
+Avatar reaches twice as far, and the leap of faith at Windy Point also works on the move. The
+Enhancements tab turns them off.
+
+On the Game tab, "Open in Cartographer" shows where your Avatar has
 been, on the maps of the Ultima Cartographer web site, in your browser. Your journey is not
 sent to the site's server.
 
@@ -64,8 +68,9 @@ before it.
 What is not there yet
 ---------------------
 
-- Nobody has played this version from beginning to end. It gives the same results as the DOS
-  game in 37 recorded sessions, which are short.
+- No person has played this version from beginning to end. A script has, with teleports
+  between the places. It gives the same results as the DOS game in 37 recorded sessions,
+  which are short.
 - Only Linux on x86-64. No Windows or macOS version yet.
 
 Needs

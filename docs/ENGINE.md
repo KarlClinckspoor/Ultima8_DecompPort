@@ -1,4 +1,7 @@
-# Engine breakdown: Ultima VIII: Pagan (MS-DOS, U8.EXE version 2.12)
+# Engine breakdown: Ultima VIII: Pagan (MS-DOS, U8.EXE versions 2.12 and 2.13)
+
+`source/` holds the number 2.12 (`U8/MAIN.C`); GOG's 2.13 differs from it only in the build date, time and number
+([../BUILD.md](../BUILD.md)).
 
 How U8.EXE works as a piece of software: the build, boot, the process kernel and its timers,
 memory, the world and how it is drawn, input, sound, files, usecode, movement and AI, the
@@ -7,7 +10,8 @@ decompiled C/C++ and assembly in `source/`, which rebuilds U8.EXE with Borland C
 the Phar Lap 286 SDK ([../BUILD.md](../BUILD.md), [../README.md](../README.md)).
 `ultima8-portable/game/` is the same program made portable
 ([../ultima8-portable/PORTING.md](../ultima8-portable/PORTING.md)); where the port differs it is
-said in a line, and the port's own design is in its README and PORTING.md.
+said in a line, and the port's own design is in its README and PORTING.md. "The port" below is that one, unless the native
+port (`port/`, [PORT-EXHUME.md](PORT-EXHUME.md)) is named.
 
 The rules of the game (events, time, conversation, flags, statistics, combat, with the formulas)
 are in [MECHANICS.md](MECHANICS.md) and are linked, not repeated. What the work on this source
@@ -16,9 +20,11 @@ taught is in [LESSONS-DECOMPILATION.md](LESSONS-DECOMPILATION.md) and
 
 **Nothing in this document was checked in the running game by its writer.** It is read from the
 source. What the repository's own docs say was run:
-- the rebuilt `out/U8.EXE` "plays the intro" in DOSBox-X, and 290 of its 291 parts compare
-  identical with the shipped file ([../BUILD.md](../BUILD.md));
-- the port's Linux build, headless with scripted input on the English GOG data: the intro,
+- the rebuilt `out/U8.EXE` "plays the intro" in DOSBox-X, and 289 of its 291 parts compare
+  identical with GOG's U8.EXE 2.13 ([../BUILD.md](../BUILD.md));
+- the native port: 37 recorded sessions replayed with the same state as DOS's at every checkpoint, and the whole quest played
+  by a script ([PORT-EXHUME.md](PORT-EXHUME.md), [QUEST_WALKTHROUGH.md](QUEST_WALKTHROUGH.md));
+- the older port's Linux build, headless with scripted input on the English GOG data: the intro,
   naming the Avatar, conversations, Tenebrae and the docks scene, paperdoll and backpack, combat
   mode, dying, saving and loading, recording and replaying
   ([../ultima8-portable/README.md](../ultima8-portable/README.md), "What has been tested");
@@ -834,7 +840,7 @@ the game deterministic").
 - **Hardware requirements** are enforced at start (section 2): a 386, about 2 MB of memory,
   3 MB of disk, a mouse driver, `FILES=40`. The CPU test is in `HardwareChecker::getCpu`.
 - **Cheats**: `-cheat <code>` plus a paperdoll click, or a corner-click sequence, set
-  `avatar.cheater`; the version banner then shows `v2.12.1` (`U8/WORLD.C`). The menus are in
+  `avatar.cheater`; the version banner then shows `v2.12.1`, or `v2.13.1` in 2.13 (`U8/WORLD.C`). The menus are in
   [MECHANICS.md](MECHANICS.md) section 4.
 - **Debugging left in**: the usecode debugger and trace (`U8/DEBUGGER.C`, `U8/DEBUGUMP.C`), the
   process monitor, `Spanky`, a CS:IP sampling profiler that hooks the IDT through call gates
@@ -1071,8 +1077,7 @@ Contradictions between the docs, or between the docs and the code:
    LESSONS-DECOMPILATION section 3 counts the Miles `AIL16` among them; but `lib/AIL16.ASM` and
    `lib/DCMP8.ASM` are disassemblies that `build.py` assembles (BUILD.md "What happens":
    `lib/*.ASM --TASM`).
-3. **Build command.** BUILD.md says `python3 projects/U8/build.py`; the script is `build.py` at
-   the repository root, and its defaults resolve `references/` two folders above it
+3. **Build defaults.** `build.py` is at the repository root, but its defaults resolve `references/` two folders above it
    (`ROOT = HERE.parents[1]`), as if it still sat in a larger tree.
 4. **Speech file names.** LESSONS-DECOMPILATION section 5 writes `SOUND/E<npc>.FLX`; MECHANICS
    section 3 says the number is a *shape*; the code comment in `SOUND/DSFXMAN.C` says "npc type".
@@ -1081,7 +1086,7 @@ Contradictions between the docs, or between the docs and the code:
    play; ROADMAP W1 measured about 0.6x on a 360-second recording, and one long recording diverged
    at game second 5649.
 6. **Missing files.** ROADMAP.md cites `HANDOFF-live-view.md`, `PLAN-assists.md` and
-   `game/port/livelink.cpp`; none is on master or any pushed branch.
+   `game/port/livelink.cpp`; none is in this repository.
 
 Questions the code raises:
 

@@ -1,7 +1,17 @@
 # Releasing
 
-How the portable Ultima VIII (`ultima8-portable/`) and its editor (`ultima8-portable/editor/`)
-are released for Windows and Linux.
+There are two kinds of package:
+
+- **The native port** (`port/`) with the editor, for Linux: made and published by hand. The first public one is
+  [0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), a pre-release.
+  See [The native port's test packages](#the-native-ports-test-packages).
+- **The older port** (`ultima8-portable/`) with the editor, for Windows and Linux: made and published by GitHub
+  Actions. 0.1.0 to 0.4.0 were released so. Their tags are here, but their releases no longer are. All of this page
+  but its last section is about these.
+
+**Take care:** the workflow asks only whether `VERSION`'s number has a release on GitHub. 0.4.0 has none now, so
+a push to `master` that touches `VERSION`, the workflow or `ultima8-portable/tools/release/`, or a run by hand,
+builds the older port from the present `master` and publishes it as 0.4.0.
 
 ## What a release is
 
@@ -94,14 +104,14 @@ Builds go to `build/release/` and packages to `dist/`, both ignored by git.
 
 ## The native port's test packages
 
-What is above releases the older port. The native port (`port/`) has a package of its own, made by hand and
-published by nothing:
+What is above releases the older port. The native port (`port/`) has a package of its own, made by hand:
 
 ```sh
-tools/package/linux.sh 0.5.0-beta1          # dist/ultima8-0.5.0-beta1-linux-x64.tar.gz
+git submodule update --init
+tools/package/linux.sh VERSION          # for example 0.5.0-beta4: dist/ultima8-0.5.0-beta4-linux-x64.tar.gz
 ```
 
-It holds `u8port` and `u8edit`, their libraries, `README.txt` and `LICENSES/`. It is built in an Ubuntu 22.04
+It holds `u8port` and `u8edit`, their libraries, the example mods, `README.txt` and `LICENSES/`. It is built in an Ubuntu 22.04
 folder that `tools/package/ubuntu-root.sh` makes in `build/` the first time (about 2 GB; it needs bubblewrap, not
 root), so it runs with glibc 2.35 or newer. `--here` uses this computer's compiler and Qt instead. The version
 is only the package's name: `VERSION`, which starts the release workflow, stays as it is. Build it from a
@@ -109,3 +119,6 @@ commit: `README.txt` names the commit, and says so when there were changes on to
 
 Before giving it to anyone: the replays (`tests/replay/README.md`), `tools/porttest.py`, the editor's tests, and
 both programs started from the unpacked package.
+
+To publish it, make a pre-release on GitHub by hand, with its tag on the commit that `README.txt` names, attach the
+package, and give the version a section in `CHANGELOG.md`. No workflow does any of it.
