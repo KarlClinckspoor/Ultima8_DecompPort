@@ -11,7 +11,8 @@ There are two kinds of package:
 
 **Take care:** the workflow asks only whether `VERSION`'s number has a release on GitHub. 0.4.0 has none now, so
 a push to `master` that touches `VERSION`, the workflow or `ultima8-portable/tools/release/`, or a run by hand,
-builds the older port from the present `master` and publishes it as 0.4.0.
+builds the older port from the present `master` and publishes it as 0.4.0. So the workflow has been turned
+off on GitHub since 2026-12-29 (Actions > Release), until it builds the native port.
 
 ## What a release is
 
