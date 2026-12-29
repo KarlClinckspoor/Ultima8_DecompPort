@@ -60,8 +60,15 @@ jobs:
       - run: tools/package/windows.sh "$VERSION" build/windows-port
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/*.zip }
+  # The same package on both kinds of Mac, for each to start it. GitHub is at times out of one kind.
   macos:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, name: macos }
+          - { runner: macos-15-intel, name: macos-built-on-intel }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
@@ -73,10 +80,10 @@ jobs:
           path: |
             build/package/macos/libs
             build/qt
-          key: macos-libs-qt6.8.3-${{ hashFiles('exhume/tools/setup-libs.sh') }}
+          key: macos-libs-qt6.8.3-${{ runner.arch }}-${{ hashFiles('exhume/tools/setup-libs.sh') }}
       # Qt's own build, which is for both processors
       - run: "[ -d build/qt/6.8.3/macos ] || { pip install aqtinstall==3.3.0 && aqt install-qt mac desktop 6.8.3 clang_64 -O build/qt; }"
       - run: tools/package/macos.sh "$VERSION" build/qt/6.8.3/macos
       - uses: actions/upload-artifact@v4
-        with: { name: macos, path: dist/*.zip }
+        with: { name: "${{ matrix.name }}", path: dist/*.zip }
       - run: python3 tools/porttest.py
