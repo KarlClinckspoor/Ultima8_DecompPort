@@ -78,6 +78,8 @@
 #include "data/ucnotes.h"
 #include "data/ucgen.h"
 #include "data/ucparse.h"
+#include "data/ucplaces.h"
+#include "ui/codetext.h"
 
 #include <QGraphicsScene>
 #include <QPlainTextEdit>
@@ -233,6 +235,8 @@ private slots:
 	void films();
 	void liveLink();
 	void liveItems();
+	void usecodePlaces();
+	void usecodeRunning();
 	void scenePreview();
 	void liveGame();
 
@@ -2745,7 +2749,7 @@ void Tests::usecodeListing()
 	view.showClass(DoorInfo::KeyShape, Ucode::EventUse);
 	QCOMPARE(view.currentClass(), int(DoorInfo::KeyShape));
 	QVERIFY(view.listing()->toPlainText().contains(QLatin1String("event 1: use")));
-	auto *items = view.findChildren<QTreeWidget *>().value(1);
+	auto *items = view.findChild<QTreeWidget *>(QStringLiteral("users"));
 	QVERIFY(items);
 	QVERIFY(items->topLevelItemCount() > 0);
 }
@@ -6384,6 +6388,113 @@ void Tests::scenePreview()
 	for (const MapItem &it : w.map(3).items)
 		if (it.source == MapItem::Npc && it.record == 2)
 			QVERIFY(it.sameRecord(before));
+}
+
+// Where each line of every class's text has its code.
+void Tests::usecodePlaces()
+{
+	QString error;
+	World w;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const Usecode &u = w.usecode();
+	int routines = 0, inexact = 0, statements = 0;
+	for (int c = 0; c < u.classCount(); c++)
+	{
+		if (!u.hasClass(c))
+			continue;
+		const UcPlaces p(u, c, w.ucNotes(), nullptr);
+		QVERIFY2(p.valid(), qPrintable(QString::number(c)));
+		for (const UcPlaces::Routine &r : p.routines())
+		{
+			routines++;
+			inexact += !r.exact;
+			QVERIFY(p.text(r.first).contains("routine ") && p.text(r.first).contains(QStringLiteral("// %1").arg(r.start, 4, 16, QLatin1Char('0'))));
+			QVERIFY(p.text(r.last).startsWith("}"));
+			for (int at = r.start; at < r.end;)
+			{
+				const int line = p.lineOf(at);
+				const auto [from, to] = p.range(at);
+				QVERIFY2(line >= r.first && line < r.last && from <= at && at < to && to <= r.end, qPrintable(QStringLiteral("%1:%2").arg(c).arg(at, 0, 16)));
+				QCOMPARE(p.lineOf(from), line);
+				if (line > r.first)
+				{
+					// Back again: a line may have more than one place (none has here), the first is taken.
+					QCOMPARE(p.lineOf(p.offsetOf(line)), line);
+					statements++;
+				}
+				at = to;
+			}
+		}
+	}
+	qInfo("%d routines, %d not exact, %d places", routines, inexact, statements);
+	QVERIFY(routines > 1000 && statements > 5000);
+	QVERIFY(inexact * 100 < routines);
+}
+
+// The running game's scripts in the Usecode tab, told by a stand-in for the game.
+void Tests::usecodeRunning()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	UsecodeView *view = window.usecodeView();
+	window.tabs()->setCurrentWidget(view);
+	const int key = DoorInfo::KeyShape;
+	const UcPlaces p(window.world()->usecode(), key, window.world()->ucNotes(), &FlagsView::flagName);
+	const UcPlaces::Routine r = p.routines().first();
+	const auto [first, next] = p.range(r.start);
+	const int line = p.lineOf(next);
+	QVERIFY(line > r.first);
+
+	LiveLink *live = window.live();
+	live->wantState(true);
+	QVERIFY(live->listen());
+	auto frame = [](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		return f + kind + data;
+	};
+	QTcpSocket game;
+	game.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(game.waitForConnected());
+	game.write(frame('T', live->token().toUtf8()));
+	QTRY_VERIFY(live->connected());
+	QTreeWidget *list = view->scripts()->list();
+	const QByteArray at = QByteArray::number(key) + ' ' + QByteArray::number(next + 1) + " 1 9\n";
+	game.write(frame('U', "1155 200 0 7\n" + at));
+	QTRY_COMPARE(list->topLevelItemCount(), 2);
+	QTreeWidgetItem *row = list->topLevelItem(1);
+	QVERIFY2(row->text(1).contains(p.text(line).trimmed()), qPrintable(row->text(1)));
+	emit list->itemActivated(row, 0);
+	QCOMPARE(view->currentClass(), key);
+	QCOMPARE(view->source()->text()->textCursor().blockNumber() + 1, line);
+	QCOMPARE(view->source()->text()->marks().value(line), int(CodeText::Waits));
+	QCOMPARE(view->source()->text()->marks().size(), 1);
+
+	// The row stays the script's while others end; typing takes the marks away, since the lines move.
+	game.write(frame('U', at));
+	QTRY_COMPARE(list->topLevelItemCount(), 1);
+	QCOMPARE(list->topLevelItem(0), row);
+	view->source()->text()->insertPlainText("\n");
+	QVERIFY(view->source()->text()->marks().isEmpty());
+	view->source()->revert();
+	game.write(frame('U', at + "1155 200 0 8\n"));
+	QTRY_COMPARE(view->source()->text()->marks().value(line), int(CodeText::Waits));
+
+	// A class changed since the game was started has other lines: none is marked, and the list still tells the game's.
+	QTextCursor c = view->source()->text()->document()->find("key blank ");
+	QVERIFY(!c.isNull());
+	c.insertText("key of a longer name ");
+	QVERIFY(view->source()->apply());
+	QTRY_VERIFY(view->source()->text()->marks().isEmpty());
+	QVERIFY(list->topLevelItem(0)->text(1).contains(p.text(line).trimmed()));
+	window.editor()->undo()->undo();
+	QTRY_COMPARE(view->source()->text()->marks().value(line), int(CodeText::Waits));
+	game.disconnectFromHost();
+	QTRY_COMPARE(list->topLevelItemCount(), 0);
+	QVERIFY(view->source()->text()->marks().isEmpty());
 }
 
 void Tests::liveItems()

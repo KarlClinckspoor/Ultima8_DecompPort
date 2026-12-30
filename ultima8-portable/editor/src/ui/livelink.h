@@ -50,10 +50,10 @@ public:
 	void wantState(bool on);
 	// The characters on the game's map, as they are now: where, and which picture. More often than items().
 	const QVector<MapItem> &people() const { return people_; }
-	// The scripts that run: the class, how far its code is, and the item it is for.
+	// The scripts that run: the class, how far its code is, the item it is for, and the game's number for it.
 	struct Script
 	{
-		int classId, offset, item;
+		int classId, offset, item, pid;
 	};
 	const QVector<Script> &scripts() const { return scripts_; }
 	// What is said now: the item that says it, and the text.

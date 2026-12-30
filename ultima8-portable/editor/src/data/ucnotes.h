@@ -73,7 +73,8 @@ public:
 	QString whyNotVar(const Usecode &u, int classId, int start, const QString &var, const QString &name) const;
 
 	// The class's text (Ucdecomp::classText) with the names and comments in it.
-	QString show(const Usecode &u, int classId, const FlagName &flagName, QString *error) const;
+	// lines: of each routine, by where it starts, the line (from 1) of its heading, of each line of its body, and of its }.
+	QString show(const Usecode &u, int classId, const FlagName &flagName, QString *error, QMap<int, QVector<int>> *lines = nullptr) const;
 
 	// A text taken apart.
 	struct Reading

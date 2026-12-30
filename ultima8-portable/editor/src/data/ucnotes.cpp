@@ -391,7 +391,7 @@ QString UcNotes::whyNotVar(const Usecode &u, int classId, int start, const QStri
 	return used ? QObject::tr("%1 is used in the routine already").arg(name) : QString();
 }
 
-QString UcNotes::show(const Usecode &u, int classId, const FlagName &flagName, QString *error) const
+QString UcNotes::show(const Usecode &u, int classId, const FlagName &flagName, QString *error, QMap<int, QVector<int>> *lines) const
 {
 	QVector<Ucdecomp::Routine> routines;
 	if (!Ucdecomp::decompile(u.record(classId), classId, &routines, error))
@@ -423,6 +423,7 @@ QString UcNotes::show(const Usecode &u, int classId, const FlagName &flagName, Q
 		out << QString() << n.before;
 		out << (r.lifted ? QStringLiteral("routine %1 {    // %2") : QStringLiteral("asm routine %1 {    // %2, not lifted: %3").replace(QStringLiteral("%3"), r.why))
 			.arg(n.name.isEmpty() ? r.name : n.name, hex4(r.start)) + (n.heading.isEmpty() ? QString() : QLatin1Char(' ') + n.heading);
+		QVector<int> at{int(out.size())};
 		const QStringList body = bodyOf(r);
 		for (int i = 0; i <= body.size(); i++)
 		{
@@ -435,9 +436,15 @@ QString UcNotes::show(const Usecode &u, int classId, const FlagName &flagName, Q
 			for (const QString &l : n.above.value(i))
 				out << (l.isEmpty() ? l : QString(indent, QChar(' ')) + l);
 			if (i < body.size())
+			{
 				out << words.map(line) + (n.beside.contains(i) ? QStringLiteral("    ") + n.beside.value(i) : QString());
+				at << int(out.size());
+			}
 		}
 		out << QStringLiteral("}") + (n.closing.isEmpty() ? QString() : QStringLiteral("    ") + n.closing);
+		at << int(out.size());
+		if (lines)
+			lines->insert(r.start, at);
 	}
 	out << c.bottom;
 	return out.join(QChar('\n')) + QLatin1Char('\n');

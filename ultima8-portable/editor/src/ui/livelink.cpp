@@ -158,8 +158,8 @@ void LiveLink::frame(char kind, const QByteArray &data)
 	{
 		scripts_.clear();
 		for (const QByteArray &line : data.split('\n'))
-			if (const QList<QByteArray> v = line.split(' '); v.size() == 3)
-				scripts_ << Script{v[0].toInt(), v[1].toInt(), v[2].toInt()};
+			if (const QList<QByteArray> v = line.split(' '); v.size() >= 3)
+				scripts_ << Script{v[0].toInt(), v[1].toInt(), v[2].toInt(), v.value(3).toInt()};
 		emit scriptsChanged();
 	}
 	else if (kind == 'K')

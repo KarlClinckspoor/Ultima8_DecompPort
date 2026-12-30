@@ -80,6 +80,8 @@ add_library(u8edit_core STATIC
 	src/data/ucnotes.cpp
 	src/data/ucnotes.h
 	src/data/ucparse.cpp
+	src/data/ucplaces.cpp
+	src/data/ucplaces.h
 	src/data/ucparse.h
 	src/data/ucode.cpp
 	src/data/ucode.h
@@ -184,6 +186,10 @@ add_library(u8edit_core STATIC
 	src/ui/talkdialog.h
 	src/data/adventure.h
 	src/data/workcopy.h
+	src/ui/codetext.cpp
+	src/ui/codetext.h
+	src/ui/scriptsview.cpp
+	src/ui/scriptsview.h
 	src/ui/usecodegraph.cpp
 	src/ui/usecodegraph.h
 	src/ui/usecodesource.cpp

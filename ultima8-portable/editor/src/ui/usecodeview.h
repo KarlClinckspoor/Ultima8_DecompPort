@@ -7,6 +7,8 @@
 #include <QWidget>
 
 #include "data/disasm.h"
+#include "data/ucplaces.h"
+#include "ui/scriptsview.h"
 
 class QComboBox;
 class QStackedWidget;
@@ -51,6 +53,17 @@ public:
 	// Shows the class as text to edit.
 	void setSourceMode(bool source);
 
+	// ---- The running game (docs/LIVE-VIEW.md) ----
+	// The scripts it runs, and the usecode it was started with; null when there is none.
+	void setRunning(const QVector<ScriptsView::Script> &scripts, const Usecode *played);
+	// Another game was started, or it ended: what was worked out of its usecode is dropped.
+	void forgetPlayed();
+	ScriptsView *scripts() const { return scripts_; }
+	// Says whose an item's script is.
+	void setWhose(const std::function<QString(int item)> &whose) { whose_ = whose; }
+	// Shows the line of the source that a script is at.
+	void showPlace(int classId, int offset);
+
 	// What a class is for: "the class of shape 82 (KEY)", "NPC 2's class", "usecode egg type 4".
 	static QString classRole(const World &world, int classId);
 
@@ -70,6 +83,11 @@ private:
 	void selectRow(int classId);
 	// "routine 01e7", with its name when it has one.
 	QString routineTitle(int classId, int start) const;
+	// Where the running game's code of a class is in its text.
+	const UcPlaces &placesOf(int classId);
+	// The class shown is the one the running game has.
+	bool asPlayed(int classId) const;
+	void showMarks();
 
 	const World *world_ = nullptr;
 	Editor *editor_ = nullptr;
@@ -90,4 +108,8 @@ private:
 	QTabWidget *refs_;
 	QTreeWidget *items_;
 	QTreeWidget *callers_;
+	ScriptsView *scripts_;
+	const Usecode *played_ = nullptr;
+	QHash<int, UcPlaces> places_;		// of played_
+	std::function<QString(int item)> whose_;
 };

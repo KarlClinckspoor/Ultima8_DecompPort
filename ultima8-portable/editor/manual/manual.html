@@ -645,6 +645,13 @@ routine</code>, and cannot be changed here.</li>
 and a class can have 64K. A saved game remembers scripts that were running by their place in the
 code, so after changing usecode it is safest to start a new game; an older save may go wrong
 if a changed class was running in it.</p>
+<h3>Watching it run</h3>
+<p>While a game started with F5 runs, <b>Running</b> (beside Called from) lists the scripts it has going: the class, the line
+each one waits at, and whose it is. Double-click one to see that line in the source, where a
+<span style="color:#8fb8ff">blue arrow</span> marks it and moves as the script goes on. Most scripts end at once and
+are never seen here; the ones listed wait for something, such as an answer, a walk or a time. The lines are those of
+the usecode as it was when the game started. A class you have changed since is not marked, until you start the game again. It needs
+Play &gt; Show What Changed in the Game to be on.</p>
 <h3>A new class</h3>
 <p>A shape, character or usecode egg without usecode can be given some: <b>New Class...</b> under the list, or an item's
 <b>Usecode</b> button and then <b>Give it a class</b>. Choose its number (a shape's class has the shape's number), a name of up to 8

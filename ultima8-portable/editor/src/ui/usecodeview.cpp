@@ -28,6 +28,8 @@
 #include "data/uclink.h"
 #include "data/world.h"
 #include "ui/edits.h"
+#include "ui/codetext.h"
+#include "ui/flagsview.h"
 #include "ui/names.h"
 #include "ui/usecodegraph.h"
 #include "ui/usecodesource.h"
@@ -113,6 +115,7 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	});
 
 	items_ = new QTreeWidget;
+	items_->setObjectName(QStringLiteral("users"));
 	items_->setColumnCount(3);
 	items_->setHeaderLabels({tr("Item"), tr("Map"), tr("Position")});
 	items_->setRootIsDecorated(false);
@@ -133,6 +136,21 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	refs_ = new QTabWidget;
 	refs_->addTab(items_, tr("Items"));
 	refs_->addTab(callers_, tr("Called from"));
+	scripts_ = new ScriptsView;
+	refs_->addTab(scripts_, tr("Running"));
+	refs_->setTabToolTip(2, tr("The scripts of the running game"));
+	ScriptsView::Words words;
+	words.name = [this](int c) { return played_ ? played_->className(c) : QString(); };
+	words.line = [this](int c, int offset) {
+		const UcPlaces &p = placesOf(c);
+		const int line = p.lineOf(offset - 1);
+		const UcPlaces::Routine *r = p.routineAt(offset - 1);
+		return line && r ? tr("%1, line %2: %3").arg(r->name).arg(line).arg(p.text(line).trimmed()) : QStringLiteral("%1").arg(offset, 4, 16, QLatin1Char('0'));
+	};
+	words.whose = [this](int item) { return whose_ ? whose_(item) : QString::number(item); };
+	scripts_->setWords(words);
+	connect(scripts_, &ScriptsView::showPlace, this, [this](int c, int offset) { showPlace(c, offset - 1); });
+	connect(source_, &UsecodeSource::typed, this, &UsecodeView::showMarks);
 
 	auto *right = new QSplitter(Qt::Vertical);
 	auto *top = new QWidget;
@@ -191,6 +209,7 @@ void UsecodeView::usecodeChanged()
 {
 	const int shown = class_;
 	const int routine = routines_->currentIndex();
+	places_.clear();	// the names in the text may be others
 	source_->usecodeChanged();
 	{
 		const QSignalBlocker hold(classes_);
@@ -239,6 +258,7 @@ void UsecodeView::setSourceMode(bool source)
 	if (source_->currentClass() != class_)
 		source_->showClass(class_);
 	stack_->setCurrentWidget(source_);
+	showMarks();
 	const int head = routines_->currentIndex() >= 0 ? routines_->currentData().toInt() : -1;
 	if (head >= 0 && head < lines_.size() && !source_->changed())
 		source_->goToRoutine(lines_[head].at);
@@ -469,6 +489,61 @@ void UsecodeView::showClass(int classId, int event, int offset)
 		selectRow(classId);
 	}
 	goTo(event, offset);
+	showMarks();
+}
+
+void UsecodeView::forgetPlayed()
+{
+	played_ = nullptr;
+	places_.clear();
+	setRunning({}, nullptr);
+}
+
+const UcPlaces &UsecodeView::placesOf(int classId)
+{
+	auto it = places_.find(classId);
+	if (it == places_.end())
+		it = places_.insert(classId, played_ && world_ ? UcPlaces(*played_, classId, asPlayed(classId) ? world_->ucNotes() : UcNotes(), &FlagsView::flagName)
+			: UcPlaces());
+	return *it;
+}
+
+bool UsecodeView::asPlayed(int classId) const
+{
+	return played_ && world_ && classId >= 0 && played_->hasClass(classId) && world_->usecode().hasClass(classId)
+		&& world_->usecode().record(classId) == played_->record(classId);
+}
+
+void UsecodeView::setRunning(const QVector<ScriptsView::Script> &scripts, const Usecode *played)
+{
+	if (played != played_)
+		places_.clear();
+	played_ = played;
+	scripts_->setScripts(scripts, played);
+	refs_->setTabText(2, scripts.isEmpty() ? tr("Running") : tr("Running (%1)").arg(scripts.size()));
+	showMarks();
+}
+
+void UsecodeView::showMarks()
+{
+	QHash<int, int> marks;
+	// A text being typed in, or a class changed since the game was started, has other lines.
+	if (sourceButton_->isChecked() && source_->currentClass() == class_ && asPlayed(class_) && !source_->changed())
+		for (const ScriptsView::Script &s : scripts_->scripts())
+			if (s.classId == class_)
+				if (const int line = placesOf(class_).lineOf(s.offset - 1))
+					marks[line] |= CodeText::Waits;
+	source_->text()->setMarks(marks);
+}
+
+void UsecodeView::showPlace(int classId, int offset)
+{
+	showClass(classId, -1, offset);
+	if (class_ != classId)
+		return;		// typing not applied was kept
+	setSourceMode(true);
+	if (asPlayed(classId) && !source_->changed())
+		source_->goToLine(placesOf(classId).lineOf(offset));
 }
 
 bool UsecodeView::addClass(int classId, const QString &name, int event, QString *error)

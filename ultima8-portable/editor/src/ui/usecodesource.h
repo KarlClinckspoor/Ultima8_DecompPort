@@ -10,7 +10,7 @@
 class Editor;
 class QLabel;
 class QListWidget;
-class QPlainTextEdit;
+class CodeText;
 class QPushButton;
 
 class UsecodeSource : public QWidget
@@ -36,6 +36,7 @@ public:
 	void usecodeChanged();
 	// Puts the cursor at the routine that starts at an offset of the class's code.
 	void goToRoutine(int start);
+	void goToLine(int line);
 	// What the cursor is on, to be named.
 	struct Named
 	{
@@ -54,7 +55,7 @@ public:
 	bool rename(const QString &name, QString *error);
 	// The same, asking for the name (F2).
 	void askName();
-	QPlainTextEdit *text() const { return text_; }
+	CodeText *text() const { return text_; }
 	QListWidget *problems() const { return problems_; }
 
 signals:
@@ -63,7 +64,6 @@ signals:
 
 private:
 	bool compile(bool apply);
-	void goToLine(int line);
 	void update();
 	// The cursor on the word nearest a line that reads like this.
 	void goToWord(int line, const QString &word);
@@ -72,7 +72,7 @@ private:
 	int class_ = -1;
 	QByteArray base_;	// the file the text was made from: its offsets are that file's
 	UcNotes baseNotes_;	// and its names
-	QPlainTextEdit *text_;
+	CodeText *text_;
 	QListWidget *problems_;
 	QLabel *state_;
 	QPushButton *check_, *apply_, *revert_, *name_;

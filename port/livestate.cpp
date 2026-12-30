@@ -95,7 +95,7 @@ static void sendScripts(void)
 
 				if (u.code && u.unit == p->unit && p->routine.ip >= u.code && p->routine.ip < u.code + 0x10000)
 				{
-					live_script(p->unit, p->routine.ip - u.code, p->ref);
+					live_script(p->unit, p->routine.ip - u.code, p->ref, pid);
 					break;
 				}
 			}

@@ -6,7 +6,6 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
-#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QShortcut>
@@ -18,6 +17,7 @@
 #include "data/uclink.h"
 #include "data/ucparse.h"
 #include "data/world.h"
+#include "ui/codetext.h"
 #include "ui/edits.h"
 #include "ui/flagsview.h"
 #include "ui/names.h"
@@ -81,7 +81,7 @@ private:
 
 UsecodeSource::UsecodeSource(QWidget *parent) : QWidget(parent)
 {
-	text_ = new QPlainTextEdit;
+	text_ = new CodeText;
 	text_->setLineWrapMode(QPlainTextEdit::NoWrap);
 	QFont mono(QStringLiteral("monospace"));
 	mono.setStyleHint(QFont::TypeWriter);

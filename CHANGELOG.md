@@ -10,6 +10,8 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
   there now, and items moved, placed and taken away in it at once.
 - **Editor: cutscenes.** Play in Scenes shows a scene on the map without the game. A scene the running game plays is
   followed on the map, with what is said, and its step is marked in Scenes.
+- **Editor: the running scripts.** The Usecode tab lists the scripts the running game has going, with the line each
+  one is at, and marks those lines in the source.
 
 ## 0.5.0-beta4
 

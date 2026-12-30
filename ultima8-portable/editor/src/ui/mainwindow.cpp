@@ -57,6 +57,7 @@
 #include "data/gamefiles.h"
 #include "ui/changesview.h"
 #include "ui/checkview.h"
+#include "ui/codetext.h"
 #include "ui/edits.h"
 #include "ui/filmview.h"
 #include "ui/flagsview.h"
@@ -245,6 +246,7 @@ MainWindow::MainWindow()
 	connect(live_, &LiveLink::started, this, [this] {
 		runningWorld_.reset();
 		live_->forgetMatch();
+		usecodeView_->forgetPlayed();
 		playedCode_ = world_ ? std::make_unique<Usecode>(world_->usecode()) : nullptr;
 		showLive();
 	});
@@ -279,6 +281,7 @@ MainWindow::MainWindow()
 		showRunning(false);
 		liveEdits_->setWorld(nullptr, -1);
 		runningWorld_.reset();
+		usecodeView_->forgetPlayed();
 		playedCode_.reset();
 		showScripts();
 		if (!preview_->active())
@@ -622,6 +625,24 @@ MainWindow::MainWindow()
 	});
 	// Scripts: names, transitions and who uses a flag are read from them.
 	usecodeView_->setEditor(editor_);
+	usecodeView_->setWhose([this](int item) {
+		if (!world_ || item <= 0)
+			return tr("nothing");
+		for (const MapItem &p : live_->people())
+			if (p.slot == item)
+				return tr("%1 (%2)").arg(Names::itemName(*world_, live_->where().map, p)).arg(item);
+		if (live_->items().valid() && item < ItemCacheFile::Slots)
+		{
+			MapItem it = live_->items().slot(item);
+			if (item < ItemCacheFile::Npcs)
+			{
+				it.source = MapItem::Npc;
+				it.record = it.slot = item;
+			}
+			return tr("%1 (%2)").arg(Names::itemName(*world_, live_->where().map, it)).arg(item);
+		}
+		return tr("item %1").arg(item);
+	});
 	// A flag's name shows in the scripts, and can be given there.
 	connect(editor_, &Editor::usecodeChanged, this, [this] {
 		usecodeView_->usecodeChanged();
@@ -2757,6 +2778,10 @@ void MainWindow::showScripts()
 	for (const LiveLink::Script &s : live_->scripts())
 		all << ScenesView::Script{s.classId, s.offset, s.item};
 	scenes_->setRunning(all, live_->connected() ? playedCode_.get() : nullptr);
+	QVector<ScriptsView::Script> each;
+	for (const LiveLink::Script &s : live_->scripts())
+		each << ScriptsView::Script{s.classId, s.offset, s.item, s.pid};
+	usecodeView_->setRunning(each, live_->connected() ? playedCode_.get() : nullptr);
 }
 
 void MainWindow::showLive()

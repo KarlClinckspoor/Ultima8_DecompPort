@@ -25,7 +25,7 @@ void live_state(const LivePart *parts, int count);
 enum { LIVE_PERSON = 7 };
 void live_people(const unsigned short *v, int count);
 /* The scripts that run and what is said, told one by one; live_told sends what is not as it was last time. */
-void live_script(int unit, int offset, int item);
+void live_script(int unit, int offset, int item, int pid);
 void live_speech(int item, const char *text);
 void live_told(void);
 

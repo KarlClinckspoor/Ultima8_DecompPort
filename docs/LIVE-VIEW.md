@@ -13,7 +13,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `N` | with each `S` and between them, 15 times a second at most, when the state is asked for: the characters of the map in play, 7 words each: slot, x, y, z, shape, frame, status. The frame is the whole one: the item arrays have only its low byte |
-| `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM`, the offset being where in the class's code it goes on |
+| `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM PID`, the offset being where in the class's code it goes on, PID the game's number for the script |
 | `K` | the same for what is said on the screen: for each, `ITEM TEXT` and a 0 byte, the page in sight only |
 | `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
 | `B` | nothing; every second, also in menus |
@@ -62,6 +62,14 @@ place in the class's code (`Scenes::places`, from where the usecode generator pu
 the last one that begins before the script's offset. The usecode compared is that of when the game was started, not what was
 edited since. `N` moves and animates the characters on the map, and `K` puts what they say above them. While a scene has the
 control, the view goes with the game's camera. Fades are not shown: the map stays lit.
+
+## Watching the scripts
+
+The Usecode tab's list Running has a row for each script of `U`: its class, its line, and whose it is. In Source the lines
+where scripts wait are marked. `UcPlaces` (`editor/src/data/ucplaces.cpp`) tells the line of an offset and back: the generator
+says where it puts each statement of the text, and its bytes are compared with the class's, so a line is told only when
+it is certain (it is for all 1578 routines of the English game). A class changed since the game was started has other lines: the list
+goes on telling the game's, and the text is not marked. The tests are `usecodePlaces` and `usecodeRunning`.
 
 ## Playing from outside, for tests
 

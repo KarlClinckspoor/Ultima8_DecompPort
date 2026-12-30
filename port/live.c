@@ -92,10 +92,10 @@ static void told(struct Told *t, char kind)
     t->n = 0;
 }
 
-void live_script(int unit, int offset, int item)
+void live_script(int unit, int offset, int item, int pid)
 {
-    char line[48];
-    tell(&scripts, line, snprintf(line, sizeof line, "%d %d %d\n", unit, offset, item));
+    char line[60];
+    tell(&scripts, line, snprintf(line, sizeof line, "%d %d %d %d\n", unit, offset, item, pid));
 }
 
 /* "ITEM TEXT" and a zero byte: a text may have anything else in it */
