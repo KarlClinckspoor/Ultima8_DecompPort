@@ -26,6 +26,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <QLabel>
+#include <QTabWidget>
 #include <QTcpSocket>
 #include <QtEndian>
 #include <QtTest>
@@ -34,6 +35,9 @@
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
+#include "ui/breakdialog.h"
+#include "data/ucvm.h"
+#include "data/debugpoint.h"
 #include "data/changes.h"
 #include "data/check.h"
 #include "data/modfile.h"
@@ -238,6 +242,9 @@ private slots:
 	void usecodePlaces();
 	void usecodeRunning();
 	void usecodeStopped();
+	void usecodeTrace();
+	void debugWords();
+	void usecodePoints();
 	void scenePreview();
 	void liveGame();
 
@@ -6499,6 +6506,333 @@ void Tests::usecodeRunning()
 }
 
 // The running game stopped in a script, by a stand-in for it: breakpoints set and moved, the calls and the variables.
+// A class made for trying the debugger: a key whose look is tests/data/debuglook.txt.
+static QByteArray debugUsecode(const World &w, QString *error)
+{
+	const int key = DoorInfo::KeyShape;
+	QFile f(QStringLiteral(TESTS_DATA "/debuglook.txt"));
+	if (!f.open(QIODevice::ReadOnly))
+	{
+		*error = f.errorString();
+		return QByteArray();
+	}
+	QString text = Ucdecomp::classText(w.usecode().record(key), key, &w.usecode(), error);
+	const int from = int(text.indexOf(QChar('\n'), text.indexOf(QStringLiteral("routine look {")))) + 1;
+	const int to = int(text.indexOf(QStringLiteral("\n}\n"), from)) + 1;
+	text.replace(from, to - from, QString::fromUtf8(f.readAll()));
+	Uclink::Result r;
+	QVector<Uclink::Problem> problems;
+	if (!Uclink::apply(w.usecode(), key, text, &r, &problems))
+		*error = QStringLiteral("line %1: %2").arg(problems.value(0).line).arg(problems.value(0).text);
+	return r.file;
+}
+
+void Tests::usecodeTrace()
+{
+	World w;
+	QString error;
+	QVERIFY2(w.load(data_, QString(), &error), qPrintable(error));
+	const QByteArray file = debugUsecode(w, &error);
+	QVERIFY2(!file.isEmpty(), qPrintable(error));
+	QTemporaryDir dir;
+	QFile f(dir.filePath("EUSECODE.FLX"));
+	QVERIFY(f.open(QIODevice::WriteOnly) && f.write(file) == file.size());
+	f.close();
+	Usecode code;
+	QVERIFY2(code.load(f.fileName(), &error), qPrintable(error));
+	const int key = DoorInfo::KeyShape, look = code.eventOffset(key, Ucode::EventLook);
+	// What tools/livedebug.py puts in the game is this text compiled.
+	QFile hex(QStringLiteral(TESTS_DATA "/debuglook.hex"));
+	QVERIFY(hex.open(QIODevice::ReadOnly));
+	const QByteArray compiled = QByteArray::fromHex(hex.readAll().trimmed());
+	QVERIFY(!compiled.isEmpty());
+	QCOMPARE(code.code(key).mid(look, compiled.size()).toHex(), compiled.toHex());
+
+	// Each instruction in the editor's own machine: where, and what every variable holds, as the Variables list tells it.
+	class Host : public UcVm::Host
+	{
+	public:
+		QStringList barks;
+		bool intrinsic(UcVm &vm, int number, const char *args, int, uint32_t *result, QString *) override
+		{
+			*result = 0;
+			if (QByteArray(Ucode::intrinsic(number)->name).startsWith("Item::bark"))
+				barks << QString::fromLatin1(vm.stringAt(uint32_t(UcVm::dword(args, 4))));
+			return true;
+		}
+	};
+	const UcPlaces places(code, key, UcNotes(), &FlagsView::flagName);
+	const UcPlaces::Routine *routine = places.routineAt(look);
+	QVERIFY(routine && routine->exact);
+	QCOMPARE(routine->variables.size(), 5);
+	using Row = QPair<int, QStringList>;
+	auto told = [&](const StoppedScript &s) {
+		Row row(s.frames[0].offset, {});
+		for (const StoppedScript::Value &v : s.values(0, routine->variables))
+			if (!v.name.startsWith(QLatin1String("arg")))
+				row.second << v.name + '=' + v.text;
+		return row;
+	};
+	QVector<Row> here;
+	UcVm vm(code);
+	vm.setFlags(QByteArray(1024, 0));
+	vm.setTrace([&](const UcVm::Step &at) {
+		StoppedScript s;
+		if (at.offset != look && s.read("stopped step 1 300\nstack 0 0\nat " + QByteArray::number(at.classId) + ' ' + QByteArray::number(at.offset) + ' '
+			+ QByteArray::number(at.bp) + "\n\n" + at.stack + at.heap))
+			here << told(s);
+	});
+	Host host;
+	QVERIFY2(vm.runEvent(300, key, Ucode::EventLook, 0, host, &error), qPrintable(error));
+	QCOMPARE(host.barks, QStringList{"one two"});
+	QVERIFY(here.size() > 100);
+	QVERIFY2(here.last().second.contains("local_2=10") && here.last().second.contains("local_4=52") && here.last().second.contains("local_10=70000"),
+		qPrintable(here.last().second.join(' ')));
+	const QString port = qEnvironmentVariable("U8_PORT");
+	if (port.isEmpty())
+		QSKIP("Set U8_PORT to u8port to compare with the running game.");
+
+	// The same in the real game, stepped through it, from the bytes it sent.
+	QProcess game;
+	const QString kept = dir.filePath("trace");
+	game.setProcessChannelMode(QProcess::MergedChannels);
+	game.start("python3", {QStringLiteral(TESTS_DATA "/../../../../tools/livedebug.py"), "--data", qEnvironmentVariable("U8_DATA"), "--port", port, "--trace", kept});
+	QVERIFY(game.waitForFinished(100000));
+	QVERIFY2(game.exitCode() == 0, game.readAll().constData());
+	QFile bytes(kept);
+	QVERIFY(bytes.open(QIODevice::ReadOnly));
+	QVector<Row> there;
+	while (!bytes.atEnd())
+	{
+		const QByteArray size = bytes.read(4);
+		QCOMPARE(size.size(), 4);
+		StoppedScript s;
+		QVERIFY(s.read(bytes.read(qFromLittleEndian<quint32>(size.constData()))));
+		there << told(s);
+	}
+	QCOMPARE(there.size(), here.size());
+	for (int k = 0; k < here.size(); k++)
+		QVERIFY2(here[k].first - here[0].first == there[k].first - there[0].first && here[k].second == there[k].second, qPrintable(QStringLiteral("%1: %2 %3; in the game %4 %5").arg(k).arg(here[k].first).arg(here[k].second.join(' '))
+			.arg(there[k].first).arg(there[k].second.join(' '))));
+}
+
+// Conditions and lists of values as they are written, and what is wrong with them.
+void Tests::debugWords()
+{
+	UcPlaces::Routine r;
+	r.variables = {{"local_2", "count", "int", -2}, {"local_6", "local_6", "own string", -6}, {"local_10", "local_10", "long", -10}, {"local_12", "local_12", "strings", -12},
+		{"local_13", "local_13", "byte", -13}};
+	QByteArray out;
+	QString why;
+	const struct { const char *text; const char *line; } good[] = {
+		{"", ""}, {"count == 3", "local -2 2 == 3"}, {"local_2=3", "local -2 2 == 3"}, {" count<=-0x10 ", "local -2 2 <= -16"},
+		{"local_10 > 70000", "local -10 4 > 70000"}, {"local_13 != 1", "local -13 1 != 1"}, {"count", "local -2 2 != 0"},
+		{"local_6 == \"a \\\"b\\\" = c\"", "string -6 0 == a \"b\" = c"}, {"local_6", "string -6 0 != "},
+		{"flag[12] == 0", "flag 12 1 == 0"}, {"flag[ 12 : 3 ] >= 2", "flag 12 3 >= 2"}, {"item.quality < 5", "item 0 6 < 5"}, {"item[300].frame != 1", "item 300 4 != 1"},
+	};
+	for (const auto &g : good)
+	{
+		QVERIFY2(DebugPoint::condition(g.text, &r, &out, &why), qPrintable(QString(g.text) + ": " + why));
+		QCOMPARE(out, QByteArray(g.line));
+	}
+	for (const char *bad : {"nothing == 3", "count == x", "count ==", "== 3", "local_6 == 3", "local_12 == 3", "flag[8191:2]", "flag[1:17]", "item.colour", "item[0].x", "item[9216].x",
+		"local_6 == \"\u4e2d\"", "count == 99999999999", "count == 1 == 2"})
+	{
+		why.clear();
+		QVERIFY2(!DebugPoint::condition(QString::fromUtf8(bad), &r, &out, &why), bad);
+		QVERIFY2(!why.isEmpty(), bad);
+	}
+	QVERIFY(!DebugPoint::condition("count == 3", nullptr, &out, &why));
+	QList<QByteArray> lines;
+	QStringList names;
+	QVERIFY(DebugPoint::list("count, flag[3],item.x", &r, &lines, &names, &why));
+	QCOMPARE(lines, (QList<QByteArray>{"local -2 2", "flag 3 1", "item 0 0"}));
+	QVERIFY(!DebugPoint::list("count,", &r, &lines, &names, &why));
+	QVERIFY(!DebugPoint::list("count,count,count,count,count,count,count,count,count", &r, &lines, &names, &why));
+}
+
+// Conditions, watches, values written down and changed, and the lines run before: what the editor asks, with a stand-in for the game.
+void Tests::usecodePoints()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	UsecodeView *view = window.usecodeView();
+	const World *w = window.world();
+	const int devon = NpcClassBase + 2;
+	const UcPlaces d(w->usecode(), devon, w->ucNotes(), &FlagsView::flagName);
+	const UcPlaces::Routine *use = d.routineAt(w->usecode().eventOffset(devon, Ucode::EventUse));
+	QVERIFY(use);
+	UcPlaces::Variable number;
+	for (const UcPlaces::Variable &v : use->variables)
+		if (v.type == "int" && v.offset < 0 && number.name.isEmpty())
+			number = v;
+	QVERIFY(!number.name.isEmpty());
+	window.tabs()->setCurrentWidget(view);
+	view->showClass(devon);
+	view->setSourceMode(true);
+	const int inside = d.range(use->start).second;
+	QVERIFY(view->toggleBreak(d.lineOf(inside)));
+
+	LiveLink *live = window.live();
+	QVERIFY(live->listen());
+	auto frame = [](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		return f + kind + data;
+	};
+	QTcpSocket game;
+	QByteArray heard;
+	auto hears = [&](const QByteArray &line) {
+		return QTest::qWaitFor([&] {
+			heard += game.readAll();
+			return heard.contains(line);
+		}, 3000);
+	};
+	game.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(game.waitForConnected());
+	game.write(frame('T', live->token().toUtf8()));
+	const QByteArray id = QByteArray::number(view->breaks()[0].id), place = "local " + QByteArray::number(number.offset) + " 2";
+	QVERIFY(hears("point " + id + " at " + QByteArray::number(devon) + ' ' + QByteArray::number(view->breaks()[0].offset) + "\narm " + id + '\n'));
+
+	// A condition, a count, and what it writes down.
+	heard.clear();
+	BreakDialog::Answer set;
+	set.when = number.name + " == 3";
+	set.count = 2;
+	set.quiet = true;
+	set.log = number.name + ", item.frame";
+	QCOMPARE(view->changeBreak(0, set), QString());
+	QVERIFY(hears("unpoint " + id + "\npoint " + id + " at"));
+	QVERIFY(hears("when " + id + ' ' + place + " == 3\ncount " + id + " 2\nlog " + id + ' ' + place + "\nlog " + id + " item 0 4\nquiet " + id + "\narm " + id + '\n'));
+	set.when = "nonsense == 3";
+	QVERIFY(!view->changeBreak(0, set).isEmpty());
+	QCOMPARE(view->breaks()[0].set.when, number.name + " == 3");
+	QTreeWidget *list = view->breakList();
+	QVERIFY(list->topLevelItem(0)->text(2).contains("== 3") && list->topLevelItem(0)->text(3).contains("item.frame"));
+	game.write(frame('L', id + " 9 2 " + QByteArray::number(devon) + ' ' + QByteArray::number(inside) + QByteArray("\0003\0007", 4)));
+	QTRY_COMPARE(view->logList()->topLevelItemCount(), 1);
+	QCOMPARE(view->logList()->topLevelItem(0)->text(0), number.name + " = 3, item.frame = 7");
+	heard.clear();
+	list->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+	QVERIFY(hears("unpoint " + id + '\n'));
+	QTRY_VERIFY(!view->breaks()[0].on);
+	QTest::qWait(10);
+	list->topLevelItem(0)->setCheckState(0, Qt::Checked);
+	QVERIFY(hears("\narm " + id + '\n'));
+
+	// Other things to stop at, from the dialog.
+	auto last = [&] { return QByteArray::number(view->breaks().last().id); };
+	QVERIFY(!view->addBreak(BreakDialog::Watch, {}).isEmpty());
+	{
+		BreakDialog dialog(BreakDialog::Function, "x", {}, [&](const BreakDialog::Answer &a) { return view->addBreak(BreakDialog::Function, a); });
+		auto *box = dialog.findChild<QComboBox *>();
+		box->setCurrentText("Item::setFrame(unsigned short)");
+		dialog.accept();
+		QCOMPARE(dialog.result(), int(QDialog::Accepted));
+		QVERIFY(hears("point " + last() + " call 16\n"));
+		box->setCurrentText("no such");
+		dialog.accept();
+		QVERIFY(!dialog.wrong().isEmpty());
+	}
+	BreakDialog::Answer other;
+	other.number = 2;
+	emit view->scripts()->itemAsked(2);
+	QVERIFY(hears("point " + last() + " item 2\n"));
+	QCOMPARE(view->addBreak(BreakDialog::Event, other), QString());
+	QVERIFY(hears("point " + last() + " event 2\n"));
+	other.watch = "flag[12:3]";
+	QCOMPARE(view->addBreak(BreakDialog::Watch, other), QString());
+	QVERIFY(hears("point " + last() + " watch 0 flag 12 3\n"));
+	const QByteArray flagWatch = last();
+	other.watch = "item.frame";		// of which?
+	QVERIFY(!view->addBreak(BreakDialog::Watch, other).isEmpty());
+
+	// Stopped by the watch: the values, who changed it, what ran before.
+	QByteArray stack(200, 0), heap(20000, 0), flags(1024, 0), ran;
+	qToLittleEndian(quint16(-7), stack.data() + 150 + number.offset);
+	auto run = [&](int offset) {
+		for (int v : {devon, offset, 9, 150})
+		{
+			char two[2];
+			qToLittleEndian(quint16(v), two);
+			ran.append(two, 2);
+		}
+	};
+	run(use->start);
+	run(inside);
+	run(inside);
+	const QByteArray in = QByteArray::number(devon) + ' ' + QByteArray::number(inside);
+	auto stopped = [&](const QByteArray &head) {
+		return frame('D', "stopped " + head + "stack 1000 140\nat " + in + " 150\nitem 1 2 3 1026 4 5 6 7 8\n\n" + stack + heap + flags);
+	};
+	game.write(frame('R', ran) + stopped("watch 9 2\npoint " + flagWatch + "\nold 1\nnew 4\nby " + in + " 9\n"));
+	QTRY_VERIFY(live->stopped());
+	const QString said = view->scripts()->said();
+	QVERIFY2(said.contains("flag[12:3]") && said.contains("1") && said.contains("4") && said.contains(d.text(d.lineOf(inside)).trimmed()), qPrintable(said));
+	auto *refs = qobject_cast<QTabWidget *>(view->historyList()->parentWidget()->parentWidget());
+	QVERIFY(refs);
+	refs->setCurrentWidget(view->historyList());
+	QCOMPARE(view->historyList()->topLevelItemCount(), 2);		// one line's instructions are one row
+	refs->setCurrentWidget(view->scripts());
+
+	// Another value: a variable, the item's quality; not its place.
+	QTreeWidget *variables = view->scripts()->variables();
+	auto row = [&](const QString &name) -> QTreeWidgetItem * {
+		for (int k = 0; k < variables->topLevelItemCount(); k++)
+			if (variables->topLevelItem(k)->text(0) == name)
+				return variables->topLevelItem(k);
+		return nullptr;
+	};
+	QVERIFY(row(number.name) && row("item.quality") && row("item.x"));
+	QCOMPARE(row(number.name)->text(1), QStringLiteral("-7"));
+	QCOMPARE(row("item.quality")->text(1), QStringLiteral("6"));
+	QVERIFY(!(row("item.x")->flags() & Qt::ItemIsEditable));
+	row(number.name)->setText(1, "12");
+	QVERIFY(hears("set 150 " + place + " 12\n"));
+	qToLittleEndian(quint16(12), stack.data() + 150 + number.offset);
+	game.write(stopped("set 9 2\n"));
+	QTRY_COMPARE(row(number.name)->text(1), QStringLiteral("12"));
+	QCOMPARE(view->scripts()->said(), said);		// why it stopped stands
+	row("item.quality")->setText(1, "99999");
+	QVERIFY(hears("set 150 item 0 6 99999\n"));
+	game.write(frame('A', "refused set 150 item 0 6 99999: the number does not fit"));
+	QTRY_COMPARE(view->scripts()->said(), QStringLiteral("the number does not fit"));
+	QCOMPARE(row("item.quality")->text(1), QStringLiteral("6"));
+	heard.clear();
+	row(number.name)->setText(1, "twelve");		// not sent
+	QTRY_COMPARE(row(number.name)->text(1), QStringLiteral("12"));
+	QTest::qWait(30);
+	heard += game.readAll();
+	QVERIFY(!heard.contains("set "));
+
+	// A variable watched to the end of its call; an item's field, of that item from now on.
+	const int before = int(view->breaks().size());
+	for (const StoppedScript::Value &v : live->stopped()->values(0, use->variables))
+		if (v.name == number.name)
+			emit view->scripts()->watchAsked(v);
+	QCOMPARE(view->breaks().size(), before + 1);
+	QVERIFY(hears("point " + last() + " watch 150 " + place + '\n'));
+	const QByteArray local = last();
+	emit view->scripts()->watchAsked(live->stopped()->itemFields()[6]);
+	QVERIFY(hears("point " + last() + " watch 0 item 2 6\n"));
+	game.write(frame('D', "running\n"));
+	QTRY_VERIFY(!live->stopped());
+	QVERIFY(!view->changeBreak(before, set).isEmpty());		// only while it is stopped
+	game.write(frame('E', "ended " + local));
+	QTRY_COMPARE(view->breaks().size(), before + 1);
+	QVERIFY(view->breaks().last().variable.kind == DebugPlace::None);
+
+	// The game ends: the rest is there for the next one.
+	game.disconnectFromHost();
+	QTRY_VERIFY(!live->connected());
+	QCOMPARE(view->breaks().size(), before + 1);
+	view->clearBreaks();
+	QCOMPARE(list->topLevelItemCount(), 0);
+}
+
 void Tests::usecodeStopped()
 {
 	MainWindow window;
@@ -6551,7 +6885,7 @@ void Tests::usecodeStopped()
 	QVERIFY(game.waitForConnected());
 	game.write(frame('T', live->token().toUtf8()));
 	const QByteArray at = QByteArray::number(key) + ' ' + QByteArray::number(view->breaks()[0].offset);
-	QVERIFY(hears("break " + at + "\n"));
+	QVERIFY(hears("point " + QByteArray::number(view->breaks()[0].id) + " at " + at + "\n"));
 
 	// Stopped: the line, the calls, and each kind of variable, from a stack and a heap made here.
 	const UcPlaces d(w->usecode(), devon, w->ucNotes(), &FlagsView::flagName);
@@ -6617,7 +6951,7 @@ void Tests::usecodeStopped()
 	QHash<QString, QString> shown;
 	for (int k = 0; k < variables->topLevelItemCount(); k++)
 		shown[variables->topLevelItem(k)->text(0)] = variables->topLevelItem(k)->text(1);
-	QCOMPARE(shown.size(), use->variables.size());
+	QVERIFY(shown.size() > use->variables.size());		// and flags
 	QVERIFY2(shown.value("arg_6").endsWith(" 2"), qPrintable(shown.value("arg_6")));
 	for (auto e = expected.cbegin(); e != expected.cend(); ++e)
 		if (!e->isEmpty())
@@ -6663,7 +6997,7 @@ void Tests::usecodeStopped()
 	QVERIFY(!text->marks().values().contains(int(CodeText::Called)));
 	pause->trigger();
 	QVERIFY(hears("pause\n"));
-	game.write(frame('A', "refused pause a session being recorded or replayed is not stopped"));
+	game.write(frame('A', "refused pause: a session being recorded or replayed is not stopped"));
 	QTRY_VERIFY(view->scripts()->said().contains("recorded"));
 
 	// The class changed while the game runs: its breakpoint goes to the line's new place, and out of the game, which has the old code.
@@ -6680,11 +7014,11 @@ void Tests::usecodeStopped()
 	QCOMPARE(view->breaks().size(), 1);
 	const UcPlaces now(w->usecode(), key, w->ucNotes(), &FlagsView::flagName);
 	QCOMPARE(now.text(now.lineOf(view->breaks()[0].offset)), p.text(p.lineOf(before)));
-	QVERIFY(hears("unbreak " + at + "\n"));
+	QVERIFY(hears("unpoint " + QByteArray::number(view->breaks()[0].id) + "\n"));
 	QCOMPARE(text->marks().value(first), int(CodeText::BreakIdle));
 	heard.clear();
 	window.editor()->undo()->undo();
-	QVERIFY(hears("break " + at + "\n"));
+	QVERIFY(hears("point " + QByteArray::number(view->breaks()[0].id) + " at " + at + "\n"));
 	QCOMPARE(text->marks().value(first), int(CodeText::Break));
 
 	// A garbled frame is no stop; and the game's end is the end of one.

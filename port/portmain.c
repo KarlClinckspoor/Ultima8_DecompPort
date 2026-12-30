@@ -664,6 +664,7 @@ int main(int argc, char *argv[])
     hooks.pointer = mouse_event;
     hooks.ending = end_game;
     if (inscript) hooks.tick = inscript_tick;
+    debug_test_stops();
     if (link_port && live_start(link_port, data, home, rp_request == 2 ? "replay" : rp_request ? "record" : "play")) return 1;
     i = plat_run(&cfg, &hooks, game, NULL);
     link_stop();

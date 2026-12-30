@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVector>
 
+#include "data/debugpoint.h"
 #include "data/ucplaces.h"
 
 struct StoppedScript
@@ -19,15 +20,24 @@ struct StoppedScript
 	{
 		QString name, type, text;
 		int pointsAt = -1;		// a pointer to a number in the stack, as the item a script is for: the number
+		DebugPlace place;		// None when it cannot be compared or changed
 	};
 
-	QString why;		// "break", "step", "pause"
+	QString why;		// "break", "watch", "step", "pause"
 	int pid = 0, item = 0;
+	int point = 0;			// of a break or a watch: which
+	QString old, now;		// of a watch: the values before and after
+	bool byEngine = false;	// changed while no script ran; else by the instruction at by
+	Frame by;
 	QVector<Frame> frames;	// the innermost first
 
 	bool read(const QByteArray &data);
 	// What the variables of a call hold.
 	QVector<Value> values(int frame, const QVector<UcPlaces::Variable> &variables) const;
+	// The fields of the item the script is for, "item.quality"; none when it is for nothing.
+	QVector<Value> itemFields() const;
+	// A global flag, "flag[12:3]".
+	Value flag(int bit, int width) const;
 
 private:
 	int word(int at) const;
@@ -35,5 +45,6 @@ private:
 
 	quint32 base_ = 0;	// the stack's place, as the game's pointers have it
 	int sp_ = 0;
-	QByteArray stack_, heap_;
+	QByteArray stack_, heap_, flags_;
+	QVector<int> fields_;
 };

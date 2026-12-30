@@ -14,6 +14,9 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
   one is at, and marks those lines in the source.
 - **Editor: breakpoints.** Click beside a line of usecode and the running game stops there, showing what its variables
   hold and what called it. From there, step over a line, into what it calls, or out.
+- **Editor: more to stop at.** A variable, a flag or an item's field that changes; any script of an item; an event; a call of
+  one of the game's functions. Each with a condition or a count, or only writing values down in a log. While stopped, values can be
+  changed, and the lines that ran before are listed.
 
 ## 0.5.0-beta4
 

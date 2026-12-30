@@ -470,6 +470,8 @@ int UcVm::run(Process &p, Host &host, QString *why, bool untilSuspend)
 			return fail(QObject::tr("its stack overflowed"));
 		const int at = p.ip;
 		const uint8_t op = code(at);
+		if (trace_)
+			trace_({p.cls, at, p.bp, QByteArray(p.buf, StackSize), heap_});
 		int16_t w1, w2, w3, w4, w5;
 		int32_t l1, l2;
 		p.ip++;

@@ -186,7 +186,7 @@ void live_commands(void)
         } else if (!strcmp(c, "quit") && !rp_request) {
             port_quit();
         } else if (debug_command(c, why, sizeof why)) {
-            if (*why) answer("refused %.8s %s", c, why);
+            if (*why) answer("refused %.60s: %s", c, why);
         } else if (drive_command(c, why, sizeof why)) {
             answer("%s", why);
         } else

@@ -660,7 +660,8 @@ Play &gt; Show What Changed in the Game to be on.</p>
 game stops when a script comes to that line, before it runs it. The editor then shows the line, with a yellow arrow, and under it:</p>
 <ul>
 <li><b>Called</b>: the routine it is in, then what called that, and so on. Click one to see its line and variables;</li>
-<li><b>Variable</b>: what each variable of that routine holds. <i>Points at</i> an item is how a script knows the item it is for.</li>
+<li><b>Variable</b>: what each variable of that routine holds, then the item the script is for (<code>item.quality</code> and so on), then the flags the
+routine uses. <i>Points at</i> an item is how a script knows the item it is for.</li>
 </ul>
 <p>The game's clock stands still while it is stopped. <b>F8</b> (or <b>Continue</b>) lets it go on. While it plays, F8 stops it at the next line of usecode
 that any script runs, even in a loop that never ends. What you press or click in the game's window while it is stopped, it
@@ -674,6 +675,25 @@ one, Delete to take it away), and Play &gt; Clear All Breakpoints drops them all
 </ul>
 <p>A line that waits (<code>await</code>) lets the game play until the wait is over; then it stops at the next one. A script that a step brings to
 its end does not stop again.</p>
+<h3>Changing a value</h3>
+<p>While it is stopped, double-click a value in <b>Variable</b> (or press F2) and type another: the script goes on with it. Numbers, texts in
+<code>"quotes"</code>, flags, and the item's frame, quality, npc and map can be changed; lists, places and shapes cannot. The change is in the running
+game only, and a save made afterwards has it. If the line being run is already using a text, step to the next line first.</p>
+<h3>Stopping when something changes</h3>
+<p>Right-click a value and choose <b>Stop When ... Changes</b>. The game stops at the next line of usecode after the change and says what the value was, what it
+is, and which line changed it, or that the game itself did. A variable is watched until its routine ends; a flag or an item's field, until you take
+the breakpoint away. Loading a saved game changes flags and items too.</p>
+<h3>Other breakpoints</h3>
+<p><b>Add</b>, in <b>Breakpoints</b>, stops at something else than a line: any script of one item or character, any script that answers an event such as
+<code>use</code>, any call of one of the game's functions, or a change of any flag (<code>flag[12:3]</code>: 3 bits from 12) or item's field
+(<code>item[300].quality</code>). A right-click on a script in <b>Running</b> does the first for its item. Untick a breakpoint to rest it.</p>
+<p><b>Condition...</b> says when the chosen one counts:</p>
+<ul>
+<li><b>Only if</b>: <code>local_4 == 3</code>, <code>name != "Devon"</code>, <code>flag[12] == 1</code>, <code>item.quality &gt; 5</code>. A variable by itself means not 0;</li>
+<li><b>Only time number</b>: the 10th time, say, and no other;</li>
+<li><b>Do not stop</b>: write a line in <b>Log</b> instead, with the values you name. The game keeps its pace, so it suits fights and cutscenes.</li>
+</ul>
+<p><b>History</b> lists the lines that ran before the game stopped, the last one first, across all scripts.</p>
 <p>When you change a class, its breakpoints stay with their lines. If the game is running, it still has the old code, so they show as empty circles and
 do nothing until you start it again. A game that is being recorded or replayed is never stopped.</p>
 <h3>A new class</h3>

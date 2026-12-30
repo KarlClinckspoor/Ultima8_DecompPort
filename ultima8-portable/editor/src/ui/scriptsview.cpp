@@ -5,6 +5,8 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
+#include <QShortcut>
 #include <QSplitter>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -26,6 +28,16 @@ ScriptsView::ScriptsView(QWidget *parent) : QWidget(parent)
 	list_->setToolTip(tr("The scripts the running game has going, and the line each one waits at. Double-click to show it"));
 	connect(list_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
 		emit showPlace(it->data(0, ClassRole).toInt(), it->data(0, OffsetRole).toInt());
+	});
+	list_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(list_, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) {
+		const QTreeWidgetItem *it = list_->itemAt(at);
+		const int item = it ? it->data(0, ItemRole).toInt() : 0;
+		if (item <= 0)
+			return;
+		QMenu menu;
+		menu.addAction(tr("&Stop in Every Script for %1").arg(it->text(2)), this, [this, item] { emit itemAsked(item); });
+		menu.exec(list_->viewport()->mapToGlobal(at));
 	});
 	pause_ = new QAction(tr("&Pause in a Script"), this);
 	pause_->setShortcut(QKeySequence(Qt::Key_F8));
@@ -53,6 +65,36 @@ ScriptsView::ScriptsView(QWidget *parent) : QWidget(parent)
 	variables_->setRootIsDecorated(false);
 	variables_->header()->resizeSection(0, 120);
 	variables_->header()->resizeSection(1, 300);
+	variables_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	variables_->setToolTip(tr("What the call's variables hold, then the item the script is for, and the flags the routine uses.\n"
+		"Double-click a value to change it. Right-click one to stop when it changes"));
+	auto edit = [this](QTreeWidgetItem *it) {
+		if (it && it->flags() & Qt::ItemIsEditable)
+			variables_->editItem(it, 1);
+	};
+	connect(variables_, &QTreeWidget::itemDoubleClicked, this, edit);
+	auto *f2 = new QShortcut(QKeySequence(Qt::Key_F2), variables_);
+	f2->setContext(Qt::WidgetShortcut);
+	connect(f2, &QShortcut::activated, this, [this, edit] { edit(variables_->currentItem()); });
+	connect(variables_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *it, int column) {
+		const StoppedScript::Value v = values_.value(variables_->indexOfTopLevelItem(it));
+		if (!filling_ && column == 1 && it->text(1) != v.text)
+			emit changeAsked(v, it->text(1));
+	});
+	variables_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(variables_, &QWidget::customContextMenuRequested, this, [this, edit](const QPoint &at) {
+		QTreeWidgetItem *it = variables_->itemAt(at);
+		if (!it)
+			return;
+		const StoppedScript::Value v = values_.value(variables_->indexOfTopLevelItem(it));
+		if (v.place.kind == DebugPlace::None)
+			return;
+		QMenu menu;
+		menu.addAction(tr("&Stop When %1 Changes").arg(v.name), this, [this, v] { emit watchAsked(v); });
+		if (it->flags() & Qt::ItemIsEditable)
+			menu.addAction(tr("&Change the Value"), this, [edit, it] { edit(it); });
+		menu.exec(variables_->viewport()->mapToGlobal(at));
+	});
 	auto *bar = new QHBoxLayout;
 	const struct { QString text, tip; QKeySequence key; } steps[] = {
 		{tr("Step &Into"), tr("Run this line, and stop at the first line of what it calls or starts (F11)"), QKeySequence(Qt::Key_F11)},
@@ -153,7 +195,11 @@ void ScriptsView::showState()
 	pause_->setEnabled(connected_);
 	for (QAction *a : steps_)
 		a->setEnabled(stopped);
-	if (stopped)
+	if (stopped && stopped_.why == QLatin1String("watch"))
+		say(tr("The game is stopped: %1 was %2 and is %3. It was changed by %4.").arg(words_.point ? words_.point(stopped_.point) : QString(), stopped_.old, stopped_.now,
+			stopped_.byEngine ? tr("the game itself, between two lines of usecode")
+				: title(stopped_.by.classId) + QStringLiteral(", ") + (words_.line ? words_.line(stopped_.by.classId, stopped_.by.offset + 1) : QString())));
+	else if (stopped)
 		say((stopped_.why == QLatin1String("break") ? tr("The game is stopped at a breakpoint, in %1, for %2.")
 			: tr("The game is stopped in %1, for %2.")).arg(title(stopped_.frames[0].classId), words_.whose ? words_.whose(stopped_.item) : QString::number(stopped_.item)));
 	else if (connected_ && stepping_)
@@ -165,7 +211,13 @@ void ScriptsView::showState()
 
 void ScriptsView::setStopped(const StoppedScript *stopped)
 {
+	const int looked = frame();
+	const QVector<StoppedScript::Frame> before = stopped_.frames;
 	stopped_ = stopped ? *stopped : StoppedScript();
+	// After a change of a value the same call stays looked at.
+	bool same = before.size() == stopped_.frames.size();
+	for (int k = 0; same && k < before.size(); k++)
+		same = before[k].classId == stopped_.frames[k].classId && before[k].offset == stopped_.frames[k].offset && before[k].bp == stopped_.frames[k].bp;
 	calls_->setVisible(stopped);
 	variables_->setVisible(stopped);
 	{
@@ -179,7 +231,7 @@ void ScriptsView::setStopped(const StoppedScript *stopped)
 			row->setToolTip(1, row->text(1));
 			calls_->addTopLevelItem(row);
 		}
-		calls_->setCurrentItem(calls_->topLevelItem(0));
+		calls_->setCurrentItem(calls_->topLevelItem(same ? qMax(0, looked) : 0));
 	}
 	showVariables();
 	setScripts(QVector<Script>(scripts_), connected_);
@@ -193,13 +245,18 @@ int ScriptsView::frame() const
 
 void ScriptsView::showVariables()
 {
+	filling_ = true;
 	variables_->clear();
-	if (frame() < 0 || !words_.values)
-		return;
-	for (const StoppedScript::Value &v : words_.values(stopped_, frame()))
+	values_ = frame() < 0 || !words_.values ? QVector<StoppedScript::Value>() : words_.values(stopped_, frame());
+	for (const StoppedScript::Value &v : std::as_const(values_))
 	{
 		auto *row = new QTreeWidgetItem({v.name, v.pointsAt > 0 && words_.whose ? tr("points at %1").arg(words_.whose(v.pointsAt)) : v.text, v.type});
 		row->setToolTip(1, row->text(1));
+		// The port changes no place, shape, status and what an item of the game's own lists is.
+		static const QStringList fixed{QStringLiteral("item.x"), QStringLiteral("item.y"), QStringLiteral("item.z"), QStringLiteral("item.shape"), QStringLiteral("item.status")};
+		if (v.place.kind != DebugPlace::None && !fixed.contains(v.name))
+			row->setFlags(row->flags() | Qt::ItemIsEditable);
 		variables_->addTopLevelItem(row);
 	}
+	filling_ = false;
 }

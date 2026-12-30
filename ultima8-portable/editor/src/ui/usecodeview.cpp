@@ -14,7 +14,9 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -25,6 +27,8 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 #include "data/disasm.h"
 #include "data/ucode.h"
@@ -145,16 +149,35 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	refs_->setTabToolTip(2, tr("The scripts of the running game"));
 	ScriptsView::Words words;
 	words.name = [this](int c) { return played_ ? played_->className(c) : QString(); };
-	words.line = [this](int c, int offset) {
-		const UcPlaces &p = placesOf(c);
-		const int line = p.lineOf(offset - 1);
-		const UcPlaces::Routine *r = p.routineAt(offset - 1);
-		return line && r ? tr("%1, line %2: %3").arg(r->name).arg(line).arg(p.text(line).trimmed()) : QStringLiteral("%1").arg(offset, 4, 16, QLatin1Char('0'));
-	};
+	words.line = [this](int c, int offset) { return placeText(c, offset); };
 	words.whose = [this](int item) { return whose_ ? whose_(item) : QString::number(item); };
 	words.values = [this](const StoppedScript &s, int frame) {
-		const UcPlaces::Routine *r = placesOf(s.frames[frame].classId).routineAt(s.frames[frame].offset);
-		return r ? s.values(frame, r->variables) : QVector<StoppedScript::Value>();
+		const StoppedScript::Frame &at = s.frames[frame];
+		const UcPlaces::Routine *r = placesOf(at.classId).routineAt(at.offset);
+		QVector<StoppedScript::Value> all = r ? s.values(frame, r->variables) : QVector<StoppedScript::Value>();
+		all += s.itemFields();
+		std::vector<Ucode::Instruction> code;
+		const QByteArray bytes = played_ && r ? played_->code(at.classId) : QByteArray();
+		Ucode::decode(bytes, &code, nullptr);
+		QSet<QPair<int, int>> flags;
+		for (const Ucode::Instruction &i : code)
+			if (r && i.at >= r->start && i.at < r->end && (i.op == 0x4e || i.op == 0x4f) && i.at + 3 < bytes.size())
+			{
+				const int bit = uint8_t(bytes[i.at + 1]) | uint8_t(bytes[i.at + 2]) << 8, width = uint8_t(bytes[i.at + 3]);
+				if (flags.contains({bit, width}))
+					continue;
+				flags.insert({bit, width});
+				StoppedScript::Value v = s.flag(bit, width);
+				v.type = FlagsView::flagName(bit, width);
+				all << v;
+			}
+		return all;
+	};
+	words.point = [this](int id) {
+		for (const Break &b : std::as_const(breaks_))
+			if (b.id == id)
+				return b.variable.kind == DebugPlace::None ? b.set.watch : b.where;
+		return tr("a variable whose call ends here");
 	};
 	scripts_->setWords(words);
 	connect(scripts_, &ScriptsView::pauseAsked, this, [this] {
@@ -168,14 +191,27 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 	connect(scripts_, &ScriptsView::stepAsked, this, &UsecodeView::step);
 	connect(scripts_, &ScriptsView::frameChosen, this, &UsecodeView::showStopped);
 	breakList_ = new QTreeWidget;
-	breakList_->setColumnCount(2);
-	breakList_->setHeaderLabels({tr("Class"), tr("Line")});
+	breakList_->setColumnCount(4);
+	breakList_->setHeaderLabels({tr("Stop in"), tr("At"), tr("Only if"), tr("Then")});
 	breakList_->setRootIsDecorated(false);
-	breakList_->header()->resizeSection(0, 170);
-	breakList_->setToolTip(tr("Where the running game stops. Double-click one to show it; Delete takes it away"));
+	breakList_->header()->resizeSection(0, 220);
+	breakList_->header()->resizeSection(1, 420);
+	breakList_->header()->resizeSection(2, 200);
+	breakList_->setToolTip(tr("Where the running game stops. Double-click a line's to show it; Delete takes one away; unticked, it waits"));
+	connect(breakList_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *it, int column) {
+		const int at = breakList_->indexOfTopLevelItem(it);
+		if (listingBreaks_ || column || at < 0 || at >= breaks_.size())
+			return;
+		breaks_[at].on = it->checkState(0) == Qt::Checked;
+		// Not from inside the signal: the row is made anew.
+		QTimer::singleShot(0, this, &UsecodeView::breaksChanged);
+	});
 	connect(breakList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
 		const Break b = breaks_.value(breakList_->indexOfTopLevelItem(it));
-		showPlace(b.classId, b.offset);
+		if (b.kind == BreakDialog::Line)
+			showPlace(b.classId, b.offset);
+		else
+			editBreak();
 	});
 	auto *drop = new QShortcut(QKeySequence(Qt::Key_Delete), breakList_);
 	drop->setContext(Qt::WidgetShortcut);
@@ -186,7 +222,77 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 			breaksChanged();
 		}
 	});
-	refs_->addTab(breakList_, tr("Breakpoints"));
+	breakTab_ = new QWidget;
+	auto *more = new QToolButton;
+	more->setText(tr("Add"));
+	more->setPopupMode(QToolButton::InstantPopup);
+	more->setToolTip(tr("Stop at something else than a line of the source"));
+	auto *kinds = new QMenu(more);
+	kinds->addAction(tr("When a Script of an &Item Begins..."), this, [this] { askBreak(BreakDialog::Item); });
+	kinds->addAction(tr("When an &Event Is Sent..."), this, [this] { askBreak(BreakDialog::Event); });
+	kinds->addAction(tr("When a Game &Function Is Called..."), this, [this] { askBreak(BreakDialog::Function); });
+	kinds->addAction(tr("When a &Flag or a Field of an Item Changes..."), this, [this] { askBreak(BreakDialog::Watch); });
+	more->setMenu(kinds);
+	auto *change = new QToolButton;
+	change->setText(tr("Condition..."));
+	change->setToolTip(tr("When the chosen breakpoint counts, and whether it stops the game or only writes values down"));
+	connect(change, &QToolButton::clicked, this, &UsecodeView::editBreak);
+	auto *breakBar = new QHBoxLayout;
+	breakBar->addWidget(more);
+	breakBar->addWidget(change);
+	breakBar->addStretch(1);
+	auto *breakBox = new QVBoxLayout(breakTab_);
+	breakBox->setContentsMargins(0, 0, 0, 0);
+	breakBox->addLayout(breakBar);
+	breakBox->addWidget(breakList_, 1);
+	refs_->addTab(breakTab_, tr("Breakpoints"));
+
+	auto goes = [this](QTreeWidget *list) {
+		list->setRootIsDecorated(false);
+		list->setUniformRowHeights(true);
+		connect(list, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
+			if (it->data(0, ClassRole).isValid())
+				showPlace(it->data(0, ClassRole).toInt(), it->data(0, OffsetRole).toInt());
+		});
+	};
+	log_ = new QTreeWidget;
+	log_->setHeaderLabels({tr("Values"), tr("Class"), tr("Line"), tr("For")});
+	log_->header()->resizeSection(0, 360);
+	log_->header()->resizeSection(1, 150);
+	log_->header()->resizeSection(2, 380);
+	log_->setToolTip(tr("What the breakpoints that do not stop wrote down. Double-click a line to show its source"));
+	goes(log_);
+	auto *logTab = new QWidget;
+	auto *clear = new QToolButton;
+	clear->setText(tr("Clear"));
+	auto *logBox = new QVBoxLayout(logTab);
+	logBox->setContentsMargins(0, 0, 0, 0);
+	logBox->addWidget(clear);
+	logBox->addWidget(log_, 1);
+	const int logAt = refs_->addTab(logTab, tr("Log"));
+	connect(clear, &QToolButton::clicked, this, [this, logAt] {
+		log_->clear();
+		refs_->setTabText(logAt, tr("Log"));
+	});
+	history_ = new QTreeWidget;
+	history_->setHeaderLabels({tr("Class"), tr("Line"), tr("Script")});
+	history_->header()->resizeSection(0, 170);
+	history_->header()->resizeSection(1, 560);
+	history_->setToolTip(tr("The lines run before the game stopped, the last one first. Script is the game's number for it. Double-click to show one"));
+	goes(history_);
+	refs_->addTab(history_, tr("History"));
+	connect(refs_, &QTabWidget::currentChanged, this, [this] {
+		if (historyStale_ && refs_->currentWidget() == history_)
+			showHistory();
+	});
+	connect(scripts_, &ScriptsView::changeAsked, this, &UsecodeView::setValue);
+	connect(scripts_, &ScriptsView::watchAsked, this, &UsecodeView::watch);
+	connect(scripts_, &ScriptsView::itemAsked, this, [this](int item) {
+		BreakDialog::Answer a;
+		a.number = item;
+		addBreak(BreakDialog::Item, a);
+		refs_->setCurrentWidget(breakTab_);
+	});
 	breakAction_ = new QAction(tr("&Breakpoint at the Cursor's Line"), this);
 	breakAction_->setShortcut(QKeySequence(Qt::Key_F9));
 	connect(breakAction_, &QAction::triggered, this, [this] {
@@ -592,8 +698,8 @@ void UsecodeView::showMarks()
 					marks[line] |= CodeText::Waits;
 	if (sourceButton_->isChecked() && source_->currentClass() == class_ && !source_->changed())
 		for (const Break &b : std::as_const(breaks_))
-			if (b.classId == class_)
-				marks[placesHere(class_).lineOf(b.offset)] |= !played_ || asPlayed(class_) ? CodeText::Break : CodeText::BreakIdle;
+			if (b.kind == BreakDialog::Line && b.classId == class_)
+				marks[placesHere(class_).lineOf(b.offset)] |= b.on && (!played_ || asPlayed(class_)) ? CodeText::Break : CodeText::BreakIdle;
 	const int frame = scripts_->frame();
 	if (s && frame >= 0 && s->frames[frame].classId == class_ && sourceButton_->isChecked() && asPlayed(class_) && !source_->changed())
 		marks[placesOf(class_).lineOf(s->frames[frame].offset - (frame > 0))] |= frame ? CodeText::Called : CodeText::Stopped;
@@ -627,7 +733,11 @@ void UsecodeView::setLive(LiveLink *live)
 		if (live_->stopped())
 		{
 			scripts_->setStepping(false);
-			refs_->setCurrentWidget(scripts_);
+			historyStale_ = true;
+			if (refs_->currentWidget() == history_)
+				showHistory();
+			else
+				refs_->setCurrentWidget(scripts_);
 			emit stopped();
 			showStopped();
 		}
@@ -637,8 +747,24 @@ void UsecodeView::setLive(LiveLink *live)
 	connect(live, &LiveLink::ended, this, [this] {
 		scripts_->setStepping(false);
 		scripts_->setStopped(nullptr);
+		const auto calls = [](const Break &b) { return b.variable.kind != DebugPlace::None; };
+		breaks_.erase(std::remove_if(breaks_.begin(), breaks_.end(), calls), breaks_.end());
+		breaksChanged();
 	});
-	connect(live, &LiveLink::refused, scripts_, &ScriptsView::say);
+	connect(live, &LiveLink::refused, this, [this](const QString &why) {
+		scripts_->showVariables();
+		scripts_->say(why);
+	});
+	connect(live, &LiveLink::logged, this, &UsecodeView::logged);
+	connect(live, &LiveLink::pointEnded, this, [this](int id) {
+		for (int k = 0; k < breaks_.size(); k++)
+			if (breaks_[k].id == id)
+			{
+				scripts_->say(tr("%1 is no longer watched: its call has ended.").arg(breaks_[k].where));
+				breaks_.removeAt(k);
+				return breaksChanged();
+			}
+	});
 }
 
 bool UsecodeView::lookAt(int classId, int offset)
@@ -688,13 +814,14 @@ bool UsecodeView::toggleBreak(int line)
 	if (offset < 0)
 		return no(tr("That line and those after it in its routine have no code to stop at."));
 	for (int k = 0; k < breaks_.size(); k++)
-		if (breaks_[k].classId == class_ && breaks_[k].offset == offset)
+		if (breaks_[k].kind == BreakDialog::Line && breaks_[k].classId == class_ && breaks_[k].offset == offset)
 		{
 			breaks_.removeAt(k);
 			breaksChanged();
 			return true;
 		}
 	Break b;
+	b.id = ++lastBreak_;
 	b.classId = class_;
 	b.offset = offset;
 	for (b.routine = 0; b.routine < p.routines().size() && p.routineAt(offset) != &p.routines()[b.routine];)
@@ -718,6 +845,8 @@ void UsecodeView::moveBreaks()
 	for (int k = int(breaks_.size()) - 1; k >= 0; k--)
 	{
 		Break &b = breaks_[k];
+		if (b.kind != BreakDialog::Line)
+			continue;
 		const QByteArray now = world_ && world_->usecode().hasClass(b.classId) ? world_->usecode().record(b.classId) : QByteArray();
 		if (now == b.record)
 			continue;
@@ -743,28 +872,276 @@ void UsecodeView::moveBreaks()
 	breaksChanged();
 }
 
+const UcPlaces::Routine *UsecodeView::routineOf(const Break &b)
+{
+	return b.kind == BreakDialog::Line ? placesHere(b.classId).routineAt(b.offset) : nullptr;
+}
+
+QList<QByteArray> UsecodeView::linesOf(const Break &b, QString *why)
+{
+	QList<QByteArray> out;
+	const UcPlaces::Routine *r = routineOf(b);
+	switch (b.kind)
+	{
+	case BreakDialog::Line: out << QStringLiteral("point at %1 %2").arg(b.classId).arg(b.offset).toLatin1(); break;
+	case BreakDialog::Item: out << "point item " + QByteArray::number(b.set.number); break;
+	case BreakDialog::Event: out << "point event " + QByteArray::number(b.set.number); break;
+	case BreakDialog::Function: out << "point call " + QByteArray::number(b.set.number); break;
+	case BreakDialog::Watch:
+	{
+		const DebugPlace p = b.variable.kind != DebugPlace::None ? b.variable : DebugPlace::parse(b.set.watch, nullptr, why);
+		if (p.kind == DebugPlace::None)
+			return {};
+		if (p.kind == DebugPlace::Item && !p.a)
+		{
+			*why = tr("Say which item: item[300].%1.").arg(DebugPlace::fields()[p.b]);
+			return {};
+		}
+		out << "point watch " + QByteArray::number(b.bp) + ' ' + p.line();
+		break;
+	}
+	}
+	QByteArray when;
+	QList<QByteArray> log;
+	QStringList names;
+	// A watched variable's condition is on its own call's variables.
+	if (b.variable.kind != DebugPlace::None && played_)
+		r = placesOf(b.classId).routineAt(b.offset);
+	if (!DebugPoint::condition(b.set.when, r, &when, why) || !DebugPoint::list(b.set.log, r, &log, &names, why))
+		return {};
+	if (!when.isEmpty())
+		out << "when " + when;
+	if (b.set.count > 0)
+		out << "count " + QByteArray::number(b.set.count);
+	if (b.set.quiet)
+	{
+		for (const QByteArray &one : std::as_const(log))
+			out << "log " + one;
+		out << "quiet";
+	}
+	out << "arm";		// last: it counts from here on
+	return out;
+}
+
+QString UsecodeView::titleOf(const Break &b)
+{
+	switch (b.kind)
+	{
+	case BreakDialog::Item: return tr("Scripts for %1").arg(whose_ ? whose_(b.set.number) : QString::number(b.set.number));
+	case BreakDialog::Event: return tr("Event %1").arg(Ucode::eventName(b.set.number));
+	case BreakDialog::Function: return tr("Function %1").arg(Ucode::intrinsic(b.set.number) ? QString::fromLatin1(Ucode::intrinsic(b.set.number)->name) : QString());
+	case BreakDialog::Watch: return tr("Change of %1").arg(b.variable.kind != DebugPlace::None ? b.where : b.set.watch);
+	case BreakDialog::Line: break;
+	}
+	const QString name = world_ ? world_->usecode().className(b.classId) : QString();
+	return name.isEmpty() ? QString::number(b.classId) : QStringLiteral("%1 (%2)").arg(name).arg(b.classId);
+}
+
+QString UsecodeView::placeText(int classId, int offset)
+{
+	const UcPlaces &p = placesOf(classId);
+	const int line = p.lineOf(offset - 1);
+	const UcPlaces::Routine *r = p.routineAt(offset - 1);
+	return line && r ? tr("%1, line %2: %3").arg(r->name).arg(line).arg(p.text(line).trimmed()) : QStringLiteral("%1").arg(offset, 4, 16, QLatin1Char('0'));
+}
+
 void UsecodeView::breaksChanged()
 {
-	QSet<QPair<int, int>> tell;
+	LiveLink::Points tell;
+	const int chosen = breakList_->indexOfTopLevelItem(breakList_->currentItem());
+	listingBreaks_ = true;
 	breakList_->clear();
 	for (const Break &b : std::as_const(breaks_))
 	{
-		const UcPlaces &p = placesHere(b.classId);
-		const QString name = world_->usecode().className(b.classId);
-		const UcPlaces::Routine *r = p.routineAt(b.offset);
-		const bool idle = played_ && !asPlayed(b.classId);
-		auto *row = new QTreeWidgetItem({name.isEmpty() ? QString::number(b.classId) : QStringLiteral("%1 (%2)").arg(name).arg(b.classId),
-			tr("%1, line %2: %3").arg(r ? r->name : QString()).arg(p.lineOf(b.offset)).arg(b.text)
-				+ (idle ? tr(" (not in the running game: the class was changed since it started)") : QString())});
+		QString at, why;
+		const bool idle = b.kind == BreakDialog::Line && played_ && !asPlayed(b.classId);
+		if (b.kind == BreakDialog::Line)
+		{
+			const UcPlaces &p = placesHere(b.classId);
+			const UcPlaces::Routine *r = p.routineAt(b.offset);
+			at = tr("%1, line %2: %3").arg(r ? r->name : QString()).arg(p.lineOf(b.offset)).arg(b.text)
+				+ (idle ? tr(" (not in the running game: the class was changed since it started)") : QString());
+		}
+		const QList<QByteArray> lines = linesOf(b, &why);
+		if (lines.isEmpty())		// a variable of the condition is gone from the source
+			at += QStringLiteral(" (%1)").arg(why);
+		QString when = b.set.when;
+		if (b.set.count > 0)
+			when += (when.isEmpty() ? QString() : QStringLiteral("; ")) + tr("time number %1").arg(b.set.count);
+		auto *row = new QTreeWidgetItem({titleOf(b), at, when, !b.set.quiet ? tr("stop") : b.set.log.isEmpty() ? tr("write it down") : tr("write down %1").arg(b.set.log)});
+		// A stopped script's variable is watched from now to the end of its call: it cannot be begun again later.
+		if (b.variable.kind == DebugPlace::None)
+			row->setCheckState(0, b.on ? Qt::Checked : Qt::Unchecked);
 		breakList_->addTopLevelItem(row);
-		if (!idle)
-			tell.insert({b.classId, b.offset});
+		if (!idle && b.on && !lines.isEmpty())
+			tell.insert(b.id, lines);
 	}
-	const int tab = refs_->indexOf(breakList_);
+	breakList_->setCurrentItem(breakList_->topLevelItem(chosen));
+	listingBreaks_ = false;
+	const int tab = refs_->indexOf(breakTab_);
 	refs_->setTabText(tab, breaks_.isEmpty() ? tr("Breakpoints") : tr("Breakpoints (%1)").arg(breaks_.size()));
 	if (live_)
-		live_->setBreaks(tell);
+		live_->setPoints(tell);
 	showMarks();
+}
+
+QString UsecodeView::addBreak(BreakDialog::Kind kind, const BreakDialog::Answer &set)
+{
+	Break b;
+	b.kind = kind;
+	b.set = set;
+	QString why;
+	if (linesOf(b, &why).isEmpty())
+		return why;
+	b.id = ++lastBreak_;
+	breaks_ << b;
+	breaksChanged();
+	return QString();
+}
+
+QString UsecodeView::changeBreak(int index, const BreakDialog::Answer &set)
+{
+	if (index < 0 || index >= breaks_.size())
+		return QString();
+	Break b = breaks_[index];
+	const StoppedScript *s = live_ ? live_->stopped() : nullptr;
+	if (b.variable.kind != DebugPlace::None && !(s && s->pid == b.pid))
+		return tr("A script's variable can be watched another way only while that script is stopped.");
+	b.set = set;
+	QString why;
+	if (linesOf(b, &why).isEmpty())
+		return why;
+	breaks_[index] = b;
+	breaksChanged();
+	return QString();
+}
+
+void UsecodeView::askBreak(BreakDialog::Kind kind)
+{
+	const QString titles[] = {QString(), tr("Stop at the first line of every script that begins for one item or character."),
+		tr("Stop at the first line of every script that answers an event, whatever class it is of."),
+		tr("Stop where any script calls one of the game's functions."),
+		tr("Stop when a global flag or a field of an item has another value.")};
+	BreakDialog::Answer now;
+	now.number = kind == BreakDialog::Item ? 1 : 0;
+	// The dialog's OK is the adding: what is wrong is said in it.
+	BreakDialog dialog(kind, titles[kind], now, [this, kind](const BreakDialog::Answer &a) { return addBreak(kind, a); }, this);
+	dialog.exec();
+}
+
+void UsecodeView::editBreak()
+{
+	const int at = breakList_->indexOfTopLevelItem(breakList_->currentItem());
+	if (at < 0)
+		return;
+	const Break b = breaks_[at];
+	const BreakDialog::Kind kind = b.variable.kind != DebugPlace::None ? BreakDialog::Line : b.kind;
+	const QString title = b.kind == BreakDialog::Line ? titleOf(b) + QStringLiteral(": ") + b.text : titleOf(b);
+	BreakDialog dialog(kind, title, b.set, [this, id = b.id](const BreakDialog::Answer &a) {
+		for (int k = 0; k < breaks_.size(); k++)
+			if (breaks_[k].id == id)
+				return changeBreak(k, a);
+		return tr("The breakpoint is gone.");
+	}, this);
+	dialog.exec();
+}
+
+void UsecodeView::watch(const StoppedScript::Value &v)
+{
+	const StoppedScript *s = live_ ? live_->stopped() : nullptr;
+	const int frame = scripts_->frame();
+	if (!s || frame < 0)
+		return;
+	Break b;
+	b.kind = BreakDialog::Watch;
+	if (v.place.local())
+	{
+		const StoppedScript::Frame &at = s->frames[frame];
+		b.variable = v.place;
+		b.bp = at.bp;
+		b.pid = s->pid;
+		b.classId = at.classId;
+		b.offset = at.offset;
+		const UcPlaces::Routine *r = placesOf(at.classId).routineAt(at.offset);
+		b.where = tr("%1 in %2's %3").arg(v.name, played_ ? played_->className(at.classId) : QString::number(at.classId), r ? r->name : QString());
+	}
+	else
+		b.set.watch = v.place.kind == DebugPlace::Item ? QStringLiteral("item[%1].%2").arg(s->item).arg(DebugPlace::fields()[v.place.b]) : v.name;
+	b.id = ++lastBreak_;
+	breaks_ << b;
+	breaksChanged();
+	scripts_->say(tr("The game stops when %1 changes.").arg(b.variable.kind != DebugPlace::None ? b.where : b.set.watch));
+}
+
+void UsecodeView::setValue(const StoppedScript::Value &v, const QString &text)
+{
+	const StoppedScript *s = live_ ? live_->stopped() : nullptr;
+	const int frame = scripts_->frame();
+	QByteArray value;
+	QString why;
+	if (s && frame >= 0 && DebugPoint::value(text, v.place, &value, &why))
+		return live_->setValue(s->frames[frame].bp, v.place, value);
+	// Not from inside the list's own signal.
+	QTimer::singleShot(0, this, [this, why] {
+		scripts_->showVariables();
+		if (!why.isEmpty())
+			scripts_->say(why);
+	});
+}
+
+void UsecodeView::logged(int point, const LiveLink::Script &where, const QStringList &values)
+{
+	enum { MostKept = 5000 };
+	QStringList text;
+	for (const Break &b : std::as_const(breaks_))
+		if (b.id == point)
+		{
+			const QStringList names = b.set.log.split(QLatin1Char(','));
+			for (int k = 0; k < values.size() && k < names.size(); k++)
+				text << QStringLiteral("%1 = %2").arg(names[k].trimmed(), values[k]);
+			if (text.isEmpty())
+				text << titleOf(b);
+		}
+	if (text.isEmpty())
+		return;		// told before the port heard that it was taken away
+	auto *row = new QTreeWidgetItem({text.join(QStringLiteral(", ")), QStringLiteral("%1 (%2)").arg(played_ ? played_->className(where.classId) : QString()).arg(where.classId),
+		placeText(where.classId, where.offset + 1), whose_ ? whose_(where.item) : QString::number(where.item)});
+	row->setData(0, ClassRole, where.classId);
+	row->setData(0, OffsetRole, where.offset);
+	const QScrollBar *bar = log_->verticalScrollBar();
+	const bool atEnd = bar->value() == bar->maximum();
+	log_->addTopLevelItem(row);
+	if (log_->topLevelItemCount() > MostKept)
+		delete log_->takeTopLevelItem(0);
+	if (atEnd)
+		log_->scrollToBottom();
+	refs_->setTabText(refs_->indexOf(log_->parentWidget()), tr("Log (%1)").arg(log_->topLevelItemCount()));
+}
+
+void UsecodeView::showHistory()
+{
+	historyStale_ = false;
+	history_->clear();
+	if (!live_)
+		return;
+	const QVector<LiveLink::Ran> &ran = live_->ran();
+	QList<QTreeWidgetItem *> rows;
+	int was[4] = {-1, -1, -1, -1};
+	for (int k = int(ran.size()) - 1; k >= 0; k--)
+	{
+		// The instructions of one line are one row.
+		const LiveLink::Ran &r = ran[k];
+		const int line = placesOf(r.classId).lineOf(r.offset), now[4] = {r.classId, line ? line : -1 - r.offset, r.pid, r.bp};
+		if (std::equal(now, now + 4, was))
+			continue;
+		std::copy(now, now + 4, was);
+		const QString name = played_ ? played_->className(r.classId) : QString();
+		auto *row = new QTreeWidgetItem({QStringLiteral("%1 (%2)").arg(name).arg(r.classId), placeText(r.classId, r.offset + 1), QString::number(r.pid)});
+		row->setData(0, ClassRole, r.classId);
+		row->setData(0, OffsetRole, r.offset);
+		rows << row;
+	}
+	history_->addTopLevelItems(rows);
 }
 
 void UsecodeView::showPlace(int classId, int offset)

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 class Usecode;
@@ -36,6 +37,14 @@ public:
 	// the machine does not do, or it ran too long; *why says which.
 	bool runEvent(uint16_t referent, int classId, int event, uint32_t arg, Host &host, QString *why,
 		int maxSteps = 200000);
+
+	// Told before each instruction: where it is, its frame, and the script's stack and the heap, for comparing with the game's.
+	struct Step
+	{
+		int classId, offset, bp;
+		QByteArray stack, heap;
+	};
+	void setTrace(const std::function<void(const Step &)> &trace) { trace_ = trace; }
 
 	// For hosts: what a far pointer (an argument) points at.
 	QByteArray stringAt(uint32_t farPtr) const;	// a NUL-ended string
@@ -81,5 +90,6 @@ private:
 	int steps_ = 0;
 	int maxSteps_ = 0;
 	bool stopped_ = false;
+	std::function<void(const Step &)> trace_;
 	QString why_;
 };

@@ -39,6 +39,9 @@ folder:
 | `usecodePlaces` | the code of every line of every class, and the line of every piece of code |
 | `usecodeRunning` | the running game's scripts listed and marked in the source; not marked in a text typed in or changed since |
 | `usecodeStopped` | breakpoints set, moved with changed code and taken away; a stop's calls and each kind of variable shown; steps; going on; refusals |
+| `usecodePoints` | conditions, counts, values written down, watches, other things to stop at, values changed or refused, the lines run before |
+| `debugWords` | what is written for a condition or a list of values, and what is wrong with it |
+| `usecodeTrace` | a class made for it (`tests/data/debuglook.txt`) in the editor's usecode machine and, with `U8_PORT`, stepped through in the real game: every variable the same at every instruction |
 | `scenePreview` | a scene of every kind of step played without the game, from the start and from a step, if and else, what is passed over; every scene of the game's own played to its end; the bar over the map, and nothing changed by it |
 | `playedScenesPage` | the same in the Scenes tab: names and comments kept, steps added, moved, copied, removed, undone |
 | `newClass` | a usecode class for a shape that has none; refused names and numbers; undone |

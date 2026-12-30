@@ -33,6 +33,7 @@ public:
 		std::function<QString(int classId, int offset)> line;
 		std::function<QString(int item)> whose;
 		std::function<QVector<StoppedScript::Value>(const StoppedScript &, int frame)> values;
+		std::function<QString(int point)> point;	// what a watch watches
 	};
 
 	explicit ScriptsView(QWidget *parent = nullptr);
@@ -49,6 +50,8 @@ public:
 	// Told in the line over the lists.
 	void say(const QString &text);
 	QString said() const;
+	// The variables again as they are: a change was refused.
+	void showVariables();
 	// Pause, which is Continue while stopped.
 	QAction *pauseAction() const { return pause_; }
 	enum Step { Into, Over, Out };
@@ -62,6 +65,11 @@ signals:
 	void pauseAsked();
 	void continueAsked();
 	void stepAsked(int step);
+	// A variable, a flag or an item's field is to have another value, as typed; or the game is to stop when it changes.
+	void changeAsked(const StoppedScript::Value &v, const QString &text);
+	void watchAsked(const StoppedScript::Value &v);
+	// Stop in every script for this item.
+	void itemAsked(int item);
 	// Another of the calls is looked at.
 	void frameChosen();
 
@@ -74,8 +82,8 @@ private:
 	bool stepping_ = false;
 	QTreeWidget *calls_, *variables_;
 	StoppedScript stopped_;
-	bool connected_ = false;
+	bool connected_ = false, filling_ = false;
+	QVector<StoppedScript::Value> values_;
 	void showState();
-	void showVariables();
 	QString title(int classId) const;
 };

@@ -93,8 +93,8 @@ void LiveLink::read(QTcpSocket *s)
 		{
 			socket_ = s;
 			send(wantState_ ? "state 1" : "state 0");
-			for (const auto &b : std::as_const(breaks_))
-				send(QStringLiteral("break %1 %2").arg(b.first).arg(b.second).toLatin1());
+			for (auto p = points_.cbegin(); p != points_.cend(); ++p)
+				sendPoint(p.key());
 			emit started();
 		}
 		// What a signal led to may have let go of the game.
@@ -170,11 +170,43 @@ void LiveLink::frame(char kind, const QByteArray &data)
 	{
 		StoppedScript now;
 		now.read(data);		// "running": nothing
+		if (now.why == QLatin1String("set") && stopped())	// where it was, with another value: why it stopped stands
+		{
+			now.why = stopped_.why;
+			now.point = stopped_.point;
+			now.old = stopped_.old;
+			now.now = stopped_.now;
+			now.byEngine = stopped_.byEngine;
+			now.by = stopped_.by;
+		}
 		stopped_ = now;
 		emit stoppedChanged();
 	}
-	else if (kind == 'A' && (data.startsWith("refused break") || data.startsWith("refused pause") || data.startsWith("refused step")))
-		emit refused(QString::fromLatin1(data).section(QLatin1Char(' '), 2));
+	else if (kind == 'R')
+	{
+		ran_.clear();
+		for (int at = 0; at + 8 <= data.size(); at += 8)
+		{
+			quint16 v[4];
+			for (int k = 0; k < 4; k++)
+				v[k] = qFromLittleEndian<quint16>(data.constData() + at + k * 2);
+			ran_ << Ran{v[0], v[1], v[2], v[3]};
+		}
+	}
+	else if (kind == 'L')
+	{
+		const QList<QByteArray> parts = data.split('\0'), v = parts[0].split(' ');
+		if (v.size() != 5)
+			return;
+		QStringList values;
+		for (int k = 1; k < parts.size(); k++)
+			values << Language::fromCp437(parts[k]);
+		emit logged(v[0].toInt(), Script{v[3].toInt(), v[4].toInt(), v[2].toInt(), v[1].toInt()}, values);
+	}
+	else if (kind == 'E')
+		emit pointEnded(data.mid(6).toInt());
+	else if (kind == 'A' && data.startsWith("refused ") && data.contains(": "))
+		emit refused(QString::fromLatin1(data.mid(data.lastIndexOf(": ") + 2)));
 	else if (kind == 'K')
 	{
 		speech_.clear();
@@ -222,15 +254,30 @@ void LiveLink::send(const QByteArray &line)
 		socket_->write(line + '\n');
 }
 
-void LiveLink::setBreaks(const QSet<QPair<int, int>> &breaks)
+void LiveLink::sendPoint(int id)
 {
-	auto tell = [&](const char *what, const QSet<QPair<int, int>> &some) {
-		for (const auto &b : some)
-			send(QStringLiteral("%1 %2 %3").arg(QLatin1String(what)).arg(b.first).arg(b.second).toLatin1());
-	};
-	tell("unbreak", breaks_ - breaks);
-	tell("break", breaks - breaks_);
-	breaks_ = breaks;
+	for (const QByteArray &line : points_.value(id))
+	{
+		const int space = int(line.indexOf(' '));
+		send((space < 0 ? line + ' ' : line.left(space + 1)) + QByteArray::number(id) + (space < 0 ? QByteArray() : line.mid(space)));
+	}
+}
+
+void LiveLink::setPoints(const Points &points)
+{
+	const Points before = points_;
+	points_ = points;
+	for (auto p = before.cbegin(); p != before.cend(); ++p)
+		if (points.value(p.key()) != *p)
+			send("unpoint " + QByteArray::number(p.key()));
+	for (auto p = points.cbegin(); p != points.cend(); ++p)
+		if (before.value(p.key()) != *p)
+			sendPoint(p.key());
+}
+
+void LiveLink::setValue(int bp, const DebugPlace &place, const QByteArray &value)
+{
+	send("set " + QByteArray::number(bp) + ' ' + place.line() + ' ' + value);
 }
 
 void LiveLink::stepScript(const char *how, int from, int to)

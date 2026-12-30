@@ -1,0 +1,20 @@
+    long arg_6;
+    int local_2, local_4;
+    string local_6;
+    long local_10;
+    local_2 = 0;
+    local_4 = -3;
+    local_6 = "one";
+    local_10 = 70000;
+    while (local_2 < 10) {
+        local_2 = local_2 + 1;
+        local_4 = local_4 + local_2;
+    }
+    flag[8000:3] = 5;
+    Item::setFrame(arg_6, 3);
+    local_6 = local_6 + " two";
+    if (local_2 == 77) {
+        local_6 = "patched";
+    }
+    flag[8000:3] = 2;
+    Item::bark(arg_6, (ptr)local_6);

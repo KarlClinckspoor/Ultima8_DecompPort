@@ -7,6 +7,9 @@ extern "C" {
 #endif
 /* an editor is there, and the game may be stopped */
 void debug_start(void);
+/* main's, before the game starts: with EXHUME_TEST_CHEATS=1 and U8PORT_TEST_STOPS=N in the environment the scripts are stopped
+   at every Nth instruction, for a moment, whatever the game does: a replay must be the same with it (tools/debugreplay.py) */
+void debug_test_stops(void);
 /* LINE of the link, if it is one of these commands: 1, and WHY the refusal, or an empty string; else 0 */
 int debug_command(const char *line, char *why, int size);
 /* the main loop has come round */

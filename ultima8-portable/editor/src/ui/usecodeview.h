@@ -8,11 +8,12 @@
 
 #include "data/disasm.h"
 #include "data/ucplaces.h"
+#include "ui/breakdialog.h"
+#include "ui/livelink.h"
 #include "ui/scriptsview.h"
 
 class QAction;
 class QComboBox;
-class LiveLink;
 class QStackedWidget;
 class QToolButton;
 class UsecodeGraph;
@@ -68,6 +69,14 @@ public:
 	// Where the game stops: a line's code, in the usecode as it is here now.
 	struct Break
 	{
+		int id = 0;					// the port's number for it
+		BreakDialog::Kind kind = BreakDialog::Line;
+		BreakDialog::Answer set;	// which item, event, function or flag, and when it counts
+		bool on = true;
+		DebugPlace variable;		// of a Watch on a stopped script's variable: it ends with its call
+		int bp = 0, pid = 0;
+		QString where;				// what the list says of that variable
+		// A line's:
 		int classId = 0, offset = 0;
 		int routine = 0, line = 0;	// which of the class's, and how far into it: to find the line again when the class is changed
 		QString text;
@@ -77,6 +86,14 @@ public:
 	// Sets one at a line of the source shown (from 1), or takes it away. False, saying why, when there can be none.
 	bool toggleBreak(int line);
 	void clearBreaks();
+	// One that is not a line's; what is wrong with it, or nothing.
+	QString addBreak(BreakDialog::Kind kind, const BreakDialog::Answer &set);
+	// Another condition, count or list of values; what is wrong with it, or nothing.
+	QString changeBreak(int index, const BreakDialog::Answer &set);
+	// Stops when a variable of the call looked at, a flag or an item's field changes.
+	void watch(const StoppedScript::Value &v);
+	QTreeWidget *logList() const { return log_; }
+	QTreeWidget *historyList() const { return history_; }
 	QAction *breakAction() const { return breakAction_; }
 	QTreeWidget *breakList() const { return breakList_; }
 	// Shows the line of the source that a script is at.
@@ -115,6 +132,17 @@ private:
 	void moveBreaks();
 	void showStopped();
 	void step(int how);
+	void askBreak(BreakDialog::Kind kind);
+	void editBreak();
+	// The routine a breakpoint's variables are of; null when it has none.
+	const UcPlaces::Routine *routineOf(const Break &b);
+	// The port's lines for it; empty, with *why, when it is not well formed.
+	QList<QByteArray> linesOf(const Break &b, QString *why);
+	QString titleOf(const Break &b);
+	QString placeText(int classId, int offset);
+	void setValue(const StoppedScript::Value &v, const QString &text);
+	void logged(int point, const LiveLink::Script &where, const QStringList &values);
+	void showHistory();
 	// Goes to a place without asking about typing not applied: false when that is in the way.
 	bool lookAt(int classId, int offset);
 
@@ -144,6 +172,9 @@ private:
 	QHash<int, UcPlaces> placesHere_;
 	LiveLink *live_ = nullptr;
 	QVector<Break> breaks_;
-	QTreeWidget *breakList_;
+	QTreeWidget *breakList_, *log_, *history_;
+	QWidget *breakTab_;
+	int lastBreak_ = 0;
+	bool listingBreaks_ = false, historyStale_ = true;
 	QAction *breakAction_;
 };

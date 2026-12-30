@@ -5,7 +5,7 @@
 
 #include "data/language.h"
 
-enum { StackBytes = 200, HeapBytes = 20000 };
+enum { StackBytes = 200, HeapBytes = 20000, FlagBytes = 1024 };
 
 bool StoppedScript::read(const QByteArray &data)
 {
@@ -27,11 +27,25 @@ bool StoppedScript::read(const QByteArray &data)
 			base_ = v[1].toUInt();
 			sp_ = v[2].toInt();
 		}
+		else if (v[0] == "point" && v.size() == 2)
+			point = v[1].toInt();
+		else if (v[0] == "old")
+			old = Language::fromCp437(line.mid(4));
+		else if (v[0] == "new")
+			now = Language::fromCp437(line.mid(4));
+		else if (v[0] == "by" && v.size() == 2)
+			byEngine = true;
+		else if (v[0] == "by" && v.size() == 4)
+			by = {v[1].toInt(), v[2].toInt(), 0};
+		else if (v[0] == "item")
+			for (int k = 1; k < v.size(); k++)
+				fields_ << v[k].toInt();
 		else if (v[0] == "at" && v.size() == 4)
 			frames << Frame{v[1].toInt(), v[2].toInt(), v[3].toInt()};
 	}
 	stack_ = data.mid(head + 2, StackBytes);
 	heap_ = data.mid(head + 2 + StackBytes, HeapBytes);
+	flags_ = data.mid(head + 2 + StackBytes + HeapBytes, FlagBytes);
 	return !frames.isEmpty();
 }
 
@@ -60,6 +74,7 @@ QVector<StoppedScript::Value> StoppedScript::values(int frame, const QVector<UcP
 		Value v;
 		v.name = var.name;
 		v.type = var.type;
+		v.place = DebugPlace::of(var);
 		QString type = var.type;
 		if (type.startsWith(QLatin1String("own")))
 			type = type.section(QLatin1Char(' '), 1);
@@ -69,6 +84,7 @@ QVector<StoppedScript::Value> StoppedScript::values(int frame, const QVector<UcP
 		if (at < 0 || at + size > stack_.size())
 		{
 			v.text = QObject::tr("(outside the stack)");
+			v.place = DebugPlace();
 			out << v;
 			continue;
 		}
@@ -100,9 +116,36 @@ QVector<StoppedScript::Value> StoppedScript::values(int frame, const QVector<UcP
 			{
 				v.pointsAt = qFromLittleEndian<quint16>(stack_.constData() + (n - base_));
 				v.text = QObject::tr("points at %1").arg(v.pointsAt);
+				v.place = DebugPlace();
 			}
 		}
 		out << v;
 	}
 	return out;
+}
+
+QVector<StoppedScript::Value> StoppedScript::itemFields() const
+{
+	QVector<Value> out;
+	for (int k = 0; k < fields_.size() && k < DebugPlace::fields().size(); k++)
+	{
+		Value v;
+		v.name = QStringLiteral("item.") + DebugPlace::fields()[k];
+		v.text = QString::number(fields_[k]);
+		v.place = {DebugPlace::Item, 0, k};
+		out << v;
+	}
+	return out;
+}
+
+StoppedScript::Value StoppedScript::flag(int bit, int width) const
+{
+	Value v;
+	int n = 0;
+	for (int k = width - 1; k >= 0; k--)
+		n = n << 1 | ((bit + k) / 8 < flags_.size() ? uint8_t(flags_[(bit + k) / 8]) >> ((bit + k) & 7) & 1 : 0);
+	v.name = width == 1 ? QStringLiteral("flag[%1]").arg(bit) : QStringLiteral("flag[%1:%2]").arg(bit).arg(width);
+	v.text = QString::number(n);
+	v.place = {DebugPlace::Flag, bit, width};
+	return v;
 }

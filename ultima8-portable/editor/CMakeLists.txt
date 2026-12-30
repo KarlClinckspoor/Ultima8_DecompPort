@@ -79,6 +79,8 @@ add_library(u8edit_core STATIC
 	src/data/ucgen.h
 	src/data/ucnotes.cpp
 	src/data/ucnotes.h
+	src/data/debugpoint.cpp
+	src/data/debugpoint.h
 	src/data/stoppedscript.cpp
 	src/data/stoppedscript.h
 	src/data/ucparse.cpp
@@ -190,6 +192,8 @@ add_library(u8edit_core STATIC
 	src/data/workcopy.h
 	src/ui/codetext.cpp
 	src/ui/codetext.h
+	src/ui/breakdialog.cpp
+	src/ui/breakdialog.h
 	src/ui/scriptsview.cpp
 	src/ui/scriptsview.h
 	src/ui/usecodegraph.cpp
@@ -233,7 +237,8 @@ if(U8EDIT_TESTS)
 	find_package(Qt6 REQUIRED COMPONENTS Test)
 	add_executable(u8edit-tests tests/tests.cpp)
 	target_link_libraries(u8edit-tests PRIVATE u8edit_core Qt6::Test)
-	target_compile_definitions(u8edit-tests PRIVATE U8EDIT_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/lang")
+	target_compile_definitions(u8edit-tests PRIVATE U8EDIT_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/lang"
+		TESTS_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 	add_dependencies(u8edit-tests u8edit)
 	# What the game cannot take, with the port's own drawers for the pictures.
 	add_executable(u8edit-rules tests/rules.cpp tests/drawers/drawers.cpp tests/drawers/drawers.h

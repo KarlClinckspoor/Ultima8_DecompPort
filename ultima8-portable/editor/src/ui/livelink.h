@@ -8,7 +8,7 @@
 #include <QHash>
 #include <QObject>
 #include <QPair>
-#include <QSet>
+#include <QMap>
 
 #include <functional>
 
@@ -81,8 +81,18 @@ public:
 	// ---- Stopping the scripts (docs/LIVE-VIEW.md) ----
 	// The script the game is stopped in, or null while it plays.
 	const StoppedScript *stopped() const { return stopped_.frames.isEmpty() ? nullptr : &stopped_; }
-	// Where to stop: class and offset. Kept for the games started later.
-	void setBreaks(const QSet<QPair<int, int>> &breaks);
+	// Where to stop or write values down, by a number of the editor's own: the lines that make each, without that number
+	// ("point at 82 10", "when local -2 2 == 3"). Kept for the games started later.
+	using Points = QMap<int, QList<QByteArray>>;
+	void setPoints(const Points &points);
+	// Another value, in the stopped script or the game: refused says why when it cannot be.
+	void setValue(int bp, const DebugPlace &place, const QByteArray &value);
+	// The instructions run before the stop, the last one last: it is the one about to run.
+	struct Ran
+	{
+		int classId, offset, pid, bp;
+	};
+	const QVector<Ran> &ran() const { return ran_; }
 	void pauseScripts() { send("pause"); }
 	void resumeScripts() { send("continue"); }
 	// Goes on until the stopped script is out of the code from one offset to another: "into" or in what it calls, "over" not;
@@ -102,6 +112,10 @@ signals:
 	void scriptsChanged();
 	// Stopped in a script, or going on.
 	void stoppedChanged();
+	// A point wrote its values down, as the game tells them.
+	void logged(int point, const LiveLink::Script &where, const QStringList &values);
+	// The call whose variable was watched has ended.
+	void pointEnded(int point);
 	// The game would not do as it was told: why.
 	void refused(const QString &why);
 	// The Avatar was put where goTo said.
@@ -128,7 +142,9 @@ private:
 	QVector<MapItem> people_;
 	QVector<Script> scripts_;
 	StoppedScript stopped_;
-	QSet<QPair<int, int>> breaks_;
+	Points points_;
+	QVector<Ran> ran_;
+	void sendPoint(int id);
 	QVector<QPair<int, QString>> speech_;
 	QByteArray npcFrames_;
 	bool matchStale_ = true;

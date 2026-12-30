@@ -16,7 +16,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM PID`, the offset being where in the class's code it goes on, PID the game's number for the script. ITEM is what the script says it is for, or what it was started on |
 | `K` | the same for what is said on the screen: for each, `ITEM TEXT` and a 0 byte, the page in sight only |
 | `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
-| `D` | a script stopped, or `running` when it goes on: "Stopping scripts", below |
+| `D`, `R`, `L`, `E` | a script stopped, or `running` when it goes on; what ran before; values written down; a watch that ended: "Stopping scripts", below |
 | `B` | nothing; every second, also in menus |
 | `G` | the answer to `gumps`, below |
 
@@ -76,21 +76,37 @@ goes on telling the game's, and the text is not marked. The tests are `usecodePl
 
 | Line | What it does |
 | --- | --- |
-| `break CLASS OFFSET` | stop before the instruction there, whenever a script comes to it; 256 at most |
-| `unbreak CLASS OFFSET` | no longer |
+| `point ID at CLASS OFFSET` | stop before the instruction there, whenever a script comes to it. ID is the editor's own number; 256 points at most |
+| `point ID item SLOT` | where any script for that item begins |
+| `point ID event N` | where any script that answers that event begins |
+| `point ID call N` | before any call of that intrinsic |
+| `point ID watch BP PLACE` | when the value there is another than at the instruction before. A variable (BP is its call's) only while its script is stopped, and until its call ends; else BP is 0 |
+| `when ID PLACE OP VALUE` | only if that is so; OP is `==`, `!=`, `<`, `<=`, `>` or `>=` |
+| `count ID N` | only the Nth time |
+| `log ID PLACE`, `quiet ID` | do not stop: send an `L` frame with these values, 8 at most |
+| `arm ID` | from now on; the last of a point's lines |
+| `unpoint ID` | no longer |
+| `set BP PLACE VALUE` | another value, while stopped. Answered by a new `D` frame, `stopped set` |
 | `pause` | stop at the next instruction any script runs |
 | `continue` | go on |
 | `step into FROM TO`, `step over FROM TO`, `step out 0 0` | go on until the script is out of FROM to TO (the code of its line) or back at FROM; with `into`, or in what it calls or starts; with `out`, only when it is back in what called it |
 
-They are answered only when refused: `refused`, the line's first word, and why. While recording or replaying they always are, so a
+PLACE is `local OFFSET SIZE` (from the call's frame; 1, 2 or 4 bytes), `string OFFSET 0`, `flag BIT WIDTH`, or `item SLOT FIELD` (slot 0: the
+item the script is for; fields: x, y, z, shape, frame, status, quality, npc, map). VALUE is a number, or for a string the rest of the line.
+
+They are answered only when refused: `refused`, the line's beginning, a colon and why. While recording or replaying they always are, so a
 recording never has a stop in it. A stop is told by a `D` frame:
 
 ```
-stopped break|step|pause PID ITEM
+stopped break|watch|step|pause|set PID ITEM
+point ID                    of a break or a watch
+old VALUE, new VALUE        of a watch, a line each
+by CLASS OFFSET PID         the instruction that changed it, or `by engine`: no script did
 stack BASE SP
 at CLASS OFFSET BP          a line for each call, the innermost first; an outer one's offset is just after its call
+item X Y Z SHAPE FRAME STATUS QUALITY NPC MAP
 (an empty line)
-the script's stack, 200 bytes; the game's heap of strings and lists, 20,000 bytes
+the script's stack, 200 bytes; the game's heap of strings and lists, 20,000 bytes; the global flags, 1,024 bytes
 ```
 
 BP is the call's frame in the stack: its locals are below, its arguments from BP + 6. BASE is the stack's place as the game's
@@ -104,9 +120,24 @@ change the game are refused, `quit` works, and if the editor goes away the game 
 instruction comes after it, since that makes the frame. A script that never lets go would keep the main loop from reading commands, so the
 interpreter reads them too, every 300,000 instructions: `pause` stops an endless loop.
 
+Before `D` comes an `R` frame, what ran last: up to 2,048 instructions, the one about to run last, each four 16-bit numbers: class, offset, script
+and BP. `L` is `ID PID ITEM CLASS OFFSET` and then each value after a zero byte. `E` is `ended ID`: the call whose variable was watched is over.
+
+A watch compares before each instruction, so a change by the engine is told at the next line of usecode, whichever script runs it. Loading a saved game
+changes flags and items too, and a watch tells it. `set` writes a variable, a flag, or an item's frame, quality, npc or map number by the game's own
+functions; it refuses a text while the line being run holds it, and lists are not changed. A change by `set` does not set off a watch.
+
 Keys and clicks given to the game's window while it is stopped reach the game when it goes on.
 
-`python3 tools/livedebug.py --data GAME` checks all of this in the game; `usecodeStopped` the editor's side, with a stand-in.
+Three checks:
+
+- `python3 tools/livedebug.py --data GAME` tries all of this in the game, partly with a class made for it, whose values are known
+  (`editor/tests/data/debuglook.txt`).
+- `U8_GAMEDATA=GAME python3 tools/debugreplay.py` replays every recorded session with the scripts stopped, told of and let go at every 97th instruction
+  (`--every N`), and compares the game's state with DOS's at each checkpoint: a stop changes nothing. It is the one way to stop in a replay: the port
+  does it to itself, with `U8PORT_TEST_STOPS=N` and `EXHUME_TEST_CHEATS=1`.
+- The editor's tests `usecodeStopped`, `usecodePoints` and `debugWords`, with a stand-in for the game, and `usecodeTrace`: the made class stepped through
+  in the game and in the editor's own usecode machine, every variable compared at every instruction.
 
 ## Playing from outside, for tests
 
