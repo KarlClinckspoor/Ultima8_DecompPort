@@ -50,7 +50,7 @@ struct MapItem
 	uint16_t x = 0, y = 0;
 	uint8_t z = 0;
 	uint16_t shape = 0;
-	uint8_t frame = 0;
+	uint16_t frame = 0;		// a byte in the files; a running character's goes on (NPCDATA has the rest)
 	uint16_t flags = 0;
 	uint16_t quality = 0;
 	uint8_t npcNum = 0;
@@ -255,6 +255,12 @@ public:
 	const UcNotes &ucNotes() const { return ucNotes_; }
 	void setUcNotes(const UcNotes &notes) { ucNotes_ = notes; }
 	const MapData &map(int n) const;
+	// ---- The running game (LiveLink) ----
+	// Puts what the game has in memory in place of the map it has loaded: an item's index there is its slot,
+	// and the slots with nothing are deleted items. The world is then only for looking at (readOnlyReason),
+	// and has no transitions: the other maps are as they were loaded.
+	void showRunning(const ItemCacheFile &memory, const QByteArray &flags);
+	bool running() const { return running_; }
 	// Maps with any items, and those startMap began.
 	QVector<int> mapNumbers() const;
 	// Maps nothing is on, and that nothing leads to: free for a new one.
@@ -448,6 +454,7 @@ private:
 	QSet<int> fixedDirty_;
 	QSet<int> nonFixedDirty_;
 	bool cacheDirty_ = false;
+	bool running_ = false;
 	QSet<int> npcsDirty_;		// characters (their taken) that changed, or whose things did
 	bool npcDataDirty_ = false;
 	QByteArray flags_ = QByteArray(FlagFileSize, '\0');

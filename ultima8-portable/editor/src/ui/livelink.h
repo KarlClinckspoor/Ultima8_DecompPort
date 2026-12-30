@@ -5,9 +5,13 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QObject>
 
+#include <functional>
+
 #include "data/itemcache.h"
+#include "data/livematch.h"
 #include "data/world.h"
 
 class QTcpServer;
@@ -44,11 +48,24 @@ public:
 
 	// The items and flags in the game's memory, sent while wanted.
 	void wantState(bool on);
+	// The characters on the game's map, as they are now: where, and which picture. More often than items().
+	const QVector<MapItem> &people() const { return people_; }
 	const ItemCacheFile &items() const { return items_; }
 	const QByteArray &flags() const { return flags_; }
-	// The items the game has on this map that the editor's map does not, as they are there: those
-	// moved, made or changed since. NPCs always.
-	QVector<MapItem> changed(const World &world, int map) const;
+	// Which of its items those of the edited map are, and what is not as that has it. Follows the items
+	// for as long as it is asked at each stateChanged; empty when the game is on another map.
+	const LiveMatch &match(const World &world, int map);
+	// The items are of another world from now on.
+	void forgetMatch() { match_.clear(); }
+
+	// ---- Changing the running game's items (docs/LIVE-VIEW.md): done is told the slot, or why not ----
+	using Done = std::function<void(int slot, const QString &why)>;
+	void moveItem(int slot, int shape, int x, int y, int z, Done done);
+	void putInto(int slot, int shape, int holder, int holderShape, Done done);
+	// A new one with the fields of item, on the map; or in holder, when it is one (shape and slot).
+	void makeItem(const MapItem &item, int holder, int holderShape, Done done);
+	void removeItem(int slot, int shape, Done done);
+	int waiting() const { return int(changes_.size()); }
 
 	// Puts the Avatar there, as soon as the player has control.
 	void goTo(int map, int x, int y, int z);
@@ -59,6 +76,7 @@ signals:
 	void started();
 	void moved();
 	void stateChanged();
+	void peopleMoved();
 	// The Avatar was put where goTo said.
 	void arrived();
 	void ended();
@@ -68,6 +86,8 @@ private:
 	void read(QTcpSocket *s);
 	void frame(char kind, const QByteArray &data);
 	void send(const QByteArray &line);
+	void change(const QString &what, Done done);
+	void refuseAll();
 	void ask();
 
 	QTcpServer *server_;
@@ -77,5 +97,11 @@ private:
 	bool going_ = false, wantState_ = true;
 	QElapsedTimer asked_, heard_;
 	ItemCacheFile items_;
+	LiveMatch match_;
+	QVector<MapItem> people_;
+	QByteArray npcFrames_;
+	bool matchStale_ = true;
+	QHash<int, Done> changes_;		// changes not answered yet, by number
+	int lastChange_ = 0;
 	QByteArray flags_;
 };

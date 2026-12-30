@@ -4,6 +4,7 @@
 // placed.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QMap>
@@ -23,6 +24,7 @@ struct LiveOverlay
 	int x = 0, y = 0, z = 0;		// the Avatar
 	int cx = 0, cy = 0, cz = 0;		// the camera
 	QVector<MapItem> items;
+	QVector<MapItem> gone;			// the map's that are not where it has them
 };
 
 class MapView : public QWidget
@@ -37,6 +39,9 @@ public:
 	void openMap(const World &world, int map);
 	// The map's items changed: draw it again, keeping the view where it is.
 	void refresh();
+	// The same for the running game's map, which changes several times a second: the small picture of the whole
+	// map is made again only now and then.
+	void refreshRunning();
 	void clear();
 	int mapNumber() const { return render_.mapNumber(); }
 	const MapRender &render() const { return render_; }
@@ -179,6 +184,8 @@ private:
 	void pickPaint(QPointF widget);
 	void drawPaint(QPainter &p) const;
 	void remakeOverview();
+	void rebuild(bool overview);
+	QElapsedTimer overviewAge_;
 	void findFilled();
 	// The move a drag of the mouse by delta (widget pixels) stands for, in world units.
 	void dragMove(QPointF delta, bool vertical, bool fine, int &dx, int &dy, int &dz) const;

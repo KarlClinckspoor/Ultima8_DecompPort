@@ -21,6 +21,10 @@ public:
 	bool parse(const QByteArray &file);
 	// The same as the running game has it in memory: record 0 and then record 1 (port/livestate.cpp).
 	bool setMemory(const QByteArray &memory);
+	// The whole frames of the running game's characters, 16 bits for each slot below Npcs (0xffff: as in the
+	// memory, which has the low byte).
+	void setNpcFrames(const QByteArray &frames) { npcFrames_ = frames; }
+	const QByteArray &npcFrames() const { return npcFrames_; }
 	static int memorySize();
 	bool valid() const { return valid_; }
 	QByteArray bytes() const { return file_; }
@@ -87,6 +91,7 @@ private:
 	void pushEthereal(int r);
 	int popEthereal();
 
+	QByteArray npcFrames_;
 	QByteArray file_;
 	int slots_ = 0;		// record 0's offset in the file
 	int lists_ = 0;		// record 1's

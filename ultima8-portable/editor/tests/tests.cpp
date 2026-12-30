@@ -9,6 +9,10 @@
 #include <QMouseEvent>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QGroupBox>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QUndoStack>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDockWidget>
@@ -53,6 +57,7 @@
 #include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/itemlist.h"
+#include "ui/liveedits.h"
 #include "ui/livelink.h"
 #include "ui/spriteeditor.h"
 #include "ui/shapetype.h"
@@ -226,6 +231,7 @@ private slots:
 	void voiceMods();
 	void films();
 	void liveLink();
+	void liveItems();
 	void liveGame();
 
 private:
@@ -6191,6 +6197,190 @@ void Tests::liveLink()
 
 // The real port, when U8_PORT names it, on a recorded walk (U8_REPLAY, a session that starts from a new game):
 // the map goes along to where it ends, and the port refuses to change what it replays.
+// The running game's items beside the edited map's, and changed from here: a stand-in for the game has the saved game's
+// own item slots.
+void Tests::liveItems()
+{
+	MainWindow window;
+	window.resize(1400, 900);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World *w = window.world();
+	const int map = w->openMap();
+	QVERIFY(map > 0 && window.openMap(map));
+	SaveFile save;
+	QVERIFY(save.load(w->saveSource(), &error));
+	Flex flex;
+	const QByteArray cache = save.file("ITEMCACH.DAT");
+	QVERIFY(flex.setData(cache, "ITEMCACH.DAT", nullptr));
+	ItemCacheFile game;
+	QVERIFY(game.setMemory((flex.record(0).left(ItemCacheFile::Slots * 16) + flex.record(1)).left(ItemCacheFile::memorySize())));
+
+	LiveLink *live = window.live();
+	live->wantState(true);
+	QVERIFY(live->listen());
+	QTcpSocket socket;
+	socket.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(socket.waitForConnected());
+	auto frame = [&](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		socket.write(f + kind + data);
+	};
+	QByteArray heard;
+	auto hears = [&](const QByteArray &line) {
+		heard.clear();
+		return QTest::qWaitFor([&] { heard += socket.readAll(); return heard.contains(line) && heard.endsWith('\n'); }, 3000);
+	};
+	QByteArray people(14, 0);
+	const uint16_t avatar[7] = {1, 14303, 4823, 8, 1, 261, 1};
+	for (int k = 0; k < 7; k++)
+		qToLittleEndian(avatar[k], people.data() + k * 2);
+	auto state = [&] {
+		frame('N', people);
+		frame('W', QByteArray::number(map) + " 14303 4823 8 14295 4815 28 155 1 0");
+		frame('S', game.bytes() + QByteArray(1024, 0));
+	};
+	frame('T', live->token().toUtf8());
+	frame('H', "version 1\ngame u8\nmode play\ndata /d\nhome /h\n");
+	QVERIFY(hears("state 1\n"));
+	state();
+	QTRY_VERIFY(live->items().valid());
+	QCOMPARE(int(live->items().slot(1).frame), 261);
+	QCOMPARE(live->people().size(), 1);
+
+	// Every item of the saved game is found, and nothing is thought gone.
+	const LiveMatch &match = live->match(*w, map);
+	for (int i : match.missing())
+		QVERIFY2(w->map(map).items[i].source == MapItem::Fixed, qPrintable(w->describe(w->map(map).items[i])));
+	QVERIFY2(match.missing().size() < 5, qPrintable(QString::number(match.missing().size())));
+
+	// Karl's barrel: something is taken out of it in the game, and the editor shows it gone.
+	int barrel = -1;
+	for (size_t i = 0; i < w->map(map).items.size(); i++)
+		if (const MapItem &it = w->map(map).items[i]; it.onMap() && it.source == MapItem::NonFixed && it.contents.size() >= 2)
+			barrel = int(i);
+	QVERIFY(barrel >= 0);
+	const int slot = match.slot(barrel);
+	QVERIFY(slot > 0);
+	window.showDetails(map, barrel);
+	auto *box = window.findChild<QGroupBox *>("inGame");
+	QVERIFY(box && box->isVisible());
+	auto *list = box->findChild<QTreeWidget *>();
+	auto *says = box->findChild<QLabel *>();
+	const int held = int(game.contents(slot, w->shapes()).size());
+	QCOMPARE(list->topLevelItemCount(), held);
+	QCOMPARE(says->text(), QStringLiteral("Where it is here."));
+	const int taken = game.contents(slot, w->shapes()).front();
+	int takenItem = -1;
+	for (int c : w->map(map).items[barrel].contents)
+		if (match.slot(c) == taken)
+			takenItem = c;
+	QVERIFY(takenItem >= 0);
+	game.detach(taken);
+	game.attachTo(taken, 1);
+	state();
+	QTRY_COMPARE_WITH_TIMEOUT(list->topLevelItemCount(), held - 1, 1000);
+	QVERIFY(!w->dirty());
+	window.showDetails(map, takenItem);
+	QCOMPARE(says->text(), QStringLiteral("The Avatar has it."));
+	window.showDetails(map, barrel);
+
+	// The switch: the map is the game itself.
+	QToolButton *edited = nullptr, *running = nullptr;
+	for (QToolButton *b : window.findChildren<QToolButton *>())
+		if (b->text() == "Edited Save")
+			edited = b;
+		else if (b->text() == "Running Game")
+			running = b;
+	QVERIFY(edited && running && edited->isVisible() && edited->isChecked());
+	window.mapView()->select(barrel);
+	running->click();
+	QVERIFY(window.showsRunning() && running->isChecked());
+	QCOMPARE(window.mapView()->selected(), slot);
+	QCOMPARE(window.itemPanel()->item(), slot);
+	QVERIFY(!box->isVisible());
+	QCOMPARE(int(window.shown()->map(map).items[slot].contents.size()), held - 1);
+	// The item list has the running game's too, and choosing there stays with it.
+	emit window.findChild<ItemList *>()->itemChosen(slot);
+	QVERIFY(window.showsRunning());
+	QCOMPARE(window.itemPanel()->item(), slot);
+
+	// A move the game refuses is not on the stack; one it does is, and can be taken back.
+	QUndoStack *undo = window.liveEdits()->undo();
+	const MapItem there = game.slot(slot);
+	auto number = [&] { return heard.mid(heard.lastIndexOf("item ") + 5).split(' ').first(); };
+	auto line = [](const char *verb, std::initializer_list<int> values) {
+		QByteArray out = QByteArray(" ") + verb;
+		for (int v : values)
+			out += ' ' + QByteArray::number(v);
+		return out + '\n';
+	};
+	emit window.mapView()->moveRequested(32, 0, 0);
+	QVERIFY2(hears(line("move", {slot, there.shape, there.x + 32, there.y, there.z})), heard.constData());
+	frame('A', "item " + number() + " refused the game is paused");
+	QTest::qWait(50);
+	QCOMPARE(undo->count(), 0);
+	emit window.mapView()->moveRequested(32, 0, 0);
+	QVERIFY(hears(line("move", {slot, there.shape, there.x + 32, there.y, there.z})));
+	frame('A', "item " + number() + " done " + QByteArray::number(slot));
+	QTRY_COMPARE(undo->count(), 1);
+	QAction *undoAction = nullptr;
+	for (QAction *a : window.findChildren<QAction *>())
+		if (a->shortcut() == QKeySequence(QKeySequence::Undo))
+			undoAction = a;
+	QVERIFY(undoAction && undoAction->isEnabled());
+	undoAction->trigger();
+	QVERIFY(hears(line("move", {slot, there.shape, there.x, there.y, there.z})));
+	frame('A', "item " + number() + " done " + QByteArray::number(slot));
+	QCOMPARE(undo->index(), 0);
+
+	// Taken away with what is in it, and made again whole, in other slots.
+	QTest::keyClick(window.mapView(), Qt::Key_Delete);
+	QVERIFY(hears(line("remove", {slot, there.shape})));
+	frame('A', "item " + number() + " done " + QByteArray::number(slot));
+	QTRY_COMPARE(undo->index(), 1);
+	undoAction->trigger();
+	const MapItem barrelNow = window.shown()->map(map).items[slot];
+	QVERIFY2(hears(" make " + QByteArray::number(there.shape) + ' '), heard.constData());
+	QVERIFY(heard.endsWith(line("", {there.x, there.y, there.z}).mid(1)));
+	frame('A', "item " + number() + " done 9000");
+	for (size_t c = barrelNow.contents.size(); c-- > 0;)
+	{
+		const MapItem &in = window.shown()->map(map).items[barrelNow.contents[c]];
+		QVERIFY2(hears(" makein " + QByteArray::number(in.shape) + ' ' + QByteArray::number(in.frame) + ' '), heard.constData());
+		QVERIFY(heard.endsWith(line("", {9000, there.shape}).mid(1)));
+		frame('A', "item " + number() + " done " + QByteArray::number(9001 + int(c)));
+	}
+	QVERIFY(!w->dirty());
+	QCOMPARE(window.editor()->undo()->count(), 0);
+
+	// Back to the edited save, where the undo is that one's again; and by itself when the game ends.
+	edited->click();
+	QVERIFY(!window.showsRunning() && !undoAction->isEnabled());
+	QCOMPARE(window.mapView()->selected(), barrel);
+	QTest::qWait(1600);
+	running->click();
+	QVERIFY(!window.showsRunning() && edited->isChecked());		// silent as in a menu
+	state();
+	QTRY_VERIFY(live->playing());
+	running->click();
+	QVERIFY(window.showsRunning());
+	live->wantState(false);
+	QVERIFY(!window.showsRunning());
+	live->wantState(true);
+	state();
+	QTRY_VERIFY(live->items().valid() && live->playing());
+	running->click();
+	QVERIFY(window.showsRunning());
+	socket.disconnectFromHost();
+	QTRY_VERIFY(!window.showsRunning());
+	QVERIFY(!edited->isVisible());
+	QCOMPARE(window.shown(), w);
+	QVERIFY(!w->dirty());
+}
+
 void Tests::liveGame()
 {
 	const QString port = qEnvironmentVariable("U8_PORT"), replay = qEnvironmentVariable("U8_REPLAY");

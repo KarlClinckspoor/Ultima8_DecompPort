@@ -72,8 +72,14 @@ def check(port, data, session, tmp):
         bad.append(f'{len(state)} states of {sorted({len(s) for s in state})} bytes, not {STATE}')
     elif where:
         x, y = (struct.unpack_from('<H', state[-1], a * 9216 * 2 + 2)[0] for a in (0, 1))
-        if not any(w[1:3] == [x, y] for w in where):
-            bad.append(f'the Avatar is at {x}, {y} in the last state and never in the places')
+        # The characters are sent with each state, of the same moment; the places have a time of their own.
+        kinds = [f[0] for f in editor.frames]
+        people = editor.frames[len(kinds) - 1 - kinds[::-1].index('S') - 1]
+        first = struct.unpack_from('<7H', people[-1]) if people[0] == 'N' and len(people[-1]) >= 14 else None
+        if any(len(p) % 14 for p in editor.of('N')) or not first or first[:3] != (1, x, y):
+            bad.append(f'the Avatar is at {x}, {y} in the last state, and among the characters it is {first}')
+        if not any(max(abs(w[1] - x), abs(w[2] - y)) <= 256 for w in where):
+            bad.append(f'the Avatar is at {x}, {y} in the last state and never near that in the places')
     answers = b' | '.join(editor.of('A')).decode()
     if 'refused goto a session being' not in answers or 'refused nonsense' not in answers:
         bad.append(f'the answers are {answers}')

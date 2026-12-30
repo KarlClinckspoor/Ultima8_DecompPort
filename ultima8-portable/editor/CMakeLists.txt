@@ -48,6 +48,8 @@ add_library(u8edit_core STATIC
 	src/data/itemcache.h
 	src/data/itemnames.cpp
 	src/data/itemnames.h
+	src/data/livematch.cpp
+	src/data/livematch.h
 	src/data/modfile.cpp
 	src/data/modfile.h
 	src/data/recovery.cpp
@@ -110,6 +112,8 @@ add_library(u8edit_core STATIC
 	src/ui/importdialog.h
 	src/ui/itempanel.cpp
 	src/ui/itempanel.h
+	src/ui/liveedits.cpp
+	src/ui/liveedits.h
 	src/ui/livelink.cpp
 	src/ui/livelink.h
 	src/ui/mainwindow.cpp

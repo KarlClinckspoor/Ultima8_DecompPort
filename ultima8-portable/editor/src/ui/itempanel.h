@@ -30,6 +30,9 @@ public:
 	void showItem(const World *world, int map, int item);
 	// The item changed: show it again, keeping what is being typed in.
 	void refresh();
+	// Where the item is in the running game and what it holds there, over the edited save's own; nothing with
+	// an empty where. Things in game are those of holder, a slot.
+	void setInGame(const QString &where, const ItemCacheFile *game = nullptr, int holder = 0);
 	int map() const { return map_; }
 	int item() const { return item_; }
 	// How many items the map has selected with this one; moves and the buttons apply to all.
@@ -47,6 +50,8 @@ signals:
 	void duplicateItem(int map, int item);
 	// Put the shape picked in Shapes in this item.
 	void putInside(int map, int item);
+	// The running game's item takes one out of what holds it, to lie on the ground.
+	void takeOut(int map, int item);
 	// Take away something this item holds.
 	void removeInside(int map, int item);
 	void showShape(int shape, int frame);
@@ -115,6 +120,10 @@ private:
 	QVBoxLayout *editLayout_;
 	QLabel *readOnly_;
 	QLabel *selectionNote_;
+	QWidget *inGame_;			// the running game's: where, and what is in it
+	QLabel *inGameWhere_;
+	QTreeWidget *inGameHolds_;
+	QByteArray inGameNow_;		// what is shown there
 	QLineEdit *shapeName_ = nullptr;
 	QComboBox *nudgeStep_ = nullptr;
 	QTreeWidget *inside_ = nullptr;	// what the item holds

@@ -97,6 +97,9 @@ MapItem ItemCacheFile::slot(int r) const
 	it.z = b8(ArrZ, r);
 	it.shape = w16(ArrShape, r);
 	it.frame = b8(ArrFrame, r);
+	if (r < Npcs && npcFrames_.size() >= Npcs * 2)
+		if (const uint16_t whole = read16(npcFrames_.constData() + r * 2); whole != 0xffff)
+			it.frame = whole;
 	it.flags = w16(ArrStatus, r);
 	it.quality = w16(ArrQuality, r);
 	it.npcNum = b8(ArrNpcNum, r);

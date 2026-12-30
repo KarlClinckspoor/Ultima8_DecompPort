@@ -53,6 +53,16 @@ void MapView::openMap(const World &world, int map)
 
 void MapView::refresh()
 {
+	rebuild(true);
+}
+
+void MapView::refreshRunning()
+{
+	rebuild(!overviewAge_.isValid() || overviewAge_.elapsed() > (zoom_ < OverviewZoom ? 1000 : 5000));
+}
+
+void MapView::rebuild(bool overview)
+{
 	if (!render_.world())
 		return;
 	render_.build(*render_.world(), render_.mapNumber());
@@ -67,7 +77,8 @@ void MapView::refresh()
 	if (hovered_ >= 0 && gone(hovered_))
 		hovered_ = -1;
 	findFilled();
-	remakeOverview();
+	if (overview)
+		remakeOverview();
 	update();
 	if (selection_.size() != before)
 		emit selectionChanged();
@@ -96,6 +107,7 @@ void MapView::remakeOverview()
 	// About 4096 pixels across at most.
 	overviewScale_ = std::min<qreal>(0.25, 4096.0 / std::max(1, std::max(b.width(), b.height())));
 	overview_ = render_.renderOverview(options_, overviewScale_);
+	overviewAge_.start();
 	emit overviewChanged();
 }
 
@@ -299,6 +311,19 @@ void MapView::drawLive(QPainter &p) const
 {
 	const QColor live(90, 255, 120);
 	p.setBrush(Qt::NoBrush);
+	// What is gone from its place: crossed out where the map has it.
+	for (const MapRender::Entry &e : MapRender::arrange(render_.world()->shapes(), live_.gone))
+	{
+		if (e.editor && !options_.editorItems)
+			continue;
+		p.setPen(QPen(QColor(255, 80, 80), 1 / zoom_, Qt::DashLine));
+		MapRender::paintBox(p, e);
+		p.setPen(QPen(QColor(255, 80, 80), 2 / zoom_));
+		const QPointF c = QRectF(e.rect).center();
+		const qreal r = 5 / zoom_;
+		p.drawLine(c - QPointF(r, r), c + QPointF(r, r));
+		p.drawLine(c - QPointF(r, -r), c + QPointF(r, -r));
+	}
 	for (const MapRender::Entry &e : MapRender::arrange(render_.world()->shapes(), live_.items))
 	{
 		MapRender::paintEntry(p, e, e.editor || e.invisible ? 0.3 : 0.95);

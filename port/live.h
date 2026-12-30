@@ -13,17 +13,32 @@ int live_start(int port, const char *data, const char *home, const char *mode);
 /* live.c's, for the game's side */
 int live_on(void);
 int live_started(void);         /* there was an editor: what it said last may still wait, "quit" above all */
-int live_due(int what);         /* is it time for the next LIVE_WHERE or LIVE_STATE? */
-enum { LIVE_WHERE, LIVE_STATE };
+int live_due(int what);         /* is it time for the next one of these? */
+enum { LIVE_WHERE, LIVE_STATE, LIVE_PEOPLE };
 enum { LIVE_FIELDS = 10 };      /* map, x, y, z, the camera's x, y, z, seconds played, 1 if the player has control,
                                    1 if the Avatar is dead */
 void live_where(const int v[LIVE_FIELDS]);
 /* n is 8 bytes so that the struct is the same in the packed C++ and in C */
 typedef struct LivePart { const void *data; unsigned long long n; } LivePart;
 void live_state(const LivePart *parts, int count);
+/* of each character: slot, x, y, z, shape, frame (all of it: the item arrays have its low byte), status */
+enum { LIVE_PERSON = 7 };
+void live_people(const unsigned short *v, int count);
 
 /* the game's, for live.c, on the game's thread: 0 or why not */
 const char *live_goto(int map, int x, int y, int z);
+
+/* An item of the running game changed by the editor. SHAPE is what the editor takes SLOT to be: a slot may have
+   been given to another item since. */
+enum { LIVE_MOVE, LIVE_INTO, LIVE_MAKE, LIVE_MAKEIN, LIVE_REMOVE };
+typedef struct LiveItem {
+    int what, slot, shape;
+    int frame, status, quality, npc, map;       /* of a new one */
+    int x, y, z;
+    int holder, holder_shape;
+} LiveItem;
+/* 0, and the item's slot in it->slot, or why not */
+const char *live_item(LiveItem *it);
 
 void live_commands(void);
 void port_quit(void);           /* main's: the program ends */

@@ -68,12 +68,21 @@ game made from what was saved. The port is <code>u8port</code>, the one built fr
 asks where it is once, unless it is beside the editor or in the folder above. What the port says goes to <code>port.log</code> in the
 test game's folder, and is shown when it does not start.</p>
 <p>While the game runs, the map goes along with the Avatar (Play &gt; Follow the Avatar), with the screen the
-player sees in green, and in green boxes the characters and the items that are not where the map has them. The
+player sees in green, and in green boxes the characters and the items that are not where the map has them. What is
+no longer in its place is crossed out in red. For the item in the Item window, <b>In the Running Game</b> says where
+it is now and lists what it holds there: take something out of a barrel in the game, and it goes from that list at once. The
 Flags tab gets a column with the game's own values. Open another map and the view stays there, until Follow the
 Avatar is turned on again (Ctrl+Shift+A), Play from Here puts the Avatar somewhere, or the game is started again. None of this changes what is edited. Play &gt; Play from Here
 (Shift+F5, or a right-click on the map) puts the Avatar there as soon as the player has control, starting the game
 if need be. F5 with a game running starts it again, where the Avatar is if wanted. Play &gt; Open the Running
 Game's Last Save opens what was last saved in it, to edit and start from.</p>
+<p>Above the map, a switch says what the map is while a game runs. <b>Edited Save</b> is the saved game being edited:
+changes go to its files, and reach the game when it is started again. <b>Running Game</b> is the game being played, with
+every item as it is there now. Drag, place, copy and delete things on that map, and add, remove or take out what a container
+holds, and it happens in the game at once. Undo and Redo then act on the running game, and on the edited save after
+switching back. Nothing done there is in the edited save; to keep it, save in the game. Characters, and an item's fields, are
+changed only in the edited save. The game says no at times, as in a menu or where a thing does not fit: the bottom of
+the window tells why. What is done to land and buildings lasts until the Avatar leaves the map. The switch needs Play &gt; Show What Changed in the Game to be on.</p>
 
 <a name="window"></a>
 <h2>2. The window</h2>

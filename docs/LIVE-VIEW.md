@@ -12,15 +12,44 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `H` | lines: `version 1`, `game u8`, `mode play`, `record` or `replay`, `data FOLDER`, `home FOLDER` |
 | `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
-| `A` | an answer: `done goto`, or `refused` and why |
+| `N` | with each `S` and between them, 15 times a second at most, when the state is asked for: the characters of the map in play, 7 words each: slot, x, y, z, shape, frame, status. The frame is the whole one: the item arrays have only its low byte |
+| `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
 | `B` | nothing; every second, also in menus |
 | `G` | the answer to `gumps`, below |
 
 To the port, lines: `state 1` or `state 0`; `goto MAP X Y Z` (the cheat menu's teleport); `quit`. `goto` and
 `quit` are refused while recording or replaying. `quit` works in a menu too, and when the editor hangs up right after it.
 
+## Changing items
+
+Lines that begin with `item ID`, a number of the editor's own that comes back in the answer:
+
+| Line | What it does |
+| --- | --- |
+| `item ID move SLOT SHAPE X Y Z` | puts an item there, out of what held it if something did |
+| `item ID into SLOT SHAPE HOLDER HOLDER_SHAPE` | puts it in a container, or in a character's backpack |
+| `item ID make SHAPE FRAME STATUS QUALITY NPC MAP X Y Z` | a new one; of STATUS only owned (4), invisible (16) and flipped (32) are taken |
+| `item ID makein SHAPE FRAME STATUS QUALITY NPC MAP HOLDER HOLDER_SHAPE` | the same, in a container |
+| `item ID remove SLOT SHAPE` | takes it away with all it holds |
+
+SHAPE is what the editor takes the slot to have: another there now means that the slot was given to something else, and
+the line is refused. Refused too: while recording or replaying, in a menu, while the game is loading or in a loop of its
+own, when the Avatar is dragging something, for characters, and where the thing does not fit. The game's own
+functions do the work (`Item::grab`, `move`, `legal_move`, `create`, `destroy`), between two passes of its main
+loop, so its lists, open windows and saves stay sound. Taking away something the story needs does not stop
+saving, as it would in the game. Land and buildings (fixed shapes) are read from the game's files again at each change
+of map, so a change to them lasts until then.
+
+`python3 tools/liveitems.py --data GAME` tries each line in a new game, with a save and a load.
+
+In the editor, `LiveMatch` (`editor/src/data/livematch.cpp`) says which running item is which of the edited map's, and
+what is gone; `World::showRunning` makes a map of the running game's memory; `LiveEdits` (`editor/src/ui/liveedits.cpp`)
+changes it, with an undo of its own. The tests are `liveItems`.
+
+## The two sides
+
 The port's side is `port/live.c` and `port/livestate.cpp`, called once a pass of the main loop from
-`port/spanker.cpp`. It only reads, so a replay is the same with an editor watching:
+`port/spanker.cpp`. Unasked it only reads, so a replay is the same with an editor watching:
 `python3 tools/livecheck.py --data GAME` checks that, and `goto` in a new game. The editor's side is
 `LiveLink` (`editor/src/ui/livelink.cpp`), tested by `liveLink` and, with `U8_PORT` and `U8_REPLAY` set, `liveGame`.
 

@@ -13,7 +13,7 @@
 extern int16_t rp_request;              /* Exhume's replay.c: 1 when recording, 2 when replaying */
 
 static int state_wanted, started;
-static uint64_t last[2];
+static uint64_t last[3];
 
 int live_start(int port, const char *data, const char *home, const char *mode)
 {
@@ -35,7 +35,7 @@ int live_started(void) { return started; }
 int live_due(int what)
 {
     uint64_t now = plat_counter();
-    if (what == LIVE_STATE && !state_wanted) return 0;
+    if (what != LIVE_WHERE && !state_wanted) return 0;
     if (last[what] && now - last[what] < plat_counter_hz() / (what == LIVE_STATE ? 4 : 15)) return 0;
     last[what] = now;
     return 1;
@@ -60,6 +60,17 @@ void live_state(const LivePart *parts, int count)
     link_send_parts('S', to, i);
 }
 
+void live_people(const unsigned short *v, int count)
+{
+    unsigned char out[256 * LIVE_PERSON * 2];
+    int i, n = count * LIVE_PERSON;
+    for (i = 0; i < n; i++) {
+        out[i * 2] = (unsigned char)v[i];
+        out[i * 2 + 1] = (unsigned char)(v[i] >> 8);
+    }
+    link_send('N', out, (size_t)n * 2);
+}
+
 static void answer(const char *fmt, ...)
 {
     char line[300];
@@ -71,6 +82,41 @@ static void answer(const char *fmt, ...)
 }
 
 void live_text(char kind, const char *text, int n) { link_send(kind, text, (size_t)n); }
+
+/* "item ID VERB ...": 1 if the line is one, answered with its ID. */
+static int item_command(const char *c)
+{
+    LiveItem it;
+    const char *why;
+    char verb[8];
+    int id, at = 0, ok = 0;
+    memset(&it, 0, sizeof it);
+    if (sscanf(c, "item %d %7s %n", &id, verb, &at) != 2 || !at) return 0;
+    c += at;
+    if (!strcmp(verb, "move")) {
+        it.what = LIVE_MOVE;
+        ok = sscanf(c, "%d %d %d %d %d", &it.slot, &it.shape, &it.x, &it.y, &it.z) == 5;
+    } else if (!strcmp(verb, "into")) {
+        it.what = LIVE_INTO;
+        ok = sscanf(c, "%d %d %d %d", &it.slot, &it.shape, &it.holder, &it.holder_shape) == 4;
+    } else if (!strcmp(verb, "make")) {
+        it.what = LIVE_MAKE;
+        ok = sscanf(c, "%d %d %d %d %d %d %d %d %d", &it.shape, &it.frame, &it.status, &it.quality, &it.npc, &it.map,
+                    &it.x, &it.y, &it.z) == 9;
+    } else if (!strcmp(verb, "makein")) {
+        it.what = LIVE_MAKEIN;
+        ok = sscanf(c, "%d %d %d %d %d %d %d %d", &it.shape, &it.frame, &it.status, &it.quality, &it.npc, &it.map,
+                    &it.holder, &it.holder_shape) == 8;
+    } else if (!strcmp(verb, "remove")) {
+        it.what = LIVE_REMOVE;
+        ok = sscanf(c, "%d %d", &it.slot, &it.shape) == 2;
+    }
+    why = !ok ? "the line is not well formed" : rp_request ? "a session being recorded or replayed is not changed"
+        : drive_nested ? "the game is busy" : live_item(&it);
+    if (why) answer("item %d refused %s", id, why);
+    else answer("item %d done %d", id, it.slot);
+    return 1;
+}
 
 void live_commands(void)
 {
@@ -85,6 +131,7 @@ void live_commands(void)
             const char *why = rp_request ? "a session being recorded or replayed is not changed" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
             if (why) answer("refused goto %s", why);
             else answer("done goto");
+        } else if (item_command(c)) {
         } else if (!strcmp(c, "quit") && !rp_request) {
             port_quit();
         } else if (drive_command(c, why, sizeof why)) {

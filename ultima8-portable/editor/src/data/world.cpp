@@ -1016,8 +1016,54 @@ QString World::cannotBe(int m, const MapItem &item) const
 	return QString();
 }
 
+void World::showRunning(const ItemCacheFile &memory, const QByteArray &flags)
+{
+	const int m = memory.mapIn();
+	if (!memory.valid() || m < 0 || m >= int(maps_.size()))
+		return;
+	running_ = true;
+	if (flags.size() == FlagFileSize && flags != flags_)
+	{
+		flags_ = flags;
+		names_.reset();
+		fullNames_.reset();
+	}
+	MapData &map = maps_[m];
+	MapItem none;
+	none.deleted = true;
+	map.items.assign(ItemCacheFile::Slots, none);
+	std::function<void(int, int, bool)> add = [&](int slot, int parent, bool npc) {
+		if (!map.items[slot].deleted)
+			return;		// in two lists: the game is in the middle of something
+		MapItem it = memory.slot(slot);
+		const TypeInfo &t = shapes_.type(it.shape);
+		it.source = npc ? MapItem::Npc : (it.flags & FlagFastOnly) && (it.flags & FlagDisposable) ? MapItem::Glob
+			: t.fixed ? MapItem::Fixed : MapItem::NonFixed;
+		it.record = it.slot = slot;
+		it.parent = parent;
+		map.items[slot] = it;
+		for (int c : memory.contents(slot, shapes_))
+			if (map.items[c].deleted)
+			{
+				map.items[slot].contents.push_back(c);
+				add(c, slot, npc);
+			}
+	};
+	for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
+		for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
+			for (int r : memory.chain(rx, ry))
+				if (memory.slot(r).shape < 2048)
+					add(r, -1, r < MaxNpcs);
+	map.recount();
+	transitions_.clear();
+	transitionsStale_ = false;
+}
+
 QString World::readOnlyReason(int m, int item) const
 {
+	if (running_)
+		return QStringLiteral("This is the running game: things in it can be moved, copied, put in others and taken away. "
+			"To change their fields, or what new games have, choose Edited Save above the map.");
 	const MapData &d = map(m);
 	if (item < 0 || item >= int(d.items.size()))
 		return QStringLiteral("No item.");

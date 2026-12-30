@@ -81,6 +81,23 @@ ItemPanel::ItemPanel(QWidget *parent) : QWidget(parent)
 	selectionNote_->setStyleSheet("color: #e8c860;");
 	selectionNote_->hide();
 
+	auto *inGame = new QGroupBox(tr("In the Running Game"));
+	inGame->setObjectName("inGame");
+	inGame->setStyleSheet("#inGame { border: 1px solid #5aff78; margin-top: 8px; padding-top: 6px; } "
+		"#inGame::title { subcontrol-origin: margin; left: 8px; color: #5aff78; }");
+	inGame_ = inGame;
+	inGameWhere_ = new QLabel;
+	inGameWhere_->setWordWrap(true);
+	inGameHolds_ = new QTreeWidget;
+	inGameHolds_->setHeaderHidden(true);
+	inGameHolds_->setMinimumHeight(70);
+	inGameHolds_->setMaximumHeight(170);
+	inGameHolds_->setToolTip(tr("What it holds in the running game now. To change that, choose Running Game above the map"));
+	auto *inGameBox = new QVBoxLayout(inGame);
+	inGameBox->addWidget(inGameWhere_);
+	inGameBox->addWidget(inGameHolds_);
+	inGame->hide();
+
 	center_ = new QPushButton(tr("Show on map"));
 	connect(center_, &QPushButton::clicked, this, [this] { emit goToItem(map_, item_); });
 	follow_ = new QPushButton;
@@ -117,9 +134,58 @@ ItemPanel::ItemPanel(QWidget *parent) : QWidget(parent)
 	auto *v = new QVBoxLayout(this);
 	v->addLayout(head);
 	v->addWidget(selectionNote_);
+	v->addWidget(inGame_);
 	v->addWidget(tabs_, 1);
 	v->addLayout(buttons);
 	showItem(nullptr, -1, -1);
+}
+
+void ItemPanel::setInGame(const QString &where, const ItemCacheFile *game, int holder)
+{
+	const bool holds = world_ && game && holder > 0 && world_->shapes().type(game->slot(holder).shape).family == FamilyContainer;
+	QByteArray now = where.toUtf8();
+	std::function<void(int, int)> list = [&](int slot, int depth) {
+		for (int c : game->contents(slot, world_->shapes()))
+		{
+			const MapItem it = game->slot(c);
+			now += QByteArray::number(depth) + ' ' + QByteArray::number(c) + ' ' + QByteArray::number(it.shape) + ' ' +
+				QByteArray::number(it.frame) + ' ' + QByteArray::number(it.quality) + '\n';
+			if (depth < 20)
+				list(c, depth + 1);
+		}
+	};
+	if (holds)
+		list(holder, 0);
+	if (now == inGameNow_)
+		return;
+	inGameNow_ = now;
+	inGame_->setVisible(!where.isEmpty());
+	inGameWhere_->setText(where);
+	inGameHolds_->setVisible(holds);
+	inGameHolds_->clear();
+	if (!holds)
+		return;
+	std::function<void(QTreeWidgetItem *, int, int)> add = [&](QTreeWidgetItem *parent, int slot, int depth) {
+		for (int c : game->contents(slot, world_->shapes()))
+		{
+			const MapItem it = game->slot(c);
+			const int family = world_->shapes().type(it.shape).family;
+			QString name = Names::itemName(*world_, map_, it);
+			if ((family == FamilyQuantity || family == FamilyReagent) && it.quality > 1)
+				name += QStringLiteral(" \u00d7 %1").arg(it.quality);
+			auto *row = new QTreeWidgetItem({name});
+			if (const Frame *f = world_->shapes().frame(it.shape, it.frame))
+				row->setIcon(0, QIcon(QPixmap::fromImage(f->image)));
+			row->setToolTip(0, tr("shape %1, frame %2; slot %3").arg(it.shape).arg(it.frame).arg(c));
+			parent ? parent->addChild(row) : inGameHolds_->addTopLevelItem(row);
+			if (depth < 20)
+				add(row, c, depth + 1);
+		}
+	};
+	add(nullptr, holder, 0);
+	if (!inGameHolds_->topLevelItemCount())
+		inGameHolds_->addTopLevelItem(new QTreeWidgetItem({tr("(nothing)")}));
+	inGameHolds_->expandAll();
 }
 
 QTreeWidgetItem *ItemPanel::section(const QString &title)
@@ -315,12 +381,13 @@ void ItemPanel::refresh()
 	fillDetails();
 	const bool editable = world_->readOnlyReason(map_, item_).isEmpty();
 	const bool character = it.source == MapItem::Npc && it.parent < 0;
-	duplicate_->setEnabled(editable && !character);
-	delete_->setEnabled(editable && !character);
+	const bool handled = editable || world_->running();
+	duplicate_->setEnabled(handled && !character);
+	delete_->setEnabled(handled && !character);
 	// The editor is made again only when what it shows changes: the item, its kind, or whether
 	// it can be changed; otherwise its values are updated, so typing is not lost.
-	const QString key = QStringLiteral("%1/%2/%3/%4/%5").arg(map_).arg(item_)
-		.arg(shapes.type(it.shape).family).arg(editable).arg(it.frame == 0);
+	const QString key = QStringLiteral("%1/%2/%3/%4/%5/%6").arg(map_).arg(item_)
+		.arg(shapes.type(it.shape).family).arg(editable).arg(it.frame == 0).arg(world_->running());
 	if (key != editorKey_)
 	{
 		editorKey_ = key;
@@ -659,7 +726,7 @@ bool ItemPanel::eventFilter(QObject *o, QEvent *e)
 // A character's statistics (NPCDATA.DAT).
 void ItemPanel::buildStats(const MapItem &it)
 {
-	if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && it.record < 256 && world_->hasNpcData())
+	if (it.source == MapItem::Npc && it.parent < 0 && it.record > 0 && it.record < 256 && world_->hasNpcData() && !world_->running())
 	{
 		auto *box = new QGroupBox(tr("NPC %1").arg(it.record));
 		auto *form = new QFormLayout(box);
@@ -732,6 +799,7 @@ void ItemPanel::buildEditor()
 	const TypeInfo &t = world_->shapes().type(it.shape);
 	const QString why = world_->readOnlyReason(map_, item_);
 	const bool editable = why.isEmpty();
+	const bool handled = editable || world_->running();		// moved about, and things put in it
 	if (!editable)
 	{
 		readOnly_->setText(why);
@@ -1010,15 +1078,29 @@ void ItemPanel::buildEditor()
 		v->addWidget(inside_);
 		v->addWidget(load_);
 		v->addLayout(bar);
-		add->setEnabled(editable);
+		add->setEnabled(handled);
+		QPushButton *out = nullptr;
+		if (world_->running())
+		{
+			out = new QPushButton(tr("Take Out"));
+			out->setToolTip(tr("Puts it on the ground beside what holds it"));
+			bar->addWidget(out);
+		}
 		auto chosen = [this] {
 			QTreeWidgetItem *row = inside_ ? inside_->currentItem() : nullptr;
 			return row ? row->data(0, Qt::UserRole).toInt() : -1;
 		};
 		auto enable = [=] {
 			open->setEnabled(chosen() >= 0);
-			remove->setEnabled(editable && chosen() >= 0);
+			remove->setEnabled(handled && chosen() >= 0);
+			if (out)
+				out->setEnabled(chosen() >= 0);
 		};
+		if (out)
+			connect(out, &QPushButton::clicked, this, [this, chosen] {
+				if (chosen() >= 0)
+					emit takeOut(map_, chosen());
+			});
 		enable();
 		connect(inside_, &QTreeWidget::currentItemChanged, this, enable);
 		auto show = [this, chosen] {
@@ -1083,8 +1165,8 @@ void ItemPanel::buildEditor()
 			for (int sign : {-1, 1})
 			{
 				auto *b = new QPushButton(sign < 0 ? QStringLiteral("\u2212") : QStringLiteral("+"));
-				b->setAutoRepeat(true);
-				b->setEnabled(editable);
+				b->setAutoRepeat(!world_->running());
+				b->setEnabled(handled);
 				b->setToolTip(sign < 0 ? tr("Move it back along %1").arg(QString::fromLatin1(axes[a]))
 					: tr("Move it on along %1").arg(QString::fromLatin1(axes[a])));
 				connect(b, &QPushButton::clicked, this, [this, a, sign] {

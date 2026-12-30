@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 
 #include <memory>
@@ -26,6 +27,8 @@ class QSlider;
 class QSpinBox;
 class QTabWidget;
 class QTimer;
+class QToolButton;
+class QUndoGroup;
 class QTreeWidget;
 class ChangesView;
 class CheckView;
@@ -38,6 +41,7 @@ class GlobPicker;
 class ItemPanel;
 class MapView;
 class ManualView;
+class LiveEdits;
 class LiveLink;
 class Minimap;
 class ScenesView;
@@ -82,6 +86,13 @@ public:
 	ShapeBrowser *shapeBrowser() const { return shapes_; }
 	Editor *editor() const { return editor_; }
 	LiveLink *live() const { return live_; }
+	LiveEdits *liveEdits() const { return liveEdits_; }
+	// The switch above the map while a game runs: the map is the running game itself, and what is done on it is
+	// done there; or it is the edited saved game. False when the game cannot be shown.
+	bool showRunning(bool on);
+	bool showsRunning() const { return running_; }
+	// What the map shows: the edited world or the running game's.
+	const World *shown() const { return running_ ? runningWorld_.get() : world_.get(); }
 	// The last save of this home folder but the one a new game starts from; empty for none.
 	static QString lastSave(const QString &home);
 	Workspaces *tabs() const { return tabs_; }
@@ -201,6 +212,15 @@ private:
 	void openLastSave();
 	void liveMoved();
 	void showLive();
+	void buildLiveBar();
+	void updateRunning();
+	// goToItem for an item of what the map shows, the running game's too.
+	void goToShown(int map, int item);
+	// Where the item in the Item window is in the running game, told there.
+	void showInGame();
+	void chooseUndo();
+	// Says that this is for the edited save, while the map is the running game.
+	bool onlyEdited();
 	// The map's selection when it holds item on map, else just item.
 	QVector<int> selectionWith(int map, int item) const;
 	// The items on this map that go with the selected one: the doors a key opens, a door's keys,
@@ -282,6 +302,17 @@ private:
 	QLabel *zoomLabel_;
 	LiveLink *live_;
 	QLabel *liveLabel_;
+	LiveEdits *liveEdits_;
+	QUndoGroup *undoGroup_;
+	QFrame *liveBar_ = nullptr;
+	QToolButton *liveEdited_ = nullptr, *liveRunning_ = nullptr;
+	QLabel *liveSays_ = nullptr;
+	bool running_ = false;
+	std::unique_ptr<World> runningWorld_;	// the running game's items, with the files it runs from
+	QByteArray runningFrames_;
+	QByteArray runningNow_;		// the memory it was last made from
+	QElapsedTimer listedAt_;
+	QVector<int> toSelect_;		// new items, to be selected when the state has them
 	QAction *follow_ = nullptr, *showState_ = nullptr;
 	QPoint followed_;			// where the Avatar was when the view last went there
 	int followedMap_ = -1;		// and on which map; -1 to go there whatever map is open

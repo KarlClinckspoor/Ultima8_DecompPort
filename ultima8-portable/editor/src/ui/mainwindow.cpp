@@ -29,6 +29,8 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
+#include <QToolButton>
+#include <QUndoGroup>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QDialogButtonBox>
@@ -64,6 +66,7 @@
 #include "ui/graphview.h"
 #include "ui/importdialog.h"
 #include "ui/itempanel.h"
+#include "ui/liveedits.h"
 #include "ui/livelink.h"
 #include "ui/manualview.h"
 #include "ui/mapview.h"
@@ -216,6 +219,15 @@ MainWindow::MainWindow()
 		updateTitle();
 	});
 	tabs_->add(tr("Statistics"), tr("Statistics"), gameData_);
+	live_ = new LiveLink(this);
+	liveEdits_ = new LiveEdits(live_, this);
+	undoGroup_ = new QUndoGroup(this);
+	undoGroup_->addStack(editor_->undo());
+	undoGroup_->addStack(liveEdits_->undo());
+	undoGroup_->setActiveStack(editor_->undo());
+	connect(liveEdits_, &LiveEdits::said, this, [this](const QString &text) { statusBar()->showMessage(text, 8000); });
+	// The slots are on the map at the next state.
+	connect(liveEdits_, &LiveEdits::made, this, [this](const QVector<int> &items) { toSelect_ = items; });
 	buildNotice();
 
 	panel_ = new ItemPanel;
@@ -226,16 +238,20 @@ MainWindow::MainWindow()
 	liveLabel_ = new QLabel;
 	statusBar()->addPermanentWidget(liveLabel_);
 	statusBar()->addPermanentWidget(zoomLabel_);
-	live_ = new LiveLink(this);
-
 	buildDocks();
 	buildMenus();
 
-	connect(live_, &LiveLink::started, this, &MainWindow::showLive);
+	connect(live_, &LiveLink::started, this, [this] {
+		runningWorld_.reset();
+		live_->forgetMatch();
+		showLive();
+	});
 	connect(live_, &LiveLink::moved, this, &MainWindow::liveMoved);
 	connect(live_, &LiveLink::stateChanged, this, [this] {
 		flags_->setLive(live_->flags());
+		updateRunning();
 		liveMoved();
+		showInGame();
 	});
 	connect(live_, &LiveLink::arrived, this, [this] {
 		if (followPaused_)
@@ -244,7 +260,13 @@ MainWindow::MainWindow()
 	});
 	connect(live_, &LiveLink::ended, this, [this] {
 		flags_->setLive(QByteArray());
+		if (running_)
+			statusBar()->showMessage(tr("The game ended. The map is the edited save again."), 8000);
+		showRunning(false);
+		liveEdits_->setWorld(nullptr, -1);
+		runningWorld_.reset();
 		view_->setLive(LiveOverlay());
+		showInGame();
 		showLive();
 	});
 	// A game that goes into a menu says nothing: the label finds out by itself.
@@ -267,6 +289,8 @@ MainWindow::MainWindow()
 		zoomLabel_->setText(tr("Zoom %1%").arg(qRound(view_->zoom() * 100)));
 	});
 	connect(view_, &MapView::moveRequested, this, [this](int dx, int dy, int dz) {
+		if (running_)
+			return liveEdits_->move(view_->selection(), dx, dy, dz);
 		editor_->moveItems(view_->mapNumber(), view_->selection(), dx, dy, dz);
 	});
 	connect(view_, &MapView::placeRequested, this, [this](const QVector<MapItem> &items) {
@@ -282,6 +306,8 @@ MainWindow::MainWindow()
 		}
 		const QString what = items.size() == 1 ? tr("Place %1").arg(world_->describe(items.first()))
 			: tr("Place a block of %n %1", nullptr, int(items.size())).arg(world_->describe(items.first()));
+		if (running_)
+			return liveEdits_->place(items, what);
 		const QVector<int> added = editor_->addItems(view_->mapNumber(), items, what);
 		if (added.size() == 1)
 		{
@@ -327,17 +353,27 @@ MainWindow::MainWindow()
 	connect(shapes_, &ShapeBrowser::blockChanged, globEditor_->canvas(), &GlobCanvas::setPlaceBlock);
 	connect(view_, &MapView::actionRequested, this, &MainWindow::editAction);
 	connect(shapes_, &ShapeBrowser::placeRequested, this, &MainWindow::placeShape);
-	connect(panel_, &ItemPanel::goToItem, this, [this](int map, int item) { goToItem(map, item, true); });
+	connect(panel_, &ItemPanel::goToItem, this, [this](int map, int item) {
+		goToShown(map, item);
+	});
+	connect(panel_, &ItemPanel::takeOut, this, [this](int, int item) {
+		if (running_)
+			liveEdits_->takeOut(item);
+	});
 	connect(panel_, &ItemPanel::editItem, this, [this](int map, int item, const MapItem &f, const QString &what) {
 		editor_->editItem(map, item, f, what);
 	});
 	connect(panel_, &ItemPanel::editNpc, editor_, &Editor::editNpc);
 	connect(panel_, &ItemPanel::deleteItem, this, [this](int map, int item) {
+		if (running_)
+			return liveEdits_->remove(selectionWith(map, item));
 		if (editor_->deleteItems(map, selectionWith(map, item)))
 			panel_->showItem(world_.get(), map, -1);
 	});
 	connect(panel_, &ItemPanel::duplicateItem, this, [this](int map, int item) {
 		const int s = std::max(32, view_->snap());
+		if (running_)
+			return liveEdits_->copy(selectionWith(map, item), s, 0);
 		const QVector<int> added = editor_->duplicateItems(map, selectionWith(map, item), s, 0);
 		if (added.size() == 1)
 			goToItem(map, added.first(), true);
@@ -347,20 +383,28 @@ MainWindow::MainWindow()
 	connect(panel_, &ItemPanel::putInside, this, [this](int map, int item) {
 		if (shapes_->shape() < 0)
 			statusBar()->showMessage(tr("Pick a shape in Shapes first."), 5000);
+		else if (running_)
+			liveEdits_->putNew(item, shapes_->shape(), shapes_->frame());
 		else if (editor_->putInside(map, item, shapes_->shape(), shapes_->frame()) >= 0)
 			panel_->showItem(world_.get(), map, item);	// the holder, not what was put in it
 	});
 	connect(panel_, &ItemPanel::removeInside, this, [this](int map, int item) {
 		const int holder = panel_->item();
+		if (running_)
+			return liveEdits_->remove({item});
 		if (editor_->deleteItem(map, item))
 			panel_->showItem(world_.get(), map, holder);
 	});
 	connect(panel_, &ItemPanel::pickGlob, this, [this](int map, int item) {
+		if (onlyEdited())
+			return;
 		if (map != view_->mapNumber() || view_->selected() != item)
 			goToItem(map, item, true);
 		showGlobs();
 	});
 	connect(panel_, &ItemPanel::editGlob, this, [this](int map, int item) {
+		if (onlyEdited())
+			return;
 		const auto &items = world_->map(map).items;
 		const bool part = items[item].source == MapItem::Glob;
 		if (map != view_->mapNumber() || view_->selected() != item)
@@ -416,6 +460,7 @@ MainWindow::MainWindow()
 		const int egg = world_ ? world_->globEggShape() : -1;
 		if (on && view_->mapNumber() >= 0 && egg >= 0)
 		{
+			showRunning(false);
 			tabs_->setCurrentWidget(view_);
 			showPanel(globsDock_);
 			// On another map, begin at the height its globs have here: too low or high, they leave gaps.
@@ -468,6 +513,8 @@ MainWindow::MainWindow()
 		globEditor_->setEgg(view_->mapNumber(), selectedGlobEgg());
 	});
 	connect(panel_, &ItemPanel::nudge, this, [this](int dx, int dy, int dz) {
+		if (running_ && panel_->item() >= 0)
+			return liveEdits_->move(selectionWith(panel_->map(), panel_->item()), dx, dy, dz);
 		if (panel_->item() >= 0)
 			editor_->moveItems(panel_->map(), selectionWith(panel_->map(), panel_->item()), dx, dy, dz);
 	});
@@ -517,6 +564,7 @@ MainWindow::MainWindow()
 		}
 	});
 	connect(tabs_, &Workspaces::currentChanged, this, &MainWindow::showPanels);
+	connect(tabs_, &Workspaces::currentChanged, this, &MainWindow::chooseUndo);
 	connect(globPicker_, &GlobPicker::paintChanged, this, [this] {
 		// Beside the globs' page a glob picked in the list is the one open there.
 		if (tabs_->currentWidget() == globPage_ && globPicker_->globs().size() == 1 && globPicker_->globs().first() != globEditor_->glob())
@@ -610,6 +658,8 @@ MainWindow::~MainWindow()
 {
 	// With changes not saved, the undo stack tells of being clean as it goes, after the world has.
 	editor_->undo()->disconnect(this);
+	live_->disconnect(this);
+	liveEdits_->setWorld(nullptr, -1);
 	recovery_.clear();	// closed, not ended by a crash: what was not saved was not wanted
 	recovery_.close();
 	editor_->disconnect(this);
@@ -641,6 +691,8 @@ void MainWindow::editShapeProperties(int shape, int frame)
 
 void MainWindow::makeGlobs(bool ask)
 {
+	if (onlyEdited())
+		return;
 	const int map = view_->mapNumber();
 	if (!world_ || map < 0 || view_->selection().isEmpty())
 	{
@@ -694,7 +746,7 @@ void MainWindow::makeGlobs(bool ask)
 int MainWindow::selectedGlobEgg() const
 {
 	const int map = view_->mapNumber(), item = view_->selected();
-	if (!world_ || map < 0 || item < 0)
+	if (!world_ || running_ || map < 0 || item < 0)
 		return -1;
 	const auto &items = world_->map(map).items;
 	const int egg = items[item].source == MapItem::Glob ? items[item].parent : item;
@@ -740,6 +792,8 @@ void MainWindow::showGlobs()
 
 void MainWindow::breakApartGlob(bool ask)
 {
+	if (onlyEdited())
+		return;
 	const int map = view_->mapNumber();
 	if (!world_ || map < 0 || view_->selected() < 0)
 	{
@@ -1099,7 +1153,7 @@ void MainWindow::buildDocks()
 	itemsDock_->setWidget(itemList_);
 	connect(itemList_, &ItemList::itemChosen, this, [this](int item) {
 		if (item >= 0)
-			goToItem(view_->mapNumber(), item, true);
+			goToShown(view_->mapNumber(), item);
 	});
 
 	// Searching every map is a window of its own.
@@ -1343,9 +1397,9 @@ void MainWindow::buildMenus()
 	entry(file, tr("&Quit"), this, [this] { close(); }, QKeySequence::Quit);
 
 	QMenu *edit = menuBar()->addMenu(tr("&Edit"));
-	QAction *undo = editor_->undo()->createUndoAction(this, tr("&Undo"));
+	QAction *undo = undoGroup_->createUndoAction(this, tr("&Undo"));
 	undo->setShortcut(QKeySequence::Undo);
-	QAction *redo = editor_->undo()->createRedoAction(this, tr("&Redo"));
+	QAction *redo = undoGroup_->createRedoAction(this, tr("&Redo"));
 	redo->setShortcut(QKeySequence::Redo);
 	// On the toolbar only the word: what is undone can be long, and pushed the last buttons out of the
 	// window. The tooltip has it whole.
@@ -1771,6 +1825,9 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 			recovery_.open(dataDir, w->saveSource(), &inUse, true);
 	}
 	saidRunning_ = false;
+	showRunning(false);
+	runningWorld_.reset();
+	live_->forgetMatch();
 	// They show the world that goes.
 	qDeleteAll(findChildren<SpriteEditor *>());
 	const int previous = view_->mapNumber();
@@ -1852,6 +1909,8 @@ void MainWindow::buildNotice()
 	column->setContentsMargins(0, 0, 0, 0);
 	column->setSpacing(0);
 	column->addWidget(notice_);
+	buildLiveBar();
+	column->addWidget(liveBar_);
 	column->addWidget(tabs_, 1);
 	setCentralWidget(middle);
 }
@@ -2026,6 +2085,7 @@ void MainWindow::updateMapRow(int map)
 void MainWindow::mapChanged(int map, int item)
 {
 	globPicker_->changed();
+	showRunning(false);
 	if (map != view_->mapNumber())
 		openMap(map);
 	view_->refresh();
@@ -2045,6 +2105,7 @@ void MainWindow::mapChanged(int map, int item)
 	scenes_->itemsChanged();
 	itemList_->itemsChanged();
 	updateRelated();
+	showInGame();
 	updateMapRow(map);
 	if (tabs_->currentWidget() == graph_)
 		graph_->setWorld(world_.get());
@@ -2064,8 +2125,10 @@ void MainWindow::copyItems(bool cut)
 		statusBar()->showMessage(tr("Select the items to copy first."), 5000);
 		return;
 	}
+	if (cut && onlyEdited())
+		return;
 	QString left;
-	const Clip clip = Clip::of(*world_, map, items, &left);
+	const Clip clip = Clip::of(*shown(), map, items, &left);
 	if (!left.isEmpty())
 		left = tr(" Not copied: %1.").arg(left);
 	if (clip.empty())
@@ -2095,7 +2158,7 @@ void MainWindow::copyItems(bool cut)
 
 void MainWindow::pasteItems(bool same)
 {
-	if (!world_ || view_->mapNumber() < 0)
+	if (!world_ || view_->mapNumber() < 0 || onlyEdited())
 		return;
 	const QMimeData *data = QApplication::clipboard()->mimeData();
 	if (!data || !pasting_.fromJson(data->data(QString::fromLatin1(clipType))))
@@ -2132,6 +2195,16 @@ void MainWindow::editAction(int action)
 	const QVector<int> items = view_->selection();
 	if (!world_ || item < 0 || items.isEmpty())
 		return;
+	if (running_)
+	{
+		if (action == MapView::Delete)
+			liveEdits_->remove(items);
+		else if (action == MapView::Duplicate)
+			liveEdits_->copy(items, std::max(32, view_->snap()), 0);
+		else
+			onlyEdited();
+		return;
+	}
 	const MapItem &f = world_->map(map).items[item];
 	switch (action)
 	{
@@ -2186,7 +2259,7 @@ void MainWindow::updateRelated()
 	const int sel = view_->selected();
 	if (world_ && map >= 0 && sel >= 0)
 	{
-		const MapData &m = world_->map(map);
+		const MapData &m = shown()->map(map);
 		const MapItem &it = m.items[sel];
 		QVector<int> keys;	// key numbers whose doors to show
 		if (DoorInfo::isKey(it.shape) && it.quality)
@@ -2360,6 +2433,7 @@ bool MainWindow::openMap(int map)
 {
 	if (!world_ || !world_->mapNumbers().contains(map))
 		return false;
+	showRunning(false);
 	if (view_->mapNumber() != map || !view_->render().world())
 	{
 		QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -2380,6 +2454,18 @@ bool MainWindow::openMap(int map)
 }
 
 // Shows the item on its map; a contained item shows the item it is (at last) inside of.
+void MainWindow::goToShown(int map, int item)
+{
+	if (!running_)
+		return goToItem(map, item, true);
+	if (map != view_->mapNumber() || item < 0 || item >= int(shown()->map(map).items.size()))
+		return;
+	const int root = shown()->map(map).root(item);
+	if (root >= 0 && shown()->map(map).items[root].onMap())
+		view_->showItem(root, true);
+	showDetails(map, item);
+}
+
 void MainWindow::goToItem(int map, int item, bool details)
 {
 	if (!world_ || !openMap(map))
@@ -2397,7 +2483,8 @@ void MainWindow::goToItem(int map, int item, bool details)
 
 void MainWindow::showDetails(int map, int item)
 {
-	panel_->showItem(world_.get(), map, item);
+	panel_->showItem(shown(), map, item);
+	showInGame();
 	details_->show();
 	toFront(details_);
 }
@@ -2573,8 +2660,18 @@ void MainWindow::liveMoved()
 	if (!world_ || !live_->playing())
 		return;
 	const QPoint at(w.x, w.y);
+	if (running_)
+	{
+		if (follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton && view_->mapNumber() == w.map
+			&& at != followed_)
+		{
+			followed_ = at;
+			followedMap_ = w.map;
+			view_->centerOn(MapRender::toScreen(w.x, w.y, w.z));
+		}
+	}
 	// The user opened another map than the one the view went to with the Avatar: let them look at it.
-	if (follow_->isChecked() && followedMap_ >= 0 && view_->mapNumber() != followedMap_ && view_->mapNumber() != w.map)
+	else if (follow_->isChecked() && followedMap_ >= 0 && view_->mapNumber() != followedMap_ && view_->mapNumber() != w.map)
 	{
 		follow_->setChecked(false);
 		followPaused_ = true;
@@ -2582,7 +2679,7 @@ void MainWindow::liveMoved()
 		statusBar()->showMessage(tr("The map no longer goes along with the Avatar (%1 turns that on again).")
 			.arg(follow_->shortcut().toString(QKeySequence::NativeText)), 8000);
 	}
-	if (follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton
+	if (!running_ && follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton
 		&& (view_->mapNumber() != w.map || at != followed_) && openMap(w.map))
 	{
 		followed_ = at;
@@ -2597,8 +2694,13 @@ void MainWindow::liveMoved()
 	o.cx = w.cx;
 	o.cy = w.cy;
 	o.cz = w.cz;
-	if (view_->mapNumber() == w.map)
-		o.items = live_->changed(*world_, w.map);
+	if (view_->mapNumber() == w.map && !running_)
+	{
+		const LiveMatch &match = live_->match(*world_, w.map);
+		o.items = match.changed();
+		for (int i : match.missing())
+			o.gone << world_->map(w.map).items[i];
+	}
 	view_->setLive(o);
 	showLive();
 }
@@ -2616,6 +2718,270 @@ void MainWindow::showLive()
 	else if (live_->connected())
 		text = tr("Game: in a menu, or loading");
 	liveLabel_->setText(text);
+	liveBar_->setVisible(live_->connected());
+	liveRunning_->setEnabled(running_ || (live_->playing() && w.map > 0));
+}
+
+void MainWindow::buildLiveBar()
+{
+	liveBar_ = new QFrame;
+	liveBar_->setObjectName("liveBar");
+	auto *row = new QHBoxLayout(liveBar_);
+	row->setContentsMargins(8, 3, 8, 3);
+	auto button = [&](const QString &text, const QString &tip) {
+		auto *b = new QToolButton;
+		b->setText(text);
+		b->setToolTip(tip);
+		b->setCheckable(true);
+		b->setAutoExclusive(true);
+		row->addWidget(b);
+		return b;
+	};
+	row->addWidget(new QLabel(tr("The map is:")));
+	liveEdited_ = button(tr("Edited Save"), tr("The saved game being edited. Changes are saved in its files, and the game gets them when it is started again (F5)"));
+	liveRunning_ = button(tr("Running Game"), tr("The game that is being played, as it is now. What is moved, put or deleted changes there at once, and in no file of the editor's"));
+	liveSays_ = new QLabel;
+	liveSays_->setWordWrap(true);
+	row->addWidget(liveSays_, 1);
+	connect(liveEdited_, &QToolButton::clicked, this, [this] { showRunning(false); });
+	connect(liveRunning_, &QToolButton::clicked, this, [this] { showRunning(true); });
+	liveBar_->hide();
+	showRunning(false);
+}
+
+void MainWindow::chooseUndo()
+{
+	undoGroup_->setActiveStack(running_ && tabs_->currentWidget() == view_ ? liveEdits_->undo() : editor_->undo());
+}
+
+bool MainWindow::onlyEdited()
+{
+	if (running_)
+		statusBar()->showMessage(tr("That is not done in the running game. Choose Edited Save above the map to do it in the saved game."), 8000);
+	return running_;
+}
+
+bool MainWindow::showRunning(bool on)
+{
+	const int map = live_->items().mapIn();
+	QString trouble;
+	if (on && !running_)
+	{
+		if (!world_ || !live_->connected())
+			on = false;
+		else if (!showState_->isChecked())
+		{
+			showState_->setChecked(true);
+			trouble = tr("The running game is being asked for what is in it: try again in a moment.");
+		}
+		else if (map <= 0 || !live_->playing())
+			trouble = tr("The game is in a menu or loading: try again when it is played.");
+		else if (!runningWorld_)
+		{
+			QApplication::setOverrideCursor(Qt::WaitCursor);
+			auto w = std::make_unique<World>();
+			if (w->load(world_->dataDir(), world_->saveSource(), &trouble))
+				runningWorld_ = std::move(w);
+			QApplication::restoreOverrideCursor();
+		}
+		on = on && trouble.isEmpty();
+	}
+	const bool switched = on != running_;
+	if (switched)
+	{
+		const QPointF center = view_->center();
+		const qreal zoom = view_->zoom();
+		const int was = view_->mapNumber(), item = view_->selected();
+		int same = -1;
+		if (on)
+		{
+			if (was == map && item >= 0)
+				same = live_->match(*world_, map).slot(item);
+			runningWorld_->showRunning(live_->items(), live_->flags());
+			runningNow_ = live_->items().bytes();
+			runningFrames_ = live_->items().npcFrames();
+			toSelect_.clear();
+		}
+		else if (item >= 0 && was == map)
+		{
+			const LiveMatch &match = live_->match(*world_, map);
+			for (int i = 0; i < int(world_->map(map).items.size()) && same < 0; i++)
+				if (match.slot(i) == item)
+					same = i;
+		}
+		running_ = on;
+		const World *w = shown();
+		const int now = on ? map : was;
+		view_->stopPlacing();
+		panel_->showItem(nullptr, -1, -1);
+		itemList_->setWorld(w);
+		if (w && now >= 0)
+		{
+			view_->openMap(*w, now);
+			if (now == was)
+			{
+				view_->setZoom(zoom);
+				view_->centerOn(center);
+			}
+			else
+				view_->centerOn(MapRender::toScreen(live_->where().x, live_->where().y, live_->where().z));
+			itemList_->setMap(now);
+			if (same > 0 || (same == 0 && !on))
+				if (same < int(w->map(now).items.size()) && w->map(now).items[same].onMap())
+				{
+					view_->select(same);
+					panel_->showItem(w, now, same);
+				}
+		}
+		if (on)
+		{
+			liveEdits_->setWorld(runningWorld_.get(), map);
+			view_->setLive(LiveOverlay());
+			// The view stays until the Avatar moves.
+			followed_ = QPoint(live_->where().x, live_->where().y);
+		}
+		chooseUndo();
+		updateRelated();
+		showInGame();
+		if (live_->playing())
+			liveMoved();
+	}
+	liveEdited_->setChecked(!running_);
+	liveRunning_->setChecked(running_);
+	liveBar_->setStyleSheet((running_ ? QStringLiteral("#liveBar { background: #1c4a28; } #liveBar QLabel { color: #d8f2dc; }")
+		: QStringLiteral("#liveBar { background: #2a3440; } #liveBar QLabel { color: #d4dde6; }"))
+		+ QStringLiteral(" #liveBar QToolButton { padding: 3px 8px; border: 1px solid #708090; border-radius: 3px; color: #a8b4c0; background: transparent; }"
+			" #liveBar QToolButton:checked { color: #101418; background: #e8c860; font-weight: bold; } #liveBar QToolButton:disabled { color: #606a74; }"));
+	liveSays_->setText(running_ ? tr("<b>The running game itself.</b> Moving, placing and deleting happen there at once, and Undo takes them back "
+		"there. Nothing done here is in the edited save.")
+		: tr("<b>The saved game being edited, not the running one.</b> Green: what the game has elsewhere or new. Crossed out in red: what is "
+		"no longer there in it. Changes made here reach the game with F5."));
+	if (!trouble.isEmpty())
+		statusBar()->showMessage(trouble, 8000);
+	return !on || running_;
+}
+
+// A new state of the game's memory, while the map is the running game.
+void MainWindow::updateRunning()
+{
+	const ItemCacheFile &items = live_->items();
+	if (!running_ || view_->busy())
+		return;
+	// No longer asked for (Play > Show the Running Game's Items).
+	if (!items.valid())
+	{
+		showRunning(false);
+		return;
+	}
+	const int map = items.mapIn();
+	if (map <= 0)
+		return;
+	if (map != view_->mapNumber())
+	{
+		runningWorld_->showRunning(items, live_->flags());
+		runningNow_ = items.bytes();
+		runningFrames_ = items.npcFrames();
+		view_->openMap(*runningWorld_, map);
+		view_->setZoom(1);
+		view_->centerOn(MapRender::toScreen(live_->where().x, live_->where().y, live_->where().z));
+		panel_->showItem(nullptr, -1, -1);
+		itemList_->setMap(map);
+		liveEdits_->setWorld(runningWorld_.get(), map);
+		return;
+	}
+	if (items.bytes() != runningNow_ || items.npcFrames() != runningFrames_)
+	{
+		// What the Item window shows, to leave it alone when that is as before.
+		std::function<QByteArray(int)> told = [&](int i) {
+			QByteArray out;
+			const auto &all = runningWorld_->map(map).items;
+			if (i < 0 || i >= int(all.size()) || all[i].deleted)
+				return out;
+			const MapItem &it = all[i];
+			for (int v : {i, int(it.x), int(it.y), int(it.z), int(it.shape), int(it.frame), int(it.flags), int(it.quality), int(it.npcNum)})
+				out += QByteArray::number(v) + ' ';
+			for (int c : it.contents)
+				out += told(c);
+			return out;
+		};
+		const int item = panel_->item(), selected = view_->selected();
+		const QByteArray before = told(item);
+		auto shapeAt = [&](int i) { return i >= 0 ? int(runningWorld_->map(map).items[i].shape) : -1; };
+		const int shape = shapeAt(item), selectedShape = shapeAt(selected);
+		runningWorld_->showRunning(items, live_->flags());
+		runningNow_ = items.bytes();
+		runningFrames_ = items.npcFrames();
+		view_->refreshRunning();
+		// The slot may be another thing's by now.
+		if (selected >= 0 && shapeAt(selected) != selectedShape)
+			view_->select(-1);
+		if (item >= 0 && shapeAt(item) != shape)
+			panel_->showItem(shown(), map, -1);
+		else if (item >= 0 && told(item) != before)
+			panel_->refresh();
+		if (!listedAt_.isValid() || listedAt_.elapsed() > 2000)
+		{
+			listedAt_.start();
+			itemList_->itemsChanged();
+		}
+	}
+	if (!toSelect_.isEmpty())
+	{
+		QVector<int> there;
+		for (int i : std::as_const(toSelect_))
+			if (runningWorld_->map(map).items[i].onMap())
+				there << i;
+		toSelect_.clear();
+		if (!there.isEmpty())
+		{
+			view_->setSelection(there, there.last());
+			panel_->showItem(shown(), map, there.last());
+		}
+	}
+}
+
+void MainWindow::showInGame()
+{
+	const int item = panel_->item(), map = panel_->map();
+	if (!world_ || running_ || item < 0 || !live_->connected() || !live_->items().valid())
+		return panel_->setInGame(QString());
+	const ItemCacheFile &game = live_->items();
+	if (game.mapIn() != map)
+		return panel_->setInGame(tr("The Avatar is on another map: what is here is not known."));
+	const LiveMatch &match = live_->match(*world_, map);
+	const int slot = match.slot(item);
+	QString text;
+	switch (match.state(item))
+	{
+	case LiveMatch::InPlace: text = tr("Where it is here."); break;
+	case LiveMatch::Gone: text = tr("It is gone."); break;
+	case LiveMatch::Unknown:
+		text = world_->map(map).items[item].source == MapItem::Glob ? tr("Not put down now: the Avatar is far from it.")
+			: tr("The running game does not have it. It gets what is changed here when it is started again (F5).");
+		break;
+	case LiveMatch::Moved:
+	case LiveMatch::Held:
+	{
+		MapItem at = game.slot(slot);
+		if (match.state(item) == LiveMatch::Moved)
+			text = tr("At %1, %2, %3.").arg(at.x).arg(at.y).arg(at.z);
+		else
+		{
+			int holder = slot;
+			for (int k = 0; k < 20 && at.contained() && at.x < ItemCacheFile::Slots; k++)
+				at = game.slot(holder = at.x);
+			if (holder < ItemCacheFile::Npcs)
+			{
+				at.source = MapItem::Npc;
+				at.record = holder;
+			}
+			text = holder == 1 ? tr("The Avatar has it.") : tr("In or on %1, at %2, %3, %4.").arg(Names::itemName(*world_, map, at))
+				.arg(at.x).arg(at.y).arg(at.z);
+		}
+		break;
+	}
+	}
+	panel_->setInGame(text, &game, slot);
 }
 
 bool MainWindow::startGame()
@@ -2869,6 +3235,8 @@ QVector<FileView *> MainWindow::fileViews() const { return {texts_, rolls_, anim
 // Another one like the selected character, beside them.
 void MainWindow::copyCharacter()
 {
+	if (onlyEdited())
+		return;
 	const int map = view_->mapNumber(), item = view_->selected();
 	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc || world_->map(map).items[item].parent >= 0
 		|| world_->map(map).items[item].record < World::FirstNpc)
@@ -2948,6 +3316,8 @@ void MainWindow::editAvatar()
 // The selected character's conversation, as a form.
 void MainWindow::editTalk()
 {
+	if (onlyEdited())
+		return;
 	const int map = view_->mapNumber(), item = view_->selected();
 	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc || world_->map(map).items[item].parent >= 0
 		|| world_->map(map).items[item].record < World::FirstNpc)
@@ -2984,6 +3354,8 @@ void MainWindow::editTalk()
 
 void MainWindow::takeCharacterAway()
 {
+	if (onlyEdited())
+		return;
 	const int map = view_->mapNumber(), item = view_->selected();
 	if (!world_ || map < 0 || item < 0 || world_->map(map).items[item].source != MapItem::Npc)
 	{

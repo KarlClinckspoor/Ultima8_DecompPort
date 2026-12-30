@@ -1,9 +1,9 @@
 #include "ui/livelink.h"
 
-#include <QHash>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUuid>
+#include <utility>
 #include <QtEndian>
 
 enum { HeadBytes = 5, MaxFrame = 1 << 22 };
@@ -27,11 +27,15 @@ bool LiveLink::listen()
 		s->disconnect(this);
 		connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
 		s->disconnectFromHost();
+		refuseAll();
 		emit ended();
 	}
 	going_ = false;
 	items_ = ItemCacheFile();
 	flags_.clear();
+	match_.clear();
+	people_.clear();
+	npcFrames_.clear();
 	where_ = Where();
 	home_.clear();
 	mode_.clear();
@@ -52,6 +56,8 @@ void LiveLink::accept()
 			going_ = false;
 			items_ = ItemCacheFile();
 			flags_.clear();
+			match_.clear();
+			refuseAll();
 			emit ended();
 		});
 		read(s);
@@ -116,12 +122,47 @@ void LiveLink::frame(char kind, const QByteArray &data)
 		ask();
 		emit moved();
 	}
+	else if (kind == 'N')
+	{
+		people_.clear();
+		npcFrames_ = QByteArray(ItemCacheFile::Npcs * 2, char(0xff));
+		for (int at = 0; at + 14 <= data.size(); at += 14)
+		{
+			quint16 v[7];
+			for (int k = 0; k < 7; k++)
+				v[k] = qFromLittleEndian<quint16>(data.constData() + at + k * 2);
+			if (v[0] >= ItemCacheFile::Npcs)
+				continue;
+			MapItem it;
+			it.source = MapItem::Npc;
+			it.record = it.slot = v[0];
+			it.x = v[1];
+			it.y = v[2];
+			it.z = uint8_t(v[3]);
+			it.shape = v[4];
+			it.frame = v[5];
+			it.flags = v[6];
+			people_ << it;
+			qToLittleEndian(v[5], npcFrames_.data() + v[0] * 2);
+		}
+		emit peopleMoved();
+	}
 	else if (kind == 'S')
 	{
 		if (!items_.setMemory(data.left(ItemCacheFile::memorySize())))
 			return;
+		items_.setNpcFrames(npcFrames_);
 		flags_ = data.mid(ItemCacheFile::memorySize());
+		matchStale_ = true;
 		emit stateChanged();
+	}
+	else if (kind == 'A' && data.startsWith("item "))
+	{
+		const QString text = QString::fromLatin1(data);
+		const int number = text.section(QLatin1Char(' '), 1, 1).toInt();
+		if (const Done done = changes_.take(number))
+			text.section(QLatin1Char(' '), 2, 2) == QLatin1String("done") ? done(text.section(QLatin1Char(' '), 3, 3).toInt(), QString())
+				: done(0, text.section(QLatin1Char(' '), 3));
 	}
 	else if (kind == 'A' && data == "done goto" && going_)
 	{
@@ -185,31 +226,49 @@ void LiveLink::quitGame()
 		socket_->flush();
 }
 
-QVector<MapItem> LiveLink::changed(const World &world, int map) const
+const LiveMatch &LiveLink::match(const World &world, int map)
 {
-	QVector<MapItem> out;
 	if (!items_.valid() || items_.mapIn() != map || !world.mapNumbers().contains(map))
-		return out;
-	auto key = [](const MapItem &i) { return quint64(i.shape) << 40 | quint64(i.z) << 32 | quint64(i.x) << 16 | i.y; };
-	QHash<quint64, int> here;
-	for (const MapItem &i : world.map(map).items)
-		if (i.onMap())
-			here[key(i)]++;
-	for (int rx = 0; rx < ItemCacheFile::Regions; rx++)
-		for (int ry = 0; ry < ItemCacheFile::Regions; ry++)
-			for (int r : items_.chain(rx, ry))
-			{
-				MapItem i = items_.slot(r);
-				if (r < ItemCacheFile::Npcs)
-					i.source = MapItem::Npc;
-				else if (auto it = here.find(key(i)); it != here.end() && *it > 0)
-				{
-					--*it;
-					continue;
-				}
-				i.record = r;
-				if (i.onMap())
-					out << i;
-			}
-	return out;
+		match_.clear();
+	else if (matchStale_ || match_.map() != map)
+		match_.update(world, map, items_);
+	matchStale_ = false;
+	return match_;
+}
+
+void LiveLink::change(const QString &what, Done done)
+{
+	if (!socket_)
+		return done(0, tr("no game is running"));
+	changes_.insert(++lastChange_, std::move(done));
+	send(QStringLiteral("item %1 %2").arg(lastChange_).arg(what).toLatin1());
+}
+
+void LiveLink::refuseAll()
+{
+	const QHash<int, Done> all = std::exchange(changes_, {});
+	for (const Done &done : all)
+		done(0, tr("the game ended"));
+}
+
+void LiveLink::moveItem(int slot, int shape, int x, int y, int z, Done done)
+{
+	change(QStringLiteral("move %1 %2 %3 %4 %5").arg(slot).arg(shape).arg(x).arg(y).arg(z), std::move(done));
+}
+
+void LiveLink::putInto(int slot, int shape, int holder, int holderShape, Done done)
+{
+	change(QStringLiteral("into %1 %2 %3 %4").arg(slot).arg(shape).arg(holder).arg(holderShape), std::move(done));
+}
+
+void LiveLink::makeItem(const MapItem &i, int holder, int holderShape, Done done)
+{
+	const QString fields = QStringLiteral("%1 %2 %3 %4 %5 %6").arg(i.shape).arg(i.frame).arg(i.flags).arg(i.quality).arg(i.npcNum).arg(i.mapNum);
+	change(holder > 0 ? QStringLiteral("makein %1 %2 %3").arg(fields).arg(holder).arg(holderShape)
+		: QStringLiteral("make %1 %2 %3 %4").arg(fields).arg(i.x).arg(i.y).arg(i.z), std::move(done));
+}
+
+void LiveLink::removeItem(int slot, int shape, Done done)
+{
+	change(QStringLiteral("remove %1 %2").arg(slot).arg(shape), std::move(done));
 }
