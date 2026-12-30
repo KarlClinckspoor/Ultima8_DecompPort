@@ -85,6 +85,9 @@ public:
 	void setBreaks(const QSet<QPair<int, int>> &breaks);
 	void pauseScripts() { send("pause"); }
 	void resumeScripts() { send("continue"); }
+	// Goes on until the stopped script is out of the code from one offset to another: "into" or in what it calls, "over" not;
+	// "out": back in what called it.
+	void stepScript(const char *how, int from, int to);
 
 	// Puts the Avatar there, as soon as the player has control.
 	void goTo(int map, int x, int y, int z);

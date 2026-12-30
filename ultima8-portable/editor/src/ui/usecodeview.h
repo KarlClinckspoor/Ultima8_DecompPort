@@ -114,6 +114,7 @@ private:
 	// After the usecode was changed: each is put at the same line of the new code, or taken away.
 	void moveBreaks();
 	void showStopped();
+	void step(int how);
 	// Goes to a place without asking about typing not applied: false when that is in the way.
 	bool lookAt(int classId, int offset);
 

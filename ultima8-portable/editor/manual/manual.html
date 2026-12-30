@@ -146,6 +146,7 @@ NPCs, Eggs, Egg Ranges, Labels, Invisible, Heights and others), how opaque each 
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
 <tr><td>F9</td><td>in the usecode's source: a breakpoint at the cursor's line, or none</td></tr>
 <tr><td>F8</td><td>stop the running game in a script, or let it go on</td></tr>
+<tr><td>F10, F11, Shift+F11</td><td>while it is stopped: step over, into, out</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
 <tr><td>Ctrl+Shift+O</td><td>the Voices tab</td></tr>
 <tr><td>Ctrl+Shift+I</td><td>the Films tab</td></tr>
@@ -665,6 +666,14 @@ game stops when a script comes to that line, before it runs it. The editor then 
 that any script runs, even in a loop that never ends. What you press or click in the game's window while it is stopped, it
 gets when it goes on. Breakpoints can be set before the game is started. <b>Breakpoints</b> lists them (double-click to show
 one, Delete to take it away), and Play &gt; Clear All Breakpoints drops them all; they are not kept when you close the editor.</p>
+<p>While it is stopped you can run it a line at a time:</p>
+<ul>
+<li><b>Step Over</b> (F10) runs the line, with all it calls, and stops at the next;</li>
+<li><b>Step Into</b> (F11) stops in the first routine the line calls, or in the first script it starts;</li>
+<li><b>Step Out</b> (Shift+F11) runs to the end of the routine and stops in what called it.</li>
+</ul>
+<p>A line that waits (<code>await</code>) lets the game play until the wait is over; then it stops at the next one. A script that a step brings to
+its end does not stop again.</p>
 <p>When you change a class, its breakpoints stay with their lines. If the game is running, it still has the old code, so they show as empty circles and
 do nothing until you start it again. A game that is being recorded or replayed is never stopped.</p>
 <h3>A new class</h3>

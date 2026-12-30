@@ -54,11 +54,27 @@ ScriptsView::ScriptsView(QWidget *parent) : QWidget(parent)
 	variables_->header()->resizeSection(0, 120);
 	variables_->header()->resizeSection(1, 300);
 	auto *bar = new QHBoxLayout;
-	buttons_ = bar;
-	auto *button = new QToolButton;
-	button->setDefaultAction(pause_);
-	button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-	bar->addWidget(button);
+	const struct { QString text, tip; QKeySequence key; } steps[] = {
+		{tr("Step &Into"), tr("Run this line, and stop at the first line of what it calls or starts (F11)"), QKeySequence(Qt::Key_F11)},
+		{tr("Step &Over"), tr("Run this line with all it calls, and stop at the next (F10)"), QKeySequence(Qt::Key_F10)},
+		{tr("Step O&ut"), tr("Run to the end of this routine, and stop in what called it (Shift+F11)"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
+	};
+	QList<QAction *> actions{pause_};
+	for (int k : {Into, Over, Out})
+	{
+		steps_[k] = new QAction(steps[k].text, this);
+		steps_[k]->setToolTip(steps[k].tip);
+		steps_[k]->setShortcut(steps[k].key);
+		connect(steps_[k], &QAction::triggered, this, [this, k] { emit stepAsked(k); });
+		actions << steps_[k];
+	}
+	for (QAction *a : std::as_const(actions))
+	{
+		auto *button = new QToolButton;
+		button->setDefaultAction(a);
+		button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+		bar->addWidget(button);
+	}
 	bar->addWidget(state_, 1);
 	auto *split = new QSplitter;
 	split->addWidget(list_);
@@ -135,9 +151,13 @@ void ScriptsView::showState()
 	pause_->setText(stopped ? tr("&Continue") : tr("&Pause in a Script"));
 	pause_->setToolTip(stopped ? tr("Let the game go on (F8)") : tr("Stop the game at the next line of usecode it runs (F8)"));
 	pause_->setEnabled(connected_);
+	for (QAction *a : steps_)
+		a->setEnabled(stopped);
 	if (stopped)
 		say((stopped_.why == QLatin1String("break") ? tr("The game is stopped at a breakpoint, in %1, for %2.")
 			: tr("The game is stopped in %1, for %2.")).arg(title(stopped_.frames[0].classId), words_.whose ? words_.whose(stopped_.item) : QString::number(stopped_.item)));
+	else if (connected_ && stepping_)
+		say(tr("The script waits for something, and the game stops when it goes on. If it has ended, the game plays on."));
 	else
 		say(!connected_ ? tr("No game is running. Play > Start (F5) starts one.")
 			: scripts_.isEmpty() ? tr("The game has no script going now, or the live view is off.") : QString());

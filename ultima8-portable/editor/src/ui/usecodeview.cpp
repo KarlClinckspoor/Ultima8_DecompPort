@@ -20,6 +20,7 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QUrlQuery>
@@ -160,7 +161,11 @@ UsecodeView::UsecodeView(QWidget *parent) : QWidget(parent)
 		scripts_->say(tr("The game stops at the next line of usecode it runs."));
 		live_->pauseScripts();
 	});
-	connect(scripts_, &ScriptsView::continueAsked, this, [this] { live_->resumeScripts(); });
+	connect(scripts_, &ScriptsView::continueAsked, this, [this] {
+		scripts_->setStepping(false);
+		live_->resumeScripts();
+	});
+	connect(scripts_, &ScriptsView::stepAsked, this, &UsecodeView::step);
 	connect(scripts_, &ScriptsView::frameChosen, this, &UsecodeView::showStopped);
 	breakList_ = new QTreeWidget;
 	breakList_->setColumnCount(2);
@@ -607,9 +612,21 @@ void UsecodeView::setLive(LiveLink *live)
 {
 	live_ = live;
 	connect(live, &LiveLink::stoppedChanged, this, [this] {
+		if (!live_->stopped() && scripts_->stepping())
+		{
+			// Most steps are over at once.
+			QTimer::singleShot(150, this, [this] {
+				if (live_->stopped() || !live_->connected())
+					return;
+				scripts_->setStopped(nullptr);
+				showMarks();
+			});
+			return;
+		}
 		scripts_->setStopped(live_->stopped());
 		if (live_->stopped())
 		{
+			scripts_->setStepping(false);
 			refs_->setCurrentWidget(scripts_);
 			emit stopped();
 			showStopped();
@@ -617,7 +634,10 @@ void UsecodeView::setLive(LiveLink *live)
 		else
 			showMarks();
 	});
-	connect(live, &LiveLink::ended, this, [this] { scripts_->setStopped(nullptr); });
+	connect(live, &LiveLink::ended, this, [this] {
+		scripts_->setStepping(false);
+		scripts_->setStopped(nullptr);
+	});
 	connect(live, &LiveLink::refused, scripts_, &ScriptsView::say);
 }
 
@@ -636,6 +656,20 @@ void UsecodeView::showStopped()
 	if (s && frame >= 0)
 		lookAt(s->frames[frame].classId, s->frames[frame].offset - (frame > 0));
 	showMarks();
+}
+
+void UsecodeView::step(int how)
+{
+	const StoppedScript *s = live_ ? live_->stopped() : nullptr;
+	if (!s)
+		return;		// the step before is not over: F10 held down
+	const StoppedScript::Frame at = s->frames[0];
+	const QPair<int, int> line = placesOf(at.classId).range(at.offset);
+	scripts_->setStepping(true);
+	if (how == ScriptsView::Out)
+		live_->stepScript("out", 0, 0);
+	else
+		live_->stepScript(how == ScriptsView::Into ? "into" : "over", line.first, line.second);
 }
 
 bool UsecodeView::toggleBreak(int line)

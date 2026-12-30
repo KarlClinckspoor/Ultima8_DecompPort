@@ -10,7 +10,6 @@
 #include "data/stoppedscript.h"
 
 class QAction;
-class QHBoxLayout;
 class QLabel;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -52,11 +51,17 @@ public:
 	QString said() const;
 	// Pause, which is Continue while stopped.
 	QAction *pauseAction() const { return pause_; }
+	enum Step { Into, Over, Out };
+	QAction *stepAction(Step s) const { return steps_[s]; }
+	// The script goes on for a step: what it was stopped at stays in sight a moment, so that the lists do not blink.
+	void setStepping(bool on) { stepping_ = on; }
+	bool stepping() const { return stepping_; }
 
 signals:
 	void showPlace(int classId, int offset);
 	void pauseAsked();
 	void continueAsked();
+	void stepAsked(int step);
 	// Another of the calls is looked at.
 	void frameChosen();
 
@@ -65,8 +70,8 @@ private:
 	QVector<Script> scripts_;
 	QTreeWidget *list_;
 	QLabel *state_;
-	QAction *pause_;
-	QHBoxLayout *buttons_;
+	QAction *pause_, *steps_[3];
+	bool stepping_ = false;
 	QTreeWidget *calls_, *variables_;
 	StoppedScript stopped_;
 	bool connected_ = false;

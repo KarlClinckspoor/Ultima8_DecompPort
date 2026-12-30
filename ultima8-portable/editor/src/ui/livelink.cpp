@@ -233,6 +233,11 @@ void LiveLink::setBreaks(const QSet<QPair<int, int>> &breaks)
 	breaks_ = breaks;
 }
 
+void LiveLink::stepScript(const char *how, int from, int to)
+{
+	send(QStringLiteral("step %1 %2 %3").arg(QLatin1String(how)).arg(from).arg(to).toLatin1());
+}
+
 void LiveLink::wantState(bool on)
 {
 	wantState_ = on;

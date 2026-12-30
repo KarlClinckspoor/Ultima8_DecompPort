@@ -6623,6 +6623,36 @@ void Tests::usecodeStopped()
 		if (!e->isEmpty())
 			QCOMPARE(shown.value(e.key()), e.value());
 
+	// Steps: of the line the innermost call is at, whichever is looked at.
+	const auto line = p.range(p.offsetOf(first));
+	const QByteArray range = ' ' + QByteArray::number(line.first) + ' ' + QByteArray::number(line.second) + '\n';
+	view->scripts()->stepAction(ScriptsView::Over)->trigger();
+	QVERIFY(hears("step over" + range));
+	const int next = p.range(line.second).first;
+	game.write(frame('D', "running\n"));
+	QTRY_VERIFY(!live->stopped());
+	heard.clear();
+	view->scripts()->stepAction(ScriptsView::Over)->trigger();		// too soon: not sent
+	QTest::qWait(30);
+	QVERIFY(calls->isVisible());		// nothing blinks
+	game.write(stopped("step", "at " + QByteArray::number(key) + ' ' + QByteArray::number(next) + " 120\n"));
+	QTRY_VERIFY(live->stopped());
+	QCOMPARE(view->currentClass(), key);
+	QCOMPARE(text->marks().value(p.lineOf(next)) & CodeText::Stopped, int(CodeText::Stopped));
+	view->scripts()->stepAction(ScriptsView::Into)->trigger();
+	QVERIFY(hears("step into " + QByteArray::number(next) + ' '));
+	QVERIFY(!heard.contains("over"));
+	game.write(frame('D', "running\n") + stopped("step", "at " + at + " 120\n"));
+	QTest::qWait(200);
+	QVERIFY(live->stopped() && calls->isVisible());
+	view->scripts()->stepAction(ScriptsView::Out)->trigger();
+	QVERIFY(hears("step out 0 0\n"));
+	game.write(frame('D', "running\n"));		// it waits for something
+	QTRY_VERIFY(!calls->isVisible());
+	QVERIFY(!view->scripts()->said().isEmpty() && !view->scripts()->stepAction(ScriptsView::Out)->isEnabled());
+	game.write(stopped("break", "at " + at + " 120\n"));
+	QTRY_VERIFY(live->stopped());
+
 	// Going on.
 	QAction *pause = view->scripts()->pauseAction();
 	pause->trigger();

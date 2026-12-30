@@ -13,7 +13,7 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 - **Editor: the running scripts.** The Usecode tab lists the scripts the running game has going, with the line each
   one is at, and marks those lines in the source.
 - **Editor: breakpoints.** Click beside a line of usecode and the running game stops there, showing what its variables
-  hold and what called it.
+  hold and what called it. From there, step over a line, into what it calls, or out.
 
 ## 0.5.0-beta4
 

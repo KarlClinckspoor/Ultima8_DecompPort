@@ -1564,6 +1564,8 @@ void MainWindow::buildMenus()
 	connect(showState_, &QAction::toggled, live_, &LiveLink::wantState);
 	play->addSeparator();
 	play->addAction(usecodeView_->scripts()->pauseAction());
+	for (auto s : {ScriptsView::Into, ScriptsView::Over, ScriptsView::Out})
+		play->addAction(usecodeView_->scripts()->stepAction(s));
 	play->addAction(usecodeView_->breakAction());
 	entry(play, tr("Clear All Brea&kpoints"), this, [this] { usecodeView_->clearBreaks(); });
 	play->addSeparator();
