@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in the native port of Ultima VIII, or in u8edit, does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        The port can record a session, and a recording replays what happened exactly. It is the most
+        useful thing you can send. This page is public, so leave out anything you typed in the game that
+        you would not want read. Please do not attach the game's own files.
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options:
+        - u8port (the game)
+        - u8edit (the editor)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded, for example 0.5.0-beta4
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system and version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, what you expected, and what the program printed in the terminal
+    validations:
+      required: true
+  - type: textarea
+    id: recording
+    attributes:
+      label: Recording of the bug
+      description: |
+        **The game (u8port)** records only when asked to, so please make the bug happen once more:
+
+        1. Make a new folder, for example `~/u8bug`, with a folder `SAVEGAME` in it. Copy into that a saved game from shortly before the bug (`U8SAVE.` and a number, from `~/.u8port-beta/SAVEGAME`). For a bug in a new game, leave it empty.
+        2. Start the port with it: `./u8port --data "/path/to/Ultima 8/ENGLISH" --home ~/u8bug --record`
+        3. Load the saved game, make the bug happen, and close the window. Do not save over the saved game you copied.
+        4. Zip `RECORD.OUT` from `~/u8bug` together with the saved game, and drag the zip into this box.
+
+        While recording, the longer reach and the easier leap of faith are off, as in DOS. If the bug does not happen then, say so.
+
+        **The editor (u8edit)**: a screen recording or screenshots, and the mod if one is involved.
+
+        No recording? Say why, and attach a video or screenshots and the saved game, zipped.
+      placeholder: Drag the zip here
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Fixes you had turned on (F11), mods, and whether the DOS game does the same, if you know
