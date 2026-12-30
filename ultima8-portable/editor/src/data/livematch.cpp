@@ -1,8 +1,10 @@
 #include "data/livematch.h"
 
 #include <QMultiHash>
+#include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 void LiveMatch::clear()
 {
@@ -105,6 +107,9 @@ void LiveMatch::update(const World &world, int map, const ItemCacheFile &game)
 		const MapItem now = game.slot(slots_[i]);
 		if (slots_[i] < ItemCacheFile::Npcs)
 			return !game.slotFree(slots_[i]);
+		// Ground does not move: elsewhere it is another piece, which has the slot now.
+		if (world.shapes().type(m.items[i].shape).fixed && !samePlace(now, m.items[i]))
+			return false;
 		return !game.slotFree(slots_[i]) && (now.shape == m.items[i].shape || (!now.contained() && samePlace(now, m.items[i])));
 	};
 	std::vector<int> broken;
@@ -127,7 +132,20 @@ void LiveMatch::update(const World &world, int map, const ItemCacheFile &game)
 	else
 		for (int i : broken)
 			slots_[i] = 0;
+	// A glob is put down again, in other slots, each time the Avatar comes back to it. What seems to have moved
+	// may be another of its kind, and itself at home.
+	QHash<int, int> away;
+	for (size_t i = 0; i < n; i++)
+		if (slots_[i] && m.items[i].source == MapItem::Glob && m.items[i].onMap() && !samePlace(game.slot(slots_[i]), m.items[i]))
+			away.insert(int(i), std::exchange(slots_[i], 0));
 	find(world, game);
+	QSet<int> taken;
+	for (int s : slots_)
+		if (s)
+			taken << s;
+	for (auto a = away.cbegin(); a != away.cend(); ++a)
+		if (!slots_[a.key()] && !taken.contains(a.value()))
+			slots_[a.key()] = a.value();
 
 	states_.assign(n, Unknown);
 	missing_.clear();

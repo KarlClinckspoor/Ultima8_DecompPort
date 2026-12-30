@@ -71,6 +71,47 @@ void live_people(const unsigned short *v, int count)
     link_send('N', out, (size_t)n * 2);
 }
 
+/* What is told anew at each look, and sent only when it changed. */
+static struct Told { char now[8192], was[8192]; int n, had; } scripts, speech;
+
+static void tell(struct Told *t, const char *data, int n)
+{
+    if (n > 0 && t->n + n <= (int)sizeof t->now) {
+        memcpy(t->now + t->n, data, (size_t)n);
+        t->n += n;
+    }
+}
+
+static void told(struct Told *t, char kind)
+{
+    if (t->had != t->n + 1 || memcmp(t->now, t->was, (size_t)t->n)) {
+        link_send(kind, t->now, (size_t)t->n);
+        memcpy(t->was, t->now, (size_t)t->n);
+        t->had = t->n + 1;      /* 0: never sent */
+    }
+    t->n = 0;
+}
+
+void live_script(int unit, int offset, int item)
+{
+    char line[48];
+    tell(&scripts, line, snprintf(line, sizeof line, "%d %d %d\n", unit, offset, item));
+}
+
+/* "ITEM TEXT" and a zero byte: a text may have anything else in it */
+void live_speech(int item, const char *text)
+{
+    char line[1024];
+    int n = snprintf(line, sizeof line, "%d %s", item, text);
+    tell(&speech, line, n >= (int)sizeof line ? (int)sizeof line : n + 1);
+}
+
+void live_told(void)
+{
+    told(&scripts, 'U');
+    told(&speech, 'K');
+}
+
 static void answer(const char *fmt, ...)
 {
     char line[300];
@@ -126,7 +167,8 @@ void live_commands(void)
         int map, x, y, z, on;
         if (sscanf(c, "state %d", &on) == 1) {
             state_wanted = on != 0;
-            last[LIVE_STATE] = 0;
+            last[LIVE_STATE] = last[LIVE_PEOPLE] = 0;
+            scripts.had = speech.had = 0;
         } else if (sscanf(c, "goto %d %d %d %d", &map, &x, &y, &z) == 4) {
             const char *why = rp_request ? "a session being recorded or replayed is not changed" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
             if (why) answer("refused goto %s", why);

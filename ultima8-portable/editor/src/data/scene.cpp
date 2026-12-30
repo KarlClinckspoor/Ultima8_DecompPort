@@ -12,6 +12,7 @@
 #include "data/ucasm.h"
 #include "data/uccomp.h"
 #include "data/ucdecomp.h"
+#include "data/ucgen.h"
 #include "data/uclink.h"
 #include "data/ucparse.h"
 #include "data/ucode.h"
@@ -952,6 +953,81 @@ bool open(const Usecode &u, int classId, int start, Scene *out, QString *error)
 	out->name = u.className(classId);
 	out->steps = stepsOf(Reader(u), lines, depth);
 	return true;
+}
+
+bool places(const Usecode &u, const Scene &scene, QVector<int> *starts, int *end)
+{
+	QVector<Ucdecomp::Routine> all;
+	if (!u.hasClass(scene.classId) || !Ucdecomp::decompile(u.record(scene.classId), scene.classId, &all, nullptr))
+		return false;
+	const Ucdecomp::Routine *mine = nullptr;
+	for (const Ucdecomp::Routine &r : std::as_const(all))
+		if (scene.routine >= 0 ? r.start == scene.routine : r.name == QLatin1String("hatch"))
+			mine = &r;
+	if (!mine || !mine->lifted)
+		return false;
+	QStringList text;
+	QHash<const Ucast::Stmt *, int> lineOf, codeOf;
+	Ucast::render(mine->tree, 1, &text, &lineOf);
+	if (Ucgen::generate(mine->tree, mine->hasFrame, mine->frame, nullptr, scene.classId, mine->start, &codeOf).size() < mine->end - mine->start)
+		return false;
+	// Of each line; one that is no statement (the end of a block) is where the next is.
+	QVector<int> at(text.size() + 1, -1);
+	for (auto l = lineOf.cbegin(); l != lineOf.cend(); ++l)
+		if (codeOf.contains(l.key()))
+			at[l.value()] = mine->start + codeOf[l.key()];
+	at.last() = mine->end;
+	for (int k = int(text.size()) - 1; k >= 0; k--)
+		if (at[k] < 0)
+			at[k] = at[k + 1];
+
+	QVector<int> lines;	// of the routine, from 0: where each step starts
+	if (scene.routine >= 0)
+	{
+		for (const SceneStep &s : scene.steps)
+			lines << s.from;
+		lines << (scene.steps.isEmpty() ? 0 : scene.steps.last().from + scene.steps.last().lines);
+	}
+	else
+	{
+		// The class's own text is the source, but for its declarations and comments.
+		QVector<int> wrote;
+		const QStringList source = scene.source(&wrote).split(QLatin1Char('\n'));
+		QVector<int> code;	// the routine's lines that do something, in the class's text
+		for (int k = 0; k < text.size(); k++)
+			if (!declares(text[k].trimmed()))
+				code << k;
+		int k = int(source.indexOf(QStringLiteral("routine hatch {"))) + 1, n = 0;
+		QVector<int> nth;	// how many such lines are before each of the source's
+		nth.fill(0, source.size() + 1);
+		for (; k > 0 && k < source.size() && source[k] != QLatin1String("}"); k++)
+		{
+			nth[k] = n;
+			const QString l = Ucparse::withoutComment(source[k]).trimmed();
+			n += !l.isEmpty() && !declares(l);
+		}
+		if (n != code.size() && n + 1 != code.size())		// a return may be shown at the end
+			return false;
+		for (int l : std::as_const(wrote))
+			lines << (nth[l - 1] < code.size() ? code[nth[l - 1]] : int(text.size()));
+	}
+	starts->clear();
+	for (int l : std::as_const(lines))
+		*starts << (l >= 0 && l < at.size() ? at[l] : -1);
+	for (int k = int(starts->size()) - 2; k >= 0; k--)
+		if ((*starts)[k] < 0)
+			(*starts)[k] = (*starts)[k + 1];
+	*end = mine->end;
+	return true;
+}
+
+int stepAt(const QVector<int> &starts, int offset)
+{
+	int step = -1;
+	for (int k = 0; k < starts.size(); k++)
+		if (starts[k] < offset)
+			step = k;
+	return step;
 }
 
 bool says(const SceneStep &step)

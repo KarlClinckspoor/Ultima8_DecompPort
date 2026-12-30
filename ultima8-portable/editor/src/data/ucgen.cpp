@@ -28,6 +28,7 @@ class Gen
 {
 public:
 	int classId_ = -1, start_ = 0;
+	QHash<const Stmt *, int> *at_ = nullptr;
 	QByteArray run(const Block &body, bool hasFrame, int frame)
 	{
 		if (hasFrame)
@@ -40,7 +41,11 @@ public:
 			const S &s = body[k];
 			const bool last = k + 1 == body.size();
 			if (last && s->kind == Stmt::Plain && s->op == 0x50)
+			{
+				if (at_)
+					at_->insert(s.get(), int(out_.size()));
 				finalReturn(s);
+			}
 			else
 				statement(s);
 		}
@@ -347,6 +352,8 @@ private:
 
 	void statement(const S &s)
 	{
+		if (at_)
+			at_->insert(s.get(), int(out_.size()));
 		statementCode(s);
 		rawOps(s->tail);
 	}
@@ -584,13 +591,15 @@ private:
 
 }
 
-QByteArray generate(const Block &body, bool hasFrame, int frame, QString *error, int classId, int start)
+QByteArray generate(const Block &body, bool hasFrame, int frame, QString *error, int classId, int start,
+	QHash<const Stmt *, int> *at)
 {
 	try
 	{
 		Gen g;
 		g.classId_ = classId;
 		g.start_ = start;
+		g.at_ = at;
 		return g.run(body, hasFrame, frame);
 	}
 	catch (const Bad &b)

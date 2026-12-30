@@ -260,6 +260,8 @@ public:
 	// and the slots with nothing are deleted items. The world is then only for looking at (readOnlyReason),
 	// and has no transitions: the other maps are as they were loaded.
 	void showRunning(const ItemCacheFile &memory, const QByteArray &flags);
+	// Its characters as they are between two of those: where, and which picture. False when nothing changed.
+	bool showPeople(const QVector<MapItem> &people, int map);
 	bool running() const { return running_; }
 	// Maps with any items, and those startMap began.
 	QVector<int> mapNumbers() const;

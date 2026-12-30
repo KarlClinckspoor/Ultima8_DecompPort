@@ -13,6 +13,9 @@
 #include "DISPATCH.H"
 #include "TYPE.H"
 #include "WORLD.H"
+#include "KERNEL.H"
+#include "UPROCESS.H"
+#include "BARK.H"
 #include "live.h"
 #include "drive.h"
 
@@ -51,7 +54,7 @@ static void sendPeople(void)
 	int r;
 
 	for (r = 1; r < 256; r++)
-		if (ItemData::zArray[r] < 0xfb && !(ItemData::statusArray[r] & CONTAINED))
+		if (ItemData::zArray[r] < 0xfb && ItemData::mapNumArray[r] == ItemCache::mapIn && !(ItemData::statusArray[r] & CONTAINED))
 		{
 			Item it(r);
 
@@ -64,6 +67,41 @@ static void sendPeople(void)
 			*v++ = ItemData::statusArray[r];
 		}
 	live_people(all, (v - all) / LIVE_PERSON);
+}
+
+static void speech(NewGump *of)
+{
+	NewGump *kid = 0;
+
+	while (of->newGumpList.traverse((DoubleLink *&)kid))
+	{
+		if (BarkGump *b = dynamic_cast<BarkGump *>(kid))
+			if (b->text && b->offset != 0xffff && b->offset < b->textLength)
+				live_speech(b->item, b->text + b->offset);	// the page in sight
+		speech(kid);
+	}
+}
+
+// Each usecode process: its class, how far it is in the class's code, and its item.
+static void sendScripts(void)
+{
+	int pid, i;
+
+	for (pid = 3; pid < Kernel::maxProcesses; pid++)
+		if (UnkProcess *p = dynamic_cast<UnkProcess *>(Kernel::getProcess(pid)))
+			for (i = 0; i < MAX_UNITS && !p->finished; i++)
+			{
+				const UnitIndex &u = RoutineIndex::unitIndex[i];
+
+				if (u.code && u.unit == p->unit && p->routine.ip >= u.code && p->routine.ip < u.code + 0x10000)
+				{
+					live_script(p->unit, p->routine.ip - u.code, p->ref);
+					break;
+				}
+			}
+	if (Dispatcher::base[0])
+		speech(Dispatcher::base[0]);
+	live_told();
 }
 
 void port_live_pass(void)
@@ -97,7 +135,10 @@ void port_live_pass(void)
 		sendState();
 	}
 	else if (live_due(LIVE_PEOPLE))
+	{
 		sendPeople();
+		sendScripts();
+	}
 }
 
 static const char *notNow(void)

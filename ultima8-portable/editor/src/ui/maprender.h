@@ -108,6 +108,9 @@ public:
 	// map screen pixels to the device, but those in skip.
 	void paint(QPainter &p, const QRectF &area, const LayerOptions &o, const QSet<int> &skip = QSet<int>(),
 		const XRay *xray = nullptr) const;
+	// Characters drawn in place of the map's items of hidden, each among the rest where the game would have it (a scene
+	// being played, ScenePlay). What build made stays; empty lists end it, and so does build.
+	void setCast(const QVector<MapItem> &cast, const QSet<int> &hidden);
 	// One item drawn by itself where its fields put it, over the rest, with its outline.
 	void paintGhost(QPainter &p, const MapItem &item, qreal opacity, qreal scale, bool outline = true) const;
 	// Items not on the map, over the rest, in the order they hide each other.
@@ -161,6 +164,13 @@ private:
 		QRectF rect;
 	};
 	std::vector<GlobBorder> globBorders_;
+	struct Cast
+	{
+		Entry entry;
+		int before = 0;		// drawn before this one of entries_
+	};
+	std::vector<Cast> cast_;
+	QSet<int> hidden_;
 	int cellsX_ = 0, cellsY_ = 0;
 	std::vector<std::vector<int>> cells_;	// entry numbers, ascending
 };

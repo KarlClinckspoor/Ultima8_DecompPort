@@ -24,6 +24,10 @@ void live_state(const LivePart *parts, int count);
 /* of each character: slot, x, y, z, shape, frame (all of it: the item arrays have its low byte), status */
 enum { LIVE_PERSON = 7 };
 void live_people(const unsigned short *v, int count);
+/* The scripts that run and what is said, told one by one; live_told sends what is not as it was last time. */
+void live_script(int unit, int offset, int item);
+void live_speech(int item, const char *text);
+void live_told(void);
 
 /* the game's, for live.c, on the game's thread: 0 or why not */
 const char *live_goto(int map, int x, int y, int z);

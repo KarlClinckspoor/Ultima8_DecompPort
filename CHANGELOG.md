@@ -4,6 +4,13 @@ Each release's notes. The newest is first. From 0.5.0 on they are of the native 
 editor. 0.1.0 to 0.4.0 were of the older port (`ultima8-portable/`) and the editor; their packages are no
 longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 
+## Unreleased
+
+- **Editor: the running game's things.** A switch over the map shows the running game itself: what a container holds
+  there now, and items moved, placed and taken away in it at once.
+- **Editor: cutscenes.** Play in Scenes shows a scene on the map without the game. A scene the running game plays is
+  followed on the map, with what is said, and its step is marked in Scenes.
+
 ## 0.5.0-beta4
 
 2026-12-29. The first public build of the native port, with the current editor, in one package. A test

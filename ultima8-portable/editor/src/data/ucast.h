@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -92,6 +93,7 @@ struct Stmt
 
 S stmt(Stmt::Kind kind);
 S plain(const QString &text);
-void render(const Block &block, int indent, QStringList *out);
+// at: the line (from 0) in out each statement begins on.
+void render(const Block &block, int indent, QStringList *out, QHash<const Stmt *, int> *at = nullptr);
 
 }

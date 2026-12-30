@@ -54,6 +54,7 @@
 #include "ui/mainwindow.h"
 #include "ui/translatedialog.h"
 #include "ui/mapview.h"
+#include "ui/scenepreview.h"
 #include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/itemlist.h"
@@ -232,6 +233,7 @@ private slots:
 	void films();
 	void liveLink();
 	void liveItems();
+	void scenePreview();
 	void liveGame();
 
 private:
@@ -2055,6 +2057,31 @@ void Tests::newMap()
 
 // What characters and containers hold: written again unchanged it is the same bytes; things are
 // given, worn, copied, put in bags, taken away, undone, saved and there again.
+// Whether Scenes::places finds each step's code: what is said is among the bytes of its own step. Empty, or what is wrong.
+static QString misplaced(const Usecode &u, const Scene &s)
+{
+	QVector<int> starts;
+	int end = 0;
+	if (!Scenes::places(u, s, &starts, &end))
+		return "no places";
+	if (starts.size() != s.steps.size() + 1 || starts.last() > end)
+		return "not as many as there are steps";
+	const QByteArray code = u.code(s.classId);
+	for (int k = 0; k < s.steps.size(); k++)
+	{
+		if (starts[k] > starts[k + 1] || starts[k] < 0)
+			return QStringLiteral("step %1 begins at %2, the next at %3").arg(k + 1).arg(starts[k]).arg(starts[k + 1]);
+		if (s.steps[k].kind != SceneStep::Say)
+			continue;
+		const QByteArray said = s.steps[k].text.section('\n', 0, 0).left(20).toLatin1();
+		if (!said.contains('?') && !code.mid(starts[k], starts[k + 1] - starts[k]).contains(said))
+			return QStringLiteral("step %1 is not where it says \"%2\"").arg(k + 1).arg(QString::fromLatin1(said));
+		if (starts[k + 1] > starts[k] && (Scenes::stepAt(starts, starts[k] + 1) != k || Scenes::stepAt(starts, starts[k + 1]) != k))
+			return QStringLiteral("step %1 is not at its own place").arg(k + 1);
+	}
+	return QString();
+}
+
 void Tests::inventory()
 {
 	QString error;
@@ -2283,6 +2310,8 @@ void Tests::playedScenes()
 			Scene s;
 			QVERIFY2(Scenes::open(u, k, p.start, &s, &error), qPrintable(where + ": " + error));
 			scenes++;
+			const QString lost = misplaced(u, s);
+			QVERIFY2(lost.isEmpty(), qPrintable(where + ": " + lost));
 			QByteArray file;
 			UcNotes notes;
 			int step = -1;
@@ -2549,6 +2578,7 @@ void Tests::scenes()
 	}
 	QVERIFY(Scene::fromJson(c, w.ucNotes().scenes()[c]) == view->scene());
 	QVERIFY(!Scenes::changedByHand(w.usecode(), w.ucNotes(), view->scene()));
+	QCOMPARE(misplaced(w.usecode(), view->scene()), QString());
 	// Two undos a step, one for the scene: the file as it was.
 	while (editor->undo()->canUndo())
 		editor->undo()->undo();
@@ -6068,7 +6098,8 @@ void Tests::liveLink()
 	QTRY_COMPARE(window.mapView()->mapNumber(), 3);
 	QCOMPARE(window.mapView()->live().x, 14303);
 	const QPointF at = MapRender::toScreen(14303, 4823, 8);
-	QVERIFY(QLineF(window.mapView()->center(), at).length() < 2);
+	// The game's camera until then, as in any scene.
+	QVERIFY(QLineF(window.mapView()->center(), MapRender::toScreen(14295, 4815, 28)).length() < 2);
 	QTest::qWait(50);
 	heard += game.readAll();
 	QVERIFY(!heard.contains("goto"));
@@ -6199,6 +6230,162 @@ void Tests::liveLink()
 // the map goes along to where it ends, and the port refuses to change what it replays.
 // The running game's items beside the edited map's, and changed from here: a stand-in for the game has the saved game's
 // own item slots.
+// A scene played by the editor itself, of every kind of step, then all the game's own.
+void Tests::scenePreview()
+{
+	QString error;
+	MainWindow window;
+	window.resize(1400, 900);
+	window.show();
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	const World &w = *window.world();
+	ScenesView *view = window.scenesView();
+	ScenePreview *preview = window.scenePreview();
+	preview->setSound(false);
+	QVERIFY(window.openMap(3));
+
+	// Devon, on the shore where the game begins.
+	const MapItem *devon = nullptr;
+	for (const MapItem &it : w.map(3).items)
+		if (it.source == MapItem::Npc && it.record == 2)
+			devon = &it;
+	QVERIFY(devon);
+	const MapItem before = *devon;
+	auto step = [](SceneStep::Kind kind, int who, int a = 0, int b = 0) {
+		SceneStep s;
+		s.kind = kind;
+		s.who = who;
+		s.a = a;
+		s.b = b;
+		return s;
+	};
+	Scene scene;
+	scene.name = "TRY";
+	SceneStep walk = step(SceneStep::Walk, 2);
+	walk.x = before.x - 128;
+	walk.y = before.y;
+	walk.z = before.z;
+	SceneStep say = step(SceneStep::Say, 2);
+	say.text = QStringLiteral("One two three four five six seven.");
+	SceneStep unknown = step(SceneStep::Animate, -1, 0, 1);
+	unknown.by = "arg_6";
+	SceneStep code = step(SceneStep::Code, 1);
+	code.text = "temp = 1;";
+	SceneStep look = step(SceneStep::CameraTo, 1, 5);
+	look.x = before.x + 512;
+	look.y = before.y;
+	look.z = 0;
+	scene.steps = {walk, step(SceneStep::Turn, 2, 0), say, step(SceneStep::Wait, 1, 10), unknown, code, look, step(SceneStep::FadeOut, 1),
+		step(SceneStep::FadeIn, 1), step(SceneStep::Music, 1, 3), step(SceneStep::Sound, 1, 4), step(SceneStep::Animate, 2, 0, 2)};
+	{
+		ScenePlay play(w, scene, 0, 3);
+		QVERIFY2(play.problem().isEmpty(), qPrintable(play.problem()));
+		QMap<int, int> began;
+		bool moved = false, heardTune = false;
+		QSet<int> frames;
+		int most = 0;
+		while (play.tick() && play.ticks() < 3000)
+		{
+			if (!began.contains(play.step()))
+				began.insert(play.step(), play.ticks());
+			const auto &a = play.actors()[2];
+			if (play.step() == 0)
+			{
+				moved |= a.now.x != before.x && a.now.x != walk.x;
+				frames << a.now.frame;
+			}
+			if (play.step() == 2)
+				QCOMPARE(play.said().value(0).text, say.text);
+			most = std::max(most, int(play.faded() * 100));
+			for (const auto &h : play.takeHeard())
+				heardTune |= h.music && h.number == 3;
+		}
+		QVERIFY(play.over());
+		QVERIFY(moved && frames.size() > 3 && heardTune);
+		QCOMPARE(most, 100);
+		QCOMPARE(play.faded(), 0.0);
+		QCOMPARE(play.cameraX(), look.x);
+		QCOMPARE(began[4 + 2] - began[3], 30);		// a second; the two between are passed over
+		QCOMPARE(QList<int>(play.skipped().keys()), (QList<int>{4, 5}));
+		QVERIFY(play.skippedText().contains("arg_6"));
+	}
+	{
+		// From the third: Devon is where the first took them.
+		ScenePlay play(w, scene, 2, 3);
+		QCOMPARE(int(play.actors()[2].now.x), walk.x);
+		QCOMPARE(play.actors()[2].dir, 0);
+		play.tick();
+		QCOMPARE(play.step(), 2);
+		QCOMPARE(play.said().size(), 1);
+	}
+
+	// Of an if and its else, one is played.
+	{
+		Scene both;
+		both.name = "BOTH";
+		auto line = [&](const char *text) { SceneStep s = step(SceneStep::Code, 1); s.text = text; return s; };
+		SceneStep one = step(SceneStep::Wait, 1, 10), two = step(SceneStep::Wait, 1, 100);
+		one.depth = two.depth = 1;
+		both.steps = {line("if (flag[3]) {"), one, line("} else {"), two, line("}"), step(SceneStep::Wait, 1, 10)};
+		ScenePlay play(w, both, 0, 3);
+		while (play.tick() && play.ticks() < 3000)
+			;
+		QVERIFY2(play.ticks() > 55 && play.ticks() < 75, qPrintable(QString::number(play.ticks())));
+		QVERIFY(play.skipped().contains(3) && !play.skipped().contains(1));
+	}
+
+	// Every scene of the game comes to its end, and the world stays as it is.
+	const QByteArray usecode = w.usecode().file();
+	int played = 0;
+	for (int c = 0; c < w.usecode().classCount(); c++)
+		for (const auto &p : Scenes::played(w.usecode(), c))
+		{
+			Scene s;
+			QVERIFY(Scenes::open(w.usecode(), c, p.start, &s, &error));
+			ScenePlay play(w, s, 0, 3);
+			QVERIFY(play.problem().isEmpty());
+			while (play.tick() && play.ticks() < 100000)
+				;
+			QVERIFY2(play.over(), qPrintable(QStringLiteral("%1 %2 at step %3").arg(c).arg(p.start).arg(play.step())));
+			played++;
+		}
+	QVERIFY(played > 50);
+
+	// In the window: the execution at the docks, with its buttons.
+	view->showPlayed(1155, w.usecode().eventOffset(1155, 7));
+	const QImage quiet = window.mapView()->grabView();
+	emit view->playAsked(34);
+	QVERIFY(preview->active() && preview->isVisible());
+	QCOMPARE(window.mapView()->mapNumber(), 3);
+	preview->setPaused(true);
+	preview->advance(3);
+	QCOMPARE(preview->play()->step(), 34);
+	QCOMPARE(window.mapView()->live().said.size(), 1);
+	QVERIFY(window.mapView()->live().said[0].text.startsWith("Toran, you have been accused"));
+	QVERIFY(preview->text().contains("step 35 of 184"));
+	QVERIFY(window.mapView()->grabView() != quiet);
+	if (const QString to = qEnvironmentVariable("U8EDIT_SHOTS"); !to.isEmpty())
+		window.grab().save(to + "/preview.png");
+	// Another map ends it.
+	QVERIFY(window.openMap(5));
+	QVERIFY(!preview->active() && !preview->isVisible());
+	QVERIFY(!window.mapView()->live().preview);
+	// An unfinished one, never put in the usecode, plays; what is changed meanwhile ends it.
+	const int c = view->newScene();
+	QVERIFY(c > 0);
+	QVERIFY(window.openMap(3));
+	view->addStep(SceneStep::Say);
+	emit view->playAsked(0);
+	QVERIFY(preview->active());
+	preview->stop();
+	while (window.editor()->undo()->canUndo())
+		window.editor()->undo()->undo();
+	QVERIFY(w.usecode().file() == usecode);
+	for (const MapItem &it : w.map(3).items)
+		if (it.source == MapItem::Npc && it.record == 2)
+			QVERIFY(it.sameRecord(before));
+}
+
 void Tests::liveItems()
 {
 	MainWindow window;
@@ -6255,6 +6442,37 @@ void Tests::liveItems()
 	for (int i : match.missing())
 		QVERIFY2(w->map(map).items[i].source == MapItem::Fixed, qPrintable(w->describe(w->map(map).items[i])));
 	QVERIFY2(match.missing().size() < 5, qPrintable(QString::number(match.missing().size())));
+
+	// Two pieces of ground of one shape change slots, as when their glob is put down again: nothing changed.
+	{
+		LiveMatch again;
+		again.update(*w, map, game);
+		const int missing = int(again.missing().size()), changed = int(again.changed().size());
+		ItemCacheFile other = game;
+		int one = 0, two = 0;
+		QHash<QString, int> seen;	// by shape, frame and region
+		for (size_t i = 0; i < w->map(map).items.size() && !two; i++)
+		{
+			const int slot = again.slot(int(i));
+			if (w->map(map).items[i].source != MapItem::Glob || !slot)
+				continue;
+			const MapItem it = game.slot(slot);
+			const QString key = QStringLiteral("%1 %2 %3 %4").arg(it.shape).arg(it.frame).arg(it.x >> 9).arg(it.y >> 9);
+			if (seen.contains(key))
+			{
+				one = seen.value(key);
+				two = slot;
+			}
+			seen.insert(key, slot);
+		}
+		QVERIFY(one && two);
+		const MapItem a = game.slot(one), b = game.slot(two);
+		other.setSlot(one, b, false);
+		other.setSlot(two, a, false);
+		again.update(*w, map, other);
+		QCOMPARE(int(again.missing().size()), missing);
+		QCOMPARE(int(again.changed().size()), changed);
+	}
 
 	// Karl's barrel: something is taken out of it in the game, and the editor shows it gone.
 	int barrel = -1;
@@ -6355,6 +6573,32 @@ void Tests::liveItems()
 	}
 	QVERIFY(!w->dirty());
 	QCOMPARE(window.editor()->undo()->count(), 0);
+
+	// A cutscene, of the game's own: its step is marked, and what is said is over who says it.
+	const auto scenes = Scenes::played(w->usecode(), 1155);
+	QVERIFY(!scenes.isEmpty());
+	Scene opening;
+	QVERIFY(Scenes::open(w->usecode(), 1155, scenes.first().start, &opening, &error));
+	QVector<int> starts;
+	int end = 0;
+	QVERIFY(Scenes::places(w->usecode(), opening, &starts, &end));
+	const int third = starts[2] + 1;
+	frame('U', "1026 100 2\n1155 " + QByteArray::number(third) + " 4038\n");
+	frame('K', QByteArray("1 Hello there.\0", 15));
+	QTRY_VERIFY(!window.scenesView()->runningText().isEmpty());
+	const int step = Scenes::stepAt(starts, third);
+	QVERIFY2(window.scenesView()->runningText().contains(QStringLiteral("step %1 of %2").arg(step + 1).arg(opening.steps.size())),
+		qPrintable(window.scenesView()->runningText()));
+	state();
+	QTRY_COMPARE(window.mapView()->live().said.size(), 1);
+	QCOMPARE(window.mapView()->live().said[0].text, QStringLiteral("Hello there."));
+	QVERIFY(!window.mapView()->live().caption.isEmpty());
+	window.scenesView()->showPlayed(1155, scenes.first().start);
+	QCOMPARE(window.scenesView()->runningStep(), step);
+	frame('U', "");
+	frame('K', "");
+	QTRY_VERIFY(window.scenesView()->runningText().isEmpty());
+	QCOMPARE(window.scenesView()->runningStep(), -1);
 
 	// Back to the edited save, where the undo is that one's again; and by itself when the game ends.
 	edited->click();

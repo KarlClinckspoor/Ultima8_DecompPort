@@ -73,6 +73,7 @@
 #include "ui/minimap.h"
 #include "ui/names.h"
 #include "ui/itemlist.h"
+#include "ui/scenepreview.h"
 #include "ui/scenesview.h"
 #include "ui/searchpanel.h"
 #include "ui/shapetype.h"
@@ -244,7 +245,20 @@ MainWindow::MainWindow()
 	connect(live_, &LiveLink::started, this, [this] {
 		runningWorld_.reset();
 		live_->forgetMatch();
+		playedCode_ = world_ ? std::make_unique<Usecode>(world_->usecode()) : nullptr;
 		showLive();
+	});
+	connect(live_, &LiveLink::scriptsChanged, this, &MainWindow::showScripts);
+	connect(live_, &LiveLink::peopleMoved, this, [this] {
+		// Drawing a large map again takes a while: no more than a quarter of the time goes to that.
+		if (running_ && !view_->busy() && live_->where().map == view_->mapNumber()
+			&& (!peopleAt_.isValid() || peopleAt_.elapsed() > 4 * peopleTook_) && runningWorld_->showPeople(live_->people(), view_->mapNumber()))
+		{
+			peopleAt_.start();
+			view_->refreshRunning();
+			peopleTook_ = peopleAt_.elapsed();
+		}
+		liveMoved();
 	});
 	connect(live_, &LiveLink::moved, this, &MainWindow::liveMoved);
 	connect(live_, &LiveLink::stateChanged, this, [this] {
@@ -265,7 +279,10 @@ MainWindow::MainWindow()
 		showRunning(false);
 		liveEdits_->setWorld(nullptr, -1);
 		runningWorld_.reset();
-		view_->setLive(LiveOverlay());
+		playedCode_.reset();
+		showScripts();
+		if (!preview_->active())
+			view_->setLive(LiveOverlay());
 		showInGame();
 		showLive();
 	});
@@ -1826,6 +1843,7 @@ bool MainWindow::loadWorld(const QString &dataDir, const QString &savePath, QStr
 	}
 	saidRunning_ = false;
 	showRunning(false);
+	preview_->stop();
 	runningWorld_.reset();
 	live_->forgetMatch();
 	// They show the world that goes.
@@ -1911,6 +1929,8 @@ void MainWindow::buildNotice()
 	column->addWidget(notice_);
 	buildLiveBar();
 	column->addWidget(liveBar_);
+	buildPreview();
+	column->addWidget(preview_);
 	column->addWidget(tabs_, 1);
 	setCentralWidget(middle);
 }
@@ -2085,6 +2105,7 @@ void MainWindow::updateMapRow(int map)
 void MainWindow::mapChanged(int map, int item)
 {
 	globPicker_->changed();
+	preview_->stop();
 	showRunning(false);
 	if (map != view_->mapNumber())
 		openMap(map);
@@ -2433,6 +2454,9 @@ bool MainWindow::openMap(int map)
 {
 	if (!world_ || !world_->mapNumbers().contains(map))
 		return false;
+	// Another map than the one a scene is played on: that is over.
+	if (preview_->active() && preview_->play()->map() != map)
+		preview_->stop();
 	showRunning(false);
 	if (view_->mapNumber() != map || !view_->render().world())
 	{
@@ -2657,9 +2681,12 @@ void MainWindow::openLastSave()
 void MainWindow::liveMoved()
 {
 	const LiveLink::Where &w = live_->where();
-	if (!world_ || !live_->playing())
+	if (!world_ || !live_->playing() || preview_->active())
 		return;
-	const QPoint at(w.x, w.y);
+	// While the game plays a scene, with what the player sees.
+	const bool scene = !w.free && !w.dead && (w.cx || w.cy);
+	const QPoint at = scene ? QPoint(w.cx, w.cy) : QPoint(w.x, w.y);
+	const QPointF middle = scene ? MapRender::playerScreen(w.cx, w.cy, w.cz).center() : MapRender::toScreen(w.x, w.y, w.z);
 	if (running_)
 	{
 		if (follow_->isChecked() && !view_->busy() && QApplication::mouseButtons() == Qt::NoButton && view_->mapNumber() == w.map
@@ -2667,7 +2694,7 @@ void MainWindow::liveMoved()
 		{
 			followed_ = at;
 			followedMap_ = w.map;
-			view_->centerOn(MapRender::toScreen(w.x, w.y, w.z));
+			view_->centerOn(middle);
 		}
 	}
 	// The user opened another map than the one the view went to with the Avatar: let them look at it.
@@ -2684,7 +2711,7 @@ void MainWindow::liveMoved()
 	{
 		followed_ = at;
 		followedMap_ = w.map;
-		view_->centerOn(MapRender::toScreen(w.x, w.y, w.z));
+		view_->centerOn(middle);
 	}
 	LiveOverlay o;
 	o.map = w.map;
@@ -2700,9 +2727,36 @@ void MainWindow::liveMoved()
 		o.items = match.changed();
 		for (int i : match.missing())
 			o.gone << world_->map(w.map).items[i];
+		if (!live_->people().isEmpty())
+		{
+			o.items.removeIf([](const MapItem &i) { return i.source == MapItem::Npc; });
+			o.items += live_->people();
+		}
 	}
+	for (const auto &[slot, text] : live_->speech())
+	{
+		MapItem who;
+		who.deleted = true;
+		for (const MapItem &p : live_->people())
+			if (p.slot == slot)
+				who = p;
+		if (who.deleted && live_->items().valid() && slot > 0 && slot < ItemCacheFile::Slots)
+			who = live_->items().slot(slot);
+		if (who.onMap())
+			o.said << LiveOverlay::Said{who.x, who.y, who.z + world_->shapes().type(who.shape).zSize * 8, text};
+	}
+	if (const QString plays = scenes_->runningText(); !plays.isEmpty())
+		o.caption = tr("Scene: %1").arg(plays);
 	view_->setLive(o);
 	showLive();
+}
+
+void MainWindow::showScripts()
+{
+	QVector<ScenesView::Script> all;
+	for (const LiveLink::Script &s : live_->scripts())
+		all << ScenesView::Script{s.classId, s.offset, s.item};
+	scenes_->setRunning(all, live_->connected() ? playedCode_.get() : nullptr);
 }
 
 void MainWindow::showLive()
@@ -2720,6 +2774,43 @@ void MainWindow::showLive()
 	liveLabel_->setText(text);
 	liveBar_->setVisible(live_->connected());
 	liveRunning_->setEnabled(running_ || (live_->playing() && w.map > 0));
+}
+
+void MainWindow::buildPreview()
+{
+	preview_ = new ScenePreview(view_);
+	preview_->setDescriber([this](const SceneStep &s) { return scenes_->describe(s); });
+	connect(scenes_, &ScenesView::playAsked, this, [this](int step) {
+		if (!world_)
+			return;
+		showRunning(false);
+		tabs_->setCurrentWidget(view_);
+		QString error;
+		if (!preview_->start(*world_, scenes_->scene(), step, view_->mapNumber(), &error))
+		{
+			tabs_->setCurrentWidget(scenes_);
+			QMessageBox::information(this, tr("Play the Scene"), error);
+		}
+	});
+	connect(preview_, &ScenePreview::mapNeeded, this, &MainWindow::openMap);
+	connect(preview_, &ScenePreview::stepChanged, scenes_, &ScenesView::setPreviewed);
+	connect(preview_, &ScenePreview::backAsked, this, [this] {
+		if (!preview_->active())
+			return;
+		const Scene scene = preview_->scene();
+		const int step = std::min(preview_->play()->step(), int(scene.steps.size()) - 1);
+		preview_->stop();
+		if (scene.routine >= 0)
+			scenes_->showPlayed(scene.classId, scene.routine, step);
+		else
+			scenes_->showScene(scene.classId, step);
+		tabs_->setCurrentWidget(scenes_);
+	});
+	// The running game's things are on the map again.
+	connect(preview_, &ScenePreview::stopped, this, [this] {
+		if (live_ && live_->playing())
+			liveMoved();
+	});
 }
 
 void MainWindow::buildLiveBar()
@@ -2767,6 +2858,7 @@ bool MainWindow::showRunning(bool on)
 	QString trouble;
 	if (on && !running_)
 	{
+		preview_->stop();
 		if (!world_ || !live_->connected())
 			on = false;
 		else if (!showState_->isChecked())
@@ -2836,7 +2928,8 @@ bool MainWindow::showRunning(bool on)
 		if (on)
 		{
 			liveEdits_->setWorld(runningWorld_.get(), map);
-			view_->setLive(LiveOverlay());
+			if (!preview_->active())
+				view_->setLive(LiveOverlay());
 			// The view stays until the Avatar moves.
 			followed_ = QPoint(live_->where().x, live_->where().y);
 		}

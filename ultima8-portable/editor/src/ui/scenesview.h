@@ -20,6 +20,7 @@ class QPushButton;
 class QSpinBox;
 class QToolButton;
 class QVBoxLayout;
+class Usecode;
 
 class ScenesView : public QWidget
 {
@@ -60,7 +61,23 @@ public:
 	// A step in words: "Devon walks to 11775, 7167, 48".
 	QString describe(const SceneStep &step) const;
 
+	// A script of the running game: its class, how far its code is, and its item.
+	struct Script
+	{
+		int classId, offset, item;
+	};
+	// Which run now; played: the usecode the game was started with (null: none runs). Marks the step.
+	void setRunning(const QVector<Script> &scripts, const Usecode *played);
+	// The scene the running game plays and its step, in words; empty for none.
+	QString runningText() const { return runningText_; }
+	int runningStep() const { return running_.classId == scene_.classId && running_.start == scene_.routine ? running_.step : -1; }
+
+	// The scene the editor itself plays (ScenePreview) and its step, marked in the list; -1: none.
+	void setPreviewed(int classId, int routine, int step);
+
 signals:
+	// Play the scene on the map, from this step.
+	void playAsked(int step);
 	// Choose a place on a map (-1: the one shown), with this shape at the pointer.
 	void pickPlace(int map, int shape, int frame);
 	void goToItem(int map, int item);
@@ -90,6 +107,32 @@ private:
 	// The map the scene plays on, as far as is known: its egg's, or where the Avatar was placed.
 	int mapAt(int step) const;
 	void readCast();
+	void showRunning();
+
+	// A scene as the running game has it, and where its steps are in the code.
+	struct Placed
+	{
+		QByteArray record;
+		Scene scene;
+		QVector<int> starts;
+		int first = 0, end = 0;
+		bool known = false;
+	};
+	const Placed *placed(int classId, int offset, const Usecode &played);
+	QMap<QPair<int, int>, Placed> placed_;
+	struct
+	{
+		int classId = -1, start = -1, step = -1, count = 0;
+		QString says;
+		bool changed = false;	// here, since the game was started
+	} running_;
+	QString runningText_;
+	QLabel *live_;
+	struct
+	{
+		int classId = -1, routine = -1, step = -1;
+	} previewed_;
+	QVector<QPushButton *> plays_;
 
 	Editor *editor_;
 	Scene scene_;

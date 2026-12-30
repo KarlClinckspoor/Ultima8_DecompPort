@@ -68,7 +68,8 @@ game made from what was saved. The port is <code>u8port</code>, the one built fr
 asks where it is once, unless it is beside the editor or in the folder above. What the port says goes to <code>port.log</code> in the
 test game's folder, and is shown when it does not start.</p>
 <p>While the game runs, the map goes along with the Avatar (Play &gt; Follow the Avatar), with the screen the
-player sees in green, and in green boxes the characters and the items that are not where the map has them. What is
+player sees in green, and in green boxes the characters and the items that are not where the map has them. Cutscenes are followed too: see
+<a href="#scenes">Scenes</a>. What is
 no longer in its place is crossed out in red. For the item in the Item window, <b>In the Running Game</b> says where
 it is now and lists what it holds there: take something out of a barrel in the game, and it goes from that list at once. The
 Flags tab gets a column with the game's own values. Open another map and the view stays there, until Follow the
@@ -668,6 +669,7 @@ or after a routine. The text is made again from the code, so a line may come bac
 with those of maps and shapes). Keep the two together when you copy or share your usecode. Each routine's notes know it by
 its instructions: put another EUSECODE.FLX there and they show on the routines it has too. The rest are
 kept in the file, not shown, for when it has them again.</p>
+<a name="scenes"></a>
 <h3>Scenes</h3>
 <p>The <b>Scenes</b> tab (Ctrl+Shift+S) makes cutscenes in the game's world without writing usecode. A scene is a
 list of steps, done one after the other:</p>
@@ -695,6 +697,16 @@ still plays but cannot be changed as steps. A scene changed in Source is made ag
 asking, when you next change it here.</p>
 <p>To start a scene from other usecode, such as a conversation, write <code>temp = spawn 1164::0080(arg_6);</code>
 with the scene's class number; its start is always at 0080.</p>
+<h4>Seeing a scene without the game</h4>
+<p><b>Play</b> shows the scene on the map, also one that is not finished; <b>Play from This Step</b> takes the steps before
+the chosen one as done. Over the map a bar has <b>Pause</b>, <b>Stop</b>, <b>Back to the Steps</b> and <b>Sound</b>, and says which step is
+played. The characters walk, turn and move with the game's own animations, what they say is over their heads as long as in the game,
+and the yellow frame is the player's screen, which fades as it does there. Nothing in the saved game is changed; changing something on the map, or
+opening another map, ends it.</p>
+<p>It is close to the game, not the same. Lines of usecode are not run, nor steps of someone known only when the game plays; of an
+<code>if</code> the first branch is played, and a loop once. The bar says how many steps were not played; point at it to see which, and why. The characters may take
+another way round things than in the game, and speech is shown even where the game has a recording. An Avatar who is elsewhere in the saved game begins
+at the scene's egg. Play &gt; Play from Here shows the real thing.</p>
 <h4>The game's own scenes</h4>
 <p>Below your scenes the list has <b>the game's own</b>: the routines that take the control from the player and do at least
 three things a step can do. Such a routine opens line by line. A line that walks, turns, speaks, waits, fades and so on is
@@ -703,6 +715,11 @@ can be changed as text. A change is made in that line only: the rest of the rout
 can be added, moved and removed here too, and undone; take out an <code>if</code> and its <code>}</code> together. Who acts can be
 <i>known when it plays</i>, such as <code>arg_6</code>, the item the routine runs for. These scenes have no egg or
 <i>Plays once</i> of their own: when they play is in their usecode.</p>
+<h4>Following a scene in the running game</h4>
+<p>When the running game plays a scene, one of yours or its own, the map goes with the game's camera, moves and animates the
+characters and shows what they say; along its bottom is the scene's name and the step it is at. In the Scenes tab a green
+line says the same: <b>Show it</b> opens the scene, whose present step is green in the list. The screen's
+fades are not shown on the map. A scene changed since the game was started is still followed as the game has it.</p>
 <h3>The machine</h3>
 <p>The usecode is a stack machine: values are pushed, operations take them off and push their
 result, <code>[bp-02]</code> is a local variable, and a call's result is read back with "push

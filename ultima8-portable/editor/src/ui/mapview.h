@@ -25,6 +25,16 @@ struct LiveOverlay
 	int cx = 0, cy = 0, cz = 0;		// the camera
 	QVector<MapItem> items;
 	QVector<MapItem> gone;			// the map's that are not where it has them
+	struct Said
+	{
+		int x, y, z;		// the top of who says it
+		QString text;
+	};
+	QVector<Said> said;
+	QString caption;				// what plays, along the bottom of the view
+	bool preview = false;			// no game's: a scene the editor plays (MapRender::setCast has its characters)
+	qreal faded = 0;				// how far the screen is, to black or white
+	bool white = false;
 };
 
 class MapView : public QWidget
@@ -91,6 +101,8 @@ public:
 	// Drawn over the map it is on; none with map -1.
 	void setLive(const LiveOverlay &live);
 	const LiveOverlay &live() const { return live_; }
+	// A scene the editor plays: its characters, in place of those items of the map.
+	void setCast(const QVector<MapItem> &cast, const QSet<int> &hidden);
 	// A mouse button is held or a shape is being placed: no time to change the map.
 	bool busy() const { return drag_ != None || placing_; }
 	bool placing() const { return placing_; }
@@ -166,6 +178,7 @@ protected:
 private:
 	void draw(QPainter &p, QSize size);
 	void drawLive(QPainter &p) const;
+	void drawSaid(QPainter &p) const;
 	// The running game's item drawn at the pointer, or -1.
 	int liveAt(QPointF widget) const;
 	// The place on top of what is under the pointer.

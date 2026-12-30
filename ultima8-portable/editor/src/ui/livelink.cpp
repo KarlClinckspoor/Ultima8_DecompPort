@@ -1,5 +1,7 @@
 #include "ui/livelink.h"
 
+#include "data/language.h"
+
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUuid>
@@ -35,6 +37,8 @@ bool LiveLink::listen()
 	flags_.clear();
 	match_.clear();
 	people_.clear();
+	scripts_.clear();
+	speech_.clear();
 	npcFrames_.clear();
 	where_ = Where();
 	home_.clear();
@@ -56,6 +60,9 @@ void LiveLink::accept()
 			going_ = false;
 			items_ = ItemCacheFile();
 			flags_.clear();
+			people_.clear();
+			scripts_.clear();
+			speech_.clear();
 			match_.clear();
 			refuseAll();
 			emit ended();
@@ -146,6 +153,22 @@ void LiveLink::frame(char kind, const QByteArray &data)
 			qToLittleEndian(v[5], npcFrames_.data() + v[0] * 2);
 		}
 		emit peopleMoved();
+	}
+	else if (kind == 'U')
+	{
+		scripts_.clear();
+		for (const QByteArray &line : data.split('\n'))
+			if (const QList<QByteArray> v = line.split(' '); v.size() == 3)
+				scripts_ << Script{v[0].toInt(), v[1].toInt(), v[2].toInt()};
+		emit scriptsChanged();
+	}
+	else if (kind == 'K')
+	{
+		speech_.clear();
+		for (const QByteArray &one : data.split('\0'))
+			if (const int space = int(one.indexOf(' ')); space > 0)
+				speech_ << qMakePair(one.left(space).toInt(), Language::fromCp437(one.mid(space + 1)));
+		emit scriptsChanged();
 	}
 	else if (kind == 'S')
 	{

@@ -13,6 +13,8 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `N` | with each `S` and between them, 15 times a second at most, when the state is asked for: the characters of the map in play, 7 words each: slot, x, y, z, shape, frame, status. The frame is the whole one: the item arrays have only its low byte |
+| `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM`, the offset being where in the class's code it goes on |
+| `K` | the same for what is said on the screen: for each, `ITEM TEXT` and a 0 byte, the page in sight only |
 | `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
 | `B` | nothing; every second, also in menus |
 | `G` | the answer to `gumps`, below |
@@ -52,6 +54,14 @@ The port's side is `port/live.c` and `port/livestate.cpp`, called once a pass of
 `port/spanker.cpp`. Unasked it only reads, so a replay is the same with an editor watching:
 `python3 tools/livecheck.py --data GAME` checks that, and `goto` in a new game. The editor's side is
 `LiveLink` (`editor/src/ui/livelink.cpp`), tested by `liveLink` and, with `U8_PORT` and `U8_REPLAY` set, `liveGame`.
+
+## Following a cutscene
+
+From `U` the editor knows which scene of its Scenes tab plays, its own or the game's, and at which step: each step has a
+place in the class's code (`Scenes::places`, from where the usecode generator puts its statements), and the step that runs is
+the last one that begins before the script's offset. The usecode compared is that of when the game was started, not what was
+edited since. `N` moves and animates the characters on the map, and `K` puts what they say above them. While a scene has the
+control, the view goes with the game's camera. Fades are not shown: the map stays lit.
 
 ## Playing from outside, for tests
 

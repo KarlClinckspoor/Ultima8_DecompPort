@@ -124,6 +124,12 @@ struct Played
 // The class's routines that take the Avatar's control away and do at least three things a scene does.
 QVector<Played> played(const Usecode &u, int classId);
 bool open(const Usecode &u, int classId, int start, Scene *out, QString *error);
+// Where in the class's code each step begins, then where the last ends; end: where the routine does. False when that
+// cannot be told, as when the class is not what the steps make. For the game's own scenes and the editor's.
+bool places(const Usecode &u, const Scene &scene, QVector<int> *starts, int *end);
+// The step a script is in whose next instruction is at offset; as many as there are steps after the last, -1 before
+// the first.
+int stepAt(const QVector<int> &starts, int offset);
 // A usecode step with nothing in it but comments: no line of the routine.
 bool says(const SceneStep &step);
 // The usecode with the routine made from the steps. False with *error, and *step the step that is wrong (-1: none).

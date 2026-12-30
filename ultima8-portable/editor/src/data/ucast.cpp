@@ -147,13 +147,15 @@ S plain(const QString &text)
 	return s;
 }
 
-void render(const Block &block, int indent, QStringList *out)
+void render(const Block &block, int indent, QStringList *out, QHash<const Stmt *, int> *at)
 {
 	const QString p(indent * 4, QChar(' '));
 	for (const S &s : block)
 	{
 		if (s->hidden)
 			continue;
+		if (at)
+			at->insert(s.get(), int(out->size()));
 		switch (s->kind)
 		{
 		case Stmt::Assign:
@@ -183,7 +185,7 @@ void render(const Block &block, int indent, QStringList *out)
 			for (const E &c : s->chain)
 				more += QStringLiteral(", ") + fmt(c);
 			out->append(QStringLiteral("%1after (%2%3) {").arg(p, fmt(s->expr), more));
-			render(s->a, indent + 1, out);
+			render(s->a, indent + 1, out, at);
 			out->append(QStringLiteral("%1}").arg(p));
 			break;
 		}
@@ -192,11 +194,11 @@ void render(const Block &block, int indent, QStringList *out)
 			break;
 		case Stmt::If:
 			out->append(QStringLiteral("%1if (%2) {").arg(p, fmt(s->cond)));
-			render(s->a, indent + 1, out);
+			render(s->a, indent + 1, out, at);
 			if (s->hasElse)
 			{
 				out->append(QStringLiteral("%1} else {").arg(p));
-				render(s->b, indent + 1, out);
+				render(s->b, indent + 1, out, at);
 			}
 			out->append(QStringLiteral("%1}").arg(p));
 			break;
@@ -208,14 +210,14 @@ void render(const Block &block, int indent, QStringList *out)
 			else if (!s->pre.empty())
 			{
 				out->append(QStringLiteral("%1while (true) {").arg(p));
-				render(s->pre, indent + 1, out);
+				render(s->pre, indent + 1, out, at);
 				out->append(QStringLiteral("%1    if (!%2) break;").arg(p, fmt(s->cond, 11)));
 			}
 			else if (s->cond->kind == Expr::Call && s->cond->s.startsWith(QStringLiteral("search_")))
 				out->append(QStringLiteral("%1foreach (%2 in %3) {").arg(p, varNameOf(s->cond->v), fmt(s->cond)));
 			else
 				out->append(QStringLiteral("%1while (%2) {").arg(p, fmt(s->cond)));
-			render(s->a, indent + 1, out);
+			render(s->a, indent + 1, out, at);
 			out->append(QStringLiteral("%1}").arg(p));
 			break;
 		}

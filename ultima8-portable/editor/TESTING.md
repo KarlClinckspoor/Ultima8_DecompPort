@@ -36,6 +36,7 @@ folder:
 | `globFit` | which globs go side by side, learnt from the maps: squares of the game's own asked for, the brush that fits the neighbours, the suggestions under the pointer and as pictures, one given to an egg with its height |
 | `scenes` | a scene made step by step, every kind of step, places picked on the map, mistakes refused, undone, called from another class, saved and loaded |
 | `playedScenes` | every scene of the game's own opened as steps and put back unchanged; a step of each kind changed, a new one of each kind added |
+| `scenePreview` | a scene of every kind of step played without the game, from the start and from a step, if and else, what is passed over; every scene of the game's own played to its end; the bar over the map, and nothing changed by it |
 | `playedScenesPage` | the same in the Scenes tab: names and comments kept, steps added, moved, copied, removed, undone |
 | `newClass` | a usecode class for a shape that has none; refused names and numbers; undone |
 | `inventory` | every character's things written again are the same bytes; things given, worn, copied, put in bags, taken away, undone, saved and loaded |

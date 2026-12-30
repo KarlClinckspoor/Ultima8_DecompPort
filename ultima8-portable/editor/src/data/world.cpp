@@ -1059,6 +1059,31 @@ void World::showRunning(const ItemCacheFile &memory, const QByteArray &flags)
 	transitionsStale_ = false;
 }
 
+bool World::showPeople(const QVector<MapItem> &people, int map)
+{
+	bool changed = false;
+	if (!running_ || map < 0 || map >= int(maps_.size()))
+		return false;
+	auto &items = maps_[map].items;
+	for (const MapItem &p : people)
+	{
+		if (p.slot >= int(items.size()) || items[p.slot].deleted)
+			continue;
+		MapItem &it = items[p.slot];
+		const uint16_t flags = uint16_t((it.flags & ~(FlagInvisible | FlagFlipped)) | (p.flags & (FlagInvisible | FlagFlipped)));
+		if (it.x == p.x && it.y == p.y && it.z == p.z && it.shape == p.shape && it.frame == p.frame && it.flags == flags)
+			continue;
+		it.x = p.x;
+		it.y = p.y;
+		it.z = p.z;
+		it.shape = p.shape;
+		it.frame = p.frame;
+		it.flags = flags;
+		changed = true;
+	}
+	return changed;
+}
+
 QString World::readOnlyReason(int m, int item) const
 {
 	if (running_)

@@ -5,6 +5,7 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 #include "ui/names.h"
@@ -36,6 +37,8 @@ void MapRender::build(const World &world, int map)
 	world_ = &world;
 	map_ = map;
 	entries_.clear();
+	cast_.clear();
+	hidden_.clear();
 	const MapData &m = world.map(map);
 	const Shapes &shapes = world.shapes();
 	entryOfItem_.assign(m.items.size(), -1);
@@ -375,14 +378,38 @@ static void drawEntry(QPainter &p, const MapRender::Entry &e, qreal opacity)
 		p.drawImage(e.rect.topLeft(), img);
 }
 
+void MapRender::setCast(const QVector<MapItem> &cast, const QSet<int> &hidden)
+{
+	cast_.clear();
+	hidden_ = hidden;
+	if (!world_)
+		return;
+	int before = 0;
+	for (const Entry &e : arrange(world_->shapes(), cast))
+	{
+		// Over the last of those it hides a part of, and over the characters behind it.
+		for (int i : candidates(e.rect))
+			if (i >= before && !hidden_.contains(entries_[i].item) && !entries_[i].editor && compare(e, entries_[i]) == 1)
+				before = i + 1;
+		cast_.push_back({e, before});
+	}
+}
+
 void MapRender::paint(QPainter &p, const QRectF &area, const LayerOptions &o, const QSet<int> &skip, const XRay *xray) const
 {
 	const QRect a = area.toAlignedRect();
 	auto drawAll = [&](const QRect &where, bool faded) {
+		size_t next = 0;
+		auto castBefore = [&](int i) {
+			for (; next < cast_.size() && cast_[next].before <= i; next++)
+				if (cast_[next].entry.rect.intersects(where) && !cast_[next].entry.invisible)
+					drawEntry(p, cast_[next].entry, 1);
+		};
 		for (int i : candidates(where))
 		{
+			castBefore(i);
 			const Entry &e = entries_[i];
-			if (!e.rect.intersects(where) || !shows(e, o) || skip.contains(e.item))
+			if (!e.rect.intersects(where) || !shows(e, o) || skip.contains(e.item) || hidden_.contains(e.item))
 				continue;
 			qreal alpha = opacityOf(e, o);
 			if (faded && e.z >= xray->height)
@@ -392,6 +419,7 @@ void MapRender::paint(QPainter &p, const QRectF &area, const LayerOptions &o, co
 			else
 				drawEntry(p, e, alpha);
 		}
+		castBefore(INT_MAX);
 	};
 	if (!xray || !xray->on)
 	{

@@ -169,10 +169,36 @@ ScenesView::ScenesView(Editor *editor, QWidget *parent) : QWidget(parent), edito
 	tool(tr("Down"), tr("The step later"), [this] { moveStep(1); });
 	tool(tr("Copy"), tr("The step again, after it"), [this] { copyStep(); });
 	tool(tr("Remove"), tr("Take the step out"), [this] { removeStep(); });
+	auto play = [&](const QString &text, const QString &tip, std::function<int()> from) {
+		auto *b = new QPushButton(text);
+		b->setToolTip(tip);
+		connect(b, &QPushButton::clicked, this, [this, from] {
+			finish();		// one that cannot be made yet is played all the same
+			if (!scene_.steps.isEmpty())
+				emit playAsked(from());
+		});
+		bar->addWidget(b);
+		plays_ << b;
+	};
+	play(tr("Play"), tr("See the scene on the map, without the game. Nothing is changed by it"), [] { return 0; });
+	play(tr("Play from This Step"), tr("The steps before it are taken as done"), [this] { return std::max(0, step()); });
 	auto *stepsSide = new QWidget;
 	auto *sv = new QVBoxLayout(stepsSide);
 	sv->setContentsMargins(0, 0, 0, 0);
 	sv->addLayout(bar);
+	live_ = new QLabel;
+	live_->setObjectName("sceneRuns");
+	live_->setWordWrap(true);
+	live_->setStyleSheet("#sceneRuns { background: #1c4a28; color: #d8f2dc; padding: 4px; }");
+	live_->hide();
+	connect(live_, &QLabel::linkActivated, this, [this] {
+		const auto now = running_;
+		if (now.start >= 0)
+			showPlayed(now.classId, now.start, std::max(0, now.step));
+		else if (now.classId >= 0)
+			showScene(now.classId, std::max(0, now.step));
+	});
+	sv->addWidget(live_);
 	sv->addWidget(steps_, 1);
 	auto *formSide = new QWidget;
 	formPlace_ = new QVBoxLayout(formSide);
@@ -526,6 +552,115 @@ void ScenesView::fillSteps(int row)
 		steps_->addItem(QStringLiteral("%1. %2").arg(k + 1).arg(QString(3 * scene_.steps[k].depth, QLatin1Char(' ')) + describe(scene_.steps[k])));
 	steps_->setCurrentRow(std::min(row, int(scene_.steps.size()) - 1));
 	filling_ = false;
+	showRunning();
+}
+
+const ScenesView::Placed *ScenesView::placed(int classId, int offset, const Usecode &played)
+{
+	const QByteArray record = played.record(classId);
+	auto fill = [&](Placed &p, const Scene &scene, int first) {
+		p = Placed();
+		p.record = record;
+		p.scene = scene;
+		p.first = first;
+		p.known = Scenes::places(played, scene, &p.starts, &p.end);
+	};
+	const auto &mine = world()->ucNotes().scenes();
+	if (mine.contains(classId))
+	{
+		const Scene now = Scene::fromJson(classId, mine[classId]);
+		const int first = played.eventOffset(classId, 7);
+		Placed &p = placed_[{classId, -1}];
+		if (p.record != record || !(p.scene == now))
+			fill(p, now, first);
+		return first > 0 && offset > first && (!p.known || offset <= p.end) ? &p : nullptr;
+	}
+	auto &had = played_[classId];
+	if (had.first != record)
+		had = {record, Scenes::played(played, classId)};
+	int start = -1;
+	for (int s : played.routineStarts(classId))
+		if (s < offset)
+			start = s;
+	for (const Scenes::Played &one : had.second)
+		if (one.start == start)
+		{
+			Placed &p = placed_[{classId, start}];
+			if (p.record != record)
+			{
+				Scene scene;
+				if (!Scenes::open(played, classId, start, &scene, nullptr))
+					return nullptr;
+				fill(p, scene, start);
+			}
+			return &p;
+		}
+	return nullptr;
+}
+
+void ScenesView::setRunning(const QVector<Script> &scripts, const Usecode *played)
+{
+	auto now = decltype(running_)();
+	if (played && world())
+		for (const Script &s : scripts)
+		{
+			if (!played->hasClass(s.classId))
+				continue;
+			const Placed *p = placed(s.classId, s.offset, *played);
+			if (!p)
+				continue;
+			const bool shown = s.classId == scene_.classId && p->scene.routine == scene_.routine;
+			if (now.classId >= 0 && !shown)
+				continue;
+			now.classId = s.classId;
+			now.start = p->scene.routine;
+			now.count = int(p->scene.steps.size());
+			now.changed = !world()->usecode().hasClass(s.classId) || world()->usecode().record(s.classId) != p->record;
+			now.step = p->known && !now.changed ? Scenes::stepAt(p->starts, s.offset) : -1;
+			const QString name = p->scene.name.isEmpty() ? played->className(s.classId) : p->scene.name;
+			now.says = now.changed ? tr("%1, which was changed here since the game was started").arg(name)
+				: now.step < 0 ? name : now.step >= now.count ? tr("%1, at its end").arg(name)
+				: tr("%1, step %2 of %3: %4").arg(name).arg(now.step + 1).arg(now.count).arg(describe(p->scene.steps[now.step]));
+			if (shown)
+				break;
+		}
+	const bool moved = now.classId != running_.classId || now.start != running_.start || now.step != running_.step || now.says != running_.says;
+	running_ = now;
+	runningText_ = now.says;
+	if (moved)
+		showRunning();
+}
+
+void ScenesView::setPreviewed(int classId, int routine, int step)
+{
+	previewed_ = {classId, routine, step};
+	showRunning();
+}
+
+void ScenesView::showRunning()
+{
+	const int previewed = previewed_.classId >= 0 && previewed_.classId == scene_.classId && previewed_.routine == scene_.routine ? previewed_.step : -1;
+	const bool shown = running_.classId >= 0 && running_.classId == scene_.classId && running_.start == scene_.routine;
+	live_->setVisible(running_.classId >= 0);
+	if (running_.classId >= 0)
+		live_->setText(tr("The running game plays %1.").arg(running_.says.toHtmlEscaped())
+			+ (shown ? QString() : QStringLiteral(" <a style='color:#9fe8ff' href='show'>%1</a>").arg(tr("Show it"))));
+	for (int k = 0; k < steps_->count(); k++)
+	{
+		QListWidgetItem *row = steps_->item(k);
+		// 2: played by the editor.
+		const int now = k == previewed ? 2 : shown && k == runningStep() ? 1 : 0;
+		if (now == row->data(Qt::UserRole).toInt())
+			continue;
+		row->setData(Qt::UserRole, now);
+		row->setBackground(now == 2 ? QBrush(QColor(0x8a, 0x64, 0x10)) : now ? QBrush(QColor(0x2a, 0x78, 0x40)) : QBrush());
+		row->setForeground(now ? QBrush(Qt::white) : QBrush());
+		QFont f = steps_->font();
+		f.setBold(now);
+		row->setFont(f);
+		if (now)
+			steps_->scrollToItem(row);
+	}
 }
 
 void ScenesView::showState()

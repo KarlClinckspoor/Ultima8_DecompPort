@@ -42,6 +42,7 @@ class ItemPanel;
 class MapView;
 class ManualView;
 class LiveEdits;
+class ScenePreview;
 class LiveLink;
 class Minimap;
 class ScenesView;
@@ -90,6 +91,7 @@ public:
 	// The switch above the map while a game runs: the map is the running game itself, and what is done on it is
 	// done there; or it is the edited saved game. False when the game cannot be shown.
 	bool showRunning(bool on);
+	void buildPreview();
 	bool showsRunning() const { return running_; }
 	// What the map shows: the edited world or the running game's.
 	const World *shown() const { return running_ ? runningWorld_.get() : world_.get(); }
@@ -104,6 +106,7 @@ public:
 	void editGlob(int glob, int item = -1);
 	GlobEditor *globEditor() const { return globEditor_; }
 	ScenesView *scenesView() const { return scenes_; }
+	ScenePreview *scenePreview() const { return preview_; }
 	VoicesView *voicesView() const { return voices_; }
 	FilmView *filmView() const { return films_; }
 	AnimView *animView() const { return anims_; }
@@ -214,6 +217,7 @@ private:
 	void showLive();
 	void buildLiveBar();
 	void updateRunning();
+	void showScripts();
 	// goToItem for an item of what the map shows, the running game's too.
 	void goToShown(int map, int item);
 	// Where the item in the Item window is in the running game, told there.
@@ -305,6 +309,7 @@ private:
 	LiveEdits *liveEdits_;
 	QUndoGroup *undoGroup_;
 	QFrame *liveBar_ = nullptr;
+	ScenePreview *preview_ = nullptr;		// plays a scene on the map
 	QToolButton *liveEdited_ = nullptr, *liveRunning_ = nullptr;
 	QLabel *liveSays_ = nullptr;
 	bool running_ = false;
@@ -312,6 +317,9 @@ private:
 	QByteArray runningFrames_;
 	QByteArray runningNow_;		// the memory it was last made from
 	QElapsedTimer listedAt_;
+	std::unique_ptr<Usecode> playedCode_;	// what the running game was started with
+	QElapsedTimer peopleAt_;
+	qint64 peopleTook_ = 0;
 	QVector<int> toSelect_;		// new items, to be selected when the state has them
 	QAction *follow_ = nullptr, *showState_ = nullptr;
 	QPoint followed_;			// where the Avatar was when the view last went there

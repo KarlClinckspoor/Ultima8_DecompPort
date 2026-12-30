@@ -50,6 +50,14 @@ public:
 	void wantState(bool on);
 	// The characters on the game's map, as they are now: where, and which picture. More often than items().
 	const QVector<MapItem> &people() const { return people_; }
+	// The scripts that run: the class, how far its code is, and the item it is for.
+	struct Script
+	{
+		int classId, offset, item;
+	};
+	const QVector<Script> &scripts() const { return scripts_; }
+	// What is said now: the item that says it, and the text.
+	const QVector<QPair<int, QString>> &speech() const { return speech_; }
 	const ItemCacheFile &items() const { return items_; }
 	const QByteArray &flags() const { return flags_; }
 	// Which of its items those of the edited map are, and what is not as that has it. Follows the items
@@ -77,6 +85,7 @@ signals:
 	void moved();
 	void stateChanged();
 	void peopleMoved();
+	void scriptsChanged();
 	// The Avatar was put where goTo said.
 	void arrived();
 	void ended();
@@ -99,6 +108,8 @@ private:
 	ItemCacheFile items_;
 	LiveMatch match_;
 	QVector<MapItem> people_;
+	QVector<Script> scripts_;
+	QVector<QPair<int, QString>> speech_;
 	QByteArray npcFrames_;
 	bool matchStale_ = true;
 	QHash<int, Done> changes_;		// changes not answered yet, by number

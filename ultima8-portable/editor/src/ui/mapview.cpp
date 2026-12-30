@@ -295,6 +295,12 @@ void MapView::setLive(const LiveOverlay &live)
 		update();
 }
 
+void MapView::setCast(const QVector<MapItem> &cast, const QSet<int> &hidden)
+{
+	render_.setCast(cast, hidden);
+	update();
+}
+
 int MapView::liveAt(QPointF widget) const
 {
 	if (live_.map != mapNumber() || !render_.world())
@@ -311,6 +317,19 @@ void MapView::drawLive(QPainter &p) const
 {
 	const QColor live(90, 255, 120);
 	p.setBrush(Qt::NoBrush);
+	if (live_.preview)
+	{
+		const QRectF screen = MapRender::playerScreen(live_.cx, live_.cy, live_.cz);
+		if (live_.faded > 0)
+			p.fillRect(screen, live_.white ? QColor(255, 255, 255, int(live_.faded * 255)) : QColor(0, 0, 0, int(live_.faded * 255)));
+		for (const QPen &pen : {QPen(QColor(0, 0, 0, 160), 4 / zoom_), QPen(QColor(255, 210, 90), 2 / zoom_)})
+		{
+			p.setPen(pen);
+			p.drawRect(screen);
+		}
+		drawSaid(p);
+		return;
+	}
 	// What is gone from its place: crossed out where the map has it.
 	for (const MapRender::Entry &e : MapRender::arrange(render_.world()->shapes(), live_.gone))
 	{
@@ -341,6 +360,44 @@ void MapView::drawLive(QPainter &p) const
 		p.drawEllipse(at, r, r / 2);
 		p.drawLine(at - QPointF(0, 3 * r), at);
 	}
+	drawSaid(p);
+}
+
+// Speech over who says it, and what plays, in the size of the window's own text whatever the zoom.
+void MapView::drawSaid(QPainter &p) const
+{
+	const QTransform map = p.worldTransform();
+	p.save();
+	p.setWorldTransform(QTransform());
+	QFont f = font();
+	f.setBold(true);
+	p.setFont(f);
+	auto box = [&](QRect r, const QString &text, const QColor &ink) {
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(0, 0, 0, 170));
+		p.drawRoundedRect(r.adjusted(-6, -3, 6, 3), 4, 4);
+		p.setPen(ink);
+		p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, text);
+	};
+	const QFontMetrics m(f);
+	for (const LiveOverlay::Said &s : live_.said)
+	{
+		QRect r = m.boundingRect(QRect(0, 0, 300, 2000), Qt::AlignCenter | Qt::TextWordWrap, s.text.trimmed());
+		const QPointF at = map.map(MapRender::toScreen(s.x, s.y, s.z));
+		r.moveCenter(at.toPoint());
+		r.moveBottom(int(at.y()) - 8);
+		r.moveLeft(std::clamp(r.left(), 8, std::max(8, width() - r.width() - 8)));
+		r.moveTop(std::max(6, r.top()));
+		box(r, s.text.trimmed(), QColor(255, 236, 170));
+	}
+	if (!live_.caption.isEmpty())
+	{
+		QRect r = m.boundingRect(QRect(0, 0, std::max(100, width() - 40), 200), Qt::AlignCenter | Qt::TextWordWrap, live_.caption);
+		r.moveCenter(QPoint(width() / 2, 0));
+		r.moveBottom(height() - 12);
+		box(r, live_.caption, QColor(150, 255, 170));
+	}
+	p.restore();
 }
 
 void MapView::startPlacing(int shape, int frame, int quality)

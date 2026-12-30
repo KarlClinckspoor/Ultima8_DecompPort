@@ -56,6 +56,8 @@ add_library(u8edit_core STATIC
 	src/data/recovery.h
 	src/data/scene.cpp
 	src/data/scene.h
+	src/data/sceneplay.cpp
+	src/data/sceneplay.h
 	src/data/shapes.cpp
 	src/data/sprites.cpp
 	src/data/sprites.h
@@ -133,6 +135,8 @@ add_library(u8edit_core STATIC
 	src/ui/itemlist.h
 	src/ui/itemquery.cpp
 	src/ui/itemquery.h
+	src/ui/scenepreview.cpp
+	src/ui/scenepreview.h
 	src/ui/scenesview.cpp
 	src/ui/scenesview.h
 	src/ui/searchpanel.cpp
