@@ -12,6 +12,8 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
   followed on the map, with what is said, and its step is marked in Scenes.
 - **Editor: the running scripts.** The Usecode tab lists the scripts the running game has going, with the line each
   one is at, and marks those lines in the source.
+- **Editor: breakpoints.** Click beside a line of usecode and the running game stops there, showing what its variables
+  hold and what called it.
 
 ## 0.5.0-beta4
 

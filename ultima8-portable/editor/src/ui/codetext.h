@@ -9,7 +9,14 @@ class CodeText : public QPlainTextEdit
 	Q_OBJECT
 
 public:
-	enum Mark { Waits = 1 };	// a script that runs has stopped here until something happens
+	enum Mark
+	{
+		Waits = 1,		// a script that runs waits here until something happens
+		Break = 2,		// the game stops here
+		BreakIdle = 4,	// it would, but the running game has another usecode for this class
+		Stopped = 8,	// the script that is stopped is here
+		Called = 16		// it is in something called from here
+	};
 
 	explicit CodeText(QWidget *parent = nullptr);
 	// By line, from 1: the marks, or-ed.
@@ -18,6 +25,9 @@ public:
 	int marginWidth() const;
 	// The line at a height of the margin, or 0.
 	int lineAt(int y) const;
+
+signals:
+	void marginClicked(int line);
 
 protected:
 	void resizeEvent(QResizeEvent *e) override;

@@ -7,6 +7,10 @@
 
 #include <functional>
 
+#include "data/stoppedscript.h"
+
+class QAction;
+class QHBoxLayout;
 class QLabel;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -29,6 +33,7 @@ public:
 		std::function<QString(int classId)> name;
 		std::function<QString(int classId, int offset)> line;
 		std::function<QString(int item)> whose;
+		std::function<QVector<StoppedScript::Value>(const StoppedScript &, int frame)> values;
 	};
 
 	explicit ScriptsView(QWidget *parent = nullptr);
@@ -36,13 +41,36 @@ public:
 	void setScripts(const QVector<Script> &scripts, bool connected);
 	const QVector<Script> &scripts() const { return scripts_; }
 	QTreeWidget *list() const { return list_; }
+	// The script the game is stopped in; null while it plays.
+	void setStopped(const StoppedScript *stopped);
+	// Which of its calls is looked at, 0 the innermost.
+	int frame() const;
+	QTreeWidget *calls() const { return calls_; }
+	QTreeWidget *variables() const { return variables_; }
+	// Told in the line over the lists.
+	void say(const QString &text);
+	QString said() const;
+	// Pause, which is Continue while stopped.
+	QAction *pauseAction() const { return pause_; }
 
 signals:
 	void showPlace(int classId, int offset);
+	void pauseAsked();
+	void continueAsked();
+	// Another of the calls is looked at.
+	void frameChosen();
 
 private:
 	Words words_;
 	QVector<Script> scripts_;
 	QTreeWidget *list_;
 	QLabel *state_;
+	QAction *pause_;
+	QHBoxLayout *buttons_;
+	QTreeWidget *calls_, *variables_;
+	StoppedScript stopped_;
+	bool connected_ = false;
+	void showState();
+	void showVariables();
+	QString title(int classId) const;
 };

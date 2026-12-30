@@ -10,7 +10,9 @@
 #include "data/ucplaces.h"
 #include "ui/scriptsview.h"
 
+class QAction;
 class QComboBox;
+class LiveLink;
 class QStackedWidget;
 class QToolButton;
 class UsecodeGraph;
@@ -61,6 +63,22 @@ public:
 	ScriptsView *scripts() const { return scripts_; }
 	// Says whose an item's script is.
 	void setWhose(const std::function<QString(int item)> &whose) { whose_ = whose; }
+	// The link the scripts are stopped through.
+	void setLive(LiveLink *live);
+	// Where the game stops: a line's code, in the usecode as it is here now.
+	struct Break
+	{
+		int classId = 0, offset = 0;
+		int routine = 0, line = 0;	// which of the class's, and how far into it: to find the line again when the class is changed
+		QString text;
+		QByteArray record;			// the class it was found in
+	};
+	const QVector<Break> &breaks() const { return breaks_; }
+	// Sets one at a line of the source shown (from 1), or takes it away. False, saying why, when there can be none.
+	bool toggleBreak(int line);
+	void clearBreaks();
+	QAction *breakAction() const { return breakAction_; }
+	QTreeWidget *breakList() const { return breakList_; }
 	// Shows the line of the source that a script is at.
 	void showPlace(int classId, int offset);
 
@@ -70,6 +88,8 @@ public:
 signals:
 	void goToItem(int map, int item);
 	void showFlag(int bit);
+	// The game stopped in a script, shown here.
+	void stopped();
 
 private:
 	void fillClasses();
@@ -88,6 +108,14 @@ private:
 	// The class shown is the one the running game has.
 	bool asPlayed(int classId) const;
 	void showMarks();
+	// Of a class as it is here now.
+	const UcPlaces &placesHere(int classId);
+	void breaksChanged();
+	// After the usecode was changed: each is put at the same line of the new code, or taken away.
+	void moveBreaks();
+	void showStopped();
+	// Goes to a place without asking about typing not applied: false when that is in the way.
+	bool lookAt(int classId, int offset);
 
 	const World *world_ = nullptr;
 	Editor *editor_ = nullptr;
@@ -112,4 +140,9 @@ private:
 	const Usecode *played_ = nullptr;
 	QHash<int, UcPlaces> places_;		// of played_
 	std::function<QString(int item)> whose_;
+	QHash<int, UcPlaces> placesHere_;
+	LiveLink *live_ = nullptr;
+	QVector<Break> breaks_;
+	QTreeWidget *breakList_;
+	QAction *breakAction_;
 };

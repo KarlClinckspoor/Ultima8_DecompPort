@@ -29,6 +29,7 @@ bool LiveLink::listen()
 		s->disconnect(this);
 		connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
 		s->disconnectFromHost();
+		stopped_ = StoppedScript();
 		refuseAll();
 		emit ended();
 	}
@@ -62,6 +63,7 @@ void LiveLink::accept()
 			flags_.clear();
 			people_.clear();
 			scripts_.clear();
+			stopped_ = StoppedScript();
 			speech_.clear();
 			match_.clear();
 			refuseAll();
@@ -91,6 +93,8 @@ void LiveLink::read(QTcpSocket *s)
 		{
 			socket_ = s;
 			send(wantState_ ? "state 1" : "state 0");
+			for (const auto &b : std::as_const(breaks_))
+				send(QStringLiteral("break %1 %2").arg(b.first).arg(b.second).toLatin1());
 			emit started();
 		}
 		// What a signal led to may have let go of the game.
@@ -162,6 +166,15 @@ void LiveLink::frame(char kind, const QByteArray &data)
 				scripts_ << Script{v[0].toInt(), v[1].toInt(), v[2].toInt(), v.value(3).toInt()};
 		emit scriptsChanged();
 	}
+	else if (kind == 'D')
+	{
+		StoppedScript now;
+		now.read(data);		// "running": nothing
+		stopped_ = now;
+		emit stoppedChanged();
+	}
+	else if (kind == 'A' && (data.startsWith("refused break") || data.startsWith("refused pause") || data.startsWith("refused step")))
+		emit refused(QString::fromLatin1(data).section(QLatin1Char(' '), 2));
 	else if (kind == 'K')
 	{
 		speech_.clear();
@@ -207,6 +220,17 @@ void LiveLink::send(const QByteArray &line)
 {
 	if (socket_)
 		socket_->write(line + '\n');
+}
+
+void LiveLink::setBreaks(const QSet<QPair<int, int>> &breaks)
+{
+	auto tell = [&](const char *what, const QSet<QPair<int, int>> &some) {
+		for (const auto &b : some)
+			send(QStringLiteral("%1 %2 %3").arg(QLatin1String(what)).arg(b.first).arg(b.second).toLatin1());
+	};
+	tell("unbreak", breaks_ - breaks);
+	tell("break", breaks - breaks_);
+	breaks_ = breaks;
 }
 
 void LiveLink::wantState(bool on)

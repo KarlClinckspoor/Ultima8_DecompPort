@@ -13,12 +13,20 @@ class Usecode;
 class UcPlaces
 {
 public:
+	struct Variable
+	{
+		QString place;		// "local_4"
+		QString name;		// as the text has it
+		QString type;		// "int", "list<2>", "own string"
+		int offset = 0;		// from the call's frame
+	};
 	struct Routine
 	{
 		int start = 0, end = 0;		// in the class's code
 		int first = 0, last = 0;	// its heading and its }, lines from 1
 		QString name;				// as the text has it
 		bool exact = true;			// its lines are known, not only where it is
+		QVector<Variable> variables;	// arguments first
 	};
 
 	UcPlaces() = default;

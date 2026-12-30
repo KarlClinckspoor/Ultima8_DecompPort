@@ -30,6 +30,14 @@ UcPlaces::UcPlaces(const Usecode &u, int classId, const UcNotes &notes, const Uc
 		mine.first = of.first();
 		mine.last = of.last();
 		mine.name = notes.routineName(classId, r.start).isEmpty() ? r.name : notes.routineName(classId, r.start);
+		for (const Ucast::S &s : r.tree)
+			if (s->kind == Ucast::Stmt::Decl && s->lhs != QLatin1String("frame"))
+				for (const QString &place : s->text.split(QStringLiteral(", ")))
+				{
+					const int n = place.section(QLatin1Char('_'), 1).toInt();
+					const QString named = notes.varName(classId, r.start, place);
+					mine.variables << Variable{place, named.isEmpty() ? place : named, s->lhs, place.startsWith(QLatin1String("arg")) ? n : -n};
+				}
 		at_[r.start] = mine.first;
 		if (r.lifted)
 		{

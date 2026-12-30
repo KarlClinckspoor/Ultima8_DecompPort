@@ -13,9 +13,10 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `N` | with each `S` and between them, 15 times a second at most, when the state is asked for: the characters of the map in play, 7 words each: slot, x, y, z, shape, frame, status. The frame is the whole one: the item arrays have only its low byte |
-| `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM PID`, the offset being where in the class's code it goes on, PID the game's number for the script |
+| `U` | when it changed and the state is asked for, looked at as often as `N`: the scripts that run, a line for each: `CLASS OFFSET ITEM PID`, the offset being where in the class's code it goes on, PID the game's number for the script. ITEM is what the script says it is for, or what it was started on |
 | `K` | the same for what is said on the screen: for each, `ITEM TEXT` and a 0 byte, the page in sight only |
 | `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
+| `D` | a script stopped, or `running` when it goes on: "Stopping scripts", below |
 | `B` | nothing; every second, also in menus |
 | `G` | the answer to `gumps`, below |
 
@@ -70,6 +71,42 @@ where scripts wait are marked. `UcPlaces` (`editor/src/data/ucplaces.cpp`) tells
 says where it puts each statement of the text, and its bytes are compared with the class's, so a line is told only when
 it is certain (it is for all 1578 routines of the English game). A class changed since the game was started has other lines: the list
 goes on telling the game's, and the text is not marked. The tests are `usecodePlaces` and `usecodeRunning`.
+
+## Stopping scripts
+
+| Line | What it does |
+| --- | --- |
+| `break CLASS OFFSET` | stop before the instruction there, whenever a script comes to it; 256 at most |
+| `unbreak CLASS OFFSET` | no longer |
+| `pause` | stop at the next instruction any script runs |
+| `continue` | go on |
+| `step into FROM TO`, `step over FROM TO`, `step out 0 0` | go on until the script is out of FROM to TO (the code of its line) or back at FROM; with `into`, or in what it calls or starts; with `out`, only when it is back in what called it |
+
+They are answered only when refused: `refused`, the line's first word, and why. While recording or replaying they always are, so a
+recording never has a stop in it. A stop is told by a `D` frame:
+
+```
+stopped break|step|pause PID ITEM
+stack BASE SP
+at CLASS OFFSET BP          a line for each call, the innermost first; an outer one's offset is just after its call
+(an empty line)
+the script's stack, 200 bytes; the game's heap of strings and lists, 20,000 bytes
+```
+
+BP is the call's frame in the stack: its locals are below, its arguments from BP + 6. BASE is the stack's place as the game's
+own pointers have it. The editor makes sense of the bytes (`StoppedScript`, `editor/src/data/stoppedscript.cpp`), with the types and names of the
+variables from the class's text.
+
+`port/debug.cpp` does it. The interpreter asks it before each instruction, only in a game an editor started (`port_debug_on`);
+the DOS build has nothing of it. To stop is to not come back: the game's thread waits there, its clock stands still
+as under F11, its window is still drawn, and before `D` come a `U` and an `S` of that moment, if the state is asked for. Commands go on being read. Those that
+change the game are refused, `quit` works, and if the editor goes away the game goes on. A stop at a routine's first
+instruction comes after it, since that makes the frame. A script that never lets go would keep the main loop from reading commands, so the
+interpreter reads them too, every 300,000 instructions: `pause` stops an endless loop.
+
+Keys and clicks given to the game's window while it is stopped reach the game when it goes on.
+
+`python3 tools/livedebug.py --data GAME` checks all of this in the game; `usecodeStopped` the editor's side, with a stand-in.
 
 ## Playing from outside, for tests
 

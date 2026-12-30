@@ -1,5 +1,6 @@
 #include "ui/codetext.h"
 
+#include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QTextBlock>
@@ -11,6 +12,12 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override { text_->paintMargin(e); }
+	void mousePressEvent(QMouseEvent *e) override
+	{
+		const int line = e->button() == Qt::LeftButton ? text_->lineAt(int(e->position().y())) : 0;
+		if (line)
+			emit text_->marginClicked(line);
+	}
 
 private:
 	CodeText *text_;
@@ -63,11 +70,11 @@ void CodeText::setMarks(const QHash<int, int> &marks)
 	for (auto m = marks_.cbegin(); m != marks_.cend(); ++m)
 	{
 		const QTextBlock b = document()->findBlockByNumber(m.key() - 1);
-		if (!b.isValid() || !(m.value() & Waits))
+		if (!b.isValid() || !(m.value() & (Waits | Stopped | Called)))
 			continue;
 		QTextEdit::ExtraSelection s;
 		s.cursor = QTextCursor(b);
-		s.format.setBackground(QColor(70, 110, 170, 70));
+		s.format.setBackground(m.value() & Stopped ? QColor(200, 170, 40, 90) : m.value() & Called ? QColor(80, 160, 90, 80) : QColor(70, 110, 170, 70));
 		s.format.setProperty(QTextFormat::FullWidthSelection, true);
 		all << s;
 	}
@@ -106,10 +113,16 @@ void CodeText::paintMargin(QPaintEvent *e)
 		p.setPen(palette().color(QPalette::Disabled, QPalette::Text));
 		p.drawText(QRectF(h, r.top(), margin_->width() - h - 5, h), Qt::AlignRight | Qt::AlignVCenter, QString::number(b.blockNumber() + 1));
 		const QRectF at(2, r.top() + 1, h - 3, h - 3);
-		if (mark & Waits)
+		if (mark & (Break | BreakIdle))
+		{
+			p.setPen(QPen(QColor(0xe0, 0x50, 0x48), 1.5));
+			p.setBrush(mark & Break ? QBrush(QColor(0xe0, 0x50, 0x48)) : QBrush(Qt::NoBrush));
+			p.drawEllipse(at.adjusted(1, 1, -1, -1));
+		}
+		if (mark & (Waits | Stopped | Called))
 		{
 			p.setPen(Qt::NoPen);
-			p.setBrush(QColor(0x8f, 0xb8, 0xff));
+			p.setBrush(mark & Stopped ? QColor(0xff, 0xd8, 0x50) : mark & Called ? QColor(0x70, 0xd0, 0x80) : QColor(0x8f, 0xb8, 0xff));
 			p.drawPolygon(QPolygonF({at.topLeft() + QPointF(at.width() * .25, 0), QPointF(at.right(), at.center().y()), at.bottomLeft() + QPointF(at.width() * .25, 0)}));
 		}
 	}

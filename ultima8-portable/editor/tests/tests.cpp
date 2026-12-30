@@ -237,6 +237,7 @@ private slots:
 	void liveItems();
 	void usecodePlaces();
 	void usecodeRunning();
+	void usecodeStopped();
 	void scenePreview();
 	void liveGame();
 
@@ -6495,6 +6496,179 @@ void Tests::usecodeRunning()
 	game.disconnectFromHost();
 	QTRY_COMPARE(list->topLevelItemCount(), 0);
 	QVERIFY(view->source()->text()->marks().isEmpty());
+}
+
+// The running game stopped in a script, by a stand-in for it: breakpoints set and moved, the calls and the variables.
+void Tests::usecodeStopped()
+{
+	MainWindow window;
+	window.resize(1200, 800);
+	window.show();
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	UsecodeView *view = window.usecodeView();
+	const World *w = window.world();
+	const int key = DoorInfo::KeyShape, devon = NpcClassBase + 2;
+	const UcPlaces p(w->usecode(), key, w->ucNotes(), &FlagsView::flagName);
+	const UcPlaces::Routine r = p.routines().first();
+	const int first = p.lineOf(p.range(r.start).second);
+
+	// Before any game: a breakpoint from the margin, from the keyboard, and at a line with no code of its own.
+	window.tabs()->setCurrentWidget(view);
+	view->showClass(key);
+	view->setSourceMode(true);
+	CodeText *text = view->source()->text();
+	emit text->marginClicked(first);
+	QCOMPARE(view->breaks().size(), 1);
+	QCOMPARE(p.lineOf(view->breaks()[0].offset), first);
+	QCOMPARE(text->marks().value(first), int(CodeText::Break));
+	QCOMPARE(view->breakList()->topLevelItemCount(), 1);
+	view->source()->goToLine(r.first);
+	view->breakAction()->trigger();
+	QCOMPARE(view->breaks().size(), 2);
+	QCOMPARE(view->breaks()[1].offset, r.start);
+	view->breakAction()->trigger();
+	QCOMPARE(view->breaks().size(), 1);
+	QVERIFY(!view->toggleBreak(1));		// over the first routine
+	QCOMPARE(view->breaks().size(), 1);
+
+	LiveLink *live = window.live();
+	QVERIFY(live->listen());
+	auto frame = [](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		return f + kind + data;
+	};
+	QTcpSocket game;
+	QByteArray heard;
+	auto hears = [&](const QByteArray &line) {
+		return QTest::qWaitFor([&] {
+			heard += game.readAll();
+			return heard.contains(line);
+		}, 3000);
+	};
+	game.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+	QVERIFY(game.waitForConnected());
+	game.write(frame('T', live->token().toUtf8()));
+	const QByteArray at = QByteArray::number(key) + ' ' + QByteArray::number(view->breaks()[0].offset);
+	QVERIFY(hears("break " + at + "\n"));
+
+	// Stopped: the line, the calls, and each kind of variable, from a stack and a heap made here.
+	const UcPlaces d(w->usecode(), devon, w->ucNotes(), &FlagsView::flagName);
+	const UcPlaces::Routine *use = d.routineAt(w->usecode().eventOffset(devon, Ucode::EventUse));
+	QVERIFY(use && use->variables.size() > 5);
+	QByteArray stack(200, 0), heap(20000, 0);
+	const quint32 base = 0x00b70010;
+	const int bp = 150;
+	auto word = [](QByteArray &to, int where, int v) { qToLittleEndian(quint16(v), to.data() + where); };
+	heap.replace(100, 6, QByteArray("a \"b\"\0", 6));
+	heap.replace(120, 3, QByteArray("no\0", 3));
+	word(heap, 200, 210);		// a list: its first link is to the second
+	word(heap, 202, 100);
+	word(heap, 212, 120);
+	word(heap, 300, 0);
+	word(heap, 302, 0xfffb);
+	word(stack, 198, 2);
+	qToLittleEndian(quint32(base + 198), stack.data() + bp + 6);
+	QHash<QString, QString> expected{{QStringLiteral("arg_6"), QString()}};
+	QSet<int> used;
+	for (const UcPlaces::Variable &v : use->variables)
+	{
+		if (v.offset > 0 || bp + v.offset < 0 || expected.values().contains(v.type))
+			continue;
+		if (v.type == "int")
+		{
+			word(stack, bp + v.offset, 0xfff9);
+			expected[v.place] = "-7";
+		}
+		else if (v.type == "string")
+		{
+			word(stack, bp + v.offset, 100);
+			expected[v.place] = "\"a \\\"b\\\"\"";
+		}
+		else if (v.type == "strings")
+		{
+			word(stack, bp + v.offset, 200);
+			expected[v.place] = "[\"a \\\"b\\\"\", \"no\"]";
+		}
+	}
+	QVERIFY(expected.size() >= 4);
+	const int inside = d.range(use->start).second;
+	auto stopped = [&](const QByteArray &why, const QByteArray &calls) {
+		return frame('D', "stopped " + why + " 9 2\nstack " + QByteArray::number(base) + " 140\n" + calls + "\n" + stack + heap);
+	};
+	const QByteArray in = QByteArray::number(devon) + ' ' + QByteArray::number(inside) + ' ' + QByteArray::number(bp);
+	game.write(frame('U', at + " 2 9\n"));
+	window.tabs()->setCurrentIndex(0);
+	game.write(stopped("break", "at " + at + " 120\nat " + in + '\n'));
+	QTRY_VERIFY(live->stopped());
+	QCOMPARE(window.tabs()->currentWidget(), view);
+	QCOMPARE(view->currentClass(), key);
+	QCOMPARE(text->marks().value(first), int(CodeText::Break | CodeText::Stopped));
+	QTreeWidget *calls = view->scripts()->calls(), *variables = view->scripts()->variables();
+	QVERIFY(calls->isVisible() && variables->isVisible());
+	QCOMPARE(text->marks().size(), 1);		// not as one that waits, too
+	QVERIFY(view->scripts()->list()->topLevelItem(0)->text(1).contains(p.text(first).trimmed()));
+	QCOMPARE(calls->topLevelItemCount(), 2);
+	QVERIFY(calls->topLevelItem(0)->text(1).contains(p.text(first).trimmed()));
+	calls->setCurrentItem(calls->topLevelItem(1));
+	QCOMPARE(view->currentClass(), devon);
+	QCOMPARE(text->marks().value(d.lineOf(inside - 1)), int(CodeText::Called));
+	QHash<QString, QString> shown;
+	for (int k = 0; k < variables->topLevelItemCount(); k++)
+		shown[variables->topLevelItem(k)->text(0)] = variables->topLevelItem(k)->text(1);
+	QCOMPARE(shown.size(), use->variables.size());
+	QVERIFY2(shown.value("arg_6").endsWith(" 2"), qPrintable(shown.value("arg_6")));
+	for (auto e = expected.cbegin(); e != expected.cend(); ++e)
+		if (!e->isEmpty())
+			QCOMPARE(shown.value(e.key()), e.value());
+
+	// Going on.
+	QAction *pause = view->scripts()->pauseAction();
+	pause->trigger();
+	QVERIFY(hears("continue\n"));
+	game.write(frame('D', "running\n"));
+	QTRY_VERIFY(!live->stopped());
+	QVERIFY(!calls->isVisible());
+	QVERIFY(!text->marks().values().contains(int(CodeText::Called)));
+	pause->trigger();
+	QVERIFY(hears("pause\n"));
+	game.write(frame('A', "refused pause a session being recorded or replayed is not stopped"));
+	QTRY_VERIFY(view->scripts()->said().contains("recorded"));
+
+	// The class changed while the game runs: its breakpoint goes to the line's new place, and out of the game, which has the old code.
+	view->showClass(key);
+	const auto type = [&](const QString &from, const QString &to) {
+		QTextCursor c = text->document()->find(from);
+		QVERIFY(!c.isNull());
+		c.insertText(to);
+	};
+	const int before = view->breaks()[0].offset;
+	type("key blank ", "key of a longer name ");
+	QVERIFY(!view->toggleBreak(first));		// not while typing
+	QVERIFY(view->source()->apply());
+	QCOMPARE(view->breaks().size(), 1);
+	const UcPlaces now(w->usecode(), key, w->ucNotes(), &FlagsView::flagName);
+	QCOMPARE(now.text(now.lineOf(view->breaks()[0].offset)), p.text(p.lineOf(before)));
+	QVERIFY(hears("unbreak " + at + "\n"));
+	QCOMPARE(text->marks().value(first), int(CodeText::BreakIdle));
+	heard.clear();
+	window.editor()->undo()->undo();
+	QVERIFY(hears("break " + at + "\n"));
+	QCOMPARE(text->marks().value(first), int(CodeText::Break));
+
+	// A garbled frame is no stop; and the game's end is the end of one.
+	game.write(frame('D', "stopped break 9 2\n\nshort"));
+	QTest::qWait(50);
+	QVERIFY(!live->stopped());
+	game.write(stopped("pause", "at " + at + " 120\n"));
+	QTRY_VERIFY(live->stopped());
+	game.disconnectFromHost();
+	QTRY_VERIFY(!live->connected());
+	QVERIFY(!live->stopped() && !calls->isVisible());
+	QCOMPARE(text->marks().value(first), int(CodeText::Break));
+	view->clearBreaks();
+	QVERIFY(view->breaks().isEmpty() && text->marks().isEmpty());
 }
 
 void Tests::liveItems()

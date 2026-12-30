@@ -7,11 +7,14 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QPair>
+#include <QSet>
 
 #include <functional>
 
 #include "data/itemcache.h"
 #include "data/livematch.h"
+#include "data/stoppedscript.h"
 #include "data/world.h"
 
 class QTcpServer;
@@ -75,6 +78,14 @@ public:
 	void removeItem(int slot, int shape, Done done);
 	int waiting() const { return int(changes_.size()); }
 
+	// ---- Stopping the scripts (docs/LIVE-VIEW.md) ----
+	// The script the game is stopped in, or null while it plays.
+	const StoppedScript *stopped() const { return stopped_.frames.isEmpty() ? nullptr : &stopped_; }
+	// Where to stop: class and offset. Kept for the games started later.
+	void setBreaks(const QSet<QPair<int, int>> &breaks);
+	void pauseScripts() { send("pause"); }
+	void resumeScripts() { send("continue"); }
+
 	// Puts the Avatar there, as soon as the player has control.
 	void goTo(int map, int x, int y, int z);
 	bool going() const { return going_; }
@@ -86,6 +97,10 @@ signals:
 	void stateChanged();
 	void peopleMoved();
 	void scriptsChanged();
+	// Stopped in a script, or going on.
+	void stoppedChanged();
+	// The game would not do as it was told: why.
+	void refused(const QString &why);
 	// The Avatar was put where goTo said.
 	void arrived();
 	void ended();
@@ -109,6 +124,8 @@ private:
 	LiveMatch match_;
 	QVector<MapItem> people_;
 	QVector<Script> scripts_;
+	StoppedScript stopped_;
+	QSet<QPair<int, int>> breaks_;
 	QVector<QPair<int, QString>> speech_;
 	QByteArray npcFrames_;
 	bool matchStale_ = true;

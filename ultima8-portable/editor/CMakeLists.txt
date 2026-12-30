@@ -79,6 +79,8 @@ add_library(u8edit_core STATIC
 	src/data/ucgen.h
 	src/data/ucnotes.cpp
 	src/data/ucnotes.h
+	src/data/stoppedscript.cpp
+	src/data/stoppedscript.h
 	src/data/ucparse.cpp
 	src/data/ucplaces.cpp
 	src/data/ucplaces.h

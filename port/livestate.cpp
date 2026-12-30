@@ -18,6 +18,7 @@
 #include "BARK.H"
 #include "live.h"
 #include "drive.h"
+#include "debug.h"
 
 extern Avatar avatar;
 
@@ -82,36 +83,25 @@ static void speech(NewGump *of)
 	}
 }
 
-// Each usecode process: its class, how far it is in the class's code, and its item.
+// Each usecode process: the class whose code it is in (its own, or one it called), how far, and its item.
 static void sendScripts(void)
 {
-	int pid, i;
+	int pid;
+	unsigned short unit, offset;
 
 	for (pid = 3; pid < Kernel::maxProcesses; pid++)
 		if (UnkProcess *p = dynamic_cast<UnkProcess *>(Kernel::getProcess(pid)))
-			for (i = 0; i < MAX_UNITS && !p->finished; i++)
-			{
-				const UnitIndex &u = RoutineIndex::unitIndex[i];
-
-				if (u.code && u.unit == p->unit && p->routine.ip >= u.code && p->routine.ip < u.code + 0x10000)
-				{
-					live_script(p->unit, p->routine.ip - u.code, p->ref, pid);
-					break;
-				}
-			}
+			if (!p->finished && port_script_place(p->routine.ip, &unit, &offset))
+				live_script(unit, offset, port_script_item(p), pid);
 	if (Dispatcher::base[0])
 		speech(Dispatcher::base[0]);
 	live_told();
 }
 
-void port_live_pass(void)
+static void look(void)
 {
 	int v[LIVE_FIELDS];
 
-	if (!live_started())
-		return;
-	drive_pass();
-	live_commands();
 	if (!live_on() || !inPlay())
 		return;
 	if (live_due(LIVE_WHERE))
@@ -139,6 +129,23 @@ void port_live_pass(void)
 		sendPeople();
 		sendScripts();
 	}
+}
+
+void port_live_pass(void)
+{
+	if (!live_started())
+		return;
+	drive_pass();
+	debug_pass();
+	live_commands();
+	look();
+}
+
+void port_live_now(void)
+{
+	live_fresh();
+	look();		// the state
+	look();		// the scripts
 }
 
 static const char *notNow(void)

@@ -75,6 +75,9 @@ void *resolve(unsigned short);
 #ifndef __TURBOC__
 // Calls intrinsic number with the DOS argument bytes at args; its result as DX:AX.
 int32 port_intrinsic(uint16 number, char *args, int16 argBytes);
+// An editor may stop the scripts (port/debug.cpp): asked before each instruction, when there is one.
+extern unsigned char port_debug_on;
+void port_debug_step(Routine *);
 #endif
 
 extern Debugger *debugger;

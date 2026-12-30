@@ -163,6 +163,10 @@ int16 Routine::interpret(int32 &result)
 	done = 0;
 	while (!done)
 	{
+#ifndef __TURBOC__
+		if (port_debug_on)
+			port_debug_step(this);
+#endif
 		opcode = *ip++;
 		switch (opcode)
 		{

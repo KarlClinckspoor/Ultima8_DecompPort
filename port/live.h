@@ -20,6 +20,7 @@ enum { LIVE_FIELDS = 10 };      /* map, x, y, z, the camera's x, y, z, seconds p
 void live_where(const int v[LIVE_FIELDS]);
 /* n is 8 bytes so that the struct is the same in the packed C++ and in C */
 typedef struct LivePart { const void *data; unsigned long long n; } LivePart;
+void live_parts(char kind, const LivePart *parts, int count);
 void live_state(const LivePart *parts, int count);
 /* of each character: slot, x, y, z, shape, frame (all of it: the item arrays have its low byte), status */
 enum { LIVE_PERSON = 7 };
@@ -44,11 +45,19 @@ typedef struct LiveItem {
 /* 0, and the item's slot in it->slot, or why not */
 const char *live_item(LiveItem *it);
 
+/* what live_due told is due again */
+void live_fresh(void);
 void live_commands(void);
 void port_quit(void);           /* main's: the program ends */
 #ifdef __cplusplus
 }
 void port_live_pass(void);      /* once a pass of the main loop */
+void port_live_now(void);       /* the whole of it told at once: a script stops here */
+/* whose P is: its own word for it, or what it was started on (a look or a use says it only so) */
+class UnkProcess;
+int port_script_item(const UnkProcess *p);
+/* Which class's code IP is in, and where (port/debug.cpp) */
+unsigned char port_script_place(const char *ip, unsigned short *unit, unsigned short *offset);
 #endif
 
 #endif

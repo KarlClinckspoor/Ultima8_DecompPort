@@ -144,6 +144,8 @@ NPCs, Eggs, Egg Ranges, Labels, Invisible, Heights and others), how opaque each 
 <tr><td>X</td><td>X-ray around the pointer</td></tr>
 <tr><td>Ctrl+F</td><td>search</td></tr>
 <tr><td>Ctrl+U</td><td>the Usecode tab</td></tr>
+<tr><td>F9</td><td>in the usecode's source: a breakpoint at the cursor's line, or none</td></tr>
+<tr><td>F8</td><td>stop the running game in a script, or let it go on</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>the Scenes tab</td></tr>
 <tr><td>Ctrl+Shift+O</td><td>the Voices tab</td></tr>
 <tr><td>Ctrl+Shift+I</td><td>the Films tab</td></tr>
@@ -652,6 +654,19 @@ each one waits at, and whose it is. Double-click one to see that line in the sou
 are never seen here; the ones listed wait for something, such as an answer, a walk or a time. The lines are those of
 the usecode as it was when the game started. A class you have changed since is not marked, until you start the game again. It needs
 Play &gt; Show What Changed in the Game to be on.</p>
+<h3>Stopping it</h3>
+<p>Click in the margin beside a line of the source, or press <b>F9</b> with the cursor on it, to set a <b>breakpoint</b>: a red dot. The running
+game stops when a script comes to that line, before it runs it. The editor then shows the line, with a yellow arrow, and under it:</p>
+<ul>
+<li><b>Called</b>: the routine it is in, then what called that, and so on. Click one to see its line and variables;</li>
+<li><b>Variable</b>: what each variable of that routine holds. <i>Points at</i> an item is how a script knows the item it is for.</li>
+</ul>
+<p>The game's clock stands still while it is stopped. <b>F8</b> (or <b>Continue</b>) lets it go on. While it plays, F8 stops it at the next line of usecode
+that any script runs, even in a loop that never ends. What you press or click in the game's window while it is stopped, it
+gets when it goes on. Breakpoints can be set before the game is started. <b>Breakpoints</b> lists them (double-click to show
+one, Delete to take it away), and Play &gt; Clear All Breakpoints drops them all; they are not kept when you close the editor.</p>
+<p>When you change a class, its breakpoints stay with their lines. If the game is running, it still has the old code, so they show as empty circles and
+do nothing until you start it again. A game that is being recorded or replayed is never stopped.</p>
 <h3>A new class</h3>
 <p>A shape, character or usecode egg without usecode can be given some: <b>New Class...</b> under the list, or an item's
 <b>Usecode</b> button and then <b>Give it a class</b>. Choose its number (a shape's class has the shape's number), a name of up to 8

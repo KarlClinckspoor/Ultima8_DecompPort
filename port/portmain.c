@@ -17,6 +17,7 @@
 #include "journey.h"
 #include "cartographer.h"
 #include "live.h"
+#include "debug.h"
 #include "sys/link.h"
 #include "sys/inscript.h"
 #include "plat.h"
@@ -237,6 +238,7 @@ static void end_game(void)
     int ms;
 
     if (!game_over && rp_request != 2) {
+        debug_leave();
         port_pause(1);
         for (ms = 0; !game_over && !port_game_parked() && ms < 3000; ms += 5) plat_sleep_ns(5000000);
         if (!game_over && !port_game_parked()) fprintf(stderr, "u8port: the game did not stop in 3 s\n");

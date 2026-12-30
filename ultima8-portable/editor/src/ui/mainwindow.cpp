@@ -248,6 +248,7 @@ MainWindow::MainWindow()
 		live_->forgetMatch();
 		usecodeView_->forgetPlayed();
 		playedCode_ = world_ ? std::make_unique<Usecode>(world_->usecode()) : nullptr;
+		showScripts();
 		showLive();
 	});
 	connect(live_, &LiveLink::scriptsChanged, this, &MainWindow::showScripts);
@@ -625,6 +626,13 @@ MainWindow::MainWindow()
 	});
 	// Scripts: names, transitions and who uses a flag are read from them.
 	usecodeView_->setEditor(editor_);
+	usecodeView_->setLive(live_);
+	connect(usecodeView_, &UsecodeView::stopped, this, [this] {
+		tabs_->setCurrentWidget(usecodeView_);
+		raise();
+		activateWindow();
+	});
+	connect(live_, &LiveLink::stoppedChanged, this, &MainWindow::showLive);
 	usecodeView_->setWhose([this](int item) {
 		if (!world_ || item <= 0)
 			return tr("nothing");
@@ -1554,6 +1562,10 @@ void MainWindow::buildMenus()
 	showState_ = check(tr("Show What &Changed in the Game"), "live/state");
 	live_->wantState(showState_->isChecked());
 	connect(showState_, &QAction::toggled, live_, &LiveLink::wantState);
+	play->addSeparator();
+	play->addAction(usecodeView_->scripts()->pauseAction());
+	play->addAction(usecodeView_->breakAction());
+	entry(play, tr("Clear All Brea&kpoints"), this, [this] { usecodeView_->clearBreaks(); });
 	play->addSeparator();
 	entry(play, tr("Open the Running Game's &Last Save"), this, [this] { openLastSave(); });
 
@@ -2790,6 +2802,8 @@ void MainWindow::showLive()
 	QString text;
 	if (live_->connected() && w.dead)
 		text = live_->going() ? tr("Game: the Avatar is dead, and goes there once a saved game is read") : tr("Game: the Avatar is dead");
+	else if (live_->stopped())
+		text = tr("Game: stopped in a script");
 	else if (live_->going())
 		text = tr("Game: the Avatar goes there once the player has control");
 	else if (live_->playing())

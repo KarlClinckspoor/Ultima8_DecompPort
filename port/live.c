@@ -9,6 +9,7 @@
 #include "sys/link.h"
 #include "live.h"
 #include "drive.h"
+#include "debug.h"
 
 extern int16_t rp_request;              /* Exhume's replay.c: 1 when recording, 2 when replaying */
 
@@ -25,6 +26,7 @@ int live_start(int port, const char *data, const char *home, const char *mode)
     if (n >= (int)sizeof hello) n = (int)sizeof hello - 1;
     link_send('H', hello, (size_t)n);
     started = 1;
+    debug_start();
     return 0;
 }
 
@@ -41,6 +43,11 @@ int live_due(int what)
     return 1;
 }
 
+void live_fresh(void)
+{
+    memset(last, 0, sizeof last);
+}
+
 void live_where(const int v[LIVE_FIELDS])
 {
     char line[160];
@@ -49,7 +56,7 @@ void live_where(const int v[LIVE_FIELDS])
     link_send('W', line, (size_t)n);
 }
 
-void live_state(const LivePart *parts, int count)
+void live_parts(char kind, const LivePart *parts, int count)
 {
     LinkPart to[32];
     int i;
@@ -57,8 +64,10 @@ void live_state(const LivePart *parts, int count)
         to[i].data = parts[i].data;
         to[i].n = parts[i].n;
     }
-    link_send_parts('S', to, i);
+    link_send_parts(kind, to, i);
 }
+
+void live_state(const LivePart *parts, int count) { live_parts('S', parts, count); }
 
 void live_people(const unsigned short *v, int count)
 {
@@ -153,7 +162,7 @@ static int item_command(const char *c)
         ok = sscanf(c, "%d %d", &it.slot, &it.shape) == 2;
     }
     why = !ok ? "the line is not well formed" : rp_request ? "a session being recorded or replayed is not changed"
-        : drive_nested ? "the game is busy" : live_item(&it);
+        : debug_stopped() ? "a script is stopped" : drive_nested ? "the game is busy" : live_item(&it);
     if (why) answer("item %d refused %s", id, why);
     else answer("item %d done %d", id, it.slot);
     return 1;
@@ -170,12 +179,14 @@ void live_commands(void)
             last[LIVE_STATE] = last[LIVE_PEOPLE] = 0;
             scripts.had = speech.had = 0;
         } else if (sscanf(c, "goto %d %d %d %d", &map, &x, &y, &z) == 4) {
-            const char *why = rp_request ? "a session being recorded or replayed is not changed" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
+            const char *why = rp_request ? "a session being recorded or replayed is not changed" : debug_stopped() ? "a script is stopped" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
             if (why) answer("refused goto %s", why);
             else answer("done goto");
         } else if (item_command(c)) {
         } else if (!strcmp(c, "quit") && !rp_request) {
             port_quit();
+        } else if (debug_command(c, why, sizeof why)) {
+            if (*why) answer("refused %.8s %s", c, why);
         } else if (drive_command(c, why, sizeof why)) {
             answer("%s", why);
         } else
