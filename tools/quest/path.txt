@@ -2254,6 +2254,17 @@ if g.where()[0]!=47: g.shot(); raise Stuck('no pad')
 g.save(120,'plane of Lithos')
 
 === 121 LITHOS bound
+# a full pack hides the piece: the bedroll and the empty bottles are done with, and the hammer goes to the other side
+for r in g.carried(534)+g.carried(833)+g.carried(766,f=0):
+    try: g.drop(r)
+    except Stuck as e: print(e)
+g.closeall()
+for r in g.carried(816):
+    packgump(g); b=boxrect(g,256); q=g.find(r); print('hammer',q,b)
+    if q and b: drag(g,*q,b[0]+18,b[1]+20)
+    print('hammer still his',r in g.carried(816))
+g.closeall()
+print('pack',len(inside(g.state(),256)),g.where()[:4])
 ok=g.bind(1,433,(47,2790,14600,56),'end-04 Lithos',maxwait=60,boxwait=2)
 if ok: g.calm(10); g.closeall(); g.save(121,'LITHOS bound')
 
@@ -2283,8 +2294,10 @@ if s.t[T]==793: g.save(122,'five charged stones')
 
 === 123 four stones set
 fs=lambda:{k:v for k,v in g.flags().items() if k.endswith('stone')}
-g.goto(43,16350,16850,24,'end-05 the plates')
-time.sleep(1)
+F7=65      # the quick save
+def ready(ref,x,y):     # his double strikes within seconds: the pack is opened and the stone found before he steps to the plate
+    packgump(g); seen(g,ref,256)
+    g.ask(f'goto 43 {x+100} {y-60} 24'); time.sleep(.35)
 s=g.state()
 PL={s.q[r]:r for r in range(1,N) if s.t[r]==686 and s.z[r]<250}
 ST={s.f[r]:r for r in g.carried(793)}
@@ -2292,18 +2305,21 @@ g.shot('s2')
 for f in (0,3,4,2,1):
     s=g.state(); p=PL[f+1]
     if f==1: g.save(123,'four stones set'); break
-    try: g.place(ST[f],s.x[p]-6,s.y[p]-6,24,tol=18)
+    if f not in ST: continue        # set before the quick save he came back to
+    try: ready(ST[f],s.x[p]-6,s.y[p]-6); g.place(ST[f],s.x[p]-6,s.y[p]-6,24,tol=18)
     except Stuck as e: print(e, g.where()); 
     g.goto(43,16767,17279,16,'out of his double\'s reach')
     print(f,g.state().desc(ST[f]),fs())
-    if f==4 and g.carried(766,f=1): g.drink(1)      # healed: the double has struck by now
+    hp=int((g.ask('hits 1') or 'hits 1 99 0').split()[2]); print('hits',hp)
+    if hp<=20 and g.carried(766,f=1): g.drink(1); hp=32      # his double has struck
+    if hp>20 and g.state().t[ST[f]]==793 and not g.state().st[ST[f]]&8: g.closeall(); g.tap(F7); time.sleep(3)
 
 === 0 THE ENDING
 s=g.state()
 p=[r for r in range(1,N) if s.t[r]==686 and s.q[r]==2 and s.z[r]<250][0]
 T=[r for r in g.carried(793)][0]
-g.goto(43,s.x[p]+90,s.y[p]-60,24,'end-05 the last plate')
 g.drink(5)
+ready(T,s.x[p]-2,s.y[p]-2)
 for side in (0,1,2,3):      # it can slide off the plate's edge: from another side then
     try: g.place(T,s.x[p]-2,s.y[p]-2,24,tol=18,side=side); break
     except Stuck as e: print(e)

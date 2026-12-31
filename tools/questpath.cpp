@@ -1,7 +1,7 @@
 // Finds the way between the checkpoints of the quest with the game's own rules of movement.
 //
 //   c++ -O2 -std=c++17 -o questpath tools/questpath.cpp
-//   questpath GAMEDIR LEGS.txt [-v] [-l NAME] [-m MB]
+//   questpath GAMEDIR LEGS.txt [-v] [-w] [-l NAME] [-m MB]
 //
 // GAMEDIR is a language folder of the game (with STATIC and SAVEGAME). A leg is one line, its parts set apart by '|':
 //
@@ -11,6 +11,8 @@
 // recall pad that the Avatar has seen, for the recall item to take them to from the start. A line that begins with "link" is a
 // passage that a script makes; it holds for all legs after it. The world is the starting one, or that of a saved game. The map
 // the Avatar stood on when they saved is not in NONFIXED.DAT: name a save made on another one.
+//
+// -w prints the way as well: each place where it turns, as X,Y,Z,MAP. -v tells of the legs that have one, too.
 //
 // The memory is limited to 1024 MB, or to what -m says; a search that needs more stops with an error.
 //
@@ -491,19 +493,21 @@ static Leg parse(const std::string &line)
 
 static int run(int argc, char **argv)
 {
-	bool all = false;
+	bool all = false, turns = false;
 	std::string only;
 	int megabytes = 1024;
 	for (int i = 3; i < argc; i++)
 		if (!strcmp(argv[i], "-v"))
 			all = true;
+		else if (!strcmp(argv[i], "-w"))
+			turns = true;
 		else if (!strcmp(argv[i], "-l") && i + 1 < argc)
 			only = argv[++i];
 		else if (!strcmp(argv[i], "-m") && i + 1 < argc)
 			megabytes = atoi(argv[++i]);
 	if (argc < 3)
 	{
-		fprintf(stderr, "questpath GAMEDIR LEGS.txt [-v] [-l NAME] [-m MB]\n");
+		fprintf(stderr, "questpath GAMEDIR LEGS.txt [-v] [-w] [-l NAME] [-m MB]\n");
 		return 2;
 	}
 #if defined(__unix__)
@@ -562,6 +566,18 @@ static int run(int argc, char **argv)
 		else
 		{
 			int climbs = 0, jumps = 0, longest = 0;
+			if (turns)
+				for (size_t i = 0; i < way.size(); i++)
+				{
+					const Node &n = way[i].first;
+					if (i && i + 1 < way.size())
+					{
+						const Node &a = way[i - 1].first, &b = way[i + 1].first;
+						if (a.m == n.m && b.m == n.m && n.x - a.x == b.x - n.x && n.y - a.y == b.y - n.y)
+							continue;
+					}
+					printf("%s\n", place(n).c_str());
+				}
 			std::string maps = std::to_string(way[0].first.m), notes;
 			for (size_t i = 1; i < way.size(); i++)
 			{

@@ -32,6 +32,7 @@ R, RC = G.R, G.RC
 CYCLES = (60000, 45000)
 # every dump full, so that the screen is in every checkpoint; part of what a golden is
 DUMPS = {'UWRPCK': '400', 'UWRPFULL': '0,ffffffff'}
+BOTH = False                # a session's two DOS runs side by side: when there are more jobs than sessions
 MADE = tomllib.load(open(os.path.join(RC.sessions, 'sessions.toml'), 'rb'))
 
 
@@ -174,9 +175,12 @@ def golden(name, base, check, keep):
 def make_golden(name, base, check, keep):
     try: stage = make_stage(name, base.result() if base else None)
     except Exception as e: return f'FAILED: no starting save: {e}'
-    runs = [dos_run(name, 1, stage)]
-    if runs[0][1]: return 'FAILED: ' + runs[0][1]
-    runs.append(dos_run(name, 2, stage))
+    if BOTH:
+        with ThreadPoolExecutor(2) as two: runs = list(two.map(lambda k: dos_run(name, k, stage), (1, 2)))
+    else:
+        runs = [dos_run(name, 1, stage)]
+        if runs[0][1]: return 'FAILED: ' + runs[0][1]
+        runs.append(dos_run(name, 2, stage))
     d1, d2 = (os.path.join(G.WORK, name, f'dos{k}') for k in (1, 2))
     for _, bad in runs:
         if bad: return 'FAILED: ' + bad
@@ -196,6 +200,8 @@ def make_golden(name, base, check, keep):
 
 
 def cmd_golden(names, jobs, check, keep):
+    global BOTH
+    BOTH = jobs >= 2 * len(names)
     R.build(quiet=True)
     pin_build_time()
     bases = sorted({MADE[n]['from'] for n in names if n in MADE})
