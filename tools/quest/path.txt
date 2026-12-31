@@ -1080,6 +1080,7 @@ q=g.find(A)
 print(q)
 from PIL import Image
 for fr in (1,6):
+    if not g.carried(396,f=fr): continue        # charged the first time
     F=g.carried(396,f=fr)[0]
     for dx,dy in ((0,-14),(4,-17),(-6,-12),(8,-10)):
         g.packgump(); p=seen(g,F,256); q=g.find(A); drag(g,*p,q[0]+dx,q[1]+dy); s=g.state(); g.log(s.desc(F))
