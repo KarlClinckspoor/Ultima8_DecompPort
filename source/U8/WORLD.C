@@ -100,7 +100,7 @@ inline int16 mouseErection(void) { return U8MousePointer::erection; }
 inline Item itemOf(Referent r) { return Item(r); }
 inline void Item::pop(const WorldPoint &p) { pop(p.x, p.y, p.z); }
 
-char *mouseBark[6] = {"Right handed mouse", "Souris droiti\212re", "Maus f\201r Rechtsh\204nder", "Left handed mouse", "Souris gauch\212re", "Maus f\201r Linksh\204nder"};
+char *mouseBark[6] = {"Right handed mouse" HOST_ONLY("\0S"), "Souris droiti\212re" HOST_ONLY("\0M"), "Maus f\201r Rechtsh\204nder" HOST_ONLY("\0L"), "Left handed mouse" HOST_ONLY("\0S"), "Souris gauch\212re" HOST_ONLY("\0M"), "Maus f\201r Linksh\204nder" HOST_ONLY("\0Q")};	// printFormat measures the character after the end too: in DOS the next text's first
 char *quit[3] = {"Quit      ", "Quitter   ", "Abbrechen "};
 char *toDos[3] = {"To DOS", "Retour \205 DOS", "Zur\201ck zu DOS"};
 char *toPagan[3] = {"To Pagan", "Retour \205 Pagan", "Zur\201ck nach Pagan"};
