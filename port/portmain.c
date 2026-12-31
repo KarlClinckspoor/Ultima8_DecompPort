@@ -17,6 +17,7 @@
 #include "journey.h"
 #include "cartographer.h"
 #include "live.h"
+#include "video.h"
 #include "debug.h"
 #include "f11menu.h"
 #include "sys/link.h"
@@ -326,6 +327,8 @@ static const char help_text[] =
     "  --record-session       record it to a folder of its own in recordings/ in the home, with the saved\n"
     "                         games it starts from (F11, Game, Record a session; docs/RECORDING.md)\n"
     "  --replay FILE          replay a recording instead of reading the clock, keyboard and mouse\n"
+"  --video FILE           with --replay: film it, with its sound, at the game's pace (.mp4; needs ffmpeg\n"
+    "                         or U8PORT_FFMPEG; docs/RECORDING.md)\n"
 "  --journey FILE         log the Hero's journey to FILE, of a replay too (docs/JOURNEY.md)\n"
 "  --no-journey           do not log it (a run with a window logs to journeys/ in the home)\n"
     "  --input-script FILE    keys and mouse events at set times, for tests\n"
@@ -581,7 +584,7 @@ int main(int argc, char *argv[])
     static char home_buf[1024], data_buf[1024];
     const char *data = NULL, *home = getenv("U8PORT_HOME"), *replay = NULL;
     const char *roms = getenv("U8PORT_MT32_ROMS"), *wav = NULL, *ail_log = NULL, *hw_log = NULL;
-    const char *journey = NULL, *inscript = NULL, *reach_text = NULL, *leap_text = NULL;
+    const char *video = NULL, *journey = NULL, *inscript = NULL, *reach_text = NULL, *leap_text = NULL;
     const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
     int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
@@ -619,6 +622,7 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--replay") && i + 1 < argc) { rp_request = 2; replay = argv[++i]; }
         else if (!strcmp(a, "--mt32-roms") && i + 1 < argc) roms = argv[++i];
         else if (!strcmp(a, "--audio-wav") && i + 1 < argc) wav = argv[++i];
+        else if (!strcmp(a, "--video") && i + 1 < argc) video = argv[++i];
         else if (!strcmp(a, "--no-audio")) audio_device = 0;
         else if (!strcmp(a, "--ail-log") && i + 1 < argc) ail_log = argv[++i];
         else if (!strcmp(a, "--hw-log") && i + 1 < argc) hw_log = argv[++i];
@@ -673,6 +677,11 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (rp_request != 1 && rp_request != 2) rp_request = 0;
+    if (video && (rp_request != 2 || wav)) {
+        fprintf(stderr, "u8port: --video goes with --replay, and without --audio-wav\n");
+        return 1;
+    }
+    if (video && video_open(video)) return 1;
 #ifdef _WIN32
     if (!_fullpath(data_full, data, sizeof data_full))
 #else
@@ -728,6 +737,12 @@ int main(int argc, char *argv[])
     if (rp_request == 0 && (wav || (audio_device && !cfg.hidden))) {
         /* GOG's game is set up for the MT-32, which is silent without the user's ROMs: then the music
            is the Sound Blaster's. Not in a recording or a replay, whose answers are the driver's. */
+        if (mt32roms_locate(roms, NULL, NULL, home, data, roms_buf, sizeof roms_buf)) roms = roms_buf;
+        else port_fm_music = 1;
+    }
+    if (video) {
+        /* the driver's answers change nothing the game does (docs/RECORDING.md): the film has music without the ROMs too */
+        wav = video_sound();
         if (mt32roms_locate(roms, NULL, NULL, home, data, roms_buf, sizeof roms_buf)) roms = roms_buf;
         else port_fm_music = 1;
     }

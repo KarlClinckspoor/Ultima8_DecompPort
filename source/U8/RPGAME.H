@@ -117,7 +117,9 @@ int u8RpPiece(int s, int k, unsigned char far **p, unsigned long *n);
 /* the port, under replay: the hardware's time (the music driver's and the card's) moves with the
    replayed clock, one tick of the PIT's divisor a tick (Exhume's sound/ail.c, AIL_GAME_PIT) */
 void port_clock_read(uint32 t);
-#define RP_PORT_CLOCK_READ(t) port_clock_read(t)
+/* and --video takes its pictures by it (port/video.c) */
+void video_clock(void);
+#define RP_PORT_CLOCK_READ(t) (port_clock_read(t), video_clock())
 /* the port, playing: rest while the game waits on the clock, and stop at a clock read while the
    settings screen is open */
 void port_idle(void);

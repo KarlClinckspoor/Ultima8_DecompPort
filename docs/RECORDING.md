@@ -36,6 +36,20 @@ u8port --data GAME --home /tmp/again --replay recordings/20261231-120000/RECORD.
 
 Use a copy of `stage/`, since the replay writes its saves there. It needs the same game files, mods included, as when it was recorded.
 
+## As a film
+
+```sh
+u8port --data GAME --home /tmp/again --hidden --replay RECORD.OUT --video session.mp4
+```
+
+`--video FILE` films a replay, 640 by 400 at 30 pictures a second, with its sound. It needs [ffmpeg](https://ffmpeg.org) on the
+PATH, or its place in `U8PORT_FFMPEG`. With `--hidden` it goes as fast as the computer can, some four times the game's speed,
+and the film still plays at the game's pace: pictures and sound are both taken by the replayed clock (`port/video.c`). Add
+`--journey FILE` for the Hero's journey of the same session ([JOURNEY.md](JOURNEY.md)).
+
+The music is the MT-32's if you have its ROMs (`--mt32-roms`), else the Sound Blaster's. The film changes nothing in the game:
+the replay's states are the same with it as without.
+
 `--record` is the other way, for the sessions compared with DOS (`tests/replay`): one `RECORD.OUT`, in the home folder
 itself, with the state at each checkpoint.
 

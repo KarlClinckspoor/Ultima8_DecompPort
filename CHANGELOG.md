@@ -20,6 +20,7 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 
 - **F11: record a session**, for a bug report. The game starts again to record, and the session goes to a folder of its own
   that replays it exactly.
+- **`--video FILE`** films a recorded session as it replays, with its sound (needs ffmpeg).
 - **F11: Hero's journey** can be turned off and on.
 - **F11: Connect to u8edit** joins a game that is on already to the editor, which is started if need be.
 - **F11: Mods, in u8edit** opens a list of the mods that come with the editor, to tick and put on. It is also in the
