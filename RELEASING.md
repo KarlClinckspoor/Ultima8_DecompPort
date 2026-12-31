@@ -4,7 +4,7 @@ A release is the native port (`port/`) with the editor, one package for each sys
 packages into a **draft**; a person tests those files and publishes the draft. Nothing is published by a push.
 
 The first public one, [0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), was
-for Linux only and made by hand. 0.1.0 to 0.4.0 were of [the older port](#the-older-port).
+for Linux only and made by hand; [0.5.0](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0) was the first for all three. 0.1.0 to 0.4.0 were of [the older port](#the-older-port).
 
 | Package | Built by | Where |
 | --- | --- | --- |
@@ -24,7 +24,8 @@ Each holds the game, `u8edit`, their libraries, the example mods, a `README.txt`
 4. **Test the draft's own files.** GitHub has no game data, so this is done here:
    - Linux: both programs from the unpacked package, and the sessions;
    - Windows: the sessions under Wine, `python3 tools/test.py --port FOLDER/u8port.exe`, and someone plays it on a real
-     Windows, with sound;
+     Windows, with sound. The editor's window does not open in Wine 10, which lacks a function that Qt calls
+     (`WcsCreateIccProfile`): try it on Windows;
    - macOS: someone with a Mac starts both programs. Until then its README and the notes call it untested.
 5. **Publish** the draft on GitHub. That makes the tag, on the commit that the packages' `README.txt` names.
 

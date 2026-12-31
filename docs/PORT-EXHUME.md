@@ -1,8 +1,8 @@
 # The native port on Exhume: how it is built and how it works
 
 **Where it stands (2026-12-31).** The port plays the whole game, replays all 60 recorded sessions with DOS's state at
-every checkpoint, and reads and writes DOS's saved games. The first public build is
-[0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), for Linux on x86-64. The sections
+every checkpoint, and reads and writes DOS's saved games. Its release is
+[0.5.0](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0), for Linux, Windows and macOS. The sections
 after the next are in the order the work was done, each true at its date.
 
 ## Building and running it
@@ -232,8 +232,8 @@ the intro.
   the two. A Mac has no `objcopy`, so the game's C++ is compiled to assembly and `mac_assembly()` edits that text
   before it is assembled: the start functions leave `__mod_init_func` and get the table's names. The game's packed
   tables hold pointers at odd addresses, which Apple's newer pointer format cannot describe: `-no_fixup_chains`.
-  GitHub's Macs build it, start it and run `tools/porttest.py`. No session has been replayed on one, as that needs
-  the game's files. It keeps its files in `~/Library/Application Support/u8port-beta`.
+  GitHub's Macs build it, start it and run `tools/porttest.py`. They replay
+  the sessions too (`.github/workflows/accuracy.yml`), all as in DOS. It keeps its files in `~/Library/Application Support/u8port-beta`.
 - **The screen is linear A0000h.** The game draws through selectors onto the VGA's 64 KB
   (`CPYVD.ASM`'s `SlamScreen` copies whole frames), so the main makes the Phar Lap layer's A0000h
   mode 13h's memory (`vga_linear_window`, fork). Mode 13h's scan-out was wrong in Exhume for every pixel past

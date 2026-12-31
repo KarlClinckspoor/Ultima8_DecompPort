@@ -15,10 +15,17 @@ You need your own copy of the game: none of it is here.
 
 ## Downloads
 
-**[0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4)** (2026-12-29) is the first public
-build of the native port, with u8edit in the same package. It is a test version, for 64-bit x86 Linux with glibc 2.35 or newer
-(Ubuntu 22.04, Debian 12, Fedora 36 or later), and needs your own copy of the game: the GOG release, English, U8.EXE 2.13. Unpack
-it anywhere, then:
+**[0.5.0](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0)** (2026-12-31) has the native port and u8edit in one
+package for each system. It needs your own copy of the game: the GOG release, English, U8.EXE 2.13.
+
+| System | Package | Needs |
+| --- | --- | --- |
+| Windows | `ultima8-0.5.0-windows-x64.zip` | 64-bit Windows 10 (1903) or 11 |
+| Linux | `ultima8-0.5.0-linux-x64.tar.gz` | x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) |
+| macOS | `ultima8-0.5.0-macos.zip` | macOS 12 or newer, Apple silicon or Intel |
+
+Unpack it anywhere. On Windows and macOS start the programs and choose the game's folder (for u8edit a copy of it, as it writes there); they are not signed, and the package's README says how
+to get past the warning. On Linux:
 
 ```sh
 ./u8port --data "/path/to/Ultima 8/ENGLISH"
@@ -39,7 +46,7 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 
 ## The native port
 
-`port/` makes a 64-bit program out of the files in `source/`, for Linux, and in test builds for Windows and macOS. It is not a rewrite: the game's own code is
+`port/` makes a 64-bit program out of the files in `source/`, for Linux, Windows and macOS. It is not a rewrite: the game's own code is
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 
@@ -67,7 +74,7 @@ F11 opens its settings, and from there: [recording a session](docs/RECORDING.md)
 [Ultima Cartographer's maps](docs/JOURNEY.md), u8edit on the running game with its list of [mods](ultima8-portable/editor/mods/README.md), and the
 [cheats](docs/CHEATS.md) the game's makers left in.
 
-The first test build is out ([Downloads](#downloads)). [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says
+It is in the [downloads](#downloads). [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says
 [how to build it](docs/PORT-EXHUME.md#building-and-running-it) and how it works, and [RELEASING.md](RELEASING.md) how the package is made.
 
 ### Exhume
