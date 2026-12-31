@@ -441,6 +441,13 @@ void load(short slot)
 		savedGames.unpack(slot);
 	}
 
+#ifndef __TURBOC__
+	// loadGumps closes the containers open until now, and each redraws what was behind it. The
+	// display list is still the old game's: its item numbers now stand for other items, or none,
+	// whose shapes may not exist, and the read of one halted the game.
+	unsigned char shown = BaseCamera::okToShow;
+	BaseCamera::okToShow = 0;
+#endif
 	Kernel::load(GamedatDir);
 	Npc::load();
 	avatar.load();
@@ -465,6 +472,9 @@ void load(short slot)
 		}
 	}
 
+#ifndef __TURBOC__
+	BaseCamera::okToShow = shown;
+#endif
 	Camera::init();
 	theZbuffer.make();
 	Camera::setCenterOn(1);

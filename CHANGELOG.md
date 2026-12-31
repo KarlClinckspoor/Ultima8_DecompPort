@@ -26,6 +26,8 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 - **F11: Mods, in u8edit** opens a list of the mods that come with the editor, to tick and put on. It is also in the
   editor's Mod menu.
 - **F11: Cheats**, a tab for the game's own cheats and the debug keys its makers left in.
+- A saved game loaded after the Avatar's death, with a chest or bag left open, could end the game with an error about
+  `u8shapes.flx`. It no longer does.
 
 ## 0.5.0-beta4
 
