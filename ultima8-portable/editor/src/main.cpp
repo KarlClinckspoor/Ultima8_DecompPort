@@ -327,6 +327,8 @@ int main(int argc, char **argv)
 	}
 	if (!window.world())
 		return 0;
+	if (!cl.isSet(shot))
+		window.offerLink();
 
 	if (cl.isSet(noEggs))
 	{

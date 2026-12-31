@@ -39,6 +39,10 @@ public:
 	// Gets ready for a new game, letting go of the one before; false when no port can be had.
 	bool listen();
 	int port() const;
+	// Writes where it listens to u8edit.link in the port's home folder, now and whenever it changes, so that a
+	// game that is on already can join (docs/LIVE-VIEW.md). Gone again when this is.
+	void offer(const QString &home);
+	~LiveLink() override;
 	QString token() const { return token_; }
 
 	bool connected() const { return socket_; }
@@ -48,6 +52,9 @@ public:
 	// The game's folders and whether it plays, records or replays, from its first message.
 	QString home() const { return home_; }
 	QString mode() const { return mode_; }
+	QString dataDir() const { return dataDir_; }
+	// The player started this game and joined it to the editor: it is not the editor's to end.
+	bool joined() const { return joined_; }
 
 	// The items and flags in the game's memory, sent while wanted.
 	void wantState(bool on);
@@ -106,6 +113,10 @@ public:
 
 signals:
 	void started();
+	// A game the player started is here, its folders known.
+	void joinedIn();
+	// The player asked in the game for the mods that come with it.
+	void modsAsked();
 	void moved();
 	void stateChanged();
 	void peopleMoved();
@@ -133,7 +144,9 @@ private:
 
 	QTcpServer *server_;
 	QTcpSocket *socket_ = nullptr;	// the game's, once it gave the token
-	QString token_, home_, mode_;
+	QString token_, home_, mode_, dataDir_, offered_;
+	bool joined_ = false;
+	void writeOffer();
 	Where where_, target_;
 	bool going_ = false, wantState_ = true;
 	QElapsedTimer asked_, heard_;

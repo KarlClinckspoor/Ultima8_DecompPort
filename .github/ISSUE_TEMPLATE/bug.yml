@@ -43,7 +43,11 @@ body:
     attributes:
       label: Recording of the bug
       description: |
-        **The game (u8port)** records only when asked to, so please make the bug happen once more:
+        **The game (u8port)** records only when asked to, so please make the bug happen once more.
+
+        **Releases after 0.5.0-beta4:** save shortly before the bug. Press F11, and on the Game tab choose "Record a session" twice: the game starts again. Load the save, make the bug happen, and quit. Zip the newest folder in `~/.u8port-beta/recordings` and drag it into this box. It has your saved games in it.
+
+        **0.5.0-beta4:**
 
         1. Make a new folder, for example `~/u8bug`, with a folder `SAVEGAME` in it. Copy into that a saved game from shortly before the bug (`U8SAVE.` and a number, from `~/.u8port-beta/SAVEGAME`). For a bug in a new game, leave it empty.
         2. Start the port with it: `./u8port --data "/path/to/Ultima 8/ENGLISH" --home ~/u8bug --record`

@@ -92,6 +92,7 @@
 #include "ui/artview.h"
 #include "ui/textsview.h"
 #include "ui/staymenu.h"
+#include "ui/modlist.h"
 #include "ui/talkdialog.h"
 #include "ui/usecodeview.h"
 #include "ui/voicesview.h"
@@ -251,6 +252,9 @@ MainWindow::MainWindow()
 		showScripts();
 		showLive();
 	});
+	// Later: both open windows, and the link is in the middle of reading.
+	connect(live_, &LiveLink::joinedIn, this, [this] { QTimer::singleShot(0, this, &MainWindow::gameJoined); });
+	connect(live_, &LiveLink::modsAsked, this, [this] { QTimer::singleShot(0, this, &MainWindow::showMods); });
 	connect(live_, &LiveLink::scriptsChanged, this, &MainWindow::showScripts);
 	connect(live_, &LiveLink::peopleMoved, this, [this] {
 		// Drawing a large map again takes a while: no more than a quarter of the time goes to that.
@@ -1078,6 +1082,85 @@ bool MainWindow::applyMod(const QString &path, bool ask)
 	return true;
 }
 
+void MainWindow::offerLink()
+{
+	live_->offer(portHome());
+}
+
+static void windowToFront(QWidget *w)
+{
+	w->setWindowState(w->windowState() & ~Qt::WindowMinimized);
+	w->raise();
+	w->activateWindow();
+}
+
+void MainWindow::gameJoined()
+{
+	if (!live_->connected() || !live_->joined() || !world_)
+		return;
+	windowToFront(this);
+	statusBar()->showMessage(tr("Connected to the game being played."), 8000);
+	const QString dir = live_->dataDir();
+	if (dir.isEmpty() || QFileInfo(dir).canonicalFilePath() == QFileInfo(world_->dataDir()).canonicalFilePath())
+		return;
+	QMessageBox box(QMessageBox::Question, tr("U8 Editor"), tr("The game that joined plays from another folder than the one open here. "
+		"Open that one?"), QMessageBox::NoButton, this);
+	box.setInformativeText(tr("The game: %1\nOpen here: %2").arg(QDir::toNativeSeparators(dir), QDir::toNativeSeparators(world_->dataDir())));
+	QPushButton *open = box.addButton(tr("&Open the Game's"), QMessageBox::AcceptRole);
+	box.addButton(tr("&Leave It"), QMessageBox::RejectRole);
+	box.setDefaultButton(open);
+	box.exec();
+	QString error;
+	if (box.clickedButton() == open && askToSave(tr("opening another folder")) && !loadWorld(dir, QString(), &error))
+		QMessageBox::warning(this, tr("U8 Editor"), error);
+}
+
+QString MainWindow::modsFolder()
+{
+	// Beside the programs, or where the source has them.
+	const QDir here(QCoreApplication::applicationDirPath());
+	for (const char *place : {"mods", "../mods", "../../../mods", "../../ultima8-portable/editor/mods"})
+		if (const QDir d(here.filePath(QLatin1String(place))); !d.entryList({"*.u8mod"}, QDir::Files).isEmpty())
+			return QDir::cleanPath(d.absolutePath());
+	return QString();
+}
+
+void MainWindow::showMods()
+{
+	if (!world_)
+		return;
+	windowToFront(this);
+	if (ModList *open = findChild<ModList *>())		// asked again from the game
+		return windowToFront(open);
+	const QString folder = modsFolder();
+	if (folder.isEmpty())
+	{
+		QMessageBox::information(this, tr("Mods"), tr("There is no folder with mods beside the editor. Mod > Apply a Mod takes one from anywhere."));
+		return;
+	}
+	if (!finishTyping(tr("The mods are not shown")))
+		return;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	ModList list(*world_, folder, this);
+	QApplication::restoreOverrideCursor();
+	if (list.exec() != QDialog::Accepted)
+		return;
+	const QStringList chosen = list.chosen();
+	for (const QString &path : chosen)
+		if (!applyMod(path, false))
+			return;
+	QMessageBox box(QMessageBox::Question, tr("Mods"), tr("%n mod(s) put on. Save to the game's files now?", nullptr, int(chosen.size())),
+		QMessageBox::NoButton, this);
+	box.setInformativeText(tr("Then start the game again and begin a new game: a saved game remembers places in the scripts, which most mods "
+		"change. The files as they were are kept beside the new ones, with .orig after their names."));
+	QPushButton *yes = box.addButton(tr("&Save"), QMessageBox::AcceptRole);
+	box.addButton(tr("&Not Yet"), QMessageBox::RejectRole);
+	box.setDefaultButton(yes);
+	box.exec();
+	if (box.clickedButton() == yes)
+		save();
+}
+
 void MainWindow::showSearch(const QString &query)
 {
 	searchWindow_->show();
@@ -1532,6 +1615,7 @@ void MainWindow::buildMenus()
 	entry(mod, tr("&What Changed..."), this, [this] { showChanges(); });
 	entry(mod, tr("&Export the Mod..."), this, [this] { askExportMod(); });
 	entry(mod, tr("&Apply a Mod..."), this, [this] { askApplyMod(); });
+	entry(mod, tr("Mods That Come &with It..."), this, [this] { showMods(); });
 	entry(mod, tr("Apply a &Translation..."), this, [this] { applyTranslation(); });
 
 	QMenu *play = menuBar()->addMenu(tr("&Play"));
@@ -2649,7 +2733,7 @@ void MainWindow::testInPort()
 {
 	if (!world_)
 		return;
-	const bool running = live_->connected();
+	const bool running = live_->connected() && !live_->joined();		// the player's own game plays on
 	const LiveLink::Where at = live_->where();
 	if (!askToSave(tr("testing")) || world_->dirty())
 		return;

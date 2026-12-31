@@ -9,7 +9,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | Kind | Payload |
 | --- | --- |
 | `T` | the token, always first |
-| `H` | lines: `version 1`, `game u8`, `mode play`, `record` or `replay`, `data FOLDER`, `home FOLDER` |
+| `H` | lines: `version 1`, `game u8`, `mode play`, `record` or `replay`, `data FOLDER`, `home FOLDER`; `joined 1` from a game the player started (below) |
 | `W` | 15 times a second at most: `map x y z`, the camera's `x y z`, seconds played, 1 if the player has control, 1 if the Avatar is dead. Their place is 0 0 0 when they are nowhere, as after some deaths: the editor then keeps the last one |
 | `S` | 4 times a second at most, when asked for: the two records of `ITEMCACH.DAT` as they are in memory, then the 1024 bytes of flags |
 | `N` | with each `S` and between them, 15 times a second at most, when the state is asked for: the characters of the map in play, 7 words each: slot, x, y, z, shape, frame, status. The frame is the whole one: the item arrays have only its low byte |
@@ -17,11 +17,27 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `K` | the same for what is said on the screen: for each, `ITEM TEXT` and a 0 byte, the page in sight only |
 | `A` | an answer: `done goto`, or `refused` and why; to an `item` line, below, `item ID done SLOT` or `item ID refused WHY` |
 | `D`, `R`, `L`, `E` | a script stopped, or `running` when it goes on; what ran before; values written down; a watch that ended: "Stopping scripts", below |
+| `M` | nothing: the player asks for the list of mods |
 | `B` | nothing; every second, also in menus |
 | `G` | the answer to `gumps`, below |
 
 To the port, lines: `state 1` or `state 0`; `goto MAP X Y Z` (the cheat menu's teleport); `quit`. `goto` and
 `quit` are refused while recording or replaying. `quit` works in a menu too, and when the editor hangs up right after it.
+
+## A game that is on already
+
+The player can connect a game they started themselves: F11, Game, **Connect to u8edit**. "Mods, in u8edit" on the Fixes tab does
+the same, and then sends `M`: the editor opens the list of the mods that come with it (Mod > Mods That Come with It).
+
+- An open editor says where it listens in `u8edit.link`, in the port's home folder: `PORT TOKEN`, readable by the
+  owner only. It takes the file away when it closes.
+- If there is none, or nothing answers there, the port starts the `u8edit` beside it on its own game folder,
+  and waits up to 60 seconds for the file.
+- The hello has `joined 1`, and `quit` is refused: the editor cannot end a game it did not start.
+- An editor that has another game folder open asks whether to open the running game's.
+- While the editor is gone the game goes on, and can be connected again.
+
+`python3 tools/menucheck.py --data GAME` tries it with a stand-in for the editor; the editor's tests are `joinedGame` and `modList`.
 
 ## Changing items
 

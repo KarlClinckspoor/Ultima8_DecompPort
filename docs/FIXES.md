@@ -19,7 +19,7 @@ A run with a window remembers the choice for the next one. A hidden run has only
 
 Only bugs of the engine, the program's own code. Faults in the game's data (maps, shape flags, usecode, texts)
 and changes of balance belong in a mod (`.u8mod`, made with u8edit; examples in `ultima8-portable/editor/mods`), which
-works in DOS too. Comforts that are not fixes, such as a longer reach, are in `docs/ENHANCEMENTS.md`.
+works in DOS too. The settings screen's "Mods, in u8edit" (F11, Fixes) opens the list of those. Comforts that are not fixes, such as a longer reach, are in `docs/ENHANCEMENTS.md`.
 `docs/SCUMMVM_DEVIATIONS.md` lists the faults of both kinds that ScummVM mends.
 
 ## How it works

@@ -34,6 +34,10 @@ F11 (with fn on most keyboards) or Cmd+, opens the settings. Two comforts that t
 does not have are on at first: the Avatar reaches twice as far, and the leap of faith at Windy
 Point also works on the move. The Enhancements tab turns them off.
 
+The Fixes tab opens the list of example mods in u8edit. The Game tab connects the running
+game to u8edit, and records a session for a bug report. The Cheats tab has the game's own
+cheats.
+
 On the Game tab, "Open in Cartographer" shows where your Avatar has been, on the maps of the
 Ultima Cartographer web site, in your browser. Your journey is not sent to the site's server.
 
@@ -81,7 +85,7 @@ What is not there yet
 ---------------------
 
 - No person has played this version from beginning to end. A script has, with teleports
-  between the places. It gives the same results as the DOS game in 37 recorded sessions,
+  between the places. It gives the same results as the DOS game in 55 recorded sessions,
   which are short.
 - Untested: nobody has played this version on a Mac, and the recorded sessions were not
   played on one either. It was only built and started there.

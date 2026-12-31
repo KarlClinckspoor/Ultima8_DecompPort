@@ -15,6 +15,7 @@
 #include "U8DISPAT.H"
 #include "live.h"
 #include "drive.h"
+#include "f11menu.h"
 extern "C" {
 #include "port.h"
 #include "platform/plat.h"
@@ -181,6 +182,7 @@ void drive_pass(void)
 
 void port_drive_modal(void)
 {
+	editor_pass();
 	if (!live_started() || drive_nested || plat_counter() - lastPass < plat_counter_hz() / 10)
 		return;
 	drive_nested = 1;

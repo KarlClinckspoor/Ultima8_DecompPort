@@ -10,24 +10,53 @@
 #include "live.h"
 #include "drive.h"
 #include "debug.h"
+#include "f11menu.h"
 
 extern int16_t rp_request;              /* Exhume's replay.c: 1 when recording, 2 when replaying */
 
 static int state_wanted, started;
+/* What is told anew at each look, and sent only when it changed. */
+struct Told { char now[8192], was[8192]; int n, had; };
 static uint64_t last[3];
 
-int live_start(int port, const char *data, const char *home, const char *mode)
+static const char *data_dir, *home_dir, *play_mode;
+
+void live_init(const char *data, const char *home, const char *mode)
 {
-    const char *token = getenv("U8PORT_LINK_TOKEN");
+    data_dir = data;
+    home_dir = home;
+    play_mode = mode;
+}
+
+static int begin(int port, const char *token)
+{
     char hello[4096];
     int n;
-    if (link_start(port, token ? token : "")) return -1;
-    n = snprintf(hello, sizeof hello, "version 1\ngame u8\nmode %s\ndata %s\nhome %s\n", mode, data, home);
+    if (link_start(port, token)) return -1;
+    n = snprintf(hello, sizeof hello, "version 1\ngame u8\nmode %s\ndata %s\nhome %s\n%s", play_mode, data_dir, home_dir,
+                 editor_joined ? "joined 1\n" : "");
     if (n >= (int)sizeof hello) n = (int)sizeof hello - 1;
     link_send('H', hello, (size_t)n);
     started = 1;
     debug_start();
     return 0;
+}
+
+int live_start(int port)
+{
+    const char *token = getenv("U8PORT_LINK_TOKEN");
+    return begin(port, token ? token : "");
+}
+
+/* On the game's thread, which is the link's own end of it; another editor may have been here before. */
+static struct Told scripts, speech;
+int live_join(int port, const char *token)
+{
+    state_wanted = 0;
+    live_fresh();
+    scripts.had = speech.had = 0;
+    editor_joined = 1;
+    return begin(port, token);
 }
 
 int live_on(void) { return link_on(); }
@@ -79,9 +108,6 @@ void live_people(const unsigned short *v, int count)
     }
     link_send('N', out, (size_t)n * 2);
 }
-
-/* What is told anew at each look, and sent only when it changed. */
-static struct Told { char now[8192], was[8192]; int n, had; } scripts, speech;
 
 static void tell(struct Told *t, const char *data, int n)
 {
@@ -174,6 +200,7 @@ void live_commands(void)
     char why[200];
     while ((c = link_command()) != NULL) {
         int map, x, y, z, on;
+        editor_heard();
         if (sscanf(c, "state %d", &on) == 1) {
             state_wanted = on != 0;
             last[LIVE_STATE] = last[LIVE_PEOPLE] = 0;
@@ -183,6 +210,8 @@ void live_commands(void)
             if (why) answer("refused goto %s", why);
             else answer("done goto");
         } else if (item_command(c)) {
+        } else if (!strcmp(c, "quit") && editor_joined) {
+            answer("refused quit the player started this game");
         } else if (!strcmp(c, "quit") && !rp_request) {
             port_quit();
         } else if (debug_command(c, why, sizeof why)) {

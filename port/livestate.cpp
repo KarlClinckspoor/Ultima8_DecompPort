@@ -19,6 +19,7 @@
 #include "live.h"
 #include "drive.h"
 #include "debug.h"
+#include "f11menu.h"
 
 extern Avatar avatar;
 
@@ -133,6 +134,8 @@ static void look(void)
 
 void port_live_pass(void)
 {
+	editor_pass();
+	cheats_pass();
 	if (!live_started())
 		return;
 	drive_pass();

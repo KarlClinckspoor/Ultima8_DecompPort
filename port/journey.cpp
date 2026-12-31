@@ -141,12 +141,18 @@ static int32 apart(int32 a, int32 b)
 void port_journey_pass(void)
 {
 	int16 i;
-	if (!journey_on() || !take(now))
+	if (!journey_on())
+	{
+		begun = 0;		// turned off: when it is on again it goes on with a "start"
+		return;
+	}
+	if (!take(now))
 		return;
 	if (!begun)
 	{
 		begun = 1;
 		entry(isNew ? "new" : "start", now);
+		isNew = 0;
 		last = now;
 		return;
 	}
@@ -194,9 +200,15 @@ void port_journey_saved(short slot)
 
 void port_journey_loaded(short slot)
 {
-	if (!journey_on() || !take(now))
+	if (!journey_on())
+	{
+		isNew = slot == 0;
+		return;
+	}
+	if (!take(now))
 		return;
 	begun = 1;
+	isNew = 0;
 	partner = speaker = 0;
 	if (slot == 0)
 		entry("new", now);

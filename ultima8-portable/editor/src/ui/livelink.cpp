@@ -2,6 +2,9 @@
 
 #include "data/language.h"
 
+#include <QDir>
+#include <QFile>
+#include <QSaveFile>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUuid>
@@ -44,8 +47,43 @@ bool LiveLink::listen()
 	where_ = Where();
 	home_.clear();
 	mode_.clear();
+	dataDir_.clear();
+	joined_ = false;
 	token_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
-	return server_->isListening() || server_->listen(QHostAddress::LocalHost);
+	const bool ok = server_->isListening() || server_->listen(QHostAddress::LocalHost);
+	writeOffer();
+	return ok;
+}
+
+void LiveLink::offer(const QString &home)
+{
+	offered_ = QDir(home).filePath(QStringLiteral("u8edit.link"));
+	if (server_->isListening() || listen())
+		writeOffer();
+}
+
+// For this user alone to read: who has the token can lead the editor on. QSaveFile makes it so.
+void LiveLink::writeOffer()
+{
+	if (offered_.isEmpty() || !server_->isListening() || !QDir().mkpath(QFileInfo(offered_).path()))
+		return;
+	QSaveFile f(offered_);
+	if (!f.open(QIODevice::WriteOnly))
+		return;
+	f.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+	f.write(QStringLiteral("%1 %2\n").arg(port()).arg(token_).toLatin1());
+	f.commit();
+}
+
+LiveLink::~LiveLink()
+{
+	// Another editor may have written its own since.
+	QFile f(offered_);
+	if (!offered_.isEmpty() && f.open(QIODevice::ReadOnly) && f.readAll().contains(token_.toLatin1()))
+	{
+		f.close();
+		f.remove();
+	}
 }
 
 void LiveLink::accept()
@@ -92,6 +130,7 @@ void LiveLink::read(QTcpSocket *s)
 		else
 		{
 			socket_ = s;
+			joined_ = false;
 			send(wantState_ ? "state 1" : "state 0");
 			for (auto p = points_.cbegin(); p != points_.cend(); ++p)
 				sendPoint(p.key());
@@ -112,7 +151,15 @@ void LiveLink::frame(char kind, const QByteArray &data)
 				home_ = QString::fromLocal8Bit(line.mid(5));
 			else if (line.startsWith("mode "))
 				mode_ = QString::fromLatin1(line.mid(5));
+			else if (line.startsWith("data "))
+				dataDir_ = QString::fromLocal8Bit(line.mid(5));
+			else if (line == "joined 1")
+				joined_ = true;
+		if (joined_)
+			emit joinedIn();
 	}
+	else if (kind == 'M')
+		emit modsAsked();
 	else if (kind == 'W')
 	{
 		const QList<QByteArray> v = data.split(' ');
@@ -320,6 +367,8 @@ void LiveLink::ask()
 
 void LiveLink::quitGame()
 {
+	if (joined_)
+		return;
 	send("quit");
 	if (socket_)
 		socket_->flush();

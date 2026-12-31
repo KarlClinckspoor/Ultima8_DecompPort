@@ -20,10 +20,12 @@ static FILE *out;
 static char later[1200];                /* a player's log: made at its first entry, once a game is on */
 static char home_path[1100], log_path[1200];
 static const char *self;
+static int off;
 
 const char *journey_home(void) { return home_path; }
-const char *journey_file(void) { return log_path; }
-int journey_on(void) { return out || later[0]; }
+const char *journey_file(void) { return off && later[0] ? "" : log_path; }
+int journey_on(void) { return (out || later[0]) && !off; }
+void journey_set(int on) { off = !on; }
 
 /* which build this is: a hash (FNV-1a, 64 bits) of the program's own file, since a recording is only
    sure to replay exactly on the build that made it */

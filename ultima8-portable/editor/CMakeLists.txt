@@ -125,6 +125,8 @@ add_library(u8edit_core STATIC
 	src/ui/livelink.cpp
 	src/ui/livelink.h
 	src/ui/mainwindow.cpp
+	src/ui/modlist.cpp
+	src/ui/modlist.h
 	src/ui/mainwindow.h
 	src/ui/manualview.cpp
 	src/ui/manualview.h

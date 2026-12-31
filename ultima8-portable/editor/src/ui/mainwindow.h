@@ -137,6 +137,11 @@ public:
 	bool exportMod(const QString &path, const Mod::Info &info);
 	// Puts a mod on the open game, to be saved; false after saying why. ask false does it without (for tests).
 	bool applyMod(const QString &path, bool ask = true);
+	// The mods that come with the editor, to put on from a list; and where they are, empty when there are none.
+	void showMods();
+	static QString modsFolder();
+	// Games that the player starts can join (LiveLink::offer).
+	void offerLink();
 	SearchPanel *searchPanel() const { return search_; }
 	ItemList *itemList() const { return itemList_; }
 	// The selected glob egg (or the egg of the selected glob item) as items of their own, after
@@ -170,6 +175,7 @@ protected:
 	void closeEvent(QCloseEvent *) override;
 
 private:
+	void gameJoined();
 	void applyTranslation();
 	void buildNotice();
 	void showNotice(const QString &text, bool files);

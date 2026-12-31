@@ -9,6 +9,9 @@ Underworld ports and Ultima VI's write the same format.
 A run with a window writes `journeys/YYYYMMDD-HHMMSS.jsonl` in the port's home folder (`--home`). The file is made
 when the first map is on, and every log is kept. `--no-journey` turns it off for a run.
 
+**Record hero's journey**, on the settings screen's Game tab (F11), turns it off and on, and is remembered. Turned on again in
+the middle of a session, the log goes on with a `start` entry.
+
 `--journey FILE` logs any run to FILE, one without a window and a replay too, so an old recording can be given a log:
 
     build/u8port --data GAME --home OUT --replay RECORD.OUT --journey journey.jsonl
@@ -28,7 +31,7 @@ journey of the game being played, up to that moment. The game waits meanwhile, a
   no log has a `new`, it begins with the first log.
 - **What it says.** "Opened"; "Opened, no journey yet" (there are no logs: the maps open without one); "No browser";
   "Cannot write the page".
-- **With `--no-journey`** this session is not in it, and the logs there are go. `--journey FILE`'s log counts as this
+- **With `--no-journey`, or the row above off,** this session is not in it, and the logs there are go. `--journey FILE`'s log counts as this
   session's.
 - A replay's screen does not have the row, and a hidden run has no screen.
 

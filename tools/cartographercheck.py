@@ -27,7 +27,7 @@ def run(args, tmp, name, *more, browser=0, old=(), start=3000):
     opened = tmp / name / 'opened'
     (bin_ / 'xdg-open').write_text(f'#!/bin/sh\necho "$1" >> "{opened}"\nexit {browser}\n')
     (bin_ / 'xdg-open').chmod(0o755)
-    keys = ['f11'] + ['tab'] * 5 + ['down', 'enter']        # the Game tab's second row
+    keys = ['f11'] + ['tab'] * 5 + ['down', 'down', 'enter']        # the Game tab's third row
     lines = [f'{start + 150 * i} key {k}' for i, k in enumerate(keys)] + [f'{start + 2500} key f11']
     script = tmp / name / 'keys'
     script.write_text('\n'.join(lines) + '\n')

@@ -7,8 +7,11 @@
 extern "C" {
 #endif
 
-/* main's: the link to the editor at PORT, with its first frame. -1 if there is none */
-int live_start(int port, const char *data, const char *home, const char *mode);
+/* main's: what the first frame tells an editor. They are kept, not copied */
+void live_init(const char *data, const char *home, const char *mode);
+/* main's: the link to the editor at PORT, which started this game (its token is in the environment), with its first
+   frame. -1 if there is none. For a game that is on already: f11menu.h's live_join */
+int live_start(int port);
 
 /* live.c's, for the game's side */
 int live_on(void);

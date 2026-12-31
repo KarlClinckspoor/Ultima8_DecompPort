@@ -14,10 +14,12 @@ void port_exit_chain(void);             /* port/portmain.c: that, and that the g
 #define PORT_EXIT_CHAIN() port_exit_chain()
 
 /* exit and a fault write out the recording in progress (sys/blackbox.c's port_blackbox_close), and so
-   does the end of main. No session is recorded unasked: nothing calls port_blackbox_start, whose copy
-   of the home directory would hold these. */
+   does the end of main. No session is recorded unasked: the player asks (F11, or --record-session), and
+   port_blackbox_start then makes its folder, with a copy of these from the home directory. Asked for, it
+   is kept: the black box's own is only the newest few. */
 #define PORT_BLACKBOX 1
 #define BLACKBOX_STAGE "SAVEGAME", "GAMEDAT"
+#define BLACKBOX_KEEP 100000
 
 /* Finding the game (sys/gamedir.c): a folder that holds the shipped U8.EXE, version 2.13, the
    build this port was made from (port/portmain.c's port_check_exe). The port reads only

@@ -18,6 +18,14 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
   one of the game's functions. Each with a condition or a count, or only writing values down in a log. While stopped, values can be
   changed, and the lines that ran before are listed.
 
+- **F11: record a session**, for a bug report. The game starts again to record, and the session goes to a folder of its own
+  that replays it exactly.
+- **F11: Hero's journey** can be turned off and on.
+- **F11: Connect to u8edit** joins a game that is on already to the editor, which is started if need be.
+- **F11: Mods, in u8edit** opens a list of the mods that come with the editor, to tick and put on. It is also in the
+  editor's Mod menu.
+- **F11: Cheats**, a tab for the game's own cheats and the debug keys its makers left in.
+
 ## 0.5.0-beta4
 
 2026-12-29. The first public build of the native port, with the current editor, in one package. A test

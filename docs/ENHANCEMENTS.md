@@ -2,7 +2,8 @@
 
 What the port adds for comfort, beyond the original engine. Each is a choice of the player's, in the settings screen
 (F11, Enhancements) or on the command line. The original engine's bugs are in `docs/FIXES.md`. Changes of the
-game's data or balance are mods (`ultima8-portable/editor/mods`).
+game's data or balance are mods (`ultima8-portable/editor/mods`; F11, Fixes, "Mods, in u8edit" opens their list).
+The game's own cheats are in `docs/CHEATS.md`, and recording a session in `docs/RECORDING.md`.
 
 ## Reach
 

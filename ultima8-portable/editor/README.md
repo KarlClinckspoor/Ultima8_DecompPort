@@ -387,7 +387,8 @@ Flags, Texts, Credits), **Art** (Shapes, Globs, Animations, Interface, Colours),
 
 ## Mods
 
-Seven ready to apply are in [`mods/`](mods/README.md).
+Seven ready to apply are in [`mods/`](mods/README.md). **Mod > Mods That Come with It** lists them, shows which are on already, and puts
+on the ones you tick. The port opens the same list from its settings screen (F11, Fixes, Mods, in u8edit).
 
 A `.u8mod` file has the difference between a game folder and the original game: of each file only the records
 that changed, and of those only the bytes that differ. What the original has nothing of (the names, and the

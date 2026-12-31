@@ -18,6 +18,7 @@
 #include "cartographer.h"
 #include "live.h"
 #include "debug.h"
+#include "f11menu.h"
 #include "sys/link.h"
 #include "sys/inscript.h"
 #include "plat.h"
@@ -322,6 +323,8 @@ static const char help_text[] =
     "  --screenshot FILE      that PNG's name (u8port.png)\n"
     "  --exit-after MS        quit MS milliseconds after start\n"
     "  --record               record the session to RECORD.OUT in the home directory\n"
+    "  --record-session       record it to a folder of its own in recordings/ in the home, with the saved\n"
+    "                         games it starts from (F11, Game, Record a session; docs/RECORDING.md)\n"
     "  --replay FILE          replay a recording instead of reading the clock, keyboard and mouse\n"
 "  --journey FILE         log the Hero's journey to FILE, of a replay too (docs/JOURNEY.md)\n"
 "  --no-journey           do not log it (a run with a window logs to journeys/ in the home)\n"
@@ -392,7 +395,7 @@ static void moving_leap_row(int on)
     if (!rp_request) moving_leap_set(on);
 }
 enum { ROW_REACH, ROW_MOVING_LEAP, ROW_VOLUME, ROW_MOUSE, ROW_FULL, ROW_SCALE, ROW_ASPECT, ROW_WHOLE, ROW_FOLDER,
-       ROW_MAP };       /* the last, which a replay's screen does not have */
+       ROW_COMMON };    /* so many are on every screen; what follows depends on the run (menu_rows) */
 
 static int most_scale(void) { return plat_max_scale(settings_value(ROW_ASPECT)); }
 static void display_row(int unused)
@@ -405,17 +408,17 @@ static const char *const mouse_kept[] = { "follow", "lock", NULL };
 static const char *const scale_names[] = { "1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", NULL };
 static const char *const scale_kept[] = { "1", "2", "3", "4", "5", "6", "7", "8", NULL };
 
-/* "Open in Cartographer" is something to do, which the screen has no kind of row for: a cycle of one value,
-   whose name says how it went. */
-static const char *map_names[] = { "Open", NULL };
+static const char *map_said = "Open";
+static const char *map_says(void) { return map_said; }
 static void map_row(int unused)
 {
     static const char *const said[] = { "Opened", "Opened, no journey yet", "No browser", "Cannot write the page" };
     (void)unused;
-    map_names[0] = said[cartographer_open()];
+    map_said = said[cartographer_open()];
 }
+static const char *mods_says(void) { return "Open"; }
 
-static const struct setting setting_rows[] = {
+static const struct setting common_rows[] = {
     { .tab = SET_TAB_ENHANCE, .label = "Reach, % of original", .kind = SET_SLIDER, .key = REACH_KEY,
       .lo = REACH_MIN, .hi = REACH_MAX, .step = REACH_STEP, .def = REACH_DEFAULT, .apply = reach_row },
     { .tab = SET_TAB_ENHANCE, .label = "Leap of faith on the move", .kind = SET_BOOL, .key = MOVELEAP_KEY,
@@ -431,8 +434,64 @@ static const struct setting setting_rows[] = {
     { .tab = SET_TAB_DISPLAY, .label = "Whole-number scaling", .kind = SET_BOOL, .key = "integer", .def = 1, .apply = display_row },
     { .tab = SET_TAB_GAME, .label = "Game folder", .kind = SET_FOLDER, .key = "data", .restart = 1, .check = port_game_dir_ok,
       .refuse = "That folder does not hold Ultima 8 version 2.13" },
-    { .tab = SET_TAB_GAME, .label = "Open in Cartographer", .kind = SET_CYCLE, .names = map_names, .apply = map_row },
 };
+
+static const struct setting journey_rows[] = {
+    { .tab = SET_TAB_GAME, .label = "Record hero's journey", .kind = SET_BOOL, .key = "journey", .def = 1, .apply = journey_set,
+      .about = "Where the Avatar goes and what happens, for Ultima Cartographer" },
+    { .tab = SET_TAB_GAME, .label = "Open in Cartographer", .kind = SET_ACTION, .says = map_says, .apply = map_row,
+      .about = "The journey of this game so far, on the maps, in your browser" },
+};
+static const struct setting record_start = {
+    .tab = SET_TAB_GAME, .label = "Record a session", .kind = SET_ACTION, .says = record_says, .apply = record_row,
+    .about = "For a bug report. The game starts again to record: save first" };
+static const struct setting record_stop = {
+    .tab = SET_TAB_GAME, .label = "Record a session", .kind = SET_ACTION, .says = record_says, .apply = record_row,
+    .about = "Recording. Quitting ends it too. Stopping starts the game again: save first" };
+static const struct setting editor_rows[] = {
+    { .tab = SET_TAB_GAME, .label = "Connect to u8edit", .kind = SET_ACTION, .says = editor_says, .apply = editor_row,
+      .about = "The editor's map then follows this game. It is started if it is not open" },
+    { .tab = SET_TAB_FIXES, .label = "Mods, in u8edit", .kind = SET_ACTION, .says = mods_says, .apply = mods_row,
+      .about = "No spitter fire, no sinking stones, faults of the maps put right, and more" },
+};
+#define CHEAT(name, what, help) \
+    { .tab = SET_TAB_CHEATS, .label = what, .kind = SET_ACTION, .says = cheats_says, .apply = cheat_##name, .about = help }
+static const char *cheats_word(void) { return cheats_on() ? "On" : "Off"; }
+static const struct setting cheat_rows[] = {
+    { .tab = SET_TAB_CHEATS, .label = "Cheats", .kind = SET_ACTION, .says = cheats_word, .apply = cheats_row,
+      .about = "The game's own, until you quit. With them on, a click on the Avatar has a menu too" },
+    CHEAT(menu, "The cheat menu", "F9. Teleport, far reach, people, flags, time, sounds. F7 leaves it"),
+    CHEAT(heal, "Heal", "Alt-F4. All hit points and mana"),
+    CHEAT(immortal, "Immortal, invincible, no", "Shift-F4. From one to the next. Any key goes on"),
+    CHEAT(stats, "Set the statistics", "F3. Type dexterity, strength and intelligence, 0 to 25, Enter after each"),
+    CHEAT(weapons, "Weapons", "Shift-F2. One of each, on the ground around the Avatar"),
+    CHEAT(armour, "Armour", "Shift-F5. All of it, on the ground around the Avatar"),
+    CHEAT(bombs, "Bombs", "Shift-F3. A few, on the ground around the Avatar"),
+    CHEAT(monster, "Make a monster", "Shift-F1. Type its number and Enter"),
+    CHEAT(fight, "Make two fight", "F4. Click one, then the other"),
+    CHEAT(walk, "Send someone somewhere", "F5. Click them, then the place"),
+    CHEAT(peace, "End the fights", "Ctrl-F4. All near the Avatar. It stops every script that runs, too"),
+    CHEAT(counts, "Show counts", "Ctrl-F3. Frames a second, processes, free memory. Again: off"),
+    CHEAT(keys, "The debug keys", "Ctrl-F1. The game's own list of them. Any key goes on"),
+};
+#define COUNT(a) ((int)(sizeof (a) / sizeof *(a)))
+
+/* What this run's screen has: a replay's changes nothing, and a recording holds the keys and clicks only, so what
+   a row would do to the game beside them is not on its screen. */
+static int menu_rows(struct setting *to)
+{
+    int n = 0;
+#define ADD(rows, count) (memcpy(to + n, rows, (size_t)(count) * sizeof *to), n += (count))
+    ADD(common_rows, COUNT(common_rows));
+    if (rp_request != 2) {
+        ADD(journey_rows, COUNT(journey_rows));
+        ADD(rp_request ? &record_stop : &record_start, 1);
+        ADD(editor_rows, COUNT(editor_rows));
+    }
+    if (!rp_request) ADD(cheat_rows, COUNT(cheat_rows));
+#undef ADD
+    return n;
+}
 
 /* The leap of faith on the move: TEXT, --moving-leap's (NULL: not given). A window keeps it. */
 static int leap_option(const char *home, const char *text, int window)
@@ -483,7 +542,9 @@ static int reach(const char *home, const char *text, int window)
 static void comforts(const char *home, int window, int scale, PlatConfig *cfg)
 {
     if (window) {
-        settings_init(home, setting_rows, rp_request == 2 ? ROW_MAP : ROW_MAP + 1, "Ultima 8");
+        static struct setting rows[COUNT(common_rows) + COUNT(journey_rows) + 1 + COUNT(editor_rows) + COUNT(cheat_rows)];
+        settings_init(home, rows, menu_rows(rows), "Ultima 8");
+        if (rp_request != 2) journey_set(settings_value(ROW_COMMON));
         reach_row(settings_value(ROW_REACH));
         moving_leap_row(settings_value(ROW_MOVING_LEAP));
         audio_set_volume(settings_value(ROW_VOLUME));
@@ -524,7 +585,8 @@ int main(int argc, char *argv[])
     const char *fix_on[16], *fix_off[16];     /* --enhance and --no-enhance, in order */
     int fixes_on = 0, fixes_off = 0;
     char roms_buf[1024];
-    int audio_device = 1, journey_wanted = 1, link_port = 0, scale = 0, i;
+    int audio_device = 1, journey_wanted = 1, link_port = 0, scale = 0, session = 0, i;
+    static char data_full[4096];
     uint8_t *screen;
     PlatConfig cfg;
     PlatHooks hooks;
@@ -553,6 +615,7 @@ int main(int argc, char *argv[])
         else if (!strcmp(a, "--screenshot") && i + 1 < argc) cfg.screenshot_path = argv[++i];
         else if (!strcmp(a, "--exit-after") && i + 1 < argc) cfg.exit_after_ms = atol(argv[++i]);
         else if (!strcmp(a, "--record")) rp_request = 1;
+        else if (!strcmp(a, "--record-session")) session = 1;
         else if (!strcmp(a, "--replay") && i + 1 < argc) { rp_request = 2; replay = argv[++i]; }
         else if (!strcmp(a, "--mt32-roms") && i + 1 < argc) roms = argv[++i];
         else if (!strcmp(a, "--audio-wav") && i + 1 < argc) wav = argv[++i];
@@ -588,7 +651,7 @@ int main(int argc, char *argv[])
             enhance_list(stdout);
             return 0;
         }
-    if (!home) {
+    {
         const char *h = getenv("HOME");
 #ifdef _WIN32
         /* not u8port, which is the older port's; the packages' folder on Linux has this name too */
@@ -596,7 +659,7 @@ int main(int argc, char *argv[])
         else
 #endif
         snprintf(home_buf, sizeof home_buf, "%s/" HOME_FOLDER, h ? h : ".");
-        home = home_buf;
+        if (!home) home = home_buf;
     }
     if (home_dir(home)) {
         fprintf(stderr, "u8port: cannot create the home directory %s (--home)\n", home);
@@ -610,13 +673,31 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (rp_request != 1 && rp_request != 2) rp_request = 0;
-    if (!cfg.hidden) {      /* the game's folder, for a start without --data (sys/gamedir.c reads it) */
-        char full[4096];
 #ifdef _WIN32
-        if (_fullpath(full, data, sizeof full)) port_config_set(home, "data", full);
+    if (!_fullpath(data_full, data, sizeof data_full))
 #else
-        if (realpath(data, full)) port_config_set(home, "data", full);
+    if (!realpath(data, data_full))
 #endif
+        snprintf(data_full, sizeof data_full, "%s", data);
+    if (!cfg.hidden) port_config_set(home, "data", data_full);      /* for a start without --data (sys/gamedir.c reads it) */
+    menu_init(argc, argv, home_buf, data_full);
+    if (session) {
+        char full[1100];        /* the recording is closed when the working folder is another */
+        if (rp_request) {
+            fprintf(stderr, "u8port: --record-session does not go with --record or --replay\n");
+            return 1;
+        }
+#ifdef _WIN32
+        if (!_fullpath(full, home, sizeof full) || port_blackbox_start(full)) {
+#else
+        char *p = realpath(home, NULL);
+        snprintf(full, sizeof full, "%s", p ? p : home);
+        free(p);
+        if (port_blackbox_start(full)) {
+#endif
+            fprintf(stderr, "u8port: cannot make a folder for the recording in %s\n", home);
+            return 1;
+        }
     }
     if (fixes(home, replay, rp_request, !cfg.hidden, fix_on, fixes_on, fix_off, fixes_off)) return 1;
     if (reach(home, reach_text, !cfg.hidden) || leap_option(home, leap_text, !cfg.hidden)) return 1;
@@ -665,9 +746,11 @@ int main(int argc, char *argv[])
     hooks.ending = end_game;
     if (inscript) hooks.tick = inscript_tick;
     debug_test_stops();
-    if (link_port && live_start(link_port, data, home, rp_request == 2 ? "replay" : rp_request ? "record" : "play")) return 1;
+    live_init(data_full, journey_home(), rp_request == 2 ? "replay" : rp_request ? "record" : "play");
+    if (link_port && live_start(link_port)) return 1;
     i = plat_run(&cfg, &hooks, game, NULL);
     link_stop();
     if (windowed && last_words[0]) plat_message(1, "Ultima 8 has stopped", last_words);
+    menu_restart();
     return i;
 }

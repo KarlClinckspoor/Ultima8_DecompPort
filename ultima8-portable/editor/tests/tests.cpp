@@ -35,6 +35,7 @@
 #include "data/itemnames.h"
 #include "data/language.h"
 #include "data/world.h"
+#include "ui/modlist.h"
 #include "ui/breakdialog.h"
 #include "data/ucvm.h"
 #include "data/debugpoint.h"
@@ -238,6 +239,8 @@ private slots:
 	void voiceMods();
 	void films();
 	void liveLink();
+	void joinedGame();
+	void modList();
 	void liveItems();
 	void usecodePlaces();
 	void usecodeRunning();
@@ -7033,6 +7036,103 @@ void Tests::usecodeStopped()
 	QCOMPARE(text->marks().value(first), int(CodeText::Break));
 	view->clearBreaks();
 	QVERIFY(view->breaks().isEmpty() && text->marks().isEmpty());
+}
+
+// A game that the player started: it finds the editor by the file, and is not the editor's to end.
+void Tests::joinedGame()
+{
+	const QString home = temp_.filePath("joined-home"), offer = home + "/u8edit.link";
+	auto told = [&] {
+		QFile f(offer);
+		return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()) : QString();
+	};
+	auto frame = [](char kind, const QByteArray &data) {
+		QByteArray f(4, 0);
+		qToLittleEndian(quint32(data.size()), f.data());
+		return f + kind + data;
+	};
+	{
+		MainWindow window;
+		QString error;
+		QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+		LiveLink *live = window.live();
+		live->offer(home);
+		QCOMPARE(told(), QStringLiteral("%1 %2\n").arg(live->port()).arg(live->token()));
+		QCOMPARE(QFile::permissions(offer) & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther), QFile::Permissions());
+
+		QTcpSocket game;
+		game.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+		QVERIFY(game.waitForConnected());
+		QSignalSpy joined(live, &LiveLink::joinedIn), mods(live, &LiveLink::modsAsked);
+		game.write(frame('T', live->token().toUtf8()) + frame('H', "version 1\ngame u8\nmode play\ndata " + data_.toLocal8Bit() + "\nhome /h\njoined 1\n"));
+		QTRY_COMPARE(joined.size(), 1);
+		QVERIFY(live->joined());
+		QCOMPARE(live->dataDir(), data_);
+		live->quitGame();
+		QTest::qWait(100);
+		QVERIFY(!game.readAll().contains("quit"));
+
+		// A game of the editor's own lets go of it, and says anew where it listens.
+		const QString before = told();
+		QVERIFY(live->listen());
+		QVERIFY(!live->joined());
+		QTRY_COMPARE(game.state(), QAbstractSocket::UnconnectedState);
+		QVERIFY(told() != before && told().contains(live->token()));
+		QCOMPARE(mods.size(), 0);
+
+		// Of a game that the editor started nothing is joined.
+		QTcpSocket own;
+		own.connectToHost(QHostAddress::LocalHost, quint16(live->port()));
+		QVERIFY(own.waitForConnected());
+		own.write(frame('T', live->token().toUtf8()) + frame('H', "version 1\ngame u8\nmode play\ndata /d\nhome /h\n"));
+		QTRY_COMPARE(live->dataDir(), QStringLiteral("/d"));
+		QVERIFY(!live->joined());
+		QCOMPARE(joined.size(), 1);
+	}
+	QVERIFY(!QFile::exists(offer));
+
+	// One that another editor wrote stays.
+	{
+		LiveLink live;
+		live.offer(home);
+		QFile f(offer);
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write("1 other\n") > 0);
+	}
+	QCOMPARE(told(), QStringLiteral("1 other\n"));
+}
+
+// The mods that come with the editor: all go on, and are then shown as on.
+void Tests::modList()
+{
+	const QString folder = QFINDTESTDATA("../mods");
+	QVERIFY(!folder.isEmpty());
+	QVERIFY(!MainWindow::modsFolder().isEmpty());
+	MainWindow window;
+	QString error;
+	QVERIFY2(window.loadWorld(data_, QString(), &error), qPrintable(error));
+	{
+		ModList list(*window.world(), folder, &window);
+		QCOMPARE(list.findChildren<QCheckBox *>().size(), QDir(folder).entryList({"*.u8mod"}).size());
+		QVERIFY(list.chosen().isEmpty());
+		auto *stones = list.findChild<QCheckBox *>("no-sinking-stones.u8mod");
+		QVERIFY(stones && stones->isEnabled());
+		stones->setChecked(true);
+		QCOMPARE(list.chosen(), QStringList{QDir(folder).filePath("no-sinking-stones.u8mod")});
+		QVERIFY(window.applyMod(list.chosen().first(), false));
+	}
+	ModList list(*window.world(), folder, &window);
+	auto *stones = list.findChild<QCheckBox *>("no-sinking-stones.u8mod");
+	QVERIFY(stones && stones->isChecked() && !stones->isEnabled());
+	QVERIFY(list.chosen().isEmpty());
+	for (QCheckBox *box : list.findChildren<QCheckBox *>())
+		if (box->isEnabled())
+			box->setChecked(true);
+	QCOMPARE(list.chosen().size(), list.findChildren<QCheckBox *>().size() - 1);
+	for (const QString &path : list.chosen())
+		QVERIFY(window.applyMod(path, false));
+	ModList after(*window.world(), folder, &window);
+	for (QCheckBox *box : after.findChildren<QCheckBox *>())
+		QVERIFY2(box->isChecked() && !box->isEnabled(), qPrintable(box->text()));
 }
 
 void Tests::liveItems()
