@@ -269,14 +269,23 @@ def casts(g):
 @session
 def ending(g):
     """the five stones set on their plates, the black gate walked into, the ending; then the quotes from the menu"""
-    g.resume()
-    g.goto(43, 16350, 16850, 24, 'the plates'); g.tap(25); s = g.state()   # P, the cheats' immortal Avatar: his double waits at the gate
+    g.resume(); g.goto(43, 16350, 16850, 24, 'the plates'); g.tap(25)       # P, the cheats' immortal Avatar: his double waits at the gate
+    through_the_gate(g)
+    g.tap(DIGIT['7']); time.sleep(10); g.shot('quotes'); g.key('esc'); menu(g, 'quotes', 60)
+
+
+def through_the_gate(g):
+    s = g.state()
     plate = {s.q[r]: r for r in range(1, play.N) if s.t[r] == 686 and s.z[r] < 250}
     stone = {s.f[r]: r for r in g.mine(793)}; g.log(plate, stone)
     for f in (0, 3, 4, 2, 1):
         if f == 1: g.drink(5)
         s = g.state(); p = plate[f + 1]
-        g.place(stone[f], s.x[p] - 6, s.y[p] - 6, 24, tol=18); g.closeall(); time.sleep(.5)
+        for side in range(4):                            # its last try may be the one that did it: looked at again
+            try: g.place(stone[f], s.x[p] - 6, s.y[p] - 6, 24, tol=18, side=side); break
+            except Stuck as e: g.log(e)
+            if g.state().t[stone[f]] != 793: break       # the gate has taken them
+        g.closeall(); time.sleep(.5)
     t = time.time(); inside = False
     while time.time() - t < 60 and not inside:
         try: s = g.state(1)
@@ -290,15 +299,58 @@ def ending(g):
         time.sleep(.1)
     g.mouse(160, 100, 0); g.log('in the gate', inside, g.where()); g.shot('gate')
     if not inside: raise Stuck('not in the gate')
-    def menu(what, secs):
-        t = time.time(); k = 0
-        while 'modal' not in g.kinds():
-            if time.time() - t > secs: raise Stuck('no menu after ' + what)
-            time.sleep(3); k += 1
-            if k % 5 == 0: g.shot(f'{what}{k}'); g.key('esc') if k > 28 else None      # by then the credits run, which can be
-        time.sleep(2); g.log(what, round(time.time() - t), 's'); g.shot(what + '-menu')
-    menu('ending', 300)                                 # the first time it cannot be skipped
-    g.tap(DIGIT['7']); time.sleep(10); g.shot('quotes'); g.key('esc'); menu('quotes', 60)
+    menu(g, 'ending', 300)                              # the first time it cannot be skipped
+
+
+def menu(g, what, secs):
+    t = time.time(); k = 0
+    while 'modal' not in g.kinds():
+        if time.time() - t > secs: raise Stuck('no menu after ' + what)
+        time.sleep(3); k += 1
+        if k % 5 == 0: g.shot(f'{what}{k}'); g.key('esc') if k > 28 else None          # by then the credits run, which can be
+    time.sleep(2); g.log(what, round(time.time() - t), 's'); g.shot(what + '-menu')
+
+
+TITANS = (('pyros', 4, 109, (13567, 15295), (44, 23950, 15300, 48), 1.0), ('stratos', 3, 385, (14770, 19166), (46, 14850, 3470, 176), .6),
+          ('hydros', 2, 80, (14764, 14036), (45, 7154, 12760, 32), 1.5), ('lithos', 1, 433, (18678, 15266), (47, 2790, 14600, 56), 2))
+
+
+@session
+def blackrock(g):
+    """the pieces laid down and the tip used, the four Titans bound, the pieces joined, the stones set, through the gate to the ending"""
+    g.resume(); g.goto(3, 14600, 5950, 8, 'clear ground'); g.tap(25)       # P, as in ending
+    X, Y = 14428, 5900; P = {g.state().f[r]: r for r in g.mine(442)}
+    for i, (dx, dy) in enumerate(((0, 0), (64, 0), (0, 64), (-64, 0), (0, -64))): g.place(P[i], X + dx, Y + dy, 8, tol=70)
+    g.closeall(); s = g.state(); g.goto(3, s.x[P[0]] + 82, s.y[P[0]] + 150, 8, 'beside them'); g.shot('laid')
+    g.click(*g.find(P[0]), double=True); t = time.time()
+    while g.where()[0] == 3 or not g.where()[8]:
+        if time.time() - t > 40: g.shot(); raise Stuck('not in the Ether')
+        time.sleep(.3)
+    time.sleep(2); g.log('in the Ether', g.where(), [g.state().desc(r) for r in g.mine(442)]); g.shot('ether')
+    for name, piece, shape, pad, at, wait in TITANS:
+        g.calm(); g.log('the pad to', name); g.teleport(43, *pad, 16); time.sleep(4)       # it sends him on at once
+        if g.where()[0] != at[0]: g.shot(); raise Stuck(f'no pad: {g.where()}')
+        if not g.bind(piece, shape, at, name, boxwait=wait): g.shot(); raise Stuck(name)
+        g.calm(10); g.closeall(); g.shot(name); g.log(name, 'bound', [g.state().desc(r) for r in g.mine(793)])
+    tip = g.mine(442)[0]; g.open_carried(tip, 1); g.click(*g.find(1)); time.sleep(8); g.calm(10); g.closeall(); g.shot('joined')
+    g.log('joined', g.state().desc(tip))
+    if g.state().t[tip] != 793: raise Stuck('not joined')
+    g.goto(43, 16350, 16850, 24, 'the plates'); through_the_gate(g)
+
+
+@session
+def mushroom(g):
+    """bad mushrooms eaten until the colours turn, and what follows until they are right again"""
+    g.resume(); colours = lambda: g.state().flag('shroomPaletteEffectsActive')
+    for r in g.mine(465):
+        g.open_carried(r, 1); g.log('ate', g.state().desc(1), colours())
+        if colours(): break
+    else: raise Stuck('all of them were good')
+    g.closeall(); t = time.time(); k = 0
+    while colours():
+        if time.time() - t > 150: raise Stuck('it does not wear off')
+        g.shot(f'c{k % 24}'); k += 1; time.sleep(1.5)
+    g.log('over after', round(time.time() - t), 's'); time.sleep(2); g.shot('over')
 
 
 LEDGE = (12, 16959, 20927, 8)             # a step 48 high, up the screen and to its upper right

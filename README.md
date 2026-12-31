@@ -43,9 +43,10 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 
-- **Sessions replayed against DOS.** 51 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
-  game and in the port. At each of their 5,530 checkpoints the items, people, flags, clock and both random seeds are the
-  same. The screens are compared too: 60 of them differ, with the game's state the same. [tests/replay](tests/replay/README.md) lists the sessions.
+- **Sessions replayed against DOS.** 53 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
+  game and in the port. At each of their 5,985 checkpoints the items, people, flags, clock and both random seeds are the
+  same. The screens are compared too: 70 of them differ, all where the game shows or leaves behind the build's date, the free memory
+  or the PC's own font. [tests/replay](tests/replay/README.md) lists the sessions.
 - **One source for both.** After a change in `source/`, the DOS build must still give the same 289 parts.
 - **Assembly against its C++.** Most of the game's assembly routines were rewritten in C++, and run beside the original machine code on thousands of
   random inputs, comparing the memory they leave. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says which could not be tested so.

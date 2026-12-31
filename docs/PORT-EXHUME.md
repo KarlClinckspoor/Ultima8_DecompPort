@@ -1,6 +1,6 @@
 # The native port on Exhume: how it is built and how it works
 
-**Where it stands (2026-12-30).** The port plays the whole game, replays all 51 recorded sessions with DOS's state at
+**Where it stands (2026-12-30).** The port plays the whole game, replays all 53 recorded sessions with DOS's state at
 every checkpoint, and reads and writes DOS's saved games. The first public build is
 [0.5.0-beta4](https://github.com/KarlClinckspoor/Ultima8_DecompPort/releases/tag/0.5.0-beta4), for Linux on x86-64. The sections
 after the next are in the order the work was done, each true at its date.
@@ -118,7 +118,7 @@ Borland's library and the Phar Lap API.
    modules in C (each compared with the original in Unicorn), and the platform layer. Run as far
    as Devon's opening talk. *Done.*
 5. The port replays the DOS sessions with every dump identical to DOS; goldens for CI. *Done* for the game's
-   state: 34 pictures of the screen differ. The sessions need the game's files, so they are run by hand; GitHub runs only what
+   state; the pictures that differ are explained in [tests/replay](../tests/replay/README.md). The sessions need the game's files, so they are run by hand; GitHub runs only what
    needs none.
 
 ## Step 2: every source compiles for the host (2026-12-11)
@@ -165,7 +165,7 @@ Still open before the link: Exhume's C runtime declares its functions with C lin
 
 The hooks, `RPGAME.H`, `RPDUMP.C` and `build.py --replay` are in, and the DOS build is unchanged.
 `U8RP.EXE` runs in DOSBox-X: a short session into a new game records, and its replays are
-byte-identical. `docs/HANDOFF-EXHUME.md` has the details. (Since then 51 recordings are kept, in `tests/replay`.)
+byte-identical. `docs/HANDOFF-EXHUME.md` has the details. (Since then 53 recordings are kept, in `tests/replay`.)
 
 ## Step 4: the link (started 2026-12-14)
 
