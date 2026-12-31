@@ -1,5 +1,6 @@
 # The port against DOS: every session of tests/replay/ replayed in the port and compared with what DOS did (tests/replay/golden/),
-# plain and with the address and undefined-behaviour sanitizers. No DOS runs here: tools/rp.py made the goldens from it.
+# on Linux (clang, gcc, and with the address and undefined-behaviour sanitizers), macOS (both processors) and Windows.
+# No DOS runs here: tools/rp.py made the goldens from it.
 #
 # It needs the game's data, which is never in this repository: an age-encrypted bundle (tools/makebundle.sh) in a private
 # repository, fetched with a read-only deploy key and opened with the age key, two secrets of this repository
@@ -59,5 +60,100 @@ jobs:
         env:
           U8_GAMEDATA: ${{ github.workspace }}/build/ci/game
         run: python3 tools/test.py --port build/u8port-ci -j 4
+      - if: always()
+        run: rm -rf build/ci build/replay build/test
+  macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: brew install ninja pkgconf age
+      - id: libs
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/libs
+            build/nuked-opl3
+          key: port-libs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('exhume/tools/setup-libs.sh', 'exhume/tools/setup-sound.sh') }}
+      - if: steps.libs.outputs.cache-hit != 'true'
+        run: |
+          sh exhume/tools/setup-libs.sh build/libs
+          sh exhume/tools/setup-sound.sh build/nuked-opl3
+      - run: python3 tools/portlink.py --link build/u8port-ci
+      - name: the private data
+        env:
+          U8_ASSETS_DEPLOY_KEY: ${{ secrets.U8_ASSETS_DEPLOY_KEY }}
+          U8_ASSETS_AGE_KEY: ${{ secrets.U8_ASSETS_AGE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: sh tools/ci-fetch.sh
+      - name: every session against DOS
+        env:
+          U8_GAMEDATA: ${{ github.workspace }}/build/ci/game
+        run: python3 tools/test.py --port build/u8port-ci -j 3
+      - if: always()
+        run: rm -rf build/ci build/replay build/test
+  # The Windows program is built on Linux, as the package's is.
+  windows-build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64 ninja-build pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: build/package/windows/libs
+          key: windows-libs-${{ hashFiles('exhume/tools/setup-libs.sh', 'tools/package/mingw-w64.cmake') }}
+      - run: tools/package/windows-port.sh build/windows-port
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-port
+          path: build/windows-port
+          retention-days: 1
+  windows:
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf input
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: go install filippo.io/age/cmd/age@v1.2.1 && cygpath -w "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-port
+          path: build/windows-port
+      - name: the private data
+        env:
+          U8_ASSETS_DEPLOY_KEY: ${{ secrets.U8_ASSETS_DEPLOY_KEY }}
+          U8_ASSETS_AGE_KEY: ${{ secrets.U8_ASSETS_AGE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: sh tools/ci-fetch.sh
+      - name: every session against DOS
+        env:
+          U8_GAMEDATA: ${{ github.workspace }}/build/ci/game
+          PYTHONUTF8: "1"
+        run: python tools/test.py --port build/windows-port/u8port.exe -j 4
       - if: always()
         run: rm -rf build/ci build/replay build/test
