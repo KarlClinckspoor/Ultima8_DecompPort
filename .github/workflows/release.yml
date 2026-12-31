@@ -34,19 +34,26 @@ jobs:
     with:
       version: ${{ inputs.version }}
   draft:
-    needs: packages
+    needs: [version, packages]
+    # also when GitHub had no Mac of one kind; without a package for each system the downloads below stop it
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # by name: the Mac package built on Intel is only a test
       - uses: actions/download-artifact@v4
         with: { name: linux, path: dist }
       - uses: actions/download-artifact@v4
         with: { name: windows, path: dist }
-      - uses: actions/download-artifact@v4
+      # either Mac builds the same package, for both processors; Apple silicon's if there is one
+      - id: mac
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with: { name: macos, path: dist }
+      - if: steps.mac.outcome != 'success'
+        uses: actions/download-artifact@v4
+        with: { name: macos-built-on-intel, path: dist }
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}

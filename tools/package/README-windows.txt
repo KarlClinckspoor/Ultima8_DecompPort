@@ -79,11 +79,11 @@ before it.
 What is not there yet
 ---------------------
 
-- No person has played this version from beginning to end. A script has, with teleports
-  between the places. It gives the same results as the DOS game in 55 recorded sessions,
-  which are short.
-- The recorded sessions were played in this build under Wine, on Linux. It is new on Windows
-  itself, and its sound and window have been tried least.
+- No person has played this version from beginning to end. A script has, with jumps to the
+  next place within a map. That whole game, and 59 shorter recorded sessions, give the same
+  results as the DOS game.
+- The recorded sessions are played on Windows too, without a window or sound. Those two have
+  been tried least: nobody has played this version on Windows yet.
 
 Needs
 -----

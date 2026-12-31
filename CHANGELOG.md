@@ -4,7 +4,23 @@ Each release's notes. The newest is first. From 0.5.0 on they are of the native 
 editor. 0.1.0 to 0.4.0 were of the older port (`ultima8-portable/`) and the editor; their packages are no
 longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 
-## Unreleased
+## 0.5.0-beta5
+
+2026-12-31. The first packages for **Windows** and **macOS**, beside Linux's. Each has the native port and the
+editor. A test version. It needs your own copy of the game: the GOG release, English, U8.EXE 2.13; nothing of the game is included.
+
+| System | Package | Needs |
+| --- | --- | --- |
+| Windows | `ultima8-0.5.0-beta5-windows-x64.zip` | 64-bit Windows 10 (1903) or 11 |
+| Linux | `ultima8-0.5.0-beta5-linux-x64.tar.gz` | x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) |
+| macOS | `ultima8-0.5.0-beta5-macos.zip` | macOS 12 or newer, Apple silicon or Intel |
+
+`README.txt` in each says how to start. The programs are not signed, so Windows and macOS stop them at the first start; it says how to go on.
+
+**Checked against DOS.** 60 recorded sessions, one of them a whole game from New Game to the ending, give the same game state in the port as in
+the DOS game at all of their 18,473 checkpoints.
+
+New since 0.5.0-beta4:
 
 - **Editor: the running game's things.** A switch over the map shows the running game itself: what a container holds
   there now, and items moved, placed and taken away in it at once.
@@ -17,7 +33,6 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 - **Editor: more to stop at.** A variable, a flag or an item's field that changes; any script of an item; an event; a call of
   one of the game's functions. Each with a condition or a count, or only writing values down in a log. While stopped, values can be
   changed, and the lines that ran before are listed.
-
 - **F11: record a session**, for a bug report. The game starts again to record, and the session goes to a folder of its own
   that replays it exactly.
 - **`--video FILE`** films a recorded session as it replays, with its sound (needs ffmpeg).
@@ -28,6 +43,13 @@ longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 - **F11: Cheats**, a tab for the game's own cheats and the debug keys its makers left in.
 - A saved game loaded after the Avatar's death, with a chest or bag left open, could end the game with an error about
   `u8shapes.flx`. It no longer does.
+
+Known limits:
+
+- Nobody has played this version on Windows or a Mac with its window and sound; the sessions were replayed there without
+  them, and on Apple silicon not at all. Please [report](https://github.com/KarlClinckspoor/Ultima8_DecompPort/issues) what you see.
+- No person has played it through (a script has, with jumps within a map), so keep copies of saves you care about.
+- After changing usecode, start a new game.
 
 ## 0.5.0-beta4
 

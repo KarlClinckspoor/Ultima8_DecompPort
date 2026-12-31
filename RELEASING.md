@@ -20,8 +20,7 @@ Each holds the game, `u8edit`, their libraries, the example mods, a `README.txt`
 1. **Test** the commit: the replays (`tests/replay/README.md`), `tools/porttest.py` and the editor's tests.
 2. **Write the notes**: a `## VERSION` section at the top of `CHANGELOG.md`, for players. Commit and push it.
 3. **Run the workflow**: Actions > Release > Run workflow, with the version (such as `0.5.0-beta5`). It stops if the
-   version has a release or a draft, or no notes. A version with a `-` becomes a pre-release. The workflow has been
-   turned off on GitHub since 2026-12-29, when it still built the older port: turn it on there first.
+   version has a release or a draft, or no notes. A version with a `-` becomes a pre-release.
 4. **Test the draft's own files.** GitHub has no game data, so this is done here:
    - Linux: both programs from the unpacked package, and the sessions;
    - Windows: the sessions under Wine, `python3 tools/test.py --port FOLDER/u8port.exe`, and someone plays it on a real
@@ -31,8 +30,8 @@ Each holds the game, `u8edit`, their libraries, the example mods, a `README.txt`
 
 If a test fails, delete the draft, fix it, and run the workflow again.
 
-The jobs for macOS run on both kinds of Mac, and the release takes the package built on Apple silicon. When GitHub has
-none free it cancels that job after 15 minutes: run the failed jobs again.
+The jobs for macOS run on both kinds of Mac and build the same package, for both processors. The release takes the one built on Apple
+silicon, or Intel's when GitHub has no Apple silicon free and cancels that job (after 15 minutes).
 
 ## Test packages without a release
 

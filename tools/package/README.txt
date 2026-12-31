@@ -72,9 +72,9 @@ before it.
 What is not there yet
 ---------------------
 
-- No person has played this version from beginning to end. A script has, with teleports
-  between the places. It gives the same results as the DOS game in 55 recorded sessions,
-  which are short.
+- No person has played this version from beginning to end. A script has, with jumps to the
+  next place within a map. That whole game, and 59 shorter recorded sessions, give the same
+  results as the DOS game.
 - On Linux, only x86-64. The Windows and macOS packages are newer and have been tried less.
 
 Needs

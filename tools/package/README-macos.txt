@@ -84,11 +84,11 @@ before it.
 What is not there yet
 ---------------------
 
-- No person has played this version from beginning to end. A script has, with teleports
-  between the places. It gives the same results as the DOS game in 55 recorded sessions,
-  which are short.
-- Untested: nobody has played this version on a Mac, and the recorded sessions were not
-  played on one either. It was only built and started there.
+- No person has played this version from beginning to end. A script has, with jumps to the
+  next place within a map. That whole game, and 59 shorter recorded sessions, give the same
+  results as the DOS game.
+- Nobody has played this version on a Mac. The recorded sessions are played on an Intel one,
+  without a window or sound, with the same results. On Apple silicon they have not been.
 
 Needs
 -----
