@@ -54,3 +54,31 @@ make = "tools/replay/kit_save.py darts"
 [pentacle]
 from = "pentacle-base"
 make = "tools/replay/pentacle_save.py"
+
+[food]
+from = "torwin-base"
+make = "tools/replay/kit_save.py food"
+
+[keyboard]
+from = "torwin-base"
+make = "tools/replay/kit_save.py keys"
+
+[gems]
+from = "torwin-base"
+make = "tools/replay/kit_save.py gems"
+
+[recall]
+from = "torwin-base"
+make = "tools/replay/kit_save.py recall"
+
+[coins]
+from = "torwin-base"
+make = "tools/replay/kit_save.py coins"
+
+[training]
+from = "torwin-base"
+make = "tools/replay/kit_save.py coins"
+
+[monsters]
+from = "torwin-base"
+make = "tools/replay/kit_save.py arms"

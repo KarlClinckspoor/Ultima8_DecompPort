@@ -268,8 +268,8 @@ def casts(g):
 
 @session
 def ending(g):
-    """the five stones set on their plates, the black gate, the ending, the quotes and the credits"""
-    g.resume(); g.drink(5)
+    """the five stones set on their plates, the black gate walked into, the ending; then the quotes from the menu"""
+    g.resume()
     g.goto(43, 16350, 16850, 24, 'the plates'); g.tap(25); s = g.state()   # P, the cheats' immortal Avatar: his double waits at the gate
     plate = {s.q[r]: r for r in range(1, play.N) if s.t[r] == 686 and s.z[r] < 250}
     stone = {s.f[r]: r for r in g.mine(793)}; g.log(plate, stone)
@@ -277,14 +277,28 @@ def ending(g):
         if f == 1: g.drink(5)
         s = g.state(); p = plate[f + 1]
         g.place(stone[f], s.x[p] - 6, s.y[p] - 6, 24, tol=18); g.closeall(); time.sleep(.5)
-    t = time.time()
-    while time.time() - t < 40:
-        s = g.state(); G = [r for r in range(1, play.N) if s.t[r] == 685 and s.z[r] < 250]
-        if G and g.where()[8] and time.time() - t > 6: break
-        time.sleep(.5)
-    g.shot('gate'); g.walkto(16177, 16656, tol=8, secs=12)
-    for k in range(12):
-        time.sleep(8); g.shot(f'end{k}'); g.log(k, g.where(), g.kinds())
+    t = time.time(); inside = False
+    while time.time() - t < 60 and not inside:
+        try: s = g.state(1)
+        except Stuck: break
+        w = g.where(); inside = s.flag('yojustchill')
+        G = [r for r in range(1, play.N) if s.t[r] == 685 and s.z[r] < 250]
+        if G and s.f[G[0]] > 22 and w[8]:                # open: before that it throws him back
+            dx, dy = 16177 - w[1] - 48, 16656 - w[2] - 48
+            g.mouse(int(max(4, min(315, 160 + (dx - dy) / 4))), int(max(4, min(195, 114 + (dx + dy) / 8))), 2)
+        else: g.mouse(160, 100, 0)
+        time.sleep(.1)
+    g.mouse(160, 100, 0); g.log('in the gate', inside, g.where()); g.shot('gate')
+    if not inside: raise Stuck('not in the gate')
+    def menu(what, secs):
+        t = time.time(); k = 0
+        while 'modal' not in g.kinds():
+            if time.time() - t > secs: raise Stuck('no menu after ' + what)
+            time.sleep(3); k += 1
+            if k % 5 == 0: g.shot(f'{what}{k}'); g.key('esc') if k > 28 else None      # by then the credits run, which can be
+        time.sleep(2); g.log(what, round(time.time() - t), 's'); g.shot(what + '-menu')
+    menu('ending', 300)                                 # the first time it cannot be skipped
+    g.tap(DIGIT['7']); time.sleep(10); g.shot('quotes'); g.key('esc'); menu('quotes', 60)
 
 
 LEDGE = (12, 16959, 20927, 8)             # a step 48 high, up the screen and to its upper right
@@ -349,6 +363,213 @@ def pentacle(g):
     if not 3 <= s.f[f] <= 5 or s.q[f] >> 8 != 4: raise Stuck('not enchanted')
 
 
+@session
+def food(g):
+    """meals of every kind, two bad mushrooms, and a night on the bedroll"""
+    g.resume()
+    for t in (537, 180, 538, 465, 624):
+        for r in g.mine(t):
+            f = g.state().f[r]; g.open_carried(r, .9); g.log('ate', t, f, g.state().desc(1)); g.shot(f'eat{t}-{f}')
+    g.calm(); g.closeall()
+    g.key('b'); g.until_asked(15); g.say('1'); time.sleep(3); g.calm(); g.log('slept', g.state().desc(1))
+
+
+@session
+def keyboard(g):
+    """windows closed with keys, the letters that use a thing, the quit question refused, the intro and the credits from the menu"""
+    g.resume()
+    g.open_carried(g.mine(613)[0]); g.log('book', g.kinds()); g.key('esc'); time.sleep(1); g.log('closed', g.kinds())
+    r = g.mine(143)[0]; g.packgump(); p = seen(g, r, 256); a = g.find(1)
+    drag(g, *p, a[0] + 45, a[1] + 28); time.sleep(.8); g.log('slider', g.kinds()); g.key('enter'); time.sleep(1); g.log('after', g.kinds())
+    g.closeall(); g.open_carried(g.mine(123)[0], .6); g.log('target', g.kinds()); g.shot('target'); g.key('esc'); time.sleep(1); g.log('after', g.kinds())
+    g.key('z'); time.sleep(1); g.key('i'); time.sleep(1); g.log('open', g.kinds()); g.tap(14); time.sleep(1.2); g.log('backspace', g.kinds())
+    g.closeall(); g.key('c'); time.sleep(1.5); g.key('c'); time.sleep(1.5)
+    g.tap(37); time.sleep(1); g.shot('k'); g.log('k', g.kinds()); g.key('esc') if 'target' in g.kinds() else None; time.sleep(1); g.closeall()
+    for _ in range(2): g.press(ALT, 1); g.tap(35); g.press(ALT, 0); time.sleep(1.5)         # Alt-H, the other hand
+    g.shot('hand'); g.calm()
+    for k in (49, 21): g.press(ALT, 1); g.tap(45); g.press(ALT, 0); time.sleep(1); g.shot(f'quit{k}'); g.log('quit?', g.kinds()); g.tap(49); time.sleep(1)
+    g.key('esc'); time.sleep(1); g.tap(DIGIT['6']); time.sleep(1); g.shot('quit'); g.tap(49); time.sleep(1); g.log('no', g.kinds())
+    g.tap(DIGIT['5']); time.sleep(12); g.shot('credits'); g.key('esc'); time.sleep(3); g.shot('credits-after'); g.log(g.kinds())
+    g.tap(DIGIT['1']); time.sleep(15); g.shot('intro'); g.key('esc'); time.sleep(3); g.shot('intro-after'); g.log(g.kinds())
+    for _ in range(4):
+        if g.where() and g.where()[8] and not g.gumps(): break
+        g.key('esc'); time.sleep(1.5)
+    g.log('back', g.kinds(), g.where()); g.walkto(g.where()[1] + 150, g.where()[2], secs=2)
+
+
+@session
+def graves(g):
+    """three gravestones read, the first closed with a key, the others with a click"""
+    g.begin()
+    for k, (x, y, z) in enumerate(((6591, 22367, 8), (5983, 23647, 16), (8543, 26143, 8))):
+        g.goto(6, x + 70, y + 70, z); s = g.state()
+        r = min((r for r in range(256, play.N) if s.t[r] in (197, 350) and s.z[r] < 250), key=lambda r: abs(s.x[r] - x) + abs(s.y[r] - y))
+        for _ in range(3):
+            g.use(r); t = time.time()
+            while 'gump' not in g.kinds() and time.time() - t < 5: time.sleep(.2)
+            if 'gump' in g.kinds(): break
+        else: raise Stuck('nothing to read')
+        time.sleep(1); g.shot(f'grave{k}'); g.log(k, g.kinds())
+        if k: g.pages('grave')
+        else: g.key('space'); time.sleep(1); g.log('closed', g.kinds())
+
+
+@session
+def mirror(g):
+    """a wall switch that turns the picture upside down, a walk so, and the switch again"""
+    g.begin(); g.goto(50, 4287 + 70, 3519 + 30, 48); s = g.state()
+    r = next(r for r in range(256, play.N) if s.t[r] == 505 and s.z[r] < 250 and abs(s.x[r] - 4287) < 9 and abs(s.y[r] - 3519) < 9)
+    def turn(name):
+        q = g.state().q[r]
+        for _ in range(4):
+            g.use(r); time.sleep(2.5); g.shot(name); g.log(g.where(), g.state().desc(r))
+            if g.state().q[r] != q: return
+        raise Stuck('the switch does not move')
+    turn('over')
+    g.mouse(160, 40, 2); time.sleep(.8); g.mouse(160, 40, 0); time.sleep(1); g.shot('walked'); g.log(g.where(), g.find(r))
+    g.key('z'); time.sleep(1); g.shot('status'); g.closeall()
+    g.walkto(4287 + 70, 3519 + 30, secs=4); turn('again')
+
+
+@session
+def platform(g):
+    """the lift in the dungeon ridden up and down, and pressure plates walked over"""
+    g.begin(); g.goto(54, 12780, 7400, 16); g.shot('lift'); s = g.state()
+    r = next(r for r in range(256, play.N) if s.t[r] == 549 and s.z[r] < 250 and abs(s.x[r] - 12799) < 9)
+    g.log(g.where(), s.desc(r)); 
+    for k in range(2): g.use(r); time.sleep(5); g.log(g.where(), g.state().desc(r)); g.shot(f'lift{k}')
+    for x, y in ((14751, 5567), (17311, 6143), (15295, 9599)):
+        g.goto(54, x + 60, y + 100, 16); g.walkto(x - 30, y - 30, secs=3); g.log(g.where()); g.shot(f'plate{x}'); g.walkto(x + 60, y + 120, secs=3); time.sleep(1)
+
+
+@session
+def stones(g):
+    """stones that give way or sink under the Avatar, spikes of fire, a trapped floor"""
+    g.begin()
+    g.goto(37, 11439, 16431, 112); g.shot('rock'); g.jump(2); g.log(g.where()); g.shot('rock2')
+    g.goto(31, 19039 + 120, 8191 - 30, 120); g.walkto(19000, 8160, secs=4); g.log(g.where(), g.state().desc(1)); g.shot('spikes'); time.sleep(2)
+    g.goto(15, 12687, 7471, 24); g.shot('sink')
+    for k in range(8): time.sleep(2.5); g.log(g.where()[:4], g.state().desc(1)); g.shot(f'sink{k}')
+
+
+@session
+def recall(g):
+    """the recall ring to four of its places, the hidden plates that throw the Avatar elsewhere"""
+    g.resume()
+    for k, to in enumerate(('Plateau', 'Upper Catacombs', 'Carthax', 'Central Tenebrae')):
+        g.tap(19); g.until_asked(15); g.shot(f'ask{k}'); g.say(to); time.sleep(5); g.calm(); g.log(to, g.where()); g.shot(f'at{k}')
+    g.goto(5, 10134 + 100, 21394 - 20, 0); g.walkto(10110, 21370, secs=4); time.sleep(4); g.calm(); g.log('plate', g.where()); g.shot('plate2')
+
+
+@session
+def passages(g):
+    """eggs that lead elsewhere: down in the lower catacombs, at Mythran's plateau, and out of the catacombs"""
+    g.begin()
+    for k, (m, x, y, z) in enumerate(((8, 13988, 15084, 48), (8, 3071, 1791, 0), (50, 2943, 10879, 48), (28, 15182, 8146, 104))):
+        g.teleport(m, x + 20, y + 20, z)            # not goto, which would insist: the egg takes him on at once
+        time.sleep(6); g.shot(f'to{k}'); g.log(k, g.where()); k < 3 and g.calm()
+
+
+@session
+def execution(g):
+    """the execution on the docks of Tenebrae, from the first step onto them to the Avatar's freedom"""
+    g.begin(); g.goto(3, 11732, 6100, 48); g.shot('docks'); g.walkto(11732, 5880, secs=5); t = time.time(); k = 0
+    while time.time() - t < 150:
+        time.sleep(4); k += 1; a = [x['s'] for x in g.gumps() if x['s']]; w = g.where()
+        g.log(w[:4], w[8], a[:2]); g.shot(f'ex{k}') if k % 3 == 0 else None
+        if any(x['kind'] == 'answer' for x in g.gumps()) or w[8] and time.time() - t > 25 and not g.gumps(): break
+    for _ in range(20):
+        a = g.calm(60)
+        if not a: break
+        g.say(a[-1]['s'] if any('bye' in x['s'] for x in a[-1:]) else a[0]['s'])
+    g.log(g.where()); g.shot('free')
+
+
+@session
+def gems(g):
+    """an unstable gem that sets off the others round it, and two marbles rolled"""
+    g.resume(); g.goto(39, 11737, 6459, 48); M = g.mine(215)
+    for k, r in enumerate(M): g.place(r, 11760 + 50 * k, 6560, 48, tol=20)
+    g.closeall(); g.shot('marbles')
+    for k in range(2): g.use(M[k]); time.sleep(1.5); g.log(g.state().desc(M[0]), g.state().desc(M[1])); g.shot(f'roll{k}')
+    F = {r: g.state().f[r] for r in g.mine(592)}
+    for k, r in enumerate(sorted(F, key=F.get)): g.place(r, 11640 + 40 * k, 6600, 48, tol=20)
+    g.closeall(); r = max(F, key=F.get); g.use(r)
+    g.walkto(11500, 6900, secs=3)
+    for k in range(6): time.sleep(1.2); g.shot(f'gem{k}')
+
+
+@session
+def coins(g):
+    """a beggar in Tenebrae given twelve coins with the slider, who gives advice for them"""
+    g.resume()
+    for x, y in ((13306, 3102), (19519, 5183), (12822, 16722)) * 3:
+        g.goto(41, x + 110, y + 40, 48); time.sleep(1.5); s = g.state()
+        P = [r for r in range(2, 251) if s.t[r] == 836 and s.z[r] < 250 and g.find(r)]
+        if P: break
+        g.goto(12, 14335, 18500, 56)
+    g.log(s.desc(P[0])); g.shot('beggar'); g.use(P[0]); g.until_asked(25); g.say('Yes')
+    t = time.time()
+    while 'slider' not in g.kinds() and time.time() - t < 8: time.sleep(.2)
+    g.split(.35); g.shot('gave'); g.calm(); time.sleep(2); g.calm(); g.log('left', [s.desc(r) for r in g.mine(143)])
+
+
+@session
+def training(g):
+    """the arms master's lesson, blows given and taken, until time is up"""
+    g.resume()
+    for _ in range(6):                      # till his hour at the training ground
+        g.key('b'); g.until_asked(15); g.say('1'); time.sleep(3); g.calm(); s = g.state(); g.log(s.mp[5], s.desc(5))
+        if s.mp[5] == 41 and abs(s.x[5] - 15583) < 300 and abs(s.y[5] - 13760) < 300: break
+    play.meet(g, 5, talk=False)
+    for _ in range(6):                      # he talks to himself as he practises
+        if g.calm(): break
+        if g.find(5): g.use(5)
+        time.sleep(2.5)
+    g.say('training'); g.say('Yes')
+    t = time.time(); time.sleep(3); g.shot('ready')
+    while time.time() - t < 75:
+        if any('Time is up' in x['s'] or x['kind'] == 'answer' for x in g.gumps()): break
+        if g.find(1) and g.find(5): g.fight(5, 4)
+        else: time.sleep(.3)
+    g.shot('done'); g.log(g.state().desc(1), g.state().desc(5)); time.sleep(4); g.chat('no', 'bye'); g.log(g.where())
+
+
+@session
+def monsters(g):
+    """a skeleton felled that rises again; a Troodle killed with a sword of fire"""
+    g.resume(); g.dress([g.mine(816)[0]]); g.goto(12, 14335, 18500, 56); g.tap(25)          # P, the cheats' immortal Avatar
+    def near(kind, *places):
+        for m, x, y, z in places:
+            g.goto(m, x + 150, y + 60, z); time.sleep(3); s = g.state()
+            P = [r for r in range(2, 256) if s.t[r] == kind and s.z[r] < 250 and g.find(r)]
+            if P: g.log(s.desc(P[0])); return P[0]
+        raise Stuck(f'no {kind}')
+    r = near(119, *[(5, 5904, 12384, 48), (5, 6111, 17279, 48)] * 3); g.fight(r, 14); g.shot('felled'); g.key('c'); f = g.state().f[r]
+    for k in range(9):
+        time.sleep(3)
+        if g.state().f[r] != f: break
+    else: raise Stuck('it stays down')
+    time.sleep(1); g.log('risen', g.state().desc(r)); g.shot('risen')
+    g.goto(12, 14335, 18500, 56, 'away from it'); g.closeall(); g.unwear(g.mine(816)[0]); g.dress([g.mine(817)[0]])
+    r = near(357, (4, 12640, 28768, 48), (5, 9951, 15999, 48), (5, 7408, 27472, 48)); g.shot('troodle')
+    for k in range(4): time.sleep(1.5); g.log(g.state().desc(r)); g.shot(f'troodle{k}')
+    g.fight(r, 25); g.shot('after')
+
+
+@session
+def odds(g):
+    """a chest opened, the version window, the text speed turned up with the right button, the quit question's No clicked"""
+    g.begin(); g.goto(8, 16351 + 90, 17183 + 60, 48); s = g.state()
+    r = next(r for r in range(256, play.N) if s.t[r] == 78 and s.z[r] < 250 and abs(s.x[r] - 16351) < 9 and abs(s.y[r] - 17183) < 9)
+    for k in range(3): g.use(r); time.sleep(2.5); g.log(g.state().desc(r), g.kinds()); g.shot(f'chest{k}')
+    g.closeall()
+    g.press(CTRL, 1); g.tap(47); g.press(CTRL, 0); time.sleep(1.5); g.log('version', g.kinds()); g.shot('version'); g.click(160, 132); time.sleep(1); g.log('closed', g.kinds())
+    g.key('esc'); time.sleep(1); g.tap(DIGIT['4']); time.sleep(1); g.click(210, 101, b=2); time.sleep(1); g.shot('options')
+    g.key('esc'); time.sleep(1); g.tap(DIGIT['6']); time.sleep(1); g.shot('quit'); g.click(185, 114); time.sleep(1); g.log('no', g.kinds()); g.shot('no')
+    g.key('esc'); time.sleep(1.5); g.log(g.kinds(), g.where())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('name', nargs='?'); ap.add_argument('--list', action='store_true')
@@ -364,7 +585,7 @@ def main():
         start = WORK / (a.name + '.made'); shutil.rmtree(start, ignore_errors=True)
         script, *kit = made['make'].split()
         base = WORK / 'base'                # the scripts read RUN/G; rp.py golden leaves the run itself
-        base.mkdir(exist_ok=True); (base / 'G').unlink(missing_ok=True)
+        base = base / a.name; base.mkdir(parents=True, exist_ok=True); (base / 'G').unlink(missing_ok=True)
         (base / 'G').symlink_to(ROOT / 'build/replay/golden-work' / made['from'] / 'base')
         subprocess.run([sys.executable, str(ROOT / script), str(base), str(start), *kit], check=True)
         start = start / 'G'

@@ -39,11 +39,30 @@ the same state dumps every time:
 | `casts` | the normal way, with keys and foci: Open Ground from the bag, two air foci, two fire foci, three scrolls |
 | `ledge` | a climb; then a fall in which the Avatar catches a ledge and pulls himself up |
 | `busy-saves` | quick saves in a fight, a cast and a climb, each loaded again |
-| `ending` | the five stones on their plates, the black gate, the ending, the quotes and the credits |
+| `ending` | the five stones on their plates, the black gate walked into, the ending, the first of the credits; then the quotes from the menu |
 | `pentacle` | from a made save ("The pentacle"): a double click on Vardion's pentacle, laid out for Flame Bolt, enchants the focus in it |
 | `pentacle-base` | a new game and a teleport beside that pentacle, then a quick save: what that save is made from |
+| `execution` | the execution on the docks, whole, and the captain's questions after it |
+| `keyboard` | a book, the slider, the target pointer and all windows closed with keys; the K, C, Z, I and Alt-H keys; the quit question refused twice; the credits and the intro from the menu |
+| `food` | thirteen kinds of food and drink, bad mushrooms among them; four hours' sleep on the bedroll |
+| `coins` | a beggar in Tenebrae given coins with the slider |
+| `training` | sleep until the arms master's hour, then his lesson, blows given and taken |
+| `graves` | three gravestones, one closed with a key |
+| `mirror` | a switch in the catacombs that turns the picture upside down, a walk and the status window so, and back |
+| `platform` | the lift on map 54 up and down, three pressure plates walked over |
+| `stones` | the floating rocks of Argentrock, the gems on the floor of the Mountain King's hall, a stone that sinks and drowns the Avatar |
+| `recall` | the recall ring to four places, and a hidden plate that sends the Avatar elsewhere |
+| `passages` | eggs that lead from the plateau to Mythran's house and back, out of the catacombs, and to Carthax |
+| `gems` | two marbles rolled, a chaos gem that sets off the fire gems beside it |
+| `monsters` | a skeleton felled that rises again; a Troodle killed with a sword of fire |
+| `odds` | a chest opened, the version window, the text speed turned up with a right click, the quit question's No clicked |
 
-The last twelve were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+The last twenty-six, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+
+Together they run most of what a player can reach, not every function. Still missing: the blackrock pieces joined, a Daemon that
+casts, the colours a bad mushroom sometimes brings, the arms master's time running out in the middle of the fight. Left out on purpose: the developers' keys and test menu,
+what only runs when the game is out of memory or a file is missing, and what the shipped usecode and maps never use (the levers of
+kinds 2 to 4 with `TonysBalls`; the plant bud and pipe, whose picture is one empty point).
 
 - `NAME.script`: what is typed and clicked, for `tools/replay/keyfeed.py`. Sessions need nobody at
   the keyboard: its resident program gives the game the keys (int 16h) and the mouse (int 33h
@@ -81,7 +100,10 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-37 were on 2026-12-26, each in 2 to 15 minutes a run.
+51 are (36 since 2026-12-26, the rest from 2026-12-30), each in half a minute to 15 minutes a run.
+
+`ending` was recorded again on 2026-12-30: in the first recording the Avatar's double killed him at the gate, so the ending
+itself had never been compared with DOS.
 
 A golden is stale when its recording changes, or when the replay build's code does: `code_sha256` is the
 part of `U8RP.EXE` that DOS loads, without the build time and the debugger's information after it, so
