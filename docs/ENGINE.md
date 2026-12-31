@@ -22,7 +22,7 @@ taught is in [LESSONS-DECOMPILATION.md](LESSONS-DECOMPILATION.md) and
 source. What the repository's own docs say was run:
 - the rebuilt `out/U8.EXE` "plays the intro" in DOSBox-X, and 289 of its 291 parts compare
   identical with GOG's U8.EXE 2.13 ([../BUILD.md](../BUILD.md));
-- the native port: 55 recorded sessions replayed with the same state as DOS's at every checkpoint, and the whole quest played
+- the native port: 56 recorded sessions replayed with the same state as DOS's at every checkpoint, and the whole quest played
   by a script ([PORT-EXHUME.md](PORT-EXHUME.md), [QUEST_WALKTHROUGH.md](QUEST_WALKTHROUGH.md));
 - the older port's Linux build, headless with scripted input on the English GOG data: the intro,
   naming the Avatar, conversations, Tenebrae and the docks scene, paperdoll and backpack, combat

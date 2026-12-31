@@ -35,6 +35,10 @@ void live_told(void);
 
 /* the game's, for live.c, on the game's thread: 0 or why not */
 const char *live_goto(int map, int x, int y, int z);
+/* the same while a session is recorded, for a test: as a key, with the place in the recording (HOOKGAME.H's GOTO_KEY) */
+const char *live_goto_key(int map, int x, int y, int z);
+int live_hits(int npc, int *guarded);                   /* livestate.cpp's: hit points, and whether blows do nothing; -1: no such person */
+void u8_goto_key(int map, int x, int y, int z);         /* u8input.cpp's */
 
 /* An item of the running game changed by the editor. SHAPE is what the editor takes SLOT to be: a slot may have
    been given to another item since. */

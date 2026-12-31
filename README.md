@@ -43,7 +43,7 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 
-- **Sessions replayed against DOS.** 55 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
+- **Sessions replayed against DOS.** 56 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
   game and in the port. At each of their 6,259 checkpoints the items, people, flags, clock and both random seeds are the
   same. The screens are compared too: 74 of them differ, all where the game shows or leaves behind the build's date, the free memory
   or the PC's own font. [tests/replay](tests/replay/README.md) lists the sessions.

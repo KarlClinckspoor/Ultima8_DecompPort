@@ -90,8 +90,9 @@ def saved(file):
 
 
 def holds(s):
-    """the story's flags (not the timers of spells and weather), and how many of each key thing the Avatar has"""
-    flags = {n for n in play.FLAG if s.flag(n) and not n.endswith(('Schedule', 'Active')) and n not in ('doChannel', 'breakWind')}
+    """the story's flags (not the timers of spells and weather, nor whether the Avatar's waking was played), and how many of
+    each key thing the Avatar has"""
+    flags = {n for n in play.FLAG if s.flag(n) and not n.endswith(('Schedule', 'Active')) and n not in ('doChannel', 'breakWind', 'getUp')}
     things = collections.Counter()
     for r in range(1, play.N):
         if s.t[r] in KEYS and s.st[r] & 8 and s.z[r] < 250 and play.holder(s, r) == 1:

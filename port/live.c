@@ -7,6 +7,7 @@
 #include "port.h"
 #include "plat.h"
 #include "sys/link.h"
+#include "sys/cheat.h"
 #include "live.h"
 #include "drive.h"
 #include "debug.h"
@@ -199,16 +200,21 @@ void live_commands(void)
     const char *c;
     char why[200];
     while ((c = link_command()) != NULL) {
-        int map, x, y, z, on;
+        int map, x, y, z, on, npc, guarded;
         editor_heard();
         if (sscanf(c, "state %d", &on) == 1) {
             state_wanted = on != 0;
             last[LIVE_STATE] = last[LIVE_PEOPLE] = 0;
             scripts.had = speech.had = 0;
         } else if (sscanf(c, "goto %d %d %d %d", &map, &x, &y, &z) == 4) {
-            const char *why = rp_request ? "a session being recorded or replayed is not changed" : debug_stopped() ? "a script is stopped" : drive_nested ? "the game is busy" : live_goto(map, x, y, z);
+            const char *why = rp_request && !(rp_request == 1 && cheat_allowed()) ? "a session being recorded or replayed is not changed" : debug_stopped() ? "a script is stopped" : drive_nested ? "the game is busy" :
+                rp_request ? live_goto_key(map, x, y, z) : live_goto(map, x, y, z);
             if (why) answer("refused goto %s", why);
             else answer("done goto");
+        } else if (sscanf(c, "hits %d", &npc) == 1) {
+            on = live_hits(npc, &guarded);
+            if (on < 0) answer("refused hits no such person");
+            else answer("hits %d %d %d", npc, on, guarded);
         } else if (item_command(c)) {
         } else if (!strcmp(c, "quit") && editor_joined) {
             answer("refused quit the player started this game");

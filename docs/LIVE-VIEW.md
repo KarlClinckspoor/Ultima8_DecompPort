@@ -22,7 +22,7 @@ From the port, frames of a 4-byte length (low byte first), a letter and the payl
 | `G` | the answer to `gumps`, below |
 
 To the port, lines: `state 1` or `state 0`; `goto MAP X Y Z` (the cheat menu's teleport); `quit`. `goto` and
-`quit` are refused while recording or replaying. `quit` works in a menu too, and when the editor hangs up right after it.
+`quit` are refused while recording or replaying; only a test (`EXHUME_TEST_CHEATS=1`) may `goto` while recording, below. `quit` works in a menu too, and when the editor hangs up right after it.
 
 ## A game that is on already
 
@@ -165,12 +165,17 @@ play as a person would and see what they would. Without it they are refused.
 | `mouse X Y HELD` | the mouse at X Y of 320 by 200, with the buttons held (1 left, 2 right, 3 both) |
 | `key CODE DOWN` | a set-1 scan code, plus 256 after E0, pressed (1) or let go (0) |
 | `gumps` | a `G` frame, a line for each window in sight, the topmost last: its kind, its rectangle on the screen, its item, its text. The kinds: `answer` (one to click), `ask`, `bark`, `container`, `inside` (where a container's things lie), `target` (a script or a gump waits for one), `slider`, `world`, `gump`; `modal` begins the windows that hold the game still |
+| `hits NPC` | `hits NPC POINTS GUARDED`: the hit points of a person (1 is the Avatar), and 1 if blows do nothing to them now |
 | `find ITEM` | `found ITEM X Y PIXELS`: a place where a click would be on the item, on the map or in an open container; 0 pixels if it is nowhere in sight |
 | `shot FILE` | the screen as a PNG |
 | `save SLOT`, `load SLOT` | the diary's own functions, from the main loop |
 
 Only `load` and `goto` do what a player's hands could not. While the game is busy in a loop of its own (a question,
 a window being dragged) `goto`, `save` and `load` are refused; the rest work there too.
+
+While a session is recorded, `goto` is a key: the game reads BIOS key 0200h, which no keyboard gives, and the place goes into
+the recording as two recorded values (`RV_GOTO_MAPZ`, `RV_GOTO_XY` in `source/U8/HOOKGAME.H`; `goTo` in `WORLD.C`). The replay
+DOS build has the same code, so DOS makes the same jump when it replays the recording. The retail build has none of it.
 
 `tools/quest/run.py` plays through these lines, from a shell. `tools/quest/replay.py --editor` plays the whole quest through them with
 u8edit watching: `tools/quest/watch.py` stands between and hands every frame on to the editor. It followed

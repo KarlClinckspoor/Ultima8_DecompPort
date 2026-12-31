@@ -1232,14 +1232,24 @@ if len(g.carried(586)):
 g.goto(37,13260,18880,112,'the-21 near the edge')
 print(g.walkto(13060,18880,secs=6))
 time.sleep(.5)
-print(g.jump(7))
+for k in range(4):
+    print(g.jump(7)); time.sleep(2)
+    if g.where()[1]<12500: break
+    g.walkto(13060,18880,secs=6); time.sleep(.5)
 g.shot('s2')
 ---
 g.save(54,'the-21 the leap of faith')
 
 === 55 the-23 Stratos
+for k in range(4):      # the leap of faith may still be to do
+    if g.where()[1]<12500: break
+    if k: g.walkto(13060,18880,secs=6); time.sleep(.5)
+    g.jump(7); time.sleep(2)
+print(g.where())
 for x,y in ((11695,18479),(11695,18127),(11679,17759),(11343,17359),(11071,17183),(10719,17183)):
-    g.jumpto(x,y); w=g.where(); print(w[1:4])
+    for k in range(3):
+        g.jumpto(x,y); time.sleep(.5); w=g.where(); print(w[1:4])
+        if w[3]!=112 or max(abs(w[1]-x),abs(w[2]-y))<100: break
     if w[3]!=112: break
 g.shot('s2')
 ---
@@ -1905,6 +1915,9 @@ if D:
 === 98 the Ritual of Flame done
 s=g.state(); w=g.where()
 D=[r for r in range(2,256) if s.t[r] and s.mp[r]==14 and s.z[r]<250 and r!=27 and abs(s.x[r]-w[1])<900 and abs(s.y[r]-w[2])<900]
+if fl().get('MalchirTest')==4:     # it turns on him: a few steps back leave the time to cast
+    print(w[:4],g.state().desc(D[-1]),'hits',g.ask('hits 1'))
+    g.goto(14,7990,2420,8,'out of the daemon\'s reach'); print(g.where()[:4],g.state().desc(D[-1]),g.find(D[-1]),'hits',g.ask('hits 1'))
 spell(q(11),D[-1],20); print(fl(),g.where())
 ---
 # The scene is long and silent in places: whatever is asked is answered until it is over.
@@ -2012,22 +2025,42 @@ if g.where()[1]>9500: g.goto(14,8959,2500,24,'sanctum'); time.sleep(1); print(g.
 g.goto(14,7750,2256,8,'sor-32 Malchir')
 t=time.time()
 while time.time()-t<15 and not g.where()[8] or time.time()-t<2: g.click(300,190) if any(x['s'] for x in g.gumps()) else None; time.sleep(.2)
+g.goto(14,7592,2271,8,'close to him, straight before him: the potion lasts only half a minute')
 print(g.drink(5),g.where(),g.flags().get('malchirMad'))
-def down():     # he never counts as dead, but lies there from then on
+def down():     # he never counts as dead, but has no hit points and lies still
+    last=None
     for _ in range(3):
-        if g.state().f[27]!=111: return False
+        if (g.ask('hits 27') or '').split()[2:3]!=['0'] or last not in (None,g.state().f[27]): return False
+        last=g.state().f[27]
         time.sleep(.5)
     return True
+def away(dx,dy):     # to the camp for a sleep, out of his and his daemon's sight, and back beside him
+    g.goto(14,8959,2500,24,'withdrawn from Malchir')
+    g.click(*g.find(1),b=2,double=True)
+    time.sleep(.8)
+    g.goto(3,14600,5950,8,'to sleep')
+    for k in range(4):
+        try: g.rest(1); break
+        except Stuck as e:      # "This is no time to rest!": the weapon is still out
+            print(e); g.calm(10); g.click(*g.find(1),b=2,double=True); time.sleep(1)
+    g.calm(10); g.closeall()
+    g.goto(14,8959,2303,24,'sanctum')
+    time.sleep(3)
+    if g.where()[1]>9500: g.goto(14,8959,2500,24,'sanctum'); time.sleep(1)
+    s=g.state()
+    print('there now',[(s.desc(r),g.ask(f'hits {r}')) for r in range(2,256) if s.t[r] and s.mp[r]==14 and max(abs(s.x[r]-s.x[27]),abs(s.y[r]-s.y[27]))<700])
+    g.goto(14,s.x[27]+dx,s.y[27]+dy,8,'back to Malchir')
 for i in range(10):     # swings are few when the computer is busy
     if down(): break
     if i: g.click(*g.find(1),b=2,double=True); time.sleep(.8)     # out of combat: fight begins it
-    print(g.fight(27,15))
+    how=g.fight(27,60,flee=20); print(how)
+    if how=='hurt':      # out of his sight, a sleep, and back
+        away(66,0); g.click(*g.find(1),b=2,double=True); time.sleep(.8)
 print('ALLDONE')
 ---
-a=g.find(1)
-g.click(*a,b=2,double=True)
-time.sleep(.8)
-if down(): g.save(105,'Malchir dead')
+won=down()
+away(90,40)
+if won: g.save(105,'Malchir dead')
 
 === 106 TONGUE OF FLAME
 s=g.state()
@@ -2261,7 +2294,9 @@ for f in (0,3,4,2,1):
     if f==1: g.save(123,'four stones set'); break
     try: g.place(ST[f],s.x[p]-6,s.y[p]-6,24,tol=18)
     except Stuck as e: print(e, g.where()); 
-    time.sleep(1); print(f,g.state().desc(ST[f]),fs())
+    g.goto(43,16767,17279,16,'out of his double\'s reach')
+    print(f,g.state().desc(ST[f]),fs())
+    if f==4 and g.carried(766,f=1): g.drink(1)      # healed: the double has struck by now
 
 === 0 THE ENDING
 s=g.state()

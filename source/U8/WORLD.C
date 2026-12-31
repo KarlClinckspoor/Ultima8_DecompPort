@@ -194,6 +194,34 @@ static uint32 typedInt(void)
 	sscanf(buffer + skip, skip ? "%x" : "%d", &value);
 	return 0x10000L | (uint16)value;
 }
+
+// A test's teleport, without the cheat menu: the place is in the recording, so DOS replays it as well.
+// Nobody records one in DOS, where the key does not exist. Onto another map it goes in two steps, as
+// TeleporterProcess (EGG.C), and gives back the control that the Avatar's waking there would take.
+static void goTo(void)
+{
+#ifdef __TURBOC__
+	uint32 mapZ = RECORDED(RV_GOTO_MAPZ, 0L);
+	uint32 xy = RECORDED(RV_GOTO_XY, 0L);
+#else
+	uint32 mapZ = RECORDED(RV_GOTO_MAPZ, u8GotoMapZ);
+	uint32 xy = RECORDED(RV_GOTO_XY, u8GotoXY);
+#endif
+	uint16 map = (uint16)(mapZ >> 8);
+	unsigned char z = (unsigned char)mapZ;
+
+	if (!inGameMode || avatar.inStasis || z >= 250 || map >= 255 || map == 0)
+		return;
+	avatar.cheater = 1;
+	if (map != ItemCache::mapIn)
+	{
+		avatar.teleport(0, 0, 0, (unsigned char)map);
+		avatar.teleport((uint16)(xy >> 16), (uint16)xy, z, (unsigned char)map);
+		avatar.inStasis = 0;
+	}
+	else
+		avatar.teleport((uint16)(xy >> 16), (uint16)xy, z, (unsigned char)map);
+}
 #endif
 
 unsigned char InputWindowGump::getInt(int16 &value)
@@ -965,6 +993,11 @@ void World::commandKeyboard(Event &event)
 		if (avatar.canCheat)
 			Dispatch(new CheatWindow(0));
 		return;
+#ifdef HOOKED
+	case GOTO_KEY:
+		goTo();
+		return;
+#endif
 	case 'O':
 	case 'o':
 		if (!avatar.inStasis)

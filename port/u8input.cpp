@@ -36,12 +36,28 @@ static uint16_t int16(uint16_t ax, int *none)
 	return ax;
 }
 
+/* a test's teleport while a session is recorded: the next key read is the one that asks for it (WORLD.C goTo) */
+unsigned u8GotoMapZ, u8GotoXY;
+static int gotoAsked;
+
+extern "C" void u8_goto_key(int map, int x, int y, int z)
+{
+	u8GotoMapZ = (unsigned)map << 8 | (unsigned)z;
+	u8GotoXY = (unsigned)x << 16 | (unsigned)y;
+	gotoAsked = 1;
+}
+
 /* the BIOS key, scan code high and ASCII low, as Dispatcher::poll reads it, or 0 when none waits */
 unsigned u8RpKeyRead(void)
 {
 	int none;
 
 	port_drive_modal();
+	if (gotoAsked)
+	{
+		gotoAsked = 0;
+		return (GOTO_KEY & 0xFF) << 8;
+	}
 	int16(0x0100, &none);
 	if (none)
 		return 0;

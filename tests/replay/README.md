@@ -60,8 +60,9 @@ the same state dumps every time:
 | `blackrock` | the five pieces laid down and the tip used, the four Titans bound, the pieces joined, the stones on their plates, through the black gate to the ending |
 | `lesson` | the arms master's lesson left with the weapon drawn ("I will not chase cowards!"), then another whose time runs out in the middle of the fight |
 | `duel` | the Avatar killed by a sorcerer, who looks for another enemy then |
+| `shortcut` | the replay builds' teleport key: on the same map, to other maps, and just short of two passages that he walks through |
 
-The last thirty, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+The last thirty-one, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
 
 Together they run most of what a player can reach, not every function. Left out on purpose: the developers' keys and test menu,
 what only runs when the game is out of memory or a file is missing, and what the shipped usecode and maps never use (the levers of
@@ -135,7 +136,8 @@ save, and the script that edits it.
 
 `tools/replay/live.py NAME` plays a session in the port: a Python script that sees the game's state sends real keys and mouse
 moves, and the port records them. It suits what cannot be typed blind, such as finding a thing in the backpack. Everything
-else the link can do (`tools/quest/play.py`) is refused, as a replay would not have it; teleports are typed
+else the link can do (`tools/quest/play.py`) is refused, as a replay would not have it. A teleport is a key of the replay builds,
+with its place in the recording, so DOS does it too (`docs/LIVE-VIEW.md`, "goto"); in the sessions made before 2026-12-31 it was typed
 into the cheat menu. DOS then judges the recording (`rp.py golden NAME`).
 
 ```sh

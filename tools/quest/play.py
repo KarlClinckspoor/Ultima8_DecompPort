@@ -618,14 +618,17 @@ def shut(g):
         time.sleep(0.5)
     raise Stuck('the page does not close')
 
-def drop(g, ref, dx=40, dy=25):
-    """drags a carried thing onto the ground by the Avatar"""
-    for k in range(6):
+def drop(g, ref):
+    """drags a carried thing onto the ground by the Avatar, at the first place that takes it"""
+    for dx, dy in ((40, 25), (60, 10), (-10, 45), (30, 45), (70, 30), (50, -20), (-50, 25), (-60, 0), (10, 60), (80, 0), (-30, 60),
+                   (60, 55), (-50, -25), (20, -45)):
         packgump(g)
         p = seen(g, ref, 256)
         a = g.find(1) or [160, 90]
-        o = ((40, 25), (60, 10), (-10, 45), (30, 45), (70, 30), (50, -20))[k]
-        drag(g, *p, a[0] + o[0], a[1] + o[1])
+        x, y = a[0] + dx, a[1] + dy
+        if not (0 < x < 319 and 0 < y < 199) or any(r[0] <= x <= r[2] and r[1] <= y <= r[3] for r in (b['r'] for b in g.gumps())):
+            continue
+        drag(g, *p, x, y)
         howmany(g)
         s = g.state()
         if not s.st[ref] & 8:
@@ -945,7 +948,13 @@ def drink(g, f):
     g.log('DRINK', f)
     return True
 
-def fight(g, npc, secs=40, shots=0):
+def hits(g, npc=1):
+    """hit points, and whether blows do nothing now"""
+    a = (g.ask(f'hits {npc}') or '').split()
+    return (int(a[2]), a[3] == '1') if len(a) == 4 else (255, False)
+
+def fight(g, npc, secs=40, shots=0, flee=0):
+    """FLEE: he stops with no more hit points than this, unless a potion guards him, and the answer is 'hurt'"""
     a = g.find(1)
     g.click(*a, b=2, double=True)
     time.sleep(0.6)
@@ -958,12 +967,20 @@ def fight(g, npc, secs=40, shots=0):
         w = g.where()
         d = (s.x[npc] - w[1], s.y[npc] - w[2])
         p = g.find(npc)
-        if s.st[npc] & 2048 or not s.t[npc]:
+        if s.st[npc] & 2048 or not s.t[npc] or flee and hits(g, npc)[0] == 0:
             why = 'down'
             break
         if s.st[1] & 2048:
             why = 'dead'
             break
+        if flee:
+            hp, guarded = hits(g)
+            if not hp:
+                why = 'dead'
+                break
+            if hp <= flee and not guarded:
+                why = 'hurt'
+                break
         if not p:
             time.sleep(0.2)
             continue
@@ -972,6 +989,9 @@ def fight(g, npc, secs=40, shots=0):
             time.sleep(0.3)
             g.mouse(*p, 0)
         else:
+            if flee:        # a swing goes where the mouse is from him, in eight steps: a click on a raised arm goes past
+                k = 60 / max(map(abs, d))
+                p = (round(160 + (d[0] - d[1]) * k), round(114 + (d[0] + d[1]) * k / 2))
             g.click(*p, double=True, gap=0.07)
             n += 1
             time.sleep(0.15)
@@ -979,7 +999,7 @@ def fight(g, npc, secs=40, shots=0):
             g.shot('f%d' % n)
         if time.time() - lt > 4:
             lt = time.time()
-            g.log('  fight', s.desc(npc), 'dist', d, 'swings', n)
+            g.log('  fight', s.desc(npc), 'dist', d, 'swings', n, 'hits', hits(g), hits(g, npc))
     s = g.state()
     g.log('FIGHT', why, s.desc(npc), 'swings', n, round(time.time() - t, 1))
     return why

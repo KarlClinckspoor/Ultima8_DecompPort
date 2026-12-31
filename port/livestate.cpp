@@ -190,6 +190,19 @@ const char *live_goto(int map, int x, int y, int z)
 	return 0;
 }
 
+const char *live_goto_key(int map, int x, int y, int z)
+{
+	if (map < 1 || map > 254 || !onMap(x, y, z))
+		return "no such place";
+	if (const char *why = notNow())
+		return why;
+	World *world = dynamic_cast<World *>(Dispatcher::base[0]);
+	if (!world || world->flags || Dispatcher::baseSP > 0)
+		return "the game is busy";	// World::commandKeyboard would not hear the key
+	u8_goto_key(map, x, y, z);
+	return 0;
+}
+
 // The player has a thing in hand (World::startDragging): its slot, and the likeness left in its place, are the
 // drag's until it ends.
 static unsigned char dragging(void)
@@ -312,4 +325,15 @@ const char *live_item(LiveItem *it)
 	}
 	it->slot = item.referent;
 	return 0;
+}
+
+/* What the player sees on the Avatar's own page, for a script that plays: when to drink. Nothing is changed. */
+int live_hits(int who, int *guarded)
+{
+	*guarded = 0;
+	if (!Npc::npcData || who < 1 || who > 255)
+		return -1;
+	Npc npc(who);
+	*guarded = npc.isInvincible() || npc.isImmortal();
+	return npc.getHp();
 }

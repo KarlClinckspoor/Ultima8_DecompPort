@@ -8,7 +8,8 @@ real keys and mouse moves, and the port records them. DOS then replays the recor
 
 U8_GAMEDATA is the English game's folder; a session that starts from a made save (sessions.toml) needs what
 `rp.py golden` left of the session it is made from. Only the keyboard and the mouse act on the game: everything the script
-asks through the link (state, find, gumps) only looks. Teleports go through the game's own cheat menu.
+asks through the link (state, find, gumps) only looks. A teleport is a key of the replay builds, no keyboard's, with its place
+in the recording (source/U8/WORLD.C, goTo), so DOS does it too; menu_teleport types it into the game's own cheat menu.
 """
 import argparse, os, shutil, subprocess, sys, time, tomllib
 from pathlib import Path
@@ -45,7 +46,7 @@ class Rec(play.Game):
         w = c.split()
         if w[0] == 'goto':
             return g.teleport(*map(int, w[1:]))
-        assert w[0] in ('key', 'mouse', 'find', 'shot', 'gumps', 'state'), c
+        assert w[0] in ('key', 'mouse', 'find', 'hits', 'shot', 'gumps', 'state'), c
         return play.Game.ask(g, c, kind, secs)
 
     def shot(g, name='s'):
@@ -63,6 +64,20 @@ class Rec(play.Game):
         g.cheating = True
 
     def teleport(g, m, x, y, z, then=None):
+        """at once, by the key; THEN is called just before"""
+        if then: then(); time.sleep(.1)
+        n = len(g.link.frames)
+        r = play.Game.ask(g, f'goto {m} {x} {y} {z}')
+        if not r or not r.startswith('done'): g.log('teleport:', r); return None
+        end = time.time() + 4
+        while time.time() < end:
+            for _, _, p in g.frames('W', n):
+                w = [int(v) for v in p.split()]
+                if w[0] == m and max(abs(w[1] - x), abs(w[2] - y)) < 200: return 'done'
+            time.sleep(.02)
+        return None
+
+    def menu_teleport(g, m, x, y, z, then=None):
         """the cheat menu's Teleport, To Location"""
         if not g.cheating: g.cheats()
         g.mouse(160, 100); g.tap(F9); time.sleep(1)
@@ -80,7 +95,7 @@ class Rec(play.Game):
     def goto(g, m, x, y, z, why='', secs=12):
         g.calm(); g.log('TELEPORT', (m, x, y, z), why)
         for k in range(3):
-            g.teleport(m, x, y, z)
+            g.teleport(m, x, y, z); time.sleep(.6)
             w = g.where()
             if w[0] == m and max(abs(w[1] - x), abs(w[2] - y)) < 200: return
         g.shot(); raise Stuck(f'not there: {w}')
@@ -668,6 +683,16 @@ def odds(g):
     g.key('esc'); time.sleep(1); g.tap(DIGIT['4']); time.sleep(1); g.click(210, 101, b=2); time.sleep(1); g.shot('options')
     g.key('esc'); time.sleep(1); g.tap(DIGIT['6']); time.sleep(1); g.shot('quit'); g.click(185, 114); time.sleep(1); g.log('no', g.kinds()); g.shot('no')
     g.key('esc'); time.sleep(1.5); g.log(g.kinds(), g.where())
+
+
+@session
+def shortcut(g):
+    """the replay builds' teleport key: on the same map, to other maps, and just short of two passages that he then walks through"""
+    g.begin()
+    g.goto(3, 14600, 5950, 8, 'the same map'); g.goto(8, 16441, 17243, 48, 'another'); g.shot('house')
+    g.goto(40, 14600, 3290, 48, 'the west gate'); g.through(15600, 3298, 41); g.through(12300, 3327, 40)
+    g.goto(12, 14335, 18500, 56, 'far'); g.tap(F7); time.sleep(3); g.goto(3, 14600, 5950, 8); g.tap(F8); time.sleep(4); g.calm()
+    g.log('loaded', g.where()[:4])
 
 
 def main():

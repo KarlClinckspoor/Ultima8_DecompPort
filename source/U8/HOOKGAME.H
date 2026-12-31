@@ -42,6 +42,12 @@
 #define RV_MOUSE_DRIVER  4	// EVENT/CMOUSE.C MouseDevice::init (replay build): the driver's answer
 #define RV_MOUSE_BUTTONS 5	// the same: its number of buttons
 #define RV_TYPED_INT     6	// WORLD.C InputWindowGump::getInt: a number typed through DOS (the cheat menu)
+#define RV_GOTO_MAPZ     7	// WORLD.C goTo: a test's teleport, the map above the height
+#define RV_GOTO_XY       8	// the same: x above y
+
+// The key that asks for a test's teleport (WORLD.C goTo), as Dispatcher::poll makes it of scan code 2
+// without a character, which no BIOS gives: only the port's link puts it in a recording (port/live.c).
+#define GOTO_KEY	0x102
 
 #ifdef HOOKED
 // The reads behind the hooks (rpgame.h hands them to replay.c as RP_KEY_READ, RP_MOUSE_READ and
@@ -54,6 +60,9 @@ unsigned u8RpShiftRead(void);	// DISPATCH.C: the BIOS shift flags (int 16h AH=2,
 unsigned u8RpDayOfWeek(void);	// DISPATCH.C: the day of the week, 0 Sunday (int 21h AH=2Ah, AL)
 void u8RpMouseRead(void);	// DISPATCH.C: int 33h AX=3 into u8RpMouseX, u8RpMouseY, u8RpButtons
 extern int u8RpMouseX, u8RpMouseY, u8RpButtons;
+#ifndef __TURBOC__
+extern unsigned u8GotoMapZ, u8GotoXY;	// port/u8input.cpp: where a test's teleport goes
+#endif
 #ifdef __TURBOC__
 void far u8RpFilmTick(unsigned divisor);	// RPFILM.C: a replay as a video
 void far u8RpFilmFrame(void);
