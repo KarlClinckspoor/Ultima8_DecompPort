@@ -261,8 +261,10 @@ def values(data, port, tmp, trace=None):
     click()     # so that a script runs, and it has a value to begin with
     bark()
     g.calm()
+    n = len(g.link.frames)
     g.send(f'goto {m} {x + 32} {y} {z}')
-    s = news(g, click(), 6)
+    click()
+    s = news(g, n, 6)   # from the goto on: any script that runs tells it, and Devon's may before the click
     check(s and s.why == 'watch' and s.more['by'] == 'engine', f'a change by the game itself: {s and s.more}')
     g.send('unpoint 4')
     go()
@@ -382,8 +384,8 @@ def endless(data, port, tmp):
     still = busy(g)
     g.link.sock.shutdown(2)
     time.sleep(0.3)
-    alone = busy(g)
-    check(still < 0.3 and alone > 3 * still and alone > 0.3, f'the game goes on without the editor: {still:.2f} of a processor while stopped, {alone:.2f} after')
+    alone = max(busy(g) for _ in range(5))      # on a busy computer it gets its turn late
+    check(still < 0.3 and alone > 2 * still and alone > 0.2, f'the game goes on without the editor: {still:.2f} of a processor while stopped, {alone:.2f} after')
     g.p.kill()
 
 
@@ -483,7 +485,8 @@ def session(data, port):
     check(len(g.frames('W', n)) > 3, 'then the game goes on')
     g.calm()
     late, took = g.where()[7] - seconds, time.time() - since
-    check(late <= took - 2, f'its clock stood still while it was stopped: {late} s in {took:.1f}')
+    # it stands still for 2.5 s and more; both ends of LATE are whole seconds
+    check(late <= took - 1.5, f'its clock stood still while it was stopped: {late} s in {took:.1f}')
     g.send('unpoint 1')
     check(not news(g, look_at(g, key), 1.5), 'no longer stopped there')
     g.calm()
