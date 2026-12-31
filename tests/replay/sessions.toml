@@ -90,3 +90,11 @@ make = "tools/replay/kit_save.py pieces"
 [mushroom]
 from = "torwin-base"
 make = "tools/replay/kit_save.py mushrooms"
+
+[lesson]
+from = "torwin-base"
+make = "tools/replay/kit_save.py purse"
+
+[duel]
+from = "torwin-base"
+make = "tools/replay/kit_save.py frail"

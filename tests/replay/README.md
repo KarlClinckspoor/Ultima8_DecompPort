@@ -58,11 +58,12 @@ the same state dumps every time:
 | `odds` | a chest opened, the version window, the text speed turned up with a right click, the quit question's No clicked |
 | `mushroom` | a bad mushroom eaten: the colours turn, again and again, until it wears off |
 | `blackrock` | the five pieces laid down and the tip used, the four Titans bound, the pieces joined, the stones on their plates, through the black gate to the ending |
+| `lesson` | the arms master's lesson left with the weapon drawn ("I will not chase cowards!"), then another whose time runs out in the middle of the fight |
+| `duel` | the Avatar killed by a sorcerer, who looks for another enemy then |
 
-The last twenty-eight, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+The last thirty, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
 
-Together they run most of what a player can reach, not every function. Still missing: a Daemon that
-casts, the arms master's time running out in the middle of the fight. Left out on purpose: the developers' keys and test menu,
+Together they run most of what a player can reach, not every function. Left out on purpose: the developers' keys and test menu,
 what only runs when the game is out of memory or a file is missing, and what the shipped usecode and maps never use (the levers of
 kinds 2 to 4 with `TonysBalls`; the plant bud and pipe, whose picture is one empty point).
 
@@ -102,7 +103,7 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-53 are (36 since 2026-12-26, the rest from 2026-12-30), each in half a minute to 15 minutes a run.
+55 are (36 since 2026-12-26, the rest from 2026-12-30 and 31), each in half a minute to 15 minutes a run.
 
 `ending` was recorded again on 2026-12-30: in the first recording the Avatar's double killed him at the gate, so the ending
 itself had never been compared with DOS.

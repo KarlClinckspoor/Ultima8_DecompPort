@@ -43,9 +43,9 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 
-- **Sessions replayed against DOS.** 53 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
-  game and in the port. At each of their 5,985 checkpoints the items, people, flags, clock and both random seeds are the
-  same. The screens are compared too: 70 of them differ, all where the game shows or leaves behind the build's date, the free memory
+- **Sessions replayed against DOS.** 55 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
+  game and in the port. At each of their 6,259 checkpoints the items, people, flags, clock and both random seeds are the
+  same. The screens are compared too: 74 of them differ, all where the game shows or leaves behind the build's date, the free memory
   or the PC's own font. [tests/replay](tests/replay/README.md) lists the sessions.
 - **One source for both.** After a change in `source/`, the DOS build must still give the same 289 parts.
 - **Assembly against its C++.** Most of the game's assembly routines were rewritten in C++, and run beside the original machine code on thousands of
@@ -57,6 +57,10 @@ and this is how that is checked:
 It plays the original's bugs as well. [Fixes](docs/FIXES.md) for bugs of the engine are off unless asked for. Two
 [comforts](docs/ENHANCEMENTS.md) are on in normal play and can be turned off: a longer reach, and an easier leap of faith at
 Windy Point. Recordings and replays always have the original's behaviour.
+
+F11 opens its settings, and from there: [recording a session](docs/RECORDING.md) for a bug report, the Avatar's way on
+[Ultima Cartographer's maps](docs/JOURNEY.md), u8edit on the running game with its list of [mods](ultima8-portable/editor/mods/README.md), and the
+[cheats](docs/CHEATS.md) the game's makers left in.
 
 The first test build is out ([Downloads](#downloads)). [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says
 [how to build it](docs/PORT-EXHUME.md#building-and-running-it) and how it works, and [RELEASING.md](RELEASING.md) how the package is made.

@@ -566,25 +566,73 @@ def coins(g):
     g.split(.35); g.shot('gave'); g.calm(); time.sleep(2); g.calm(); g.log('left', [s.desc(r) for r in g.mine(143)])
 
 
-@session
-def training(g):
-    """the arms master's lesson, blows given and taken, until time is up"""
-    g.resume()
+def to_darion(g):
     for _ in range(6):                      # till his hour at the training ground
+        if g.state().mp[5] == 41: break
         g.key('b'); g.until_asked(15); g.say('1'); time.sleep(3); g.calm(); s = g.state(); g.log(s.mp[5], s.desc(5))
         if s.mp[5] == 41 and abs(s.x[5] - 15583) < 300 and abs(s.y[5] - 13760) < 300: break
     play.meet(g, 5, talk=False)
-    for _ in range(6):                      # he talks to himself as he practises
+    for _ in range(9):                      # he talks to himself as he practises, and walks about: too far off he calls it cowardice
         if g.calm(): break
-        if g.find(5): g.use(5)
+        s = g.state()
+        if max(abs(s.x[5] - s.x[1]), abs(s.y[5] - s.y[1])) > 250: play.meet(g, 5, talk=False)
+        elif g.find(5): g.use(5)
         time.sleep(2.5)
     g.say('training'); g.say('Yes')
+
+
+@session
+def training(g):
+    """the arms master's lesson, blows given and taken, until time is up"""
+    g.resume(); to_darion(g)
     t = time.time(); time.sleep(3); g.shot('ready')
     while time.time() - t < 75:
         if any('Time is up' in x['s'] or x['kind'] == 'answer' for x in g.gumps()): break
         if g.find(1) and g.find(5): g.fight(5, 4)
         else: time.sleep(.3)
     g.shot('done'); g.log(g.state().desc(1), g.state().desc(5)); time.sleep(4); g.chat('no', 'bye'); g.log(g.where())
+
+
+@session
+def lesson(g):
+    """the arms master's lesson left with the weapon drawn; another whose time runs out in the middle of the fight"""
+    def draw(name):
+        for _ in range(60):                 # his words first: till then a click does nothing
+            if g.where()[8] and not g.gumps(): break
+            time.sleep(.5)
+        before = g.state().f[1]; g.click(*g.find(1), b=2, double=True); time.sleep(2); g.log('drawn', before, g.state().f[1]); g.shot(name)
+        if g.state().f[1] == before: raise Stuck('no weapon drawn')
+    g.resume(); to_darion(g); time.sleep(3); w = g.where(); g.shot('ready'); draw('drawn-first')
+    heard = lambda what, secs: next((x['s'] for _ in range(int(secs * 5)) for x in g.gumps() or [{'s': time.sleep(.2) or ''}] if what in x['s']), None)
+    t = time.time(); said = None
+    ways = [(20, 180), (300, 180), (20, 20), (300, 20)]
+    while not said and time.time() - t < 100:
+        a = g.where(); g.mouse(*ways[0], 2); said = heard('cowards', .8); b = g.where()
+        if not said and abs(a[1] - b[1]) + abs(a[2] - b[2]) < 30: g.mouse(160, 100, 0); time.sleep(.2); ways.append(ways.pop(0))    # a fence, or him
+    g.mouse(160, 100, 0); g.log('ran', w[:4], g.where()[:4], said); g.shot('coward')
+    if not said: raise Stuck('he does not mind')
+    time.sleep(3); g.calm(); to_darion(g); time.sleep(3)
+    draw('drawn')
+    t = time.time(); said = None
+    while not said and time.time() - t < 200:           # 5 s for each point of strength; blows now and then, never out of combat
+        p = g.find(5); s = g.state()
+        if p and time.time() - t < 20: g.click(*p, double=True, gap=.07)
+        said = heard('Time is up', 1)
+    g.log(said, round(time.time() - t), g.state().desc(1)); g.shot('up')
+    if not said: raise Stuck('time is not up')
+    time.sleep(8); g.log(g.where())
+
+
+@session
+def duel(g):
+    """killed by a sorcerer, who looks for another enemy then"""
+    g.resume(); s = g.state(); g.log(s.desc(58), s.mp[58])
+    g.goto(s.mp[58], s.x[58] + 70, s.y[58] + 70, s.z[58]); g.shot('met'); t = time.time(); g.fight(58, 12); g.shot('struck')
+    while time.time() - t < 90 and not g.gone():
+        time.sleep(1.5); s = g.state(); g.log(s.desc(58), s.desc(1))
+    g.shot('dead')
+    if not g.gone(): raise Stuck('he does not fight')
+    g.log('killed after', round(time.time() - t)); time.sleep(12); g.shot('later'); g.click(160, 100); time.sleep(2)
 
 
 @session
