@@ -1,7 +1,7 @@
 Ultima VIII: Pagan, native port, @VERSION@ for macOS
 ====================================================
 
-A test version. It has two programs:
+It has two programs:
 
     Ultima VIII.app    the game
     u8edit.app         the editor of its maps, items, usecode and data
@@ -47,7 +47,7 @@ Sound Blaster's.
 
 Saved games are the DOS game's own format. To carry on from one, copy its U8SAVE file into the
 folder SAVEGAME in ~/Library/Application Support/u8port-beta, and the other way round to go
-back to DOS. Keep a copy of saves you care about: this is a test version.
+back to DOS. Keep a copy of saves you care about.
 
 Editing
 -------

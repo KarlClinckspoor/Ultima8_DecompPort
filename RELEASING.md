@@ -19,7 +19,7 @@ Each holds the game, `u8edit`, their libraries, the example mods, a `README.txt`
 
 1. **Test** the commit: the replays (`tests/replay/README.md`), `tools/porttest.py` and the editor's tests.
 2. **Write the notes**: a `## VERSION` section at the top of `CHANGELOG.md`, for players. Commit and push it.
-3. **Run the workflow**: Actions > Release > Run workflow, with the version (such as `0.5.0-beta5`). It stops if the
+3. **Run the workflow**: Actions > Release > Run workflow, with the version (such as `0.5.1`). It stops if the
    version has a release or a draft, or no notes. A version with a `-` becomes a pre-release.
 4. **Test the draft's own files.** GitHub has no game data, so this is done here:
    - Linux: both programs from the unpacked package, and the sessions;

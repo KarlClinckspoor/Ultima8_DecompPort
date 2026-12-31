@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The packages' version, such as 0.5.0-beta5"
+        description: "The packages' version, such as 0.5.1"
         required: true
   workflow_call:
     inputs:

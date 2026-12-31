@@ -1,7 +1,7 @@
 Ultima VIII: Pagan, native port, @VERSION@ for Linux
 ====================================================
 
-A test version. It has two programs:
+It has two programs:
 
     ./u8port    the game
     ./u8edit    the editor of its maps, items, usecode and data
@@ -38,7 +38,7 @@ the music is the MT-32's. Without them it is the Sound Blaster's.
 
 Saved games are the DOS game's own format. To carry on from one, copy its U8SAVE file into
 ~/.u8port-beta/SAVEGAME, and the other way round to go back to DOS. Keep a copy of saves you
-care about: this is a test version.
+care about.
 
 Editing
 -------

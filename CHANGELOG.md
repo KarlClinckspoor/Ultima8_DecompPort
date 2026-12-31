@@ -4,16 +4,16 @@ Each release's notes. The newest is first. From 0.5.0 on they are of the native 
 editor. 0.1.0 to 0.4.0 were of the older port (`ultima8-portable/`) and the editor; their packages are no
 longer on GitHub. [RELEASING.md](RELEASING.md) says how each kind is made.
 
-## 0.5.0-beta5
+## 0.5.0
 
 2026-12-31. The first packages for **Windows** and **macOS**, beside Linux's. Each has the native port and the
-editor. A test version. It needs your own copy of the game: the GOG release, English, U8.EXE 2.13; nothing of the game is included.
+editor. It needs your own copy of the game: the GOG release, English, U8.EXE 2.13; nothing of the game is included.
 
 | System | Package | Needs |
 | --- | --- | --- |
-| Windows | `ultima8-0.5.0-beta5-windows-x64.zip` | 64-bit Windows 10 (1903) or 11 |
-| Linux | `ultima8-0.5.0-beta5-linux-x64.tar.gz` | x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) |
-| macOS | `ultima8-0.5.0-beta5-macos.zip` | macOS 12 or newer, Apple silicon or Intel |
+| Windows | `ultima8-0.5.0-windows-x64.zip` | 64-bit Windows 10 (1903) or 11 |
+| Linux | `ultima8-0.5.0-linux-x64.tar.gz` | x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) |
+| macOS | `ultima8-0.5.0-macos.zip` | macOS 12 or newer, Apple silicon or Intel |
 
 `README.txt` in each says how to start. The programs are not signed, so Windows and macOS stop them at the first start; it says how to go on.
 
