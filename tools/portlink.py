@@ -230,10 +230,11 @@ def link(args, pkg, built, tmp):
 
 
 def sanitizers(args):
-    """--sanitize's flags. The game reads words at odd addresses, as a 286 may, and shifts negative numbers."""
+    """--sanitize's flags. The game reads words at odd addresses, as a 286 may, shifts negative numbers, and links up raw memory
+    as objects before it makes them (vptr, which clang's undefined holds up to version 20)."""
     if not args.sanitize:
         return []
-    return ['-g', '-fno-omit-frame-pointer', f'-fsanitize={args.sanitize}', '-fno-sanitize=alignment,shift',
+    return ['-g', '-fno-omit-frame-pointer', f'-fsanitize={args.sanitize}', '-fno-sanitize=alignment,shift,vptr',
             '-fno-sanitize-recover=' + ','.join(s for s in args.sanitize.split(',') if s != 'address') if args.sanitize != 'address'
             else '-fno-omit-frame-pointer']
 
