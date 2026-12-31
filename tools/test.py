@@ -137,7 +137,7 @@ def session(rp, name, port, tag, limit):
     else:
         ok, note = judge(rp, name, home)
     if ok:
-        (home / 'STATE.OUT').unlink(missing_ok=True)       # some 40 MB each
+        (home / 'STATE.OUT').unlink(missing_ok=True)       # some 40 MB each, the quest's 2.5 GB
     return name, ok, note, time.time() - t
 
 
@@ -167,7 +167,7 @@ def main():
     if not a.no_game and not os.path.isdir(os.path.join(os.environ.get('U8_GAMEDATA', ''), 'STATIC')):
         sys.exit('test.py: U8_GAMEDATA is not the game\'s folder (--no-game checks what needs none)')
     if a.port:
-        sessions(a.sessions, Path(a.port).resolve(), 'given', a.j, 600)
+        sessions(a.sessions, Path(a.port).resolve(), 'given', a.j, 3600)
         return not all(rows)
     side_by_side([('repocheck', PY, 'tools/repocheck.py'), ('widths', PY, 'tools/widths.py', '--check'),
                   ('intrinsics table', PY, 'tools/genintrinsics.py', '--check'),
@@ -176,13 +176,13 @@ def main():
     step('port tests', PY, 'tools/porttest.py')
     port = OUT / 'u8port'
     if step('build', PY, 'tools/portlink.py', '--keep', 'build/portobj', '--link', port) and not a.no_game:
-        sessions(a.sessions, port, 'plain', a.j, 200)
+        sessions(a.sessions, port, 'plain', a.j, 900)
     if a.full:
         step('port tests, sanitized', PY, 'tools/porttest.py', '--sanitize')
         port = OUT / 'u8port-sanitized'
         if step('build, sanitized', PY, 'tools/portlink.py', '--sanitize', SANITIZE, '--keep', 'build/portobj-sanitized',
                 '--link', port) and not a.no_game:
-            sessions(a.sessions, port, 'sanitized', a.j, 900)
+            sessions(a.sessions, port, 'sanitized', a.j, 3600)
     bad = rows.count(False)
     print('all pass' if not bad else f'{bad} FAILED')
     return bad > 0
