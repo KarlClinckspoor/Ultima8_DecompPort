@@ -18,7 +18,7 @@ editor. It needs your own copy of the game: the GOG release, English, U8.EXE 2.1
 `README.txt` in each says how to start. The programs are not signed, so Windows and macOS stop them at the first start; it says how to go on.
 
 **Checked against DOS.** 60 recorded sessions, one of them a whole game from New Game to the ending, give the same game state in the port as in
-the DOS game at all of their 18,473 checkpoints.
+the DOS game at all of their 18,473 checkpoints. They were replayed on Linux, on Windows, and on Macs with Intel and with Apple silicon.
 
 New since 0.5.0-beta4:
 
@@ -47,7 +47,7 @@ New since 0.5.0-beta4:
 Known limits:
 
 - Nobody has played this version on Windows or a Mac with its window and sound; the sessions were replayed there without
-  them, and on Apple silicon not at all. Please [report](https://github.com/KarlClinckspoor/Ultima8_DecompPort/issues) what you see.
+  them. Please [report](https://github.com/KarlClinckspoor/Ultima8_DecompPort/issues) what you see.
 - No person has played it through (a script has, with jumps within a map), so keep copies of saves you care about.
 - After changing usecode, start a new game.
 
