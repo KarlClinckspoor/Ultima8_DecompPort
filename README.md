@@ -43,16 +43,21 @@ the game. [BUILD.md](BUILD.md) says how to build it.
 compiled, and only what spoke to DOS and the hardware is replaced. The aim is a game that cannot be told from the original,
 and this is how that is checked:
 
-- **Sessions replayed against DOS.** 56 recorded sessions (fights, spells, conversations, saves, deaths, the ending) are played in the DOS
-  game and in the port. At each of their 6,259 checkpoints the items, people, flags, clock and both random seeds are the
-  same. The screens are compared too: 74 of them differ, all where the game shows or leaves behind the build's date, the free memory
+- **Sessions replayed against DOS.** 60 recorded sessions (fights, spells, conversations, saves, deaths, long walks, a whole game) are played in the DOS
+  game and in the port. At each of their 18,473 checkpoints the items, people, flags, clock and both random seeds are the
+  same. The screens are compared too: 83 of them differ, all where the game shows or leaves behind the build's date, the free memory
   or the PC's own font. [tests/replay](tests/replay/README.md) lists the sessions.
 - **One source for both.** After a change in `source/`, the DOS build must still give the same 289 parts.
 - **Assembly against its C++.** Most of the game's assembly routines were rewritten in C++, and run beside the original machine code on thousands of
   random inputs, comparing the memory they leave. [docs/PORT-EXHUME.md](docs/PORT-EXHUME.md) says which could not be tested so.
-- **The whole quest.** On 2026-12-27 a script played one unbroken game from New Game to the ending, with mouse and keys, and teleports
-  as the only cheat. u8edit followed it for the 2 hours 21 minutes it took ([how, and what came of it](docs/QUEST_WALKTHROUGH.md#10-the-quest-in-one-game)).
+- **The whole quest.** One of the sessions is a single unbroken game of 2 hours 13 minutes, from New Game to the ending, the same in both at all of its
+  11,002 checkpoints, pictures included. A script played it, with mouse and keys; it goes through the game's own passages from map to map, and
+  jumps to the next place within one ([what exactly](tests/replay/README.md#the-quest)).
+- **On other systems.** GitHub replays all sessions at each change, on Linux, Windows and macOS, and once more with checks for memory faults.
 - **Saved games are the DOS game's**, and go both ways.
+
+What this does not prove is said as plainly: the sessions run 76% of the game's functions, and [the rest is listed](docs/COVERAGE.md) by name.
+[docs/PROVING.md](docs/PROVING.md) has the method, what may be claimed from it and what may not.
 
 It plays the original's bugs as well. [Fixes](docs/FIXES.md) for bugs of the engine are off unless asked for. Two
 [comforts](docs/ENHANCEMENTS.md) are on in normal play and can be turned off: a longer reach, and an easier leap of faith at

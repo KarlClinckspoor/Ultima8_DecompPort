@@ -219,3 +219,6 @@ the closing scene, with u8edit's live view following it.
   script's doing: a full pack takes nothing more, and a thing in it can lie under another.
 - **What it does not:** the script was mended while the game ran, and the steps mended were played again by themselves, not the whole. The
   places were reached by teleport (section 9 has the ways). The editor only watched.
+
+On 2026-12-31 the quest was played again as one game and recorded, now through the game's own passages from map to map. DOS plays that recording
+the same as the port, at all of its 11,002 checkpoints: `quest` in [tests/replay](../tests/replay/README.md#the-quest).

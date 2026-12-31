@@ -61,8 +61,12 @@ the same state dumps every time:
 | `lesson` | the arms master's lesson left with the weapon drawn ("I will not chase cowards!"), then another whose time runs out in the middle of the fight |
 | `duel` | the Avatar killed by a sorcerer, who looks for another enemy then |
 | `shortcut` | the replay builds' teleport key: on the same map, to other maps, and just short of two passages that he walks through |
+| `buttons` | a window's button pressed, left and come back to with the mouse held, with either mouse button; both buttons together on the pack |
+| `walk-docks` | the execution, then on foot from the docks through Tenebrae's streets and gate to the road to the Plateau: three maps, no teleport after the docks |
+| `walk-wilds` | on foot from Tenebrae's east gate through the wilds: three maps, no teleport after the first |
+| `quest` | the whole game in one: New Game to the ending ("The quest") |
 
-The last thirty-one, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
+The last thirty-five, from `pages` on, were played in the port by `tools/replay/live.py` ("Played in the port", below) and have no script.
 
 Together they run most of what a player can reach, not every function. Left out on purpose: the developers' keys and test menu,
 what only runs when the game is out of memory or a file is missing, and what the shipped usecode and maps never use (the levers of
@@ -104,7 +108,7 @@ python3 tools/rp.py status               # which goldens are missing or stale
 ```
 
 A golden is written only when the two DOS runs are identical, every dump and every saved game. All
-55 are (36 since 2026-12-26, the rest from 2026-12-30 and 31), each in half a minute to 15 minutes a run.
+60 are, each in half a minute to 15 minutes a run, and `quest` in an hour and a half.
 
 `ending` was recorded again on 2026-12-30: in the first recording the Avatar's double killed him at the gate, so the ending
 itself had never been compared with DOS.
@@ -117,7 +121,7 @@ them were traced on 2026-12-30, and none is a fault in the drawing:
 - After the cheat menu (F9), a text screen, what it wrote stays in the video memory until the game draws again, and shows as stripes at
   the top of the next dump. The port's letters are of another font than the PC's, and the menu prints the build's date and
   the free memory, which are not the same.
-- The version window (`odds`) prints the build's date.
+- The version window (`odds`, `buttons`) prints the build's date.
 
 With DOS's font (`U8PORT_ROM_FONT`) and the DOS build's date and free memory in their places, every picture is DOS's to the byte.
 
@@ -157,6 +161,27 @@ middle, and the Avatar is Vardion's Acolyte. One double click then plays the who
 Flam!", the three reagents burnt, and the rod turned into a fire focus with Flame Bolt's charges.
 A quick save made while somebody holds the Avatar in talk would hold him for ever, as the made save has no
 `KERNEL.DAT`; the script refuses one.
+
+### The quest
+
+`quest.rec` is one unbroken game of 2 hours 13 minutes, from New Game to the closing scene, with the 116 steps of
+`tools/quest/path.txt`. `tools/quest/record.py` played it, with what a recording holds: the keyboard, the mouse and the teleport key.
+
+- **From map to map** he goes through the game's own passages (`tools/quest/passages.txt`): the key puts him just short of one and he walks
+  through. That is 92 changes of map.
+- **Two changes are straight**, by the key alone: from Tenebrae (map 3) to Vardion's (12, step 66), whose one listed passage is the way out of the
+  Trials and starts a scene of theirs; and to the Slayer (15, step 101), a sword that the quest does not need, behind levers and a locked door.
+- **Within a map** he is put near the place where the step is done. So the long walks are not in it: `walk-docks` and `walk-wilds` are for those.
+- **No other cheat.** He is not made immortal or strong. He died 13 times and went on from that game's own quick saves, which is in the recording too.
+- `quest.journey.jsonl` is the Avatar's way through it, for [Ultima Cartographer](../../docs/JOURNEY.md).
+
+DOS takes an hour and a half for each of its two runs, and the state it writes is 2.5 GB a run. The port replays it in two minutes:
+`python3 tools/test.py --port build/u8port quest`. For a film of it: [RECORDING.md](../../docs/RECORDING.md#as-a-film).
+
+### The walks
+
+`walks.txt` in `tools/replay/` holds the ways, which `tools/questpath.cpp -w` found; `live.py` follows them from turn to turn. They end where they do for
+a reason: farther on in the wilds a pack of ghouls kills an Avatar who has just come ashore.
 
 ## Making one
 

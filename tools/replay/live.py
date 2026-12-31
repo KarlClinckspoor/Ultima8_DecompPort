@@ -25,6 +25,7 @@ SESSIONS = {}
 DIGIT = {c: i for i, c in enumerate('1234567890', 2)}
 CTRL, ALT, SHIFT = 29, 56, 42
 F7, F8, F9 = 65, 66, 67
+DOORS = (68, 69, 340, 342)
 
 
 def session(fn):
@@ -150,6 +151,52 @@ class Rec(play.Game):
             if time.time() - t > 15: raise Stuck('no way through')
             g.walkto(x, y, secs=.6)
         time.sleep(2.5); g.calm(); g.log('through to', g.where()[:4])
+
+    def reply(g):
+        """whoever stops him gets an answer, the last one offered, until they have nothing more to ask"""
+        for _ in range(12):
+            a = g.calm(8)
+            if not a: return
+            g.log('asked', [x['s'] for x in a]); g.say(a[-1]['s'])
+        raise Stuck('no end of questions')
+
+    def walk_way(g, name):
+        """a way of walks.txt, on foot: from turn to turn, over the passages' eggs; a door in the way is opened, and where he is
+        stuck he tries from a step aside"""
+        way, on = [], False
+        for line in (Path(__file__).with_name('walks.txt')).read_text().splitlines():
+            if line[0] == '=': on = line.split()[1].rstrip(':') == name
+            elif on and line[0] != '#':
+                x, y, z, m = map(int, line.split(','))
+                if way and way[-1][3] == m:                 # in pieces: he strays from a long straight
+                    a, b = way[-1][:2]; n = max(abs(x - a), abs(y - b)) // 256
+                    way += [(a + (x - a) * i // (n + 1), b + (y - b) * i // (n + 1), z, m) for i in range(1, n + 1)]
+                way.append((x, y, z, m))
+        eggs = [tuple(map(int, l.split())) for l in (ROOT / 'tools/quest/passages.txt').read_text().splitlines() if l[0] != '#']
+        rows, k, best = 0, 0, -1
+        while k < len(way):
+            x, y, _, m = way[k]; w = g.where()
+            if w[9]: raise Stuck('dead on the way')
+            if w[0] != m:                                   # the egg nearest to him that leads there
+                e = min((p for p in eggs if p[0] == w[0] and p[6] == m), key=lambda p: abs(p[4] - w[1]) + abs(p[5] - w[2]))
+                g.through(e[4], e[5], m); w = g.where()
+                while k + 1 < len(way) and way[k + 1][3] == m and max(abs(way[k + 1][i] - w[i + 1]) for i in (0, 1)) < max(abs(way[k][i] - w[i + 1]) for i in (0, 1)): k += 1
+                continue
+            g.walkto(x, y, tol=20, secs=max(3, max(abs(w[1] - x), abs(w[2] - y)) / 90)); g.reply(); v = g.where()
+            if v[0] == m and max(abs(v[1] - x), abs(v[2] - y)) <= 28: rows = rows if k <= best else 0; best = max(best, k); k += 1; continue
+            if v[0] != m: k += 1; continue
+            near = [i for i in range(k + 1, min(k + 5, len(way))) if way[i][3] == v[0] and max(abs(v[1] - way[i][0]), abs(v[2] - way[i][1])) <= 48]
+            if near: k = near[-1] + 1; rows = 0; continue       # past a corner that he could not stand on
+            if max(abs(v[1] - w[1]), abs(v[2] - w[2])) > 64: continue
+            rows += 1; g.log('stuck', rows, v[:4], 'to', way[k])
+            if rows > 9: g.shot(); raise Stuck(f'the way ends at {v[:4]}, before {way[k]}')
+            s = g.state()
+            doors = [r for r in range(256, play.N) if s.t[r] and s.z[r] < 250 and not s.st[r] & 8 and max(abs(s.x[r] - v[1]), abs(s.y[r] - v[2])) < 220 and s.t[r] in DOORS]
+            if doors and rows < 4: g.use(min(doors, key=lambda r: abs(s.x[r] - v[1]) + abs(s.y[r] - v[2]))); time.sleep(1.5); g.calm(6)
+            else:
+                dx, dy = x - v[1], y - v[2]; n = max(abs(dx), abs(dy), 1); far = 60 * (rows + 1) // 2 * (1 if rows % 2 else -1)
+                g.walkto(v[1] - dy * far // n, v[2] + dx * far // n, secs=1 + rows / 4)      # square to the way, farther each time
+        g.log('walked', name, g.where()[:4])
 
     def gone(g):
         s = g.state(8); return bool(s.st[1] & 2048) or not g.where()[8]
@@ -693,6 +740,44 @@ def shortcut(g):
     g.goto(40, 14600, 3290, 48, 'the west gate'); g.through(15600, 3298, 41); g.through(12300, 3327, 40)
     g.goto(12, 14335, 18500, 56, 'far'); g.tap(F7); time.sleep(3); g.goto(3, 14600, 5950, 8); g.tap(F8); time.sleep(4); g.calm()
     g.log('loaded', g.where()[:4])
+
+
+@session
+def buttons(g):
+    """a window's button left and come back to with the mouse held, and pressed with the right one; both buttons on the pack"""
+    g.begin()
+    def version(): g.press(CTRL, 1); g.tap(47); g.press(CTRL, 0); time.sleep(1.5); g.log('version', g.kinds())
+    for b in (2, 1):                                        # its Ok held, left, come back to, let go on it
+        version()
+        for x, y in ((160, 132), (160, 60), (160, 132)): g.mouse(x, y, b); time.sleep(.5)
+        g.mouse(160, 132, 0); time.sleep(1); g.log('let go', g.kinds())
+        if 'modal' in g.kinds(): g.click(160, 132); time.sleep(1); g.log('clicked', g.kinds())
+    version(); g.tap(28); time.sleep(1); g.log('Enter', g.kinds())
+    for b in (1, 2):                                        # held, off the button, on it again, let go beside it
+        g.key('esc'); time.sleep(1.5); g.tap(DIGIT['6']); time.sleep(1); g.shot(f'quit{b}')
+        for x, y in ((185, 114), (185, 60), (186, 114), (150, 70)): g.mouse(x, y, b); time.sleep(.5)
+        g.shot(f'held{b}'); g.mouse(150, 70, 0); time.sleep(.5); g.log('still asked', g.kinds())
+        g.click(185, 114, b=b); time.sleep(1); g.log('no', g.kinds());
+        if len(g.kinds()) > 2: g.click(185, 114); time.sleep(1); g.log('no', g.kinds())
+        g.key('esc'); time.sleep(1.5)
+    g.log(g.kinds(), g.where()); r = g.packgump(); g.log('pack', r); g.shot('pack')
+    x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+    for b in (3, 2, 3): g.click(x, y, b=b); time.sleep(.6); g.mouse(x + 6, y + 5); time.sleep(.4); g.mouse(x, y, b); time.sleep(.3); g.mouse(x + 9, y + 3, b); time.sleep(.3); g.mouse(x + 9, y + 3, 0); time.sleep(.5)
+    G = g.gumps(); g.log(G); c = next((q['r'] for q in G if q['kind'] == 'container' and q['ref'] == 256), None)
+    if c: g.click(c[0] + 5, (c[1] + c[3]) // 2, b=3); time.sleep(.6); g.click(c[0] + 5, (c[1] + c[3]) // 2, b=2); time.sleep(.6)
+    g.shot('after'); g.closeall(); g.calm(6); g.log(g.kinds(), g.where())
+
+
+@session
+def walk_docks(g):
+    """the execution, then on foot from the docks' gate through Tenebrae and out to the Plateau's road, over three maps"""
+    execution(g); g.calm(20); g.walk_way('docks'); g.shot('end')
+
+
+@session
+def walk_wilds(g):
+    """on foot, no teleports after the first: from the city's east gate through the wilds"""
+    g.begin(); g.goto(40, 15100, 3423, 48, 'the east gate'); g.walk_way('wilds'); g.shot('end')
 
 
 def main():
